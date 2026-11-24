@@ -1,0 +1,510 @@
+import { Router } from 'express';
+import multer from 'multer';
+import { db, logEvent, nowIso, uid } from '../db.js';
+import { auth, requireParent } from '../auth.js';
+import {
+  extractPages, jobId, parseTextbookToc, splitChapters,
+} from '../ingest.js';
+import { GRADES, SUBJECTS, applies, editionFor, READING_BANDS, UNIFIED } from '../subjects.js';
+import { resolveSmeduLink } from '../smedu.js';
+import {
+  cleanupImportFiles, detectFileType, EBOOK_EXTS, isPdfBuffer, promoteImportFile, promoteImportPdf,
+  READER_EXTS, removeBookPdf, removeReadingFile, resolvePdfPath, saveImportFile, saveImportPdf,
+} from '../files.js';
+
+const r = Router();
+r.use(auth, requireParent);
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 60 * 1024 * 1024, files: 1 },
+});
+
+const TERMS = ['上', '下', '全'];
+
+async function fetchUrl(url) {
+  const u = new URL(url);
+  if (!['http:', 'https:'].includes(u.protocol)) throw new Error('only_http');
+  const res = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(30000) });
+  if (!res.ok) throw new Error(`download_${res.status}`);
+  const len = Number(res.headers.get('content-length') || 0);
+  if (len > 60 * 1024 * 1024) throw new Error('file_too_large');
+  const ab = await res.arrayBuffer();
+  if (ab.byteLength > 60 * 1024 * 1024) throw new Error('file_too_large');
+  const name = decodeURIComponent(new URL(res.url).pathname.split('/').pop() || 'download.pdf');
+  return { buffer: Buffer.from(ab), filename: name };
+}
+
+function modeForBand(band = '') {
+  if (band.startsWith('1-2')) return '讲述模式';
+  if (band.startsWith('3-4')) return '复述模式';
+  if (band.startsWith('5-6')) return '讨论模式';
+  if (band === '初中') return '主题模式';
+  return '思辨模式';
+}
+
+/* ---------- 公共课本库:矩阵 ---------- */
+r.get('/library', (req, res) => {
+  const edition = String(req.query.edition || '人教版');
+  const rows = db.prepare('SELECT * FROM textbooks ORDER BY grade, subject, term').all()
+    .filter((t) => t.edition === editionFor(t.subject, edition));
+
+  const cells = {};
+  for (const t of rows) {
+    const k = `${t.grade}|${t.subject}`;
+    cells[k] = cells[k] || {};
+    cells[k][t.term] = {
+      id: t.id, title: t.title, version: t.version, term: t.term,
+      totalLessons: t.total_lessons, source: t.source, importedAt: t.imported_at,
+      status: t.status,
+    };
+  }
+
+  let applicable = 0; let covered = 0;
+  for (const g of GRADES) {
+    for (const s of SUBJECTS) {
+      if (!applies(s, g.n)) continue;
+      applicable += 1;
+      const c = cells[`${g.key}|${s.key}`];
+      if (c && Object.keys(c).length) covered += 1;
+    }
+  }
+
+  res.json({
+    edition,
+    grades: GRADES,
+    subjects: SUBJECTS.map((s) => ({ ...s, unified: UNIFIED.has(s.key), edition: editionFor(s.key, edition) })),
+    cells,
+    coverage: { applicable, covered },
+  });
+});
+
+/* ---------- 解析智慧教育平台页面链接 ---------- */
+r.post('/imports/resolve-link', async (req, res) => {
+  try {
+    const out = await resolveSmeduLink(req.body?.pageUrl || req.body?.url);
+    res.json({
+      ok: true, contentId: out.contentId, title: out.title, size: out.size,
+      pdfUrl: out.pdfUrl, tried: out.tried.map((t) => ({ host: new URL(t.url).host, ok: t.ok, status: t.status })),
+    });
+  } catch (e) {
+    res.status(422).json({ error: e.message, hint: e.hint || '', tried: e.tried || [] });
+  }
+});
+
+/* ---------- 上传/URL 解析预览(不写业务表) ---------- */
+r.post('/imports/preview', upload.single('file'), async (req, res, next) => {
+  try {
+    const cutoff = new Date(Date.now() - 864e5).toISOString();
+    db.prepare('DELETE FROM import_jobs WHERE created_at < ?').run(cutoff);
+    cleanupImportFiles();
+
+    const kind = req.body?.kind === 'reading' ? 'reading' : 'textbook';
+    const id = jobId();
+    let buffer; let filename; let resolved = null; let source = 'upload';
+    let sourceUrl = ''; let pdfUrl = '';
+    if (req.file) {
+      buffer = req.file.buffer;
+      filename = req.file.originalname || 'upload';
+    } else if (req.body?.pageUrl) {
+      sourceUrl = String(req.body.pageUrl);
+      resolved = await resolveSmeduLink(sourceUrl);
+      pdfUrl = resolved.pdfUrl;
+      ({ buffer, filename } = await fetchUrl(resolved.pdfUrl));
+      filename = `${resolved.title || filename}`.replace(/\.pdf$/i, '') + '.pdf';
+      source = 'smartedu';
+    } else if (req.body?.url) {
+      sourceUrl = String(req.body.url);
+      pdfUrl = sourceUrl;
+      ({ buffer, filename } = await fetchUrl(sourceUrl));
+      source = 'url';
+    } else {
+      return res.status(400).json({ error: 'file_or_url_required' });
+    }
+
+    const fileType = detectFileType(filename, buffer);
+
+    // 教材保留原始 PDF;课外书保留原始文件(PDF/TXT/EPUB/MOBI/AZW3 等)
+    let tempPdf = '';
+    if (kind === 'textbook' && (fileType === 'pdf' || isPdfBuffer(buffer))) {
+      try { tempPdf = saveImportPdf(id, buffer); } catch (e) {
+        console.warn('[import] 保存原始 PDF 失败:', e.message);
+      }
+    }
+    let tempFile = '';
+    if (kind === 'reading') {
+      try { tempFile = saveImportFile(id, buffer, fileType); } catch (e) {
+        console.warn('[import] 保存课外书原文件失败:', e.message);
+      }
+    }
+
+    const isEbook = kind === 'reading' && EBOOK_EXTS.has(fileType);
+    let pages = { pages: [''], method: 'ebook-original' };
+    let noText = false;
+    if (!isEbook) {
+      pages = await extractPages(buffer, filename);
+      noText = !pages.pages.some((p) => p.trim());
+      // 课外书即使没有文字层(如扫描版 PDF/漫画),也可以直接读原文件
+      if (noText && kind === 'textbook') {
+        return res.status(422).json({
+          error: 'no_text',
+          hint: '没有提取到文字。若是扫描版 PDF/图片,需要 OCR,当前版本不支持;请换文字版 PDF 或 DOCX。',
+        });
+      }
+    }
+
+    let toc = [];
+    let chapters = [];
+    let method = pages.method;
+    if (kind === 'textbook') {
+      const parsed = parseTextbookToc(pages.pages);
+      toc = parsed.toc;
+      method = `${pages.method}+${parsed.method}`;
+    } else if (!isEbook && !noText) {
+      const parsed = splitChapters(pages.pages.join('\n\n'));
+      chapters = parsed.chapters;
+      method = `${pages.method}+${parsed.method}`;
+    } else if (!isEbook && noText) {
+      method = `${pages.method}+original`;
+    }
+
+    db.prepare('INSERT INTO import_jobs(id,kind,meta,pages,toc,created_at) VALUES(?,?,?,?,?,?)').run(
+      id, kind,
+      JSON.stringify({
+        filename, source, tempPdf, tempFile, fileType, sourceUrl, pdfUrl,
+      }),
+      JSON.stringify(pages.pages),
+      JSON.stringify(kind === 'textbook' ? toc : chapters),
+      nowIso(),
+    );
+
+    res.json({
+      jobId: id,
+      kind,
+      filename,
+      format: fileType,
+      ebook: isEbook,
+      totalPages: isEbook ? 0 : pages.pages.length,
+      method,
+      toc,
+      chapters: chapters.map((c) => ({ title: c.title, chars: c.text.length })),
+      sample: (kind === 'textbook' ? pages.pages[0] : chapters[0]?.text || '').slice(0, 300),
+      resolved: resolved ? { contentId: resolved.contentId, title: resolved.title, pdfUrl: resolved.pdfUrl } : null,
+      source,
+      hasPdf: Boolean(tempPdf),
+      hasFile: Boolean(tempPdf || tempFile),
+    });
+  } catch (e) {
+    if (['unsupported_format', 'only_http', 'file_too_large', 'not_smartedu_link', 'no_pdf', 'pdf_unreachable', 'details_unavailable'].includes(e.message) || e.message.startsWith('download_')) {
+      return res.status(422).json({ error: e.message, hint: e.hint || '' });
+    }
+    next(e);
+  }
+});
+
+/* ---------- 确认导入 ---------- */
+r.post('/imports/commit', (req, res) => {
+  const { jobId: id } = req.body || {};
+  const job = db.prepare('SELECT * FROM import_jobs WHERE id=?').get(String(id || ''));
+  if (!job) return res.status(404).json({ error: 'job_not_found' });
+
+  const meta = JSON.parse(job.meta || '{}');
+  const pages = JSON.parse(job.pages || '[]');
+  const parsed = JSON.parse(job.toc || '[]');
+
+  try {
+    if (job.kind === 'reading') {
+      const title = String(req.body?.title || meta.filename || '未命名').trim();
+      const author = String(req.body?.author || '').trim();
+      const band = String(req.body?.band || '5-6 年级').trim();
+      if (!READING_BANDS.includes(band)) return res.status(400).json({ error: 'bad_band' });
+      const mode = String(req.body?.mode || modeForBand(band));
+      const chapters = parsed;
+      const total = chapters.length;
+      const excerpt = (chapters[0]?.text || '').slice(0, 300);
+      const source = meta.source === 'url' ? 'url' : 'upload';
+      const existing = db.prepare(
+        'SELECT * FROM reading_library WHERE title=? AND band=?',
+      ).get(title, band);
+
+      let bookId;
+      if (existing) {
+        bookId = existing.id;
+        if (meta.tempFile) removeReadingFile(existing.file_path);
+        db.prepare(
+          `UPDATE reading_library
+              SET chapters=?, total=?, status='ready', excerpt=?, mode=?, author=?, source=?
+            WHERE id=?`,
+        ).run(
+          JSON.stringify(chapters), total, excerpt, mode, author || existing.author,
+          source, bookId,
+        );
+      } else {
+        bookId = uid('rl_');
+        const sort = (db.prepare('SELECT COALESCE(MAX(sort),0) AS s FROM reading_library WHERE band=?').get(band)?.s || 0) + 1;
+        db.prepare(
+          `INSERT INTO reading_library(id,title,author,band,mode,total,status,color,excerpt,question,chapters,sort,source,created_at)
+           VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        ).run(
+          bookId, title, author, band, mode, total, 'ready', '#2B5CA8',
+          excerpt, '', JSON.stringify(chapters), sort, source, nowIso(),
+        );
+      }
+
+      let filePath = existing?.file_path || '';
+      const fileType = String(meta.fileType || '');
+      if (meta.tempFile) {
+        try {
+          filePath = promoteImportFile(meta.tempFile, bookId, fileType);
+          db.prepare(
+            'UPDATE reading_library SET file_path=?, file_type=?, file_name=? WHERE id=?',
+          ).run(filePath, fileType, String(meta.filename || ''), bookId);
+        } catch (e) {
+          console.warn('[import] 课外书原文件落盘失败:', e.message);
+        }
+      }
+
+      logEvent({
+        actor: 'parent', type: 'reading.import',
+        payload: { bookId, title, band, chapters: total, source, fileType },
+      });
+      db.prepare('DELETE FROM import_jobs WHERE id=?').run(job.id);
+      return res.json({
+        ok: true, kind: 'reading', bookId, title, band, chapters: total,
+        format: fileType, hasFile: Boolean(filePath),
+      });
+    }
+
+    // 教材:写入公共库(年级 + 册次 + 科目 + 版本)
+    const grade = String(req.body?.grade || '');
+    const term = String(req.body?.term || '');
+    const subject = String(req.body?.subject || '');
+    if (!GRADES.some((g) => g.key === grade)) return res.status(400).json({ error: 'bad_grade' });
+    if (!TERMS.includes(term)) return res.status(400).json({ error: 'bad_term' });
+    const subjectDef = SUBJECTS.find((s) => s.key === subject);
+    if (!subjectDef) return res.status(400).json({ error: 'bad_subject' });
+    if (!applies(subjectDef, GRADES.find((g) => g.key === grade).n)) {
+      return res.status(400).json({ error: 'subject_not_in_grade' });
+    }
+    const edition = editionFor(subject, String(req.body?.edition || '人教版'));
+    const toc = parsed;
+    const totalLessons = toc.reduce((a, u) => a + u.ls.length, 0);
+    if (!totalLessons) return res.status(422).json({ error: 'empty_toc' });
+
+    const siblings = db.prepare(
+      'SELECT id, term, pdf_path FROM textbooks WHERE grade=? AND subject=? AND edition=?',
+    ).all(grade, subject, edition);
+
+    if (term === '全' && siblings.some((x) => x.term === '上' || x.term === '下')) {
+      return res.status(409).json({ error: 'term_conflict', hint: '已存在上/下册,不能再导入全一册;请先删除上册或下册。' });
+    }
+    if (term !== '全' && siblings.some((x) => x.term === '全')) {
+      return res.status(409).json({ error: 'term_conflict', hint: '已存在全一册,不能再导入上/下册。' });
+    }
+
+    const same = siblings.find((x) => x.term === term);
+    if (same) {
+      if (!req.body?.replace) {
+        return res.status(409).json({ error: 'already_exists', hint: '这个格子已有教材;确认替换请带 replace=true。' });
+      }
+      removeBookPdf(same.pdf_path);
+      db.prepare('DELETE FROM textbooks WHERE id=?').run(same.id);
+    }
+
+    const title = String(req.body?.title || meta.filename?.replace(/\.[^.]+$/, '') || `${grade}${term}${subject}`).trim();
+    const version = String(req.body?.version || edition).trim();
+    const bookId = uid('tb_');
+
+    db.prepare(
+      `INSERT INTO textbooks(id,grade,term,subject,edition,title,version,total_lessons,toc,pages,source,source_url,pdf_url,status,imported_at)
+       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    ).run(bookId, grade, term, subject, edition, title, version, totalLessons,
+      JSON.stringify(toc),
+      JSON.stringify(Object.fromEntries(pages.map((t, i) => [`P${i + 1}`, t]))),
+      ['url', 'smartedu'].includes(meta.source) ? meta.source : 'upload',
+      String(meta.sourceUrl || ''), String(meta.pdfUrl || ''), 'ready', nowIso());
+
+    let seq = 0;
+    for (const unit of toc) {
+      for (const lesson of unit.ls) {
+        seq += 1;
+        const [from, to] = String(lesson.p).split('-');
+        db.prepare(
+          'INSERT INTO lessons(id,textbook_id,unit,no,title,page_from,page_to,seq) VALUES(?,?,?,?,?,?,?,?)',
+        ).run(`${bookId}-${seq}`, bookId, unit.u, lesson.no, lesson.t, from, to, seq);
+      }
+    }
+
+    let pdfPath = '';
+    if (meta.tempPdf) {
+      try {
+        pdfPath = promoteImportPdf(meta.tempPdf, bookId);
+        db.prepare('UPDATE textbooks SET pdf_path=? WHERE id=?').run(pdfPath, bookId);
+      } catch (e) {
+        console.warn('[import] 原始 PDF 落盘失败:', e.message);
+      }
+    }
+
+    logEvent({
+      actor: 'parent', type: 'textbook.import',
+      payload: { bookId, grade, term, subject, edition, lessons: totalLessons, pages: pages.length },
+    });
+    db.prepare('DELETE FROM import_jobs WHERE id=?').run(job.id);
+
+    res.json({
+      ok: true, kind: 'textbook', bookId, grade, term, subject, edition,
+      title, totalLessons, totalPages: pages.length, toc, hasPdf: Boolean(pdfPath),
+    });
+  } catch (e) {
+    console.error('[import commit]', e);
+    res.status(500).json({ error: 'commit_failed' });
+  }
+});
+
+/* ---------- 单本详情(目录) ---------- */
+r.get('/textbooks/:id', (req, res) => {
+  const t = db.prepare('SELECT * FROM textbooks WHERE id=?').get(req.params.id);
+  if (!t) return res.status(404).json({ error: 'not_found' });
+  res.json({
+    id: t.id, grade: t.grade, term: t.term, subject: t.subject, edition: t.edition,
+    title: t.title, version: t.version, totalLessons: t.total_lessons,
+    toc: JSON.parse(t.toc || '[]'), source: t.source, status: t.status, importedAt: t.imported_at,
+    sourceUrl: t.source_url || '', pdfUrl: t.pdf_url || '',
+    hasPdf: Boolean(resolvePdfPath(t.pdf_path)),
+  });
+});
+
+/* ---------- 阅读原始 PDF ---------- */
+r.get('/textbooks/:id/pdf', (req, res) => {
+  const t = db.prepare('SELECT * FROM textbooks WHERE id=?').get(req.params.id);
+  if (!t) return res.status(404).json({ error: 'not_found' });
+  const file = resolvePdfPath(t.pdf_path);
+  if (!file) return res.status(404).json({ error: 'pdf_not_saved', message: '这本教材导入时没有保存原始 PDF' });
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(`${t.title}.pdf`)}`);
+  res.sendFile(file);
+});
+
+/* ---------- 阅读教材:逐页文本 ---------- */
+r.get('/textbooks/:id/pages', (req, res) => {
+  const t = db.prepare('SELECT * FROM textbooks WHERE id=?').get(req.params.id);
+  if (!t) return res.status(404).json({ error: 'not_found' });
+  const map = JSON.parse(t.pages || '{}');
+  const n = (p) => {
+    const m = String(p || '').match(/\d+/);
+    return m ? Number(m[0]) : 0;
+  };
+  const pages = Object.entries(map)
+    .map(([page, text]) => ({ page, text: String(text || '') }))
+    .sort((a, b) => n(a.page) - n(b.page));
+  res.json({
+    id: t.id, title: t.title, grade: t.grade, term: t.term, subject: t.subject,
+    edition: t.edition, version: t.version, toc: JSON.parse(t.toc || '[]'),
+    totalPages: pages.length, pages, hasPdf: Boolean(resolvePdfPath(t.pdf_path)),
+  });
+});
+
+/* ---------- 修改教材名称 ---------- */
+r.patch('/textbooks/:id', (req, res) => {
+  const t = db.prepare('SELECT * FROM textbooks WHERE id=?').get(req.params.id);
+  if (!t) return res.status(404).json({ error: 'not_found' });
+  const title = String(req.body?.title || '').trim();
+  if (!title) return res.status(400).json({ error: 'title_required', message: '教材名称不能为空' });
+  if (title.length > 120) return res.status(400).json({ error: 'title_too_long', message: '教材名称不能超过 120 字' });
+  db.prepare('UPDATE textbooks SET title=? WHERE id=?').run(title, t.id);
+  logEvent({
+    actor: 'parent', type: 'textbook.rename',
+    payload: { bookId: t.id, from: t.title, to: title },
+  });
+  res.json({ ok: true, id: t.id, title });
+});
+
+/* ---------- 删除 ---------- */
+r.delete('/textbooks/:id', (req, res) => {
+  const t = db.prepare('SELECT * FROM textbooks WHERE id=?').get(req.params.id);
+  if (!t) return res.status(404).json({ error: 'not_found' });
+  removeBookPdf(t.pdf_path);
+  db.prepare('DELETE FROM textbooks WHERE id=?').run(t.id);
+  logEvent({ actor: 'parent', type: 'textbook.delete', payload: { bookId: t.id, grade: t.grade, term: t.term, subject: t.subject } });
+  res.json({ ok: true });
+});
+
+r.delete('/reading-library/:id', (req, res) => {
+  const book = db.prepare('SELECT * FROM reading_library WHERE id=?').get(req.params.id);
+  if (!book) return res.status(404).json({ error: 'not_found' });
+  removeReadingFile(book.file_path);
+  db.prepare('DELETE FROM reading_library WHERE id=?').run(book.id);
+  logEvent({ actor: 'parent', type: 'reading.delete', payload: { bookId: book.id, band: book.band } });
+  res.json({ ok: true });
+});
+
+// 兼容旧调用方
+r.delete('/reading/:id', (req, res) => {
+  const book = db.prepare('SELECT * FROM reading_library WHERE id=?').get(req.params.id);
+  if (!book) return res.status(404).json({ error: 'not_found' });
+  removeReadingFile(book.file_path);
+  db.prepare('DELETE FROM reading_library WHERE id=?').run(book.id);
+  logEvent({ actor: 'parent', type: 'reading.delete', payload: { bookId: book.id, band: book.band } });
+  res.json({ ok: true });
+});
+
+/* ---------- 学段公共书库 ---------- */
+r.get('/reading-library', (req, res) => {
+  const band = req.query.band ? String(req.query.band) : '';
+  const rows = db.prepare(
+    `SELECT * FROM reading_library ${band ? 'WHERE band=?' : ''}
+      ORDER BY band, sort, title`,
+  ).all(...(band ? [band] : []));
+  res.json(rows.map((b) => {
+    const chapters = JSON.parse(b.chapters || '[]');
+    return {
+      id: b.id, title: b.title, author: b.author, band: b.band, mode: b.mode,
+      total: Number(b.total) || chapters.length, status: b.status, color: b.color,
+      excerpt: b.excerpt, question: b.question, source: b.source, createdAt: b.created_at,
+      chapterCount: chapters.length,
+      chapterTitles: chapters.map((c) => c.title),
+      fileType: b.file_type || '',
+      fileName: b.file_name || '',
+      hasFile: Boolean(b.file_path),
+    };
+  }));
+});
+
+/* ---------- 推荐书单 ---------- */
+r.get('/recommended', (req, res) => {
+  const band = req.query.band ? String(req.query.band) : '';
+  const rows = db.prepare(
+    `SELECT * FROM recommended_books ${band ? 'WHERE band=?' : ''} ORDER BY band, category, title`,
+  ).all(...(band ? [band] : []));
+  res.json(rows);
+});
+
+/** 把推荐书加入学段公共书库(待上传文件) */
+function addRecommendedToLibrary(rec) {
+  const existing = db.prepare(
+    'SELECT * FROM reading_library WHERE title=? AND band=?',
+  ).get(rec.title, rec.band);
+  if (existing) return { bookId: existing.id, existed: true };
+  const id = uid('rl_');
+  const sort = (db.prepare('SELECT COALESCE(MAX(sort),0) AS s FROM reading_library WHERE band=?').get(rec.band)?.s || 0) + 1;
+  db.prepare(
+    `INSERT INTO reading_library(id,title,author,band,mode,total,status,color,excerpt,question,chapters,sort,source,created_at)
+     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+  ).run(
+    id, rec.title, rec.author, rec.band, modeForBand(rec.band),
+    0, 'pending', '#2B5CA8', '', '', '[]', sort, 'recommended', nowIso(),
+  );
+  return { bookId: id, existed: false };
+}
+
+r.post('/reading-library/from-recommended', (req, res) => {
+  const rec = db.prepare('SELECT * FROM recommended_books WHERE id=?').get(String(req.body?.recId || ''));
+  if (!rec) return res.status(404).json({ error: 'recommendation_not_found' });
+  const out = addRecommendedToLibrary(rec);
+  if (!out.existed) {
+    logEvent({ actor: 'parent', type: 'reading.recommend', payload: { bookId: out.bookId, title: rec.title, band: rec.band } });
+  }
+  res.json({ ok: true, ...out, needsUpload: true });
+});
+
+export default r;

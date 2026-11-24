@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "id": "prep",
+  "distribution": "deeptutor-prep",
+  "requires": [],
+  "optional": [],
+  "paths": [
+    "deeptutor/capabilities/prep"
+  ],
+  "capabilities": {
+    "prep": {
+      "class_path": "deeptutor.capabilities.prep.capability:PrepCapability",
+      "manifest": {
+        "name": "prep",
+        "description": "为指定学生准备一节课的备课卡:目标、重难点、教学流程、讲解分寸、个性化回扣,并逐条核对引用。",
+        "stages": [
+          "retrieving",
+          "drafting",
+          "verifying"
+        ],
+        "tools_used": [],
+        "cli_aliases": [
+          "prep"
+        ]
+      },
+      "order": 20
+    }
+  },
+  "_notes": [
+    "这是一份草案清单,需要合并进 deeptutor/modules/manifests/ 下某个模块(或新建模块文件)才会被 registry 发现。",
+    "solve.json 等清单里还有 config_model 字段,指向 deeptutor.runtime.request_contracts 里的请求模型;prep 目前没有 config_model,接入时需要补一个 PrepRequestConfig,并在 request_contracts 中注册请求 schema。",
+    "order 只影响界面顺序,可按需要调整。"
+  ]
+}

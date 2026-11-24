@@ -1,0 +1,491 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+
+const ROOT = path.resolve(import.meta.dirname, '..');
+const DATA_DIR = process.env.DATA_DIR || path.join(ROOT, 'data');
+const DB_PATH = process.env.DB_PATH || path.join(DATA_DIR, 'easy-tutor.db');
+
+fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
+
+export const db = new DatabaseSync(DB_PATH);
+db.exec('PRAGMA journal_mode = WAL;');
+db.exec('PRAGMA foreign_keys = ON;');
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS learners (
+  id            TEXT PRIMARY KEY,
+  name          TEXT NOT NULL,
+  initial       TEXT NOT NULL,
+  grade         TEXT NOT NULL,
+  term          TEXT NOT NULL DEFAULT '上',
+  edition       TEXT NOT NULL DEFAULT '人教版',
+  daily_limit   INTEGER NOT NULL DEFAULT 30,
+  used_minutes  INTEGER NOT NULL DEFAULT 0,
+  hours         TEXT NOT NULL DEFAULT '["16:30","21:00"]',
+  flags         TEXT NOT NULL DEFAULT '{}',
+  subjects      TEXT NOT NULL DEFAULT '[]',
+  created_at    TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS textbooks (
+  id            TEXT PRIMARY KEY,
+  grade         TEXT NOT NULL,
+  term          TEXT NOT NULL CHECK(term IN ('上','下','全')),
+  subject       TEXT NOT NULL,
+  edition       TEXT NOT NULL,
+  title         TEXT NOT NULL,
+  version       TEXT NOT NULL DEFAULT '',
+  total_lessons INTEGER NOT NULL DEFAULT 0,
+  toc           TEXT NOT NULL DEFAULT '[]',
+  pages         TEXT NOT NULL DEFAULT '{}',
+  source        TEXT NOT NULL DEFAULT '',
+  status        TEXT NOT NULL DEFAULT 'ready',
+  imported_at   TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS lessons (
+  id           TEXT PRIMARY KEY,
+  textbook_id  TEXT NOT NULL REFERENCES textbooks(id) ON DELETE CASCADE,
+  unit         TEXT NOT NULL,
+  no           TEXT NOT NULL,
+  title        TEXT NOT NULL,
+  page_from    TEXT NOT NULL,
+  page_to      TEXT NOT NULL,
+  seq          INTEGER NOT NULL,
+  UNIQUE(textbook_id, seq)
+);
+
+CREATE TABLE IF NOT EXISTS progress (
+  learner_id TEXT NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+  lesson_id  TEXT NOT NULL REFERENCES lessons(id) ON DELETE CASCADE,
+  status     TEXT NOT NULL DEFAULT 'done',
+  stars      INTEGER NOT NULL DEFAULT 2,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (learner_id, lesson_id)
+);
+
+CREATE TABLE IF NOT EXISTS questions (
+  id          TEXT PRIMARY KEY,
+  learner_id  TEXT NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+  subject     TEXT NOT NULL,
+  tag         TEXT NOT NULL,
+  stem        TEXT NOT NULL,
+  options     TEXT NOT NULL,
+  answer_idx  INTEGER NOT NULL,
+  explanation TEXT NOT NULL,
+  due_at      TEXT,
+  interval_i  INTEGER NOT NULL DEFAULT 0,
+  ease        REAL NOT NULL DEFAULT 2.5,
+  lapses      INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS attempts (
+  id          TEXT PRIMARY KEY,
+  learner_id  TEXT NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+  question_id TEXT NOT NULL REFERENCES questions(id) ON DELETE CASCADE,
+  choice      INTEGER NOT NULL,
+  correct     INTEGER NOT NULL,
+  created_at  TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS reading_books (
+  id         TEXT PRIMARY KEY,
+  learner_id TEXT NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+  title      TEXT NOT NULL,
+  author     TEXT NOT NULL,
+  band       TEXT NOT NULL,
+  mode       TEXT NOT NULL,
+  total      INTEGER NOT NULL,
+  chapter    INTEGER NOT NULL DEFAULT 0,
+  status     TEXT NOT NULL DEFAULT 'ready',
+  color      TEXT NOT NULL DEFAULT '#2B5CA8',
+  excerpt    TEXT NOT NULL DEFAULT '',
+  question   TEXT NOT NULL DEFAULT '',
+  sort       INTEGER NOT NULL DEFAULT 0
+);
+
+-- 学段公共书库:书不属于某个孩子,孩子按年级学段自动取书
+CREATE TABLE IF NOT EXISTS reading_library (
+  id         TEXT PRIMARY KEY,
+  title      TEXT NOT NULL,
+  author     TEXT NOT NULL DEFAULT '',
+  band       TEXT NOT NULL,
+  mode       TEXT NOT NULL DEFAULT '讨论模式',
+  total      INTEGER NOT NULL DEFAULT 0,
+  status     TEXT NOT NULL DEFAULT 'pending',
+  color      TEXT NOT NULL DEFAULT '#2B5CA8',
+  excerpt    TEXT NOT NULL DEFAULT '',
+  question   TEXT NOT NULL DEFAULT '',
+  chapters   TEXT NOT NULL DEFAULT '[]',
+  sort       INTEGER NOT NULL DEFAULT 0,
+  source     TEXT NOT NULL DEFAULT 'upload',
+  created_at TEXT NOT NULL DEFAULT ''
+);
+
+-- 每个孩子在每本书上的独立进度
+CREATE TABLE IF NOT EXISTS reading_progress (
+  learner_id TEXT NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+  book_id    TEXT NOT NULL REFERENCES reading_library(id) ON DELETE CASCADE,
+  chapter    INTEGER NOT NULL DEFAULT 0,
+  status     TEXT NOT NULL DEFAULT 'reading',
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (learner_id, book_id)
+);
+
+CREATE TABLE IF NOT EXISTS standards (
+  id    TEXT PRIMARY KEY,
+  ref   TEXT NOT NULL,
+  quote TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS prep_cards (
+  learner_id   TEXT NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+  lesson_id    TEXT NOT NULL REFERENCES lessons(id) ON DELETE CASCADE,
+  card         TEXT NOT NULL,
+  status       TEXT NOT NULL DEFAULT 'draft',
+  citations    TEXT NOT NULL DEFAULT '[]',
+  note         TEXT NOT NULL DEFAULT '',
+  generated_by TEXT NOT NULL DEFAULT '',
+  generated_at TEXT NOT NULL,
+  PRIMARY KEY (learner_id, lesson_id)
+);
+
+CREATE TABLE IF NOT EXISTS qa (
+  id          TEXT PRIMARY KEY,
+  learner_id  TEXT NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+  subject     TEXT NOT NULL DEFAULT '',
+  context     TEXT NOT NULL DEFAULT '',
+  question    TEXT NOT NULL,
+  answer      TEXT NOT NULL,
+  citations   TEXT NOT NULL DEFAULT '[]',
+  created_at  TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  token      TEXT PRIMARY KEY,
+  role       TEXT NOT NULL,
+  learner_id TEXT,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS pair_codes (
+  code       TEXT PRIMARY KEY,
+  learner_id TEXT NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+  expires_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS events (
+  id         TEXT PRIMARY KEY,
+  learner_id TEXT,
+  actor      TEXT NOT NULL DEFAULT 'system',
+  type       TEXT NOT NULL,
+  payload    TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS recommended_books (
+  id       TEXT PRIMARY KEY,
+  title    TEXT NOT NULL,
+  author   TEXT NOT NULL,
+  band     TEXT NOT NULL,
+  category TEXT NOT NULL,
+  note     TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS import_jobs (
+  id         TEXT PRIMARY KEY,
+  kind       TEXT NOT NULL,
+  meta       TEXT NOT NULL DEFAULT '{}',
+  pages      TEXT NOT NULL DEFAULT '[]',
+  toc        TEXT NOT NULL DEFAULT '[]',
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS settings (
+  key   TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS ai_usage_events (
+  id                TEXT PRIMARY KEY,
+  scope             TEXT NOT NULL,              -- learner / system
+  feature           TEXT NOT NULL,              -- qa / prep / ...
+  ref_id            TEXT NOT NULL,              -- 学习者 id(或 system)
+  ref_title         TEXT NOT NULL DEFAULT '',
+  provider_id       TEXT NOT NULL DEFAULT '',
+  provider_name     TEXT NOT NULL DEFAULT '',
+  model             TEXT NOT NULL DEFAULT '',
+  prompt_tokens     INTEGER NOT NULL DEFAULT 0,
+  completion_tokens INTEGER NOT NULL DEFAULT 0,
+  duration_ms       INTEGER NOT NULL DEFAULT 0,
+  ok                INTEGER NOT NULL DEFAULT 1,
+  meta              TEXT NOT NULL DEFAULT '{}',
+  created_at        TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_questions_due ON questions(learner_id, due_at);
+CREATE INDEX IF NOT EXISTS idx_qa_learner ON qa(learner_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_events_created ON events(created_at);
+CREATE INDEX IF NOT EXISTS idx_usage_created ON ai_usage_events(created_at);
+CREATE INDEX IF NOT EXISTS idx_usage_ref ON ai_usage_events(scope, ref_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_usage_feature ON ai_usage_events(feature, created_at);
+CREATE INDEX IF NOT EXISTS idx_usage_model ON ai_usage_events(provider_id, model, created_at);
+CREATE INDEX IF NOT EXISTS idx_reading_library_band ON reading_library(band, sort);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_reading_library_title_band ON reading_library(title, band);
+CREATE INDEX IF NOT EXISTS idx_reading_progress_learner ON reading_progress(learner_id, updated_at);
+`);
+
+function hasTable(name) {
+  return !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name);
+}
+
+function hasColumn(table, column) {
+  return db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column);
+}
+
+function ensureColumn(table, column, ddl) {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all();
+  if (!cols.some((c) => c.name === column)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${ddl}`);
+  }
+}
+
+ensureColumn('reading_books', 'chapters', "TEXT NOT NULL DEFAULT '[]'");
+ensureColumn('textbooks', 'pdf_path', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('textbooks', 'source_url', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('textbooks', 'pdf_url', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('reading_library', 'file_path', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('reading_library', 'file_type', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('reading_library', 'file_name', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('learners', 'edition', "TEXT NOT NULL DEFAULT '人教版'");
+ensureColumn('learners', 'term', "TEXT NOT NULL DEFAULT '上'");
+ensureColumn('learners', 'used_date', "TEXT NOT NULL DEFAULT ''");
+
+/** 旧版把课本绑在孩子身上(books + lessons.book_id)。这里一次性迁移到公共课本库。 */
+function migrateBooksToTextbooks() {
+  if (!hasTable('books') || !hasColumn('lessons', 'book_id') || hasColumn('lessons', 'textbook_id')) return;
+  console.log('[migrate] books → textbooks');
+  const unified = new Set(['语文', '道德与法治', '思想政治', '历史']);
+  const rows = db.prepare(
+    `SELECT b.*, l.grade AS learner_grade FROM books b JOIN learners l ON l.id = b.learner_id`,
+  ).all();
+  db.exec('PRAGMA foreign_keys = OFF;');
+  db.exec('BEGIN;');
+  try {
+    const ins = db.prepare(
+      `INSERT OR IGNORE INTO textbooks(id,grade,term,subject,edition,title,version,total_lessons,toc,pages,source,status,imported_at)
+       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    );
+    for (const b of rows) {
+      const edition = unified.has(b.subject) ? '统编版' : (b.version || '人教版');
+      ins.run(b.id, b.learner_grade, '上', b.subject, edition, b.title, b.version || '',
+        b.total_lessons, b.toc, b.pages, 'migrated', 'ready', new Date().toISOString());
+    }
+    db.exec(`
+      CREATE TABLE lessons_new (
+        id TEXT PRIMARY KEY,
+        textbook_id TEXT NOT NULL REFERENCES textbooks(id) ON DELETE CASCADE,
+        unit TEXT NOT NULL, no TEXT NOT NULL, title TEXT NOT NULL,
+        page_from TEXT NOT NULL, page_to TEXT NOT NULL, seq INTEGER NOT NULL,
+        UNIQUE(textbook_id, seq)
+      );
+      INSERT INTO lessons_new(id,textbook_id,unit,no,title,page_from,page_to,seq)
+        SELECT id, book_id, unit, no, title, page_from, page_to, seq FROM lessons;
+      DROP TABLE lessons;
+      ALTER TABLE lessons_new RENAME TO lessons;
+    `);
+    db.exec('CREATE INDEX IF NOT EXISTS idx_lessons_textbook ON lessons(textbook_id, seq);');
+    db.exec('DROP TABLE books;');
+    db.exec('COMMIT;');
+    console.log(`[migrate] 完成:${rows.length} 册教材`);
+  } catch (e) {
+    db.exec('ROLLBACK;');
+    console.error('[migrate] 失败', e);
+  } finally {
+    db.exec('PRAGMA foreign_keys = ON;');
+  }
+}
+
+migrateBooksToTextbooks();
+
+/** 旧数据规范化:学期“上学期”→“上”;科目英文键→中文键;去掉科目里的 book 绑定 */
+function normalizeLearnerSettings() {
+  const map = {
+    math: '数学', chinese: '语文', english: '英语',
+    sci: '科学', moral: '道德与法治', physics: '物理',
+    chemistry: '化学', biology: '生物', history: '历史',
+    geography: '地理',
+  };
+  for (const l of db.prepare('SELECT id, term, subjects FROM learners').all()) {
+    let term = l.term;
+    if (/^上学/.test(term)) term = '上';
+    if (/^下学/.test(term)) term = '下';
+    let subs = [];
+    try { subs = JSON.parse(l.subjects || '[]'); } catch { subs = []; }
+    const seen = new Set();
+    const next = subs.map((x) => {
+      const label = map[x.key] || x.label || x.key;
+      return { key: label, label, icon: '', on: x.on !== false };
+    }).filter((x) => (seen.has(x.key) ? false : seen.add(x.key)));
+    db.prepare('UPDATE learners SET term=?, subjects=? WHERE id=?').run(term, JSON.stringify(next), l.id);
+  }
+}
+
+normalizeLearnerSettings();
+
+db.exec('CREATE INDEX IF NOT EXISTS idx_lessons_textbook ON lessons(textbook_id, seq);');
+
+export const nowIso = () => new Date().toISOString();
+export const uid = (prefix = '') =>
+  prefix + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+
+export function getSetting(key, fallback = null) {
+  const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key);
+  if (!row) return fallback;
+  try {
+    return JSON.parse(row.value);
+  } catch {
+    return row.value;
+  }
+}
+
+export function setSetting(key, value) {
+  db.prepare(
+    'INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+  ).run(key, JSON.stringify(value));
+}
+
+/**
+ * 旧版是单个 settings.model {provider,baseUrl,model,apiKey}。
+ * 新版按「供应商 → 模型清单」存 settings.llm;首次启动时把旧配置无损搬过去,
+ * 让已经填好的 Base URL / Key 不丢。旧键保留,不参与后续读写。
+ */
+function migrateLegacyModelSetting() {
+  const cur = getSetting('llm', null);
+  // 新版键已存在(哪怕是空供应商列表,也代表用户主动删空)就不再从旧键回填
+  if (cur && Array.isArray(cur.providers)) return;
+  const old = getSetting('model', null);
+  if (!old || typeof old !== 'object') return;
+  const baseUrl = String(old.baseUrl || '').trim();
+  const modelId = String(old.model || '').trim();
+  if (!baseUrl && !modelId) return;
+  const names = { deepseek: 'DeepSeek', zhipu: '智谱 GLM', qwen: '阿里通义 Qwen', custom: '自定义供应商' };
+  const id = 'prov_legacy';
+  setSetting('llm', {
+    currentId: id,
+    providers: [{
+      id,
+      presetKey: old.provider || 'custom',
+      name: names[old.provider] || old.provider || '默认供应商',
+      protocol: 'openai-completions',
+      baseUrl,
+      apiKey: String(old.apiKey || ''),
+      models: modelId ? [{ id: modelId, contextWindow: null, maxTokens: null }] : [],
+      currentModel: '',
+      headers: [],
+      enabled: true,
+      lastTest: '',
+    }],
+  });
+  db.prepare('DELETE FROM settings WHERE key = ?').run('model');
+}
+
+migrateLegacyModelSetting();
+
+/**
+ * 旧库没有「首次初始化」概念,只要已经有学习者,就视为已经完成初始化,
+ * 避免升级后突然被拦到设置密码页。全新空库保持未初始化,由 /api/setup 创建。
+ */
+function migrateLegacySetup() {
+  if (getSetting('setup_complete', null) !== null) return;
+  if (getSetting('admin_password', null)) {
+    setSetting('setup_complete', true);
+    return;
+  }
+  const row = db.prepare('SELECT COUNT(*) AS c FROM learners').get();
+  if (Number(row.c) > 0) setSetting('setup_complete', true);
+}
+
+migrateLegacySetup();
+
+/** 旧书架是「每个孩子一份」;一次性搬进学段公共书库,进度拆到 reading_progress。 */
+function migrateReadingToLibrary() {
+  if (getSetting('reading_migrated_v1', false)) return;
+  if (!hasTable('reading_books')) {
+    setSetting('reading_migrated_v1', true);
+    return;
+  }
+  const rows = db.prepare('SELECT * FROM reading_books ORDER BY learner_id, sort, title').all();
+  if (!rows.length) {
+    setSetting('reading_migrated_v1', true);
+    return;
+  }
+  console.log(`[migrate] reading_books → reading_library (${rows.length} 条)`);
+  const byTitle = new Map();
+  try {
+    db.exec('BEGIN');
+    for (const r of rows) {
+      const key = `${r.title}|${r.band}`;
+      let bookId = byTitle.get(key);
+      if (!bookId) {
+        const existing = db.prepare('SELECT id FROM reading_library WHERE title=? AND band=?').get(r.title, r.band);
+        if (existing) {
+          bookId = existing.id;
+        } else {
+          bookId = uid('rl_');
+          db.prepare(
+            `INSERT INTO reading_library(id,title,author,band,mode,total,status,color,excerpt,question,chapters,sort,source,created_at)
+             VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+          ).run(
+            bookId, r.title, r.author || '', r.band, r.mode || '讨论模式',
+            Number(r.total) || 0, r.status || 'pending', r.color || '#2B5CA8',
+            r.excerpt || '', r.question || '', r.chapters || '[]', Number(r.sort) || 0,
+            'migrated', new Date().toISOString(),
+          );
+        }
+        byTitle.set(key, bookId);
+      } else if (r.status === 'ready') {
+        db.prepare("UPDATE reading_library SET status='ready' WHERE id=?").run(bookId);
+      }
+      if (r.learner_id) {
+        const total = Number(r.total) || 0;
+        const chapter = Math.max(0, Math.min(total, Number(r.chapter) || 0));
+        db.prepare(
+          `INSERT INTO reading_progress(learner_id,book_id,chapter,status,updated_at)
+           VALUES(?,?,?,?,?)
+           ON CONFLICT(learner_id,book_id) DO UPDATE SET
+             chapter=MAX(chapter, excluded.chapter), updated_at=excluded.updated_at`,
+        ).run(r.learner_id, bookId, chapter, total > 0 && chapter >= total ? 'done' : 'reading', new Date().toISOString());
+      }
+    }
+    db.exec('COMMIT');
+    setSetting('reading_migrated_v1', true);
+  } catch (e) {
+    try { db.exec('ROLLBACK'); } catch { /* ignore */ }
+    console.error('[migrate] 课外书迁移失败', e);
+  }
+}
+
+migrateReadingToLibrary();
+
+export function logEvent({ learnerId = null, actor = 'system', type, payload = {} }) {
+  db.prepare(
+    'INSERT INTO events(id, learner_id, actor, type, payload, created_at) VALUES(?,?,?,?,?,?)',
+  ).run(uid('ev_'), learnerId, actor, type, JSON.stringify(payload), nowIso());
+}
+
+export function isSeeded() {
+  const row = db.prepare('SELECT COUNT(*) AS c FROM learners').get();
+  return Number(row.c) > 0;
+}
+
+export const paths = {
+  ROOT,
+  DATA_DIR,
+  DB_PATH,
+  BOOKS_DIR: path.join(DATA_DIR, 'books'),
+  READING_DIR: path.join(DATA_DIR, 'reading'),
+  IMPORTS_DIR: path.join(DATA_DIR, 'imports'),
+};

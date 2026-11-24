@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-zcode-design>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>家庭 AI 学习台 · 使用场景 Demo(S1-S5 全场景)</title>
+<script>
+(function(){try{var t=localStorage.getItem('lamp-theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){}})();
+</script>
+<style>
+  :root{
+    --paper:#F5F6F0; --card:#FFFFFF; --ink:#1F2A37; --ink2:#5C6672;
+    --rule:#DDE0D3; --pen:#2B5CA8; --pen-deep:#1F3F72; --pen-tint:#EDF1F8;
+    --mark:#BF4030; --mark-tint:#FBEFEA; --ok:#33705A; --ok-tint:#EBF3EE;
+    --warn:#96731A; --warn-tint:#F9F4E4;
+    --grid:rgba(43,92,168,.05); --code-bg:#EFEFE7;
+    --serif:"Noto Serif SC","Songti SC","STSong","SimSun",serif;
+    --sans:"PingFang SC","Hiragino Sans GB","Noto Sans SC","Microsoft YaHei",-apple-system,"Segoe UI",sans-serif;
+    --mono:"SF Mono","Menlo","Consolas","Liberation Mono",monospace;
+    color-scheme:light;
+  }
+  html[data-theme="dark"]{
+    --paper:#12161C; --card:#1A2029; --ink:#E3E8F0; --ink2:#94A1B2;
+    --rule:#2A3441; --pen:#6E9CDD; --pen-deep:#9CBEF0; --pen-tint:#1C2736;
+    --mark:#E26852; --mark-tint:#2C1E1B; --ok:#57A385; --ok-tint:#152620;
+    --warn:#C79B3A; --warn-tint:#292213;
+    --grid:rgba(110,156,221,.06); --code-bg:#10151B;
+    color-scheme:dark;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  @media (prefers-reduced-motion:reduce){ html{scroll-behavior:auto} *{transition:none!important;animation:none!important} }
+  body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:16px;line-height:1.8;-webkit-font-smoothing:antialiased}
+  a{color:var(--pen-deep)}
+  a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--pen);outline-offset:3px;border-radius:2px}
+  #themeBtn{position:fixed;top:14px;right:16px;z-index:61;width:38px;height:38px;border-radius:50%;border:1.5px solid var(--rule);background:var(--card);color:var(--ink);cursor:pointer;font-size:1rem;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.08)}
+
+  /* 封面 */
+  .cover{position:relative;overflow:hidden;border-bottom:1px solid var(--rule);
+    background:repeating-linear-gradient(0deg,transparent 0 27px,var(--grid) 27px 28px),
+      repeating-linear-gradient(90deg,transparent 0 27px,var(--grid) 27px 28px),var(--card)}
+  .cover-inner{max-width:1080px;margin:0 auto;padding:56px 28px 34px}
+  .doc-tag{display:inline-block;font-family:var(--serif);font-size:.85rem;letter-spacing:.35em;color:var(--pen-deep);border:1px solid var(--pen);padding:2px 14px 2px 17px;border-radius:2px}
+  .cover h1{font-family:var(--serif);font-weight:700;font-size:clamp(1.8rem,4vw,2.6rem);margin:.5em 0 .15em;letter-spacing:.02em}
+  .cover .subtitle{color:var(--ink2);margin:0 0 22px}
+  .seal{position:absolute;top:48px;right:32px;transform:rotate(-7deg);border:3px solid var(--mark);border-radius:6px;color:var(--mark);padding:9px 16px;text-align:center;opacity:.88;user-select:none}
+  .seal b{display:block;font-family:var(--serif);font-size:1.2rem;letter-spacing:.14em}
+  .seal span{display:block;font-size:.7rem;letter-spacing:.22em;margin-top:2px}
+
+  /* 场景导航 */
+  .scene-nav{max-width:1080px;margin:0 auto;padding:18px 28px 6px;display:flex;flex-wrap:wrap;gap:8px}
+  .scene-nav a{display:flex;align-items:center;gap:7px;padding:8px 14px;border:1px solid var(--rule);border-radius:24px;background:var(--card);color:var(--ink);text-decoration:none;font-size:.88rem;font-weight:600}
+  .scene-nav a b{width:22px;height:22px;border-radius:50%;background:var(--pen);color:#fff;display:flex;align-items:center;justify-content:center;font-size:.72rem}
+  .scene-nav a.alt b{background:var(--ok)}
+  .scene-nav a:hover{border-color:var(--pen)}
+
+  /* 布局 */
+  .wrap{max-width:1080px;margin:0 auto;padding:10px 28px 60px}
+  .scene{margin:44px 0 0;padding-top:6px}
+  .scene-head{display:flex;align-items:baseline;gap:14px;margin:14px 0 6px}
+  .scene-head b{font-family:var(--serif);font-size:1.4rem;color:var(--ink)}
+  .scene-head .who{font-size:.75rem;font-weight:600;letter-spacing:.12em;border:1.5px solid currentColor;border-radius:4px;padding:2px 10px;color:var(--pen-deep)}
+  .scene-head .who.kid{color:var(--ok)}
+  .scene-desc{color:var(--ink2);font-size:.94rem;margin:4px 0 14px}
+  .proto-stage{background:var(--paper);border:1px solid var(--rule);border-radius:10px;padding:20px 16px 16px;margin:12px 0;overflow-x:auto}
+  .proto-row{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
+  .browser-frame{border:1px solid var(--rule);border-radius:12px;overflow:hidden;background:var(--card);box-shadow:0 8px 24px rgba(0,0,0,.07)}
+  .browser-bar{display:flex;align-items:center;gap:8px;background:var(--code-bg);border-bottom:1px solid var(--rule);padding:8px 12px}
+  .browser-bar .dots{display:flex;gap:5px}
+  .browser-bar .dots i{width:9px;height:9px;border-radius:50%}
+  .browser-bar .dots i:nth-child(1){background:#E26852}.browser-bar .dots i:nth-child(2){background:#D9A521}.browser-bar .dots i:nth-child(3){background:#57A385}
+  .browser-bar .url{flex:1;background:var(--card);border:1px solid var(--rule);border-radius:5px;font-family:var(--mono);font-size:.7rem;color:var(--ink2);padding:3px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .phone-frame{width:300px;border:2.5px solid var(--ink2);border-radius:26px;overflow:hidden;background:var(--card);box-shadow:0 8px 24px rgba(0,0,0,.07)}
+  .phone-notch{height:20px;background:var(--code-bg);display:flex;justify-content:center;align-items:flex-end;padding-bottom:4px}
+  .phone-notch i{display:block;width:70px;height:5px;border-radius:3px;background:var(--rule)}
+  .scene-note{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+  .kchip{background:var(--card);border:1px solid var(--rule);border-radius:6px;padding:8px 12px;font-size:.8rem;color:var(--ink2);flex:1;min-width:180px}
+  .kchip b{color:var(--pen-deep);display:block;font-size:.8rem;margin-bottom:2px}
+
+  /* ---------- 原型 UI(.p) ---------- */
+  .p{font-family:var(--sans);font-size:13px;line-height:1.6;color:var(--ink);background:var(--paper);text-align:left}
+  .p .p-top{display:flex;align-items:center;gap:12px;background:var(--card);border-bottom:1px solid var(--rule);padding:10px 16px}
+  .p .p-logo{font-family:var(--serif);font-weight:700;font-size:14px;color:var(--pen-deep);display:flex;align-items:center;gap:6px}
+  .p .p-logo i{width:18px;height:18px;border-radius:5px;background:linear-gradient(135deg,var(--pen) 55%,var(--mark) 55%)}
+  .p .p-user{font-size:11px;color:var(--ink2);display:flex;align-items:center;gap:6px}
+  .p .p-ava{width:22px;height:22px;border-radius:50%;background:var(--pen);color:#fff;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700}
+  .p .p-ava.g{background:var(--ok)}
+  .p .p-body{padding:14px 16px 18px}
+  .p .p-h{font-family:var(--serif);font-weight:700;font-size:15px;margin:2px 0 10px}
+  .p .panel{background:var(--card);border:1px solid var(--rule);border-radius:8px;padding:12px 14px;margin-bottom:10px}
+  .p .panel h4{margin:0 0 8px;font-size:12.5px;font-family:var(--serif);display:flex;align-items:center;justify-content:space-between}
+  .p .panel h4 .more{font-size:10.5px;color:var(--pen-deep);font-weight:400;font-family:var(--sans)}
+  .p .row{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px dashed var(--rule);font-size:12px}
+  .p .row:first-of-type{border-top:none}
+  .p .grow{flex:1}
+  .p .t1{font-weight:600;font-size:12px}
+  .p .t2{font-size:10.5px;color:var(--ink2)}
+  .p .pill{font-size:10px;border-radius:10px;padding:1px 8px;font-weight:600}
+  .p .pill.ok{background:var(--ok-tint);color:var(--ok)}
+  .p .pill.pen{background:var(--pen-tint);color:var(--pen-deep)}
+  .p .pill.warn{background:var(--warn-tint);color:var(--warn)}
+  .p .pill.mark{background:var(--mark-tint);color:var(--mark)}
+  .p .btn{display:inline-block;border:none;border-radius:6px;padding:5px 12px;font-size:11.5px;font-weight:600;cursor:pointer;font-family:inherit}
+  .p .btn.pri{background:var(--pen);color:#fff}
+  .p .btn.okb{background:var(--ok);color:#fff}
+  .p .btn.ghost{background:none;border:1px solid var(--rule);color:var(--ink2)}
+  .p .meter{height:6px;border-radius:4px;background:var(--pen-tint);overflow:hidden;flex:1}
+  .p .meter i{display:block;height:100%;background:var(--pen);transition:width .3s}
+  .p .meter i.g{background:var(--ok)}.p .meter i.y{background:#D9A521}
+  .p .stars{color:#D9A521;font-size:11px;letter-spacing:2px}
+  /* S1 导入向导 */
+  .p .chips{display:flex;flex-wrap:wrap;gap:6px}
+  .p .chips button{border:1.5px solid var(--rule);background:var(--card);border-radius:16px;padding:4px 12px;font-size:11.5px;cursor:pointer;font-family:inherit;color:var(--ink)}
+  .p .chips button.sel{border-color:var(--pen);background:var(--pen-tint);color:var(--pen-deep);font-weight:700}
+  .p .chips button.sel.g{border-color:var(--ok);background:var(--ok-tint);color:var(--ok)}
+  .p .steps{display:flex;gap:4px;margin:12px 0}
+  .p .step{flex:1;text-align:center;font-size:10px;color:var(--ink2);position:relative;padding-top:16px}
+  .p .step::before{content:"";position:absolute;top:3px;left:50%;transform:translateX(-50%);width:11px;height:11px;border-radius:50%;border:2px solid var(--rule);background:var(--card)}
+  .p .step::after{content:"";position:absolute;top:8px;right:-50%;width:100%;height:2px;background:var(--rule)}
+  .p .step:last-child::after{display:none}
+  .p .step.done::before{background:var(--ok);border-color:var(--ok)}
+  .p .step.done{color:var(--ok);font-weight:600}
+  .p .step.done::after{background:var(--ok)}
+  .p .step.doing::before{border-color:var(--pen);background:var(--pen-tint)}
+  .p .step.doing{color:var(--pen-deep);font-weight:600}
+  .p .import-log{font-family:var(--mono);font-size:10px;color:var(--ink2);background:var(--code-bg);border:1px solid var(--rule);border-radius:6px;padding:8px 10px;line-height:1.9;display:none}
+  .p .import-log.show{display:block}
+  /* S2 目录树 + 讲解 */
+  .p .duo{display:grid;grid-template-columns:200px 1fr;gap:10px;align-items:start}
+  .p .toc{background:var(--card);border:1px solid var(--rule);border-radius:8px;padding:10px 12px;font-size:11.5px}
+  .p .toc .u{margin:4px 0}
+  .p .toc .u>b{display:block;color:var(--ink);font-size:11.5px;cursor:pointer}
+  .p .toc .l{display:block;padding:3px 0 3px 14px;color:var(--ink2);text-decoration:none;border-radius:4px;cursor:pointer}
+  .p .toc .l:hover{color:var(--ink)}
+  .p .toc .l.cur{background:var(--pen-tint);color:var(--pen-deep);font-weight:700}
+  .p .toc .l::before{content:"·";margin-right:4px;color:var(--pen)}
+  .p .pg{background:var(--card);border:1px solid var(--rule);border-radius:8px;padding:0;overflow:hidden}
+  .p .pg .pg-head{background:var(--ink);color:#F5F6F0;font-size:10.5px;padding:5px 12px;font-family:var(--serif);letter-spacing:.05em}
+  html[data-theme="dark"] .p .pg .pg-head{background:#0d1117}
+  .p .pg .pg-body{padding:12px 14px;font-family:var(--serif);font-size:12.5px;line-height:2}
+  .p .pg .pg-body .py{color:var(--pen-deep);font-size:10px;font-family:var(--mono);float:right}
+  .p .ai{background:var(--pen-tint);border:1px solid var(--rule);border-left:3px solid var(--pen);border-radius:0 8px 8px 0;padding:10px 12px;font-size:12px;margin-top:10px}
+  .p .ai b{color:var(--pen-deep)}
+  .p .ai .cite{font-size:9.5px;color:var(--pen-deep);font-family:var(--mono);background:var(--card);border-radius:3px;padding:0 5px;margin-left:4px}
+  /* S3 向导 */
+  .p .wiz{display:flex;gap:10px;align-items:stretch;flex-wrap:wrap}
+  .p .wiz .wcol{flex:1 1 200px;min-width:200px}
+  .p .drop{border:2px dashed var(--pen);border-radius:10px;padding:22px 14px;text-align:center;color:var(--pen-deep);font-size:12px;background:var(--pen-tint)}
+  .p .drop b{display:block;font-size:22px;margin-bottom:4px}
+  .p .wizarrow{align-self:center;color:var(--mark);font-weight:700;font-size:16px}
+  /* S4 书单 */
+  .p .books{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+  .p .book{background:var(--card);border:1px solid var(--rule);border-radius:8px;padding:10px;cursor:pointer;font-family:inherit;text-align:left;color:var(--ink)}
+  .p .book.sel{border-color:var(--ok);box-shadow:0 0 0 1.5px var(--ok)}
+  .p .book .cov{height:64px;border-radius:5px;margin-bottom:8px;display:flex;align-items:center;justify-content:center;font-family:var(--serif);font-size:12px;color:#fff;text-align:center;padding:4px;line-height:1.4}
+  .p .book .t1{font-size:11.5px}
+  .p .book .t2{font-size:9.5px;color:var(--ink2)}
+  .p .book .badge{font-size:9px;border-radius:8px;padding:1px 7px;display:inline-block;margin-top:4px}
+  /* S5 手机 */
+  .p .kid{background:linear-gradient(180deg,var(--pen-tint) 0%,var(--paper) 120px)}
+  .p .kid-hi{padding:16px 16px 6px;display:flex;align-items:center;gap:10px}
+  .p .kid-hi .p-ava{width:38px;height:38px;font-size:15px;background:var(--ok)}
+  .p .kid-hi .hi b{display:block;font-family:var(--serif);font-size:15px}
+  .p .kid-hi .hi span{font-size:10.5px;color:var(--ink2)}
+  .p .task{background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:11px 13px;margin:9px 13px;display:flex;align-items:center;gap:11px}
+  .p .task .ic{width:32px;height:32px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:15px;flex:none;background:var(--pen-tint)}
+  .p .task .ic.g{background:var(--ok-tint)}.p .task .ic.y{background:var(--warn-tint)}
+  .p .task .tx{flex:1}
+  .p .task .tx b{display:block;font-size:12px}
+  .p .task .tx span{font-size:10px;color:var(--ink2)}
+  .p .tabbar{display:flex;background:var(--card);border-top:1px solid var(--rule);padding:6px 0 8px}
+  .p .tabbar button{flex:1;border:none;background:none;font-size:9.5px;color:var(--ink2);cursor:pointer;font-family:inherit}
+  .p .tabbar button b{display:block;font-size:14px}
+  .p .tabbar button.on{color:var(--pen-deep);font-weight:700}
+  .p .tl{position:relative;margin:6px 14px 10px;padding-left:18px}
+  .p .tl::before{content:"";position:absolute;left:5px;top:8px;bottom:8px;width:2px;background:var(--rule)}
+  .p .tl .task{margin:0 0 8px;position:relative}
+  .p .tl .task::before{content:"";position:absolute;left:-18px;top:16px;width:9px;height:9px;border-radius:50%;background:var(--pen);border:2px solid var(--card)}
+  .p .tl .task.g::before{background:var(--ok)}
+  .p .tl .task.y::before{background:#D9A521}
+
+  .p .mode-demo{background:var(--ok-tint);border:1px dashed var(--ok);border-radius:8px;padding:10px 12px;font-size:12px;margin-top:8px;color:var(--ink)}
+
+  footer{border-top:1px solid var(--rule);margin-top:56px;padding:24px 28px 40px;color:var(--ink2);font-size:.85rem;text-align:center}
+  @media (max-width:900px){
+    .wrap,.cover-inner,.scene-nav{padding-left:20px;padding-right:20px}
+    .p .duo{grid-template-columns:1fr}
+    .p .books{grid-template-columns:repeat(2,1fr)}
+    .seal{position:static;display:inline-block;margin:6px 0 16px;transform:rotate(-3deg)}
+    .p .wizarrow{display:none}
+  }
+  @media print{ #themeBtn{display:none} body{background:#fff} }
+</style>
+</head>
+<body>
+<button id="themeBtn" title="切换明暗模式" aria-label="切换明暗模式">☾</button>
+
+<header class="cover">
+  <div class="cover-inner">
+    <span class="doc-tag">使用场景 Demo</span>
+    <div class="seal"><b>全场景演示</b><span>课本 · 拓展 · 课外书 · 一天</span></div>
+    <h1>家庭 AI 学习台 · 场景演示</h1>
+    <p class="subtitle">课本管道与课程清单的五个使用场景 —— 全部为可交互原型,跟随 ☾ 明暗模式。配套文档:《家庭AI家教部署方案书》第十二节。</p>
+  </div>
+</header>
+
+<nav class="scene-nav" aria-label="场景导航">
+  <a href="#s1"><b>1</b>教材一键到位 <small>管理员</small></a>
+  <a href="#s2"><b>2</b>按课本目录讲解 <small>学习者</small></a>
+  <a href="#s3"><b>3</b>专项材料动态计入 <small>管理员</small></a>
+  <a href="#s4" class="alt"><b>4</b>课外阅读书单与讲解 <small>孩子</small></a>
+  <a href="#s5" class="alt"><b>5</b>孩子的一天 <small>孩子</small></a>
+</nav>
+
+<div class="wrap">
+
+  <!-- ============ S1 ============ -->
+  <section class="scene" id="s1">
+    <div class="scene-head"><b>S1 · 教材一键到位</b><span class="who">管理员</span></div>
+    <p class="scene-desc">管理员指定「学段 → 年级 → 学期 → 科目 → 版本」,点击开始:自动从国家中小学智慧教育平台等渠道获取教材 → 解析 → 提取目录 → 生成掌握路径 → 计入课程清单。管道不可用时可用上传兜底。</p>
+    <div class="proto-stage">
+      <div class="browser-frame" style="max-width:960px">
+        <div class="browser-bar"><div class="dots"><i></i><i></i><i></i></div><span class="url">xiaodeng.lan:8089/admin — 内容管道 · 教材导入(管理员)</span></div>
+        <div class="p">
+          <div class="p-top"><span class="p-logo"><i></i>小灯学习台</span><div class="grow"></div><span class="p-user"><span class="p-ava">爸</span>家长 · 管理员</span></div>
+          <div class="p-body">
+            <div class="p-h">教材导入向导</div>
+            <div class="panel">
+              <h4>学段 / 年级</h4>
+              <div class="chips" id="gchips">
+                <button>小学一年级</button><button>小学二年级</button><button>小学三年级</button><button>小学四年级</button><button class="sel">小学五年级</button><button>小学六年级</button><button>初中一年级</button><button>初中二年级</button><button>初中三年级</button><button>高一</button><button>高二</button><button>高三</button>
+              </div>
+              <h4 style="margin-top:12px">学期 · 科目 · 版本</h4>
+              <div class="chips">
+                <button class="sel">上学期</button><button>下学期</button>
+              </div>
+              <div class="chips" style="margin-top:6px">
+                <button class="sel g">数学</button><button>语文</button><button>英语</button><button>科学</button><button>道德与法治</button><button>物理</button><button>化学</button>
+              </div>
+              <div class="chips" style="margin-top:6px">
+                <button class="sel">人教版</button><button>统编版</button><button>北师大版</button><button>苏教版</button>
+              </div>
+            </div>
+            <div class="panel">
+              <h4>导入管道 <span class="more" id="pipeState">待开始</span></h4>
+              <div class="steps" id="psteps">
+                <div class="step" data-s="1">获取教材<br><span class="mono" style="font-size:9px">smartedu / 上传</span></div>
+                <div class="step" data-s="2">解析<br><span class="mono" style="font-size:9px">MinerU · 108页</span></div>
+                <div class="step" data-s="3">目录化<br><span class="mono" style="font-size:9px">8单元38课时</span></div>
+                <div class="step" data-s="4">掌握路径<br><span class="mono" style="font-size:9px">知识点图谱</span></div>
+                <div class="step" data-s="5">入清单<br><span class="mono" style="font-size:9px">待家长抽查</span></div>
+              </div>
+              <div class="meter" style="margin:4px 0 8px"><i id="pbar" style="width:0%"></i></div>
+              <div class="import-log" id="plog">
+                <div>09:41:02 fetch smartedu://G5/math/上/人教版 → OK(108 页, source: tchMaterial)</div>
+                <div>09:41:48 parse MinerU · 108/108 页完成 · 检出插图 41 张</div>
+                <div>09:42:10 toc 提取:8 单元 38 课时 · 页码锚点校验通过</div>
+                <div>09:42:35 mastery_path 生成:72 个知识点 · 先修关系 84 条</div>
+                <div>09:42:36 入清单 G5-上-数学 → <b>待家长抽查目录后对孩子可见</b></div>
+              </div>
+              <div style="margin-top:10px;display:flex;gap:8px;align-items:center">
+                <button class="btn pri" id="pstart">▶ 开始自动导入</button>
+                <button class="btn ghost">改用管理员上传</button>
+                <span class="t2">教材仅存本机、仅供本家庭使用</span>
+              </div>
+            </div>
+            <div class="panel">
+              <h4>课程清单 · 五年级上学期 <a class="more" href="#s2">去目录讲解 →</a></h4>
+              <div class="row"><div class="grow"><div class="t1">数学 · 人教版上册</div><div class="t2">8 单元 · 38 课时 · 掌握路径 72 知识点</div></div><span class="pill ok">可用</span></div>
+              <div class="row"><div class="grow"><div class="t1">语文 · 统编版上册</div><div class="t2">8 单元 · 27 课 · 课外联读 6 篇</div></div><span class="pill ok">可用</span></div>
+              <div class="row" id="newrow" style="display:none;background:var(--ok-tint)"><div class="grow"><div class="t1">英语 · 人教版上册</div><div class="t2">6 单元 · 24 课时 · 刚刚导入</div></div><span class="pill warn">待家长抽查</span></div>
+              <div class="row"><div class="grow"><div class="t1">拓展 · 《举一反三》五年级</div><div class="t2">12 讲 · 挂载数学(见场景 S3)</div></div><span class="pill pen">拓展</span></div>
+              <div class="row"><div class="grow"><div class="t1">课外阅读 · 5-6 年级段</div><div class="t2">书单 300 种按段过滤 · 已到书 3 本(见场景 S4)</div></div><span class="pill pen">课外</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="scene-note">
+        <div class="kchip"><b>自动 ≠ 黑箱</b>每一步产物可查(日志、目录树、页码锚点),家长抽查"可用"后才对孩子可见。</div>
+        <div class="kchip"><b>格式通吃</b>PDF / Word / 扫描图片 / ZIP 走同一解析管道;失败单文件剔除,不阻塞整册。</div>
+        <div class="kchip"><b>兜底可用</b>渠道接口变动或版权收紧时,"管理员上传"走完全相同的目录化流程。</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ S2 ============ -->
+  <section class="scene" id="s2">
+    <div class="scene-head"><b>S2 · 按课本目录讲解</b><span class="who">学习者</span></div>
+    <p class="scene-desc">孩子打开"我的课本",看到目录树,点开今天要学的课:左侧课本原文(页码可回溯),右侧 AI 逐段讲解与追问 —— 讲清了才算掌握,错题自动进复习。</p>
+    <div class="proto-stage">
+      <div class="browser-frame" style="max-width:960px">
+        <div class="browser-bar"><div class="dots"><i></i><i></i><i></i></div><span class="url">xiaodeng.lan:8089 — 我的课本 · 五年级上 数学(人教版)</span></div>
+        <div class="p">
+          <div class="p-top"><span class="p-logo"><i></i>小灯学习台</span><div class="grow"></div><span class="p-user"><span class="p-ava g">雨</span>小雨 · 五年级</span></div>
+          <div class="p-body">
+            <div class="p-h">第 1 单元 小数乘法 · 第 1 课 小数乘整数 <span class="stars" style="float:right">★★☆</span></div>
+            <div class="duo">
+              <div class="toc" id="toc">
+                <div class="u"><b>1 小数乘法 ▾</b>
+                  <a class="l cur">1 小数乘整数 · P2-5</a>
+                  <a class="l">2 小数乘小数 · P6-8</a>
+                  <a class="l">3 积的近似数 · P10-11</a>
+                </div>
+                <div class="u"><b>2 位置 ▸</b></div>
+                <div class="u"><b>3 小数除法 ▸</b></div>
+                <div class="u"><b>4 可能性 ▸</b></div>
+                <div class="u"><b>5 简易方程 ▸</b></div>
+                <div class="u"><b>6 多边形的面积 ▸</b></div>
+                <div class="u"><b>7 数学广角——植树问题 ▸</b></div>
+                <div class="u"><b>8 总复习 ▸</b></div>
+              </div>
+              <div>
+                <div class="pg">
+                  <div class="pg-head">课本 P3 · 第 1 课 小数乘整数(例 2)<span class="py" style="float:right;color:#9aa7b5">人教版 · 电子教材</span></div>
+                  <div class="pg-body">
+                    <span class="py">P3</span>
+                    例 2:一个风筝 3.5 元,买 3 个这样的风筝要多少钱?
+                    <br>算式:3.5 × 3 = ?
+                    <br>想:3.5 元 = 35 角,35 角 × 3 = 105 角 = 10.5 元
+                  </div>
+                </div>
+                <div class="ai">
+                  <b>老师讲解</b> <span class="cite">引用:课本 P3 例 2</span><br>
+                  先别急着算 —— 你发现 3.5 不是整数了吗?课本给了个聪明的办法:把「元」换成「角」,小数就变成了整数 35。那 <b>3.5 × 3</b> 就变成了 <b>35 × 3</b>。<br>
+                  <b>🤔 追问:</b>那换回来的时候,小数点应该点在哪里?提示:角变元,除以几?
+                  <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">
+                    <button class="btn pri">我想通了,考我一题</button>
+                    <button class="btn ghost">讲解竖式写法</button>
+                    <button class="btn ghost">出 3 道变式题</button>
+                    <button class="btn ghost">我讲给老师听(费曼)</button>
+                  </div>
+                </div>
+                <div class="row" style="padding:10px 2px 0"><span class="pill pen">今日课本任务 1/2</span><div class="grow t2">讲解记录已存档,家长可在管理台查看掌握度证据</div><button class="btn okb">本课学完,打卡 ✓</button></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="scene-note">
+        <div class="kchip"><b>引用到页码</b>每句讲解可回溯课本原文页;幻觉有出处可查。</div>
+        <div class="kchip"><b>费曼过关</b>"我讲给老师听"通过才点亮掌握度星星,不给答案只给追问。</div>
+        <div class="kchip"><b>目录即路径</b>目录树来自课本真实目录,进度按课时累计,家长可抽查。</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ S3 ============ -->
+  <section class="scene" id="s3">
+    <div class="scene-head"><b>S3 · 专项材料动态计入清单</b><span class="who">管理员</span></div>
+    <p class="scene-desc">任何书 / 教程 / 讲义,拖进来:自动解析 → 识别目录 → 选择挂载点(计入哪个年级科目、什么类型)→ 入清单。之后它参与该科目的掌握路径与复习排期,不再散落。</p>
+    <div class="proto-stage">
+      <div class="browser-frame" style="max-width:960px">
+        <div class="browser-bar"><div class="dots"><i></i><i></i><i></i></div><span class="url">xiaodeng.lan:8089/admin — 内容管道 · 快速导入</span></div>
+        <div class="p">
+          <div class="p-top"><span class="p-logo"><i></i>小灯学习台</span><div class="grow"></div><span class="p-user"><span class="p-ava">爸</span>家长 · 管理员</span></div>
+          <div class="p-body">
+            <div class="p-h">快速导入向导(三步)</div>
+            <div class="wiz">
+              <div class="wcol">
+                <div class="panel"><h4>① 放入文件</h4><div class="drop"><b>📄</b>《举一反三 · 五年级数学》.pdf<br><span class="t2">已选择 · 34 页</span></div><div class="t2" style="margin-top:6px">支持 PDF / Word / 扫描图片 / ZIP</div></div>
+              </div>
+              <div class="wizarrow">→</div>
+              <div class="wcol">
+                <div class="panel"><h4>② 自动识别</h4>
+                  <div class="row"><span class="pill ok">解析</span><div class="grow t1">34 页 · 12 个目录项 · 插图 18 张</div></div>
+                  <div class="row"><span class="pill ok">目录</span><div class="grow t1">第 3 讲 定义新运算 · P18-23</div></div>
+                  <div class="row"><span class="pill ok">题目</span><div class="grow t1">检出练习 24 题 → 可入题库</div></div>
+                </div>
+              </div>
+              <div class="wizarrow">→</div>
+              <div class="wcol">
+                <div class="panel"><h4>③ 挂载到课程清单</h4>
+                  <div class="row"><span class="grow t2">计入</span><b class="t1">G5-上 · 数学</b></div>
+                  <div class="row"><span class="grow t2">类型</span><b class="t1">拓展专项(奥数)</b></div>
+                  <div class="row"><span class="grow t2">可见性</span><b class="t1">抽查后可见</b></div>
+                  <button class="btn okb" style="margin-top:8px" id="mountBtn">✓ 确认入清单</button>
+                </div>
+              </div>
+            </div>
+            <div class="panel">
+              <h4>入清单结果 <span class="more" id="mountState">已挂载 · 09:50</span></h4>
+              <div class="row"><span class="pill pen">拓展</span><div class="grow"><div class="t1">《举一反三》五年级 · 12 讲</div><div class="t2">孩子端数学工作区出现「拓展专项」入口,第 3 讲已排入周日 16:30</div></div><span class="pill ok">已生效</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="scene-note">
+        <div class="kchip"><b>同一管道</b>与教材共用解析 / 目录化流程,只是挂载点由管理员选。</div>
+        <div class="kchip"><b>清单可追溯</b>每份材料有来源、类型(拓展/预习/复习)、入清单时间,随时摘除。</div>
+        <div class="kchip"><b>孩子视角</b>只看到"拓展专项"入口与排好的任务,不接触文件管理。</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ S4 ============ -->
+  <section class="scene" id="s4">
+    <div class="scene-head"><b>S4 · 课外阅读书单与讲解</b><span class="who kid">孩子 / 管理员</span></div>
+    <p class="scene-desc">书单底表来自教育部《中小学生阅读指导目录(2020年版)》300 种(小学 110 / 初中 100 / 高中 90)。管理员一键导入底表,按学段过滤;书从三种渠道到位:公有领域自动下载、已购书上传、在线阅读链接。<strong>同一本书,不同年级的讲法完全不同</strong> —— 点书卡试试。</p>
+    <div class="proto-stage">
+      <div class="browser-frame" style="max-width:960px">
+        <div class="browser-bar"><div class="dots"><i></i><i></i><i></i></div><span class="url">xiaodeng.lan:8089 — 我的书架 · 课外阅读(5-6 年级段)</span></div>
+        <div class="p">
+          <div class="p-top"><span class="p-logo"><i></i>小灯学习台</span><div class="grow"></div><span class="p-user"><span class="p-ava g">雨</span>小雨 · 五年级</span></div>
+          <div class="p-body">
+            <div class="p-h">我的书单 <span class="t2" style="font-weight:400">· 依据:教育部《中小学生阅读指导目录(2020年版)》· 本段共 110 种,已到书 3 本</span></div>
+            <div class="chips" style="margin-bottom:10px">
+              <button>1-2 年级</button><button>3-4 年级</button><button class="sel">5-6 年级</button><button>初中</button><button>高中</button>
+            </div>
+            <div class="books" id="books">
+              <button class="book sel" data-book="prince"><div class="cov" style="background:#2B5CA8">小王子<br>圣埃克苏佩里</div><div class="t1">《小王子》</div><div class="t2">文学 · 5-6 年级</div><span class="badge pill ok">已自动下载</span></button>
+              <button class="book" data-book="hulan"><div class="cov" style="background:#33705A">呼兰河传<br>萧红</div><div class="t1">《呼兰河传》</div><div class="t2">文学 · 5-6 年级</div><span class="badge pill warn">待管理员上传</span></button>
+              <button class="book" data-book="insect"><div class="cov" style="background:#96731A">昆虫记<br>法布尔</div><div class="t1">《昆虫记》</div><div class="t2">自然科学 · 5-6 年级</div><span class="badge pill ok">已上传 · 243 页</span></button>
+              <button class="book" data-book="spring"><div class="cov" style="background:#BF4030">寂静的春天<br>蕾切尔·卡森</div><div class="t1">《寂静的春天》</div><div class="t2">自然科学 · 5-6 年级</div><span class="badge pill pen">在线阅读链接</span></button>
+            </div>
+            <div class="panel" style="margin-top:10px">
+              <h4>《小王子》· 讲解模式 <span class="more">来源:维基文库(公有领域)</span></h4>
+              <div class="chips" id="modes">
+                <button data-m="12">1-2 年级 · 讲述</button><button data-m="34">3-4 年级 · 复述</button><button class="sel" data-m="56">5-6 年级 · 讨论</button><button data-m="ch1">初中 · 主题</button><button data-m="hs">高中 · 思辨</button>
+              </div>
+              <div class="mode-demo" id="modeDemo">📖 <b>讨论模式:</b>"小王子为什么要离开他的星球?玫瑰和他,谁更舍不得谁? —— 先说说你的想法,我们再对照第 9 章原文。"<br><span class="t2">读完这一章,写 100 字读后感,AI 只点评结构、不代笔;好词好句自动进摘抄本。</span></div>
+              <div class="row" style="padding:10px 2px 0"><span class="pill pen">阅读进度</span><div class="meter" style="max-width:180px"><i class="g" style="width:42%"></i></div><div class="t2">第 9 章 / 共 27 章 · 本周排期:周六 15:00 · 30 分钟</div><button class="btn pri">继续阅读</button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="scene-note">
+        <div class="kchip"><b>书单有出处</b>教育部官方 300 种,一键导入底表;家长可增删。</div>
+        <div class="kchip"><b>三种到书方式</b>公有领域自动下载 / 已购书管理员上传 / 在线阅读链接,书架统一呈现。</div>
+        <div class="kchip"><b>讲法随龄适配</b>讲述→复述→讨论→主题→思辨,同一本书五种问法,点上方模式切换体验。</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ S5 ============ -->
+  <section class="scene" id="s5">
+    <div class="scene-head"><b>S5 · 孩子的一天</b><span class="who kid">孩子</span></div>
+    <p class="scene-desc">四个场景最终合流为孩子手机上的一条时间线:课本任务优先,课外书穿插,复习打卡收尾 —— 全部由日历自动排期,家长导入的每一样东西,在孩子眼里只是"今天要做的下一件事"。</p>
+    <div class="proto-stage">
+      <div class="proto-row">
+        <div class="phone-frame">
+          <div class="phone-notch"><i></i></div>
+          <div class="p kid" style="min-height:540px">
+            <div class="kid-hi"><span class="p-ava">雨</span><div class="hi"><b>周五 · 16:30</b><span>今天 4 个任务 · 完成后自动打卡</span></div></div>
+            <div class="tl">
+              <div class="task"><div class="ic">📖</div><div class="tx"><b>课本 · 数学 第 1 课</b><span>小数乘整数 · 旁读讲解 · 约 25 分钟</span></div><button class="btn pri">开始</button></div>
+              <div class="task"><div class="ic">✏️</div><div class="tx"><b>例题三步 + 变式 3 题</b><span>列式 → 单位 → 答句</span></div><span class="pill ok">自动</span></div>
+              <div class="task y"><div class="ic">📚</div><div class="tx"><b>课外阅读 20 分钟</b><span>《小王子》第 9 章 · 讨论模式</span></div><button class="btn ghost">去读</button></div>
+              <div class="task"><div class="ic">🗂️</div><div class="tx"><b>复习打卡 12 题</b><span>间隔复习 · 错的 3 题今天再来</span></div><button class="btn ghost">开始</button></div>
+              <div class="task g"><div class="ic">🏅</div><div class="tx"><b>今日完成 ✦</b><span>明日已排期:数学第 2 课 + 《小王子》第 10 章</span></div><span class="pill ok">已排</span></div>
+            </div>
+            <div class="tabbar"><button class="on"><b>🏠</b>今天</button><button><b>📖</b>课本</button><button><b>📚</b>书架</button><button><b>🏅</b>我的</button></div>
+          </div>
+        </div>
+        <div style="min-width:260px;flex:1">
+          <div class="callout pen" style="margin-top:0"><p><span class="cap">任务从哪里来?</span>课本任务 = 目录进度(场景 S2);课外阅读 = 书单排期(S4);复习 = 错题间隔重复;拓展专项 = 管理员挂载(S3)。日历自动错峰,孩子永远只看到"下一件事"。</p></div>
+          <div class="callout warn"><p><span class="cap">家长在哪?</span>管理台看每一项的完成与掌握度证据;每项任务都可上锁(时段限额见方案书第五、八节)。小学阶段按 2025 版使用指南执行陪同 / 引导式使用。</p></div>
+          <div class="callout ok"><p><span class="cap">去读完整方案</span>数据模型、管道脚本与验收标准见《<a href="家庭AI家教部署方案书.html">家庭AI家教部署方案书</a>》第十二节。</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<footer>家庭 AI 学习台 · 使用场景 Demo · 2026-11-21 · 交互原型跟随 ☾ 明暗模式 · 配套《家庭AI家教部署方案书》第十二节</footer>
+
+<script>
+(function(){
+  /* 明暗切换 */
+  var btn=document.getElementById('themeBtn');
+  function paint(){ btn.textContent=document.documentElement.getAttribute('data-theme')==='dark'?'☀':'☾'; }
+  btn.addEventListener('click',function(){
+    var cur=document.documentElement.getAttribute('data-theme')==='dark'?'dark':'light';
+    var nxt=cur==='dark'?'light':'dark';
+    document.documentElement.setAttribute('data-theme',nxt);
+    try{localStorage.setItem('lamp-theme',nxt);}catch(e){}
+    paint();
+  });
+  paint();
+
+  /* 场景导航高亮 */
+  var links=[].slice.call(document.querySelectorAll('.scene-nav a'));
+  var secs=links.map(function(a){return document.querySelector(a.getAttribute('href'))});
+  var tick=false;
+  window.addEventListener('scroll',function(){
+    if(tick)return; tick=true;
+    requestAnimationFrame(function(){
+      var y=window.scrollY+200, idx=0;
+      secs.forEach(function(s,i){ if(s&&s.offsetTop<=y) idx=i; });
+      links.forEach(function(a,i){ a.style.borderColor = i===idx?'var(--pen)':''; a.style.color = i===idx?'var(--pen-deep)':''; });
+      tick=false;
+    });
+  },{passive:true});
+
+  /* S1 年级/科目 chips 单选 */
+  ['gchips'].forEach(function(id){
+    var box=document.getElementById(id);
+    box.addEventListener('click',function(e){
+      if(e.target.tagName!=='BUTTON')return;
+      box.querySelectorAll('button').forEach(function(b){b.classList.remove('sel');});
+      e.target.classList.add('sel');
+    });
+  });
+  /* S1 导入管道动画 */
+  var startBtn=document.getElementById('pstart');
+  if(startBtn){
+    var steps=[].slice.call(document.querySelectorAll('#psteps .step'));
+    var bar=document.getElementById('pbar'), log=document.getElementById('plog'), st=document.getElementById('pipeState');
+    var texts=['正在从智慧教育平台获取教材…','MinerU 解析 108 页中…','提取课本目录:8 单元 38 课时…','生成掌握路径:72 个知识点…','已入清单,等待家长抽查…'];
+    startBtn.addEventListener('click',function(){
+      if(startBtn.dataset.busy)return; startBtn.dataset.busy='1';
+      steps.forEach(function(s){s.className='step';});
+      log.classList.add('show'); st.textContent='管道运行中…';
+      var i=0;
+      var t=setInterval(function(){
+        if(i>0){steps[i-1].className='step done';}
+        if(i<steps.length){
+          steps[i].className='step doing';
+          log.children[i].style.color='var(--pen-deep)'; log.children[i].style.fontWeight='600';
+          bar.style.width=Math.round((i+1)/steps.length*100)+'%';
+          st.textContent=texts[i];
+          i++;
+        }else{
+          clearInterval(t);
+          st.textContent='完成 ✓ 待家长抽查目录后对孩子可见';
+          startBtn.textContent='✓ 导入完成(演示重播)';
+          delete startBtn.dataset.busy;
+          var nr=document.getElementById('newrow'); if(nr)nr.style.display='flex';
+        }
+      },900);
+    });
+  }
+  /* S2 目录树选中 */
+  var toc=document.getElementById('toc');
+  if(toc){
+    toc.addEventListener('click',function(e){
+      if(!e.target.classList.contains('l'))return;
+      toc.querySelectorAll('.l').forEach(function(a){a.classList.remove('cur');});
+      e.target.classList.add('cur');
+    });
+  }
+  /* S3 挂载按钮 */
+  var mb=document.getElementById('mountBtn');
+  if(mb){ mb.addEventListener('click',function(){ mb.textContent='✓ 已入清单(演示)'; mb.disabled=true; mb.style.opacity=.6; }); }
+  /* S4 书卡与讲法切换 */
+  var demos={
+    '12':'📖 <b>讲述模式(1-2 年级):</b>"小王子住在一颗很小的星球上,小得只有一座房子那么大。他每天要拔猴面包树的小芽,还打理了三座火山…… 你猜,他一个人会不会寂寞?" <span class="t2">每次 ≤15 分钟 · 字词即点即讲</span>',
+    '34':'📖 <b>复述模式(3-4 年级):</b>"用三句话讲讲小王子为什么要离开玫瑰。漏了什么我来补,说错了我先问你。" <span class="t2">生词卡自动进复习队列 · 好句进摘抄本</span>',
+    '56':'📖 <b>讨论模式(5-6 年级):</b>"小王子为什么要离开他的星球?玫瑰和他,谁更舍不得谁?——先说说你的想法,我们再对照第 9 章原文。" <span class="t2">读后感 100 字,AI 只点评结构、不代笔</span>',
+    'ch1':'📖 <b>主题模式(初中):</b>"「驯养」一词在书中出现了 11 次。结合狐狸的话,谈谈作者如何用它回答『关系意味着什么』。" <span class="t2">主题概括 / 写作手法 / 名句赏析,关联考点</span>',
+    'hs':'📖 <b>思辨模式(高中):</b>"玫瑰、狐狸与点灯人构成了三种关系范式。比较《乡土中国》『差序格局』,小王子的选择更接近哪一种?" <span class="t2">比较阅读 / 批判性提问,衔接整本书阅读任务</span>'
+  };
+  var md=document.getElementById('modeDemo');
+  document.getElementById('modes').addEventListener('click',function(e){
+    if(e.target.tagName!=='BUTTON')return;
+    document.querySelectorAll('#modes button').forEach(function(b){b.classList.remove('sel');});
+    e.target.classList.add('sel');
+    if(md) md.innerHTML=demos[e.target.getAttribute('data-m')]||md.innerHTML;
+  });
+  document.getElementById('books').addEventListener('click',function(e){
+    var card=e.target.closest('.book'); if(!card)return;
+    document.querySelectorAll('#books .book').forEach(function(b){b.classList.remove('sel');});
+    card.classList.add('sel');
+  });
+})();
+</script>
+</body>
+</html>

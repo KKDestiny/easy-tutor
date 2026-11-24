@@ -1,0 +1,218 @@
+import {
+  db, getSetting, logEvent, setSetting, uid,
+} from './db.js';
+import { hashPassword } from './passwords.js';
+import { GRADES, SUBJECTS, applies } from './subjects.js';
+import { resolveSmeduLink } from './smedu.js';
+import { extractPages, parseTextbookToc } from './ingest.js';
+import { saveBookPdf } from './files.js';
+
+/** 首次初始化只做一次:设置管理员密码 + 创建一个孩子。 */
+export function needsSetup() {
+  return getSetting('setup_complete', false) !== true;
+}
+
+function publicLearner(l) {
+  return {
+    id: l.id,
+    name: l.name,
+    initial: l.initial,
+    grade: l.grade,
+    term: l.term,
+    edition: l.edition,
+    dailyLimit: l.daily_limit,
+    usedMinutes: l.used_minutes,
+    hours: JSON.parse(l.hours || '[]'),
+    flags: JSON.parse(l.flags || '{}'),
+    subjects: JSON.parse(l.subjects || '[]'),
+  };
+}
+
+export function initialSetup({ password, childName, grade, term, edition } = {}) {
+  if (!needsSetup()) {
+    throw Object.assign(new Error('系统已经初始化过了'), { status: 409 });
+  }
+  const pw = String(password || '');
+  if (pw.length < 6) throw Object.assign(new Error('管理员密码至少 6 位'), { status: 400 });
+  if (pw.length > 100) throw Object.assign(new Error('管理员密码过长'), { status: 400 });
+
+  const g = GRADES.find((x) => x.key === grade);
+  if (!g) throw Object.assign(new Error('请选择有效年级'), { status: 400 });
+  const t = term === '下' ? '下' : '上';
+  const ed = String(edition || '人教版').trim().slice(0, 20) || '人教版';
+
+  const existing = db.prepare('SELECT COUNT(*) AS c FROM learners').get();
+  if (Number(existing.c) > 0) {
+    throw Object.assign(new Error('已经存在学习者,不能重复初始化'), { status: 409 });
+  }
+
+  const name = String(childName || '').trim().slice(0, 20) || '小朋友';
+  const initial = Array.from(name)[0] || '学';
+  const subjects = SUBJECTS
+    .filter((s) => applies(s, g.n))
+    .map((s) => ({ key: s.key, label: s.label, icon: '', on: true }));
+
+  const id = uid('learner_');
+  const passwordHash = hashPassword(pw);
+  try {
+    db.exec('BEGIN');
+    db.prepare(
+      `INSERT INTO learners(id,name,initial,grade,term,edition,daily_limit,used_minutes,hours,flags,subjects,created_at)
+       VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+    ).run(
+      id, name, initial, g.key, t, ed,
+      30, 0,
+      JSON.stringify(['16:30', '20:30']),
+      JSON.stringify({ search: false, approve: true, hours: true, im: false }),
+      JSON.stringify(subjects),
+      new Date().toISOString(),
+    );
+    setSetting('admin_password', passwordHash);
+    setSetting('setup_complete', true);
+    db.exec('COMMIT');
+  } catch (e) {
+    try { db.exec('ROLLBACK'); } catch { /* ignore */ }
+    throw e;
+  }
+
+  logEvent({
+    actor: 'parent',
+    type: 'system.setup',
+    payload: { learnerId: id, grade: g.key, term: t, edition: ed, learnerCount: 1 },
+  });
+
+  const learner = db.prepare('SELECT * FROM learners WHERE id=?').get(id);
+  return {
+    ok: true,
+    learner: publicLearner(learner),
+    importAvailable: g.key === '一年级' && t === '上',
+  };
+}
+
+/* ---------- 初始真实教材:人教版一年级数学上册 ---------- */
+const MATH_CID = 'c3e06fe4-c6b3-49cb-8727-4f8ff69bbfbc';
+const MATH_PAGE = `https://basic.smartedu.cn/tchMaterial/detail?contentType=assets_document&contentId=${MATH_CID}&catalogType=tchMaterial&subCatalog=tchMaterial`;
+const MATH_GRADE = '一年级';
+const MATH_TERM = '上';
+const MATH_SUBJECT = '数学';
+const MATH_EDITION = '人教版';
+const MATH_TITLE = '义务教育教科书·数学 一年级上册';
+
+/**
+ * 这本官方教材的目录页是多栏排版,纯文本顺序会被打乱。
+ * 这里按官方目录页还原 7 个单元及其 PDF 页范围(印刷页 + 封面/版权/目录共 5 页偏移)。
+ */
+const MATH_UNITS = [
+  { title: '一 数学游戏', p: 'P6-16' },
+  { title: '二 5以内数的认识和加、减法', p: 'P17-38' },
+  { title: '三 6～10的认识和加、减法', p: 'P39-71' },
+  { title: '四 认识立体图形', p: 'P72-77' },
+  { title: '五 11～20的认识', p: 'P78-92' },
+  { title: '六 20以内的进位加法', p: 'P93-107' },
+  { title: '复习与关联', p: 'P108-117' },
+];
+
+function initialMathToc() {
+  return [{
+    u: '课本目录',
+    ls: MATH_UNITS.map((u, i) => ({ no: String(i + 1), t: u.title, p: u.p })),
+  }];
+}
+
+export async function importInitialMath({ timeoutMs = 180000 } = {}) {
+  const existing = db.prepare(
+    'SELECT * FROM textbooks WHERE grade=? AND term=? AND subject=? AND edition=?',
+  ).get(MATH_GRADE, MATH_TERM, MATH_SUBJECT, MATH_EDITION);
+  if (existing) {
+    return {
+      ok: true, existed: true, bookId: existing.id, title: existing.title,
+      totalLessons: existing.total_lessons, source: existing.source,
+    };
+  }
+
+  const resolved = await resolveSmeduLink(MATH_PAGE);
+  if (!resolved?.pdfUrl) throw new Error('没有解析到教材 PDF 地址');
+  const res = await fetch(resolved.pdfUrl, {
+    redirect: 'follow',
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (!res.ok) throw new Error(`教材下载失败 HTTP ${res.status}`);
+  const len = Number(res.headers.get('content-length') || 0);
+  if (len > 60 * 1024 * 1024) throw new Error('教材文件超过 60MB');
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (buf.byteLength > 60 * 1024 * 1024) throw new Error('教材文件超过 60MB');
+
+  const extracted = await extractPages(buf, 'math-grade1.pdf');
+  if (!extracted.pages.some((p) => p.trim())) {
+    throw new Error('教材 PDF 没有可提取文字(可能是扫描版)');
+  }
+  // 官方版目录是多栏排版;页数对得上时用还原后的真实目录,否则退回通用识别。
+  const parsed = parseTextbookToc(extracted.pages);
+  const useOfficial = extracted.pages.length >= 108;
+  const toc = useOfficial ? initialMathToc() : parsed.toc;
+  const method = useOfficial ? 'official-toc' : parsed.method;
+  const totalLessons = toc.reduce((a, u) => a + u.ls.length, 0);
+  if (!totalLessons) throw new Error('没有识别出教材课时');
+
+  const bookId = uid('tb_');
+  try {
+    db.exec('BEGIN');
+    db.prepare(
+      `INSERT INTO textbooks(id,grade,term,subject,edition,title,version,total_lessons,toc,pages,source,source_url,pdf_url,status,imported_at)
+       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    ).run(
+      bookId, MATH_GRADE, MATH_TERM, MATH_SUBJECT, MATH_EDITION, MATH_TITLE, MATH_EDITION,
+      totalLessons, JSON.stringify(toc),
+      JSON.stringify(Object.fromEntries(extracted.pages.map((text, i) => [`P${i + 1}`, text]))),
+      'smartedu', MATH_PAGE, resolved.pdfUrl, 'ready', new Date().toISOString(),
+    );
+    let seq = 0;
+    for (const unit of toc) {
+      for (const lesson of unit.ls) {
+        seq += 1;
+        const [from, to] = String(lesson.p).split('-');
+        db.prepare(
+          'INSERT INTO lessons(id,textbook_id,unit,no,title,page_from,page_to,seq) VALUES(?,?,?,?,?,?,?,?)',
+        ).run(`${bookId}-${seq}`, bookId, unit.u, lesson.no, lesson.t, from, to, seq);
+      }
+    }
+    db.exec('COMMIT');
+  } catch (e) {
+    try { db.exec('ROLLBACK'); } catch { /* ignore */ }
+    try {
+      db.prepare('DELETE FROM lessons WHERE textbook_id=?').run(bookId);
+      db.prepare('DELETE FROM textbooks WHERE id=?').run(bookId);
+    } catch { /* ignore */ }
+    throw e;
+  }
+
+  let pdfPath = '';
+  try {
+    pdfPath = saveBookPdf(bookId, buf);
+    db.prepare('UPDATE textbooks SET pdf_path=? WHERE id=?').run(pdfPath, bookId);
+  } catch (e) {
+    console.warn('[setup] 原始数学教材 PDF 保存失败:', e.message);
+  }
+
+  logEvent({
+    actor: 'parent',
+    type: 'textbook.import',
+    payload: {
+      bookId, grade: MATH_GRADE, term: MATH_TERM, subject: MATH_SUBJECT,
+      edition: MATH_EDITION, lessons: totalLessons, pages: extracted.pages.length,
+      source: 'smartedu', initial: true,
+    },
+  });
+
+  return {
+    ok: true,
+    existed: false,
+    bookId,
+    title: MATH_TITLE,
+    totalLessons,
+    totalPages: extracted.pages.length,
+    method,
+    source: 'smartedu',
+    hasPdf: Boolean(pdfPath),
+  };
+}

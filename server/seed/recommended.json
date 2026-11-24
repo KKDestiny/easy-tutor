@@ -1,0 +1,23 @@
+[
+  { "id": "r01", "title": "《小巴掌童话》", "author": "张秋生", "band": "1-2 年级", "category": "文学", "note": "短篇童话,适合刚识字的孩子" },
+  { "id": "r02", "title": "《儿歌 300 首》", "author": "选编", "band": "1-2 年级", "category": "文学", "note": "节奏感强,可跟读" },
+  { "id": "r03", "title": "《中华人物故事汇》", "author": "徐鲁 等", "band": "1-2 年级", "category": "人文社科", "note": "人物故事,篇幅短" },
+  { "id": "r04", "title": "《读图识中国》", "author": "编写组", "band": "1-2 年级", "category": "人文社科", "note": "地图与人文启蒙" },
+  { "id": "r05", "title": "《稻草人》", "author": "叶圣陶", "band": "3-4 年级", "category": "文学", "note": "中国现代童话经典" },
+  { "id": "r06", "title": "《宝葫芦的秘密》", "author": "张天翼", "band": "3-4 年级", "category": "文学", "note": "想象力与道理并重" },
+  { "id": "r07", "title": "《安徒生童话》", "author": "安徒生", "band": "3-4 年级", "category": "文学", "note": "可选篇目阅读" },
+  { "id": "r08", "title": "《中国神话传说》", "author": "袁珂", "band": "3-4 年级", "category": "人文社科", "note": "神话体系入门" },
+  { "id": "r09", "title": "《小王子》", "author": "圣埃克苏佩里", "band": "5-6 年级", "category": "文学", "note": "讨论式阅读,适合高段" },
+  { "id": "r10", "title": "《呼兰河传》", "author": "萧红", "band": "5-6 年级", "category": "文学", "note": "语言细腻,需导读" },
+  { "id": "r11", "title": "《昆虫记》", "author": "法布尔", "band": "5-6 年级", "category": "自然科学", "note": "观察与说明文写作" },
+  { "id": "r12", "title": "《寂静的春天》", "author": "蕾切尔·卡森", "band": "5-6 年级", "category": "自然科学", "note": "环境议题,适合讨论" },
+  { "id": "r13", "title": "《城南旧事》", "author": "林海音", "band": "5-6 年级", "category": "文学", "note": "成长与离别" },
+  { "id": "r14", "title": "《朝花夕拾》", "author": "鲁迅", "band": "初中", "category": "文学", "note": "教材整本书阅读常见篇目" },
+  { "id": "r15", "title": "《西游记》", "author": "吴承恩", "band": "初中", "category": "文学", "note": "整本书阅读" },
+  { "id": "r16", "title": "《骆驼祥子》", "author": "老舍", "band": "初中", "category": "文学", "note": "人物与时代" },
+  { "id": "r17", "title": "《海底两万里》", "author": "儒勒·凡尔纳", "band": "初中", "category": "文学", "note": "科幻与科学" },
+  { "id": "r18", "title": "《红楼梦》", "author": "曹雪芹", "band": "高中", "category": "文学", "note": "整本书阅读,建议节选起步" },
+  { "id": "r19", "title": "《乡土中国》", "author": "费孝通", "band": "高中", "category": "人文社科", "note": "学术性阅读,需伴读" },
+  { "id": "r20", "title": "《平凡的世界》", "author": "路遥", "band": "高中", "category": "文学", "note": "长篇,可分期读" },
+  { "id": "r21", "title": "《三体》", "author": "刘慈欣", "band": "高中", "category": "文学", "note": "科幻,思辨讨论" }
+]

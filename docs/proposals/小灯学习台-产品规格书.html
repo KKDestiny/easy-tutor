@@ -1,0 +1,1443 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-zcode-design>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>小灯学习台 · 产品规格书 v1.0</title>
+<script>
+(function(){try{var t=localStorage.getItem('lamp-theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){}})();
+</script>
+<style>
+  :root{
+    --paper:#F5F6F0; --card:#FFFFFF; --ink:#1F2A37; --ink2:#5C6672;
+    --rule:#DDE0D3; --pen:#2B5CA8; --pen-deep:#1F3F72; --pen-tint:#EDF1F8;
+    --mark:#BF4030; --mark-tint:#FBEFEA; --ok:#33705A; --ok-tint:#EBF3EE;
+    --warn:#96731A; --warn-tint:#F9F4E4;
+    --grid:rgba(43,92,168,.05); --code-bg:#EFEFE7;
+    --serif:"Noto Serif SC","Songti SC","STSong","SimSun",serif;
+    --sans:"PingFang SC","Hiragino Sans GB","Noto Sans SC","Microsoft YaHei",-apple-system,"Segoe UI",sans-serif;
+    --mono:"SF Mono","Menlo","Consolas","Liberation Mono",monospace;
+    color-scheme:light;
+  }
+  html[data-theme="dark"]{
+    --paper:#12161C; --card:#1A2029; --ink:#E3E8F0; --ink2:#94A1B2;
+    --rule:#2A3441; --pen:#6E9CDD; --pen-deep:#9CBEF0; --pen-tint:#1C2736;
+    --mark:#E26852; --mark-tint:#2C1E1B; --ok:#57A385; --ok-tint:#152620;
+    --warn:#C79B3A; --warn-tint:#292213;
+    --grid:rgba(110,156,221,.06); --code-bg:#10151B;
+    color-scheme:dark;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  @media (prefers-reduced-motion:reduce){ html{scroll-behavior:auto} *{transition:none!important;animation:none!important} }
+  body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:15.5px;line-height:1.85;-webkit-font-smoothing:antialiased}
+  button{font-family:inherit}
+  a{color:var(--pen-deep);text-decoration:underline;text-decoration-color:rgba(43,92,168,.35);text-underline-offset:3px}
+  a:hover{text-decoration-color:var(--pen)}
+  a:focus-visible,button:focus-visible{outline:2px solid var(--pen);outline-offset:3px;border-radius:4px}
+  .mono,.rid{font-family:var(--mono)}
+  #progress{position:fixed;top:0;left:0;height:3px;width:0;background:var(--pen);z-index:60}
+  #themeBtn{position:fixed;top:14px;right:16px;z-index:61;width:38px;height:38px;border-radius:50%;border:1.5px solid var(--rule);background:var(--card);color:var(--ink);cursor:pointer;font-size:1rem;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.08)}
+
+  /* ---------- 封面 ---------- */
+  .cover{position:relative;overflow:hidden;border-bottom:1px solid var(--rule);
+    background:repeating-linear-gradient(0deg,transparent 0 27px,var(--grid) 27px 28px),
+      repeating-linear-gradient(90deg,transparent 0 27px,var(--grid) 27px 28px),var(--card)}
+  .cover-inner{max-width:1280px;margin:0 auto;padding:64px 28px 40px}
+  .doc-tag{display:inline-block;font-family:var(--serif);font-size:.85rem;letter-spacing:.35em;color:var(--pen-deep);border:1px solid var(--pen);padding:2px 14px 2px 17px;border-radius:2px}
+  .cover h1{font-family:var(--serif);font-weight:700;font-size:clamp(1.9rem,4.4vw,2.9rem);line-height:1.3;margin:.5em 0 .15em;letter-spacing:.02em}
+  .cover .subtitle{font-size:1.02rem;color:var(--ink2);margin:0 0 26px}
+  .seal{position:absolute;top:56px;right:32px;transform:rotate(-7deg);border:3px solid var(--mark);border-radius:6px;color:var(--mark);padding:10px 18px;text-align:center;opacity:.88;user-select:none}
+  .seal b{display:block;font-family:var(--serif);font-size:1.3rem;letter-spacing:.14em;font-weight:700}
+  .seal span{display:block;font-size:.72rem;letter-spacing:.2em;margin-top:2px}
+  .facts{width:100%;border-collapse:collapse;background:var(--card);font-size:.92rem;border:1px solid var(--rule)}
+  .facts th{font-weight:600;color:var(--ink);text-align:left;white-space:nowrap;padding:9px 16px;border-bottom:1px solid var(--rule);width:8.5em;font-family:var(--serif)}
+  .facts td{padding:9px 16px;border-bottom:1px solid var(--rule)}
+  .facts tr:last-child th,.facts tr:last-child td{border-bottom:none}
+  .abstract{margin-top:22px;padding:16px 20px;background:var(--pen-tint);border-left:4px solid var(--pen);border-radius:0 6px 6px 0;font-size:.98rem}
+  .abstract strong{color:var(--pen-deep)}
+
+  /* ---------- 布局 ---------- */
+  .layout{max-width:1280px;margin:0 auto;padding:0 28px;display:grid;grid-template-columns:252px minmax(0,1fr);gap:48px}
+  article{max-width:930px;padding:0 0 40px}
+  .toc{position:sticky;top:0;align-self:start;height:100vh;overflow-y:auto;padding:26px 0 40px;font-size:.82rem;scrollbar-width:thin}
+  .toc .toc-title{font-family:var(--serif);font-weight:700;letter-spacing:.3em;color:var(--ink2);font-size:.78rem;margin-bottom:8px}
+  .toc ol{list-style:none;margin:0;padding:0}
+  .toc a{display:block;padding:4px 0 4px 12px;color:var(--ink2);text-decoration:none;border-left:2px solid var(--rule);line-height:1.45}
+  .toc a.sub{padding-left:24px;font-size:.78rem}
+  .toc a:hover{color:var(--ink)}
+  .toc a.active{color:var(--pen-deep);border-left-color:var(--pen);font-weight:600}
+  .toc-mobile{display:none}
+
+  /* ---------- 筛选条 ---------- */
+  .fbar{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin:16px 0 0;padding:10px 14px;background:var(--paper);border:1px solid var(--rule);border-radius:10px;box-shadow:0 6px 14px -10px rgba(0,0,0,.22)}
+  .fg{display:flex;align-items:center;gap:8px}
+  .fl{font-size:.76rem;color:var(--ink2)}
+  .fchips{display:flex;gap:4px}
+  .fchips button{border:1.5px solid var(--rule);background:var(--card);color:var(--ink2);border-radius:12px;padding:2px 10px;font-size:.78rem;cursor:pointer}
+  .fchips button:hover{border-color:var(--pen);color:var(--pen-deep)}
+  .fchips button.on{background:var(--pen-deep);border-color:var(--pen-deep);color:#fff}
+  html[data-theme="dark"] .fchips button.on{background:var(--pen);border-color:var(--pen);color:#0B1220}
+  .fcnt{margin-left:auto;font-family:var(--mono);font-size:.76rem;color:var(--ink2)}
+  .fbar.empty .fcnt{color:var(--mark)}
+
+  /* ---------- 章节 ---------- */
+  section{margin:52px 0 0;scroll-margin-top:86px}
+  h3[id]{scroll-margin-top:86px}
+  h2{font-family:var(--serif);font-size:1.5rem;font-weight:700;display:flex;align-items:baseline;gap:12px;margin:0 0 16px;padding-top:14px;border-top:2px solid var(--ink)}
+  h2 .no{color:var(--mark);font-size:1.05rem;flex:none;font-family:var(--mono);font-weight:400}
+  h3{font-family:var(--serif);font-size:1.12rem;font-weight:700;color:var(--pen-deep);margin:34px 0 8px;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+  h3 .idx{color:var(--mark);font-family:var(--mono);font-size:.9rem;font-weight:400}
+  h3 .tcnt{margin-left:auto;font-family:var(--mono);font-size:.74rem;font-weight:400;color:var(--ink2)}
+  h4{font-family:var(--serif);font-size:1rem;font-weight:700;margin:22px 0 6px}
+  p{margin:.7em 0}
+  ul,ol{padding-left:1.5em}
+  li{margin:.3em 0}
+  .lead{color:var(--ink2)}
+  code{font-family:var(--mono);font-size:.86em;background:var(--code-bg);border:1px solid var(--rule);border-radius:3px;padding:0 5px}
+  .mp{margin:0 0 10px;font-size:.92rem;color:var(--ink2)}
+  .map{font-size:.84rem;margin:0 0 10px;padding:7px 12px;background:var(--card);border:1px solid var(--rule);border-radius:6px;line-height:1.7}
+  .map b{color:var(--pen-deep);margin-right:6px}
+  .ac{font-size:.88rem;margin:10px 0 0;padding:11px 14px;background:var(--card);border-left:3px solid var(--ok);border-radius:0 8px 8px 0;line-height:1.75}
+  .ac>b{color:var(--ok);margin-right:6px}
+  .ac .rid{color:var(--ok);margin-right:4px}
+  .ac .sep{color:var(--rule);margin:0 8px}
+
+  /* ---------- 表格 ---------- */
+  .twrap{overflow-x:auto;margin:14px 0;border:1px solid var(--rule);border-radius:8px;background:var(--card)}
+  .twrap table{width:100%;border-collapse:collapse;font-size:.86rem;line-height:1.65}
+  .twrap th{text-align:left;font-weight:600;color:var(--pen-deep);background:var(--pen-tint);padding:8px 12px;border-bottom:1.5px solid var(--pen);white-space:nowrap}
+  .twrap td{padding:8px 12px;border-bottom:1px solid var(--rule);vertical-align:top}
+  .twrap tr:last-child td{border-bottom:none}
+  .twrap tbody th{background:transparent;color:var(--ink);border-bottom:1px solid var(--rule);white-space:nowrap;font-weight:600}
+  .req td:first-child{white-space:nowrap;font-size:.78rem;color:var(--ink2)}
+  .twrap td.mono{white-space:nowrap}
+  .req td:nth-child(2){font-weight:600;min-width:7em}
+  .req td:nth-child(4){white-space:nowrap;width:92px}
+  .req td:nth-child(5){white-space:nowrap;width:74px}
+  tr.req[hidden]{display:none}
+
+  /* 标签 */
+  .pr,.rl,.cv{display:inline-block;font-style:normal;font-size:.68rem;line-height:1.6;padding:1px 7px;border-radius:9px;font-weight:700;white-space:nowrap}
+  .p0{background:var(--pen-deep);color:#fff}
+  html[data-theme="dark"] .p0{background:var(--pen);color:#0B1220}
+  .p1{color:var(--pen-deep);border:1px solid var(--pen)}
+  .p2{color:var(--ink2);border:1px solid var(--rule)}
+  .rl{font-family:var(--mono);font-weight:400;color:var(--ink2);margin-left:4px;background:var(--code-bg)}
+  .cy{background:var(--ok-tint);color:var(--ok)}
+  .cp{background:var(--warn-tint);color:var(--warn)}
+  .cn{color:var(--ink2);border:1px dashed var(--ink2)}
+
+  /* ---------- 提示框 / 结论 ---------- */
+  .callout{border-radius:0 6px 6px 0;padding:13px 18px;margin:16px 0;font-size:.94rem}
+  .callout p{margin:.3em 0}
+  .callout.pen{background:var(--pen-tint);border-left:4px solid var(--pen)}
+  .callout.mark{background:var(--mark-tint);border-left:4px solid var(--mark)}
+  .callout.ok{background:var(--ok-tint);border-left:4px solid var(--ok)}
+  .callout.warn{background:var(--warn-tint);border-left:4px solid var(--warn)}
+  .callout .cap{font-weight:700;font-family:var(--serif);margin-right:.5em}
+  .verdict{margin:20px 0;padding:18px 22px;background:var(--card);border:1.5px solid var(--pen);border-radius:8px}
+  .verdict .v-cap{font-family:var(--serif);font-weight:700;color:var(--pen-deep);letter-spacing:.12em;font-size:.9rem;margin-bottom:6px}
+
+  /* ---------- 统计 / 流程 / 结构图 ---------- */
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:14px 0}
+  .statx{background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:10px 14px}
+  .statx b{display:block;font-family:var(--serif);font-size:1.35rem;line-height:1.3;color:var(--pen-deep)}
+  .statx span{font-size:.76rem;color:var(--ink2)}
+  .flow{display:flex;flex-wrap:wrap;gap:6px;align-items:stretch;margin:12px 0}
+  .flow span{flex:1 1 110px;background:var(--card);border:1.5px solid var(--pen);border-radius:6px;text-align:center;padding:7px 8px;font-size:.8rem;line-height:1.5}
+  .flow span b{display:block;color:var(--pen-deep);font-size:.86rem}
+  .flow span.alt{border-style:dashed;border-color:var(--warn)}
+  .flow i{align-self:center;color:var(--mark);font-style:normal;font-weight:700}
+  .flow-note{font-size:.8rem;color:var(--ink2);margin:4px 0 0}
+  .ia{margin:16px 0;border:1.5px solid var(--ink);border-radius:10px;overflow:hidden;background:var(--card)}
+  .ia-cols{display:grid;grid-template-columns:1fr 1fr}
+  .ia-col{padding:12px 14px 14px}
+  .ia-col+.ia-col{border-left:1px solid var(--rule)}
+  .ia-h{font-family:var(--serif);font-weight:700;color:var(--ink);margin-bottom:8px;font-size:.95rem}
+  .ia-h small{font-weight:400;color:var(--ink2);font-size:.78rem;margin-left:6px}
+  .ia-items{display:flex;flex-wrap:wrap;gap:6px}
+  .ia-items span{font-size:.8rem;padding:3px 10px;border-radius:12px;background:var(--pen-tint);color:var(--pen-deep);border:1px solid var(--rule)}
+  .ia-base{display:grid;grid-template-columns:150px 1fr;border-top:1px solid var(--rule);font-size:.84rem;line-height:1.7}
+  .ia-base b{display:flex;align-items:center;justify-content:center;padding:10px 8px;font-family:var(--serif);background:var(--pen-tint);color:var(--pen-deep);border-right:1px solid var(--rule);text-align:center;font-size:.88rem}
+  .ia-base span{padding:10px 14px;color:var(--ink2)}
+
+  footer{border-top:1px solid var(--rule);margin-top:64px;padding:26px 28px 40px;color:var(--ink2);font-size:.85rem;text-align:center}
+  .links{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+  .links a{display:inline-block;border:1.5px solid var(--rule);border-radius:20px;padding:5px 14px;background:var(--card);text-decoration:none;color:var(--pen-deep);font-size:.85rem;font-weight:600}
+  .links a:hover{border-color:var(--pen)}
+
+  /* ---------- 响应式 ---------- */
+  @media (max-width:1060px){
+    .layout{grid-template-columns:minmax(0,1fr);gap:0;padding:0 20px}
+    .toc{display:none}
+    .toc-mobile{display:block;margin:18px 0 0}
+    .toc-mobile summary{cursor:pointer;font-family:var(--serif);font-weight:700;color:var(--pen-deep);background:var(--card);border:1px solid var(--rule);border-radius:8px;padding:10px 16px}
+    .toc-mobile ol{list-style:none;padding:8px 4px 4px;margin:0;columns:2;font-size:.86rem}
+    .toc-mobile a{display:block;padding:4px 0;color:var(--ink2);text-decoration:none}
+    .seal{position:static;display:inline-block;margin:6px 0 18px;transform:rotate(-3deg)}
+    .cover-inner{padding:44px 20px 30px}
+    .fbar{position:static}
+    .fcnt{margin-left:0;flex-basis:100%}
+    .stats{grid-template-columns:repeat(2,1fr)}
+    .ia-cols{grid-template-columns:1fr}
+    .ia-col+.ia-col{border-left:none;border-top:1px solid var(--rule)}
+    .facts td{overflow-wrap:anywhere}
+  }
+  @media (max-width:760px){
+    .flow{flex-direction:column}
+    .flow span{flex:1 1 auto;text-align:left;padding:9px 12px}
+    .flow span b{display:inline;margin-right:8px}
+    .flow i{display:none}
+  }
+  @media print{
+    body{background:#fff;font-size:11.5px}
+    #progress,#themeBtn,.toc,.toc-mobile,.fbar{display:none!important}
+    .layout{display:block;max-width:none;padding:0}
+    article{max-width:none}
+    .twrap,.callout,.verdict,.flow,.ia,.ac,.statx{break-inside:avoid}
+    .req[hidden]{display:none!important}
+    a{color:var(--ink);text-decoration:none}
+  }
+</style>
+</head>
+<body>
+<div id="progress"></div>
+<button id="themeBtn" title="切换明暗模式" aria-label="切换明暗模式">☾</button>
+
+<header class="cover">
+  <div class="cover-inner">
+    <span class="doc-tag">产品规格书</span>
+    <h1>小灯学习台 · 产品规格书</h1>
+    <p class="subtitle">面向中国家庭的私有化 AI 家教 · 管理后台与孩子学习端 · 逐条需求、规则、数据与验收标准</p>
+    <div class="seal" aria-label="文档状态:规格基线,待评审">
+      <b>规格基线</b>
+      <span>v1.0 · 待评审</span>
+    </div>
+    <table class="facts">
+      <tbody>
+        <tr><th>产品名称</th><td>小灯学习台 —— 基于 DeepTutor 的家庭私有化 AI 家教</td></tr>
+        <tr><th>文档状态</th><td>v1.0 · 规格基线,待评审;评审通过后作为开发与验收的依据</td></tr>
+        <tr><th>规格范围</th><td>管理后台 9 个模块 + 孩子学习端 7 个模块,共 <span id="coverCount">…</span> 条功能需求,另有 20 条业务规则、10 个数据对象、非功能与合规要求</td></tr>
+        <tr><th>运行形态</th><td>家中 Windows 电脑做服务器,局域网内经浏览器访问;孩子使用平板、电脑、手机</td></tr>
+        <tr><th>配套原型</th><td><a href="小灯学习台-管理后台.html">管理后台</a> · <a href="小灯学习台-孩子学习端.html">孩子学习端</a>(可交互,演示数据)</td></tr>
+        <tr><th>上游文档</th><td><a href="DeepTutor调研报告.html">DeepTutor 调研报告</a> · <a href="家庭AI家教部署方案书.html">部署方案书 v3</a> · <a href="家庭AI学习台-场景Demo.html">场景 Demo</a></td></tr>
+        <tr><th>编制日期</th><td>2026-11-23</td></tr>
+      </tbody>
+    </table>
+    <div class="abstract">
+      <strong>摘要</strong> — 本规格书回答"产品做什么、做到什么程度算完成"。它把前序方案里的设计落成 <strong>编号的需求条目</strong>:每条需求有优先级(P0 必须 / P1 应该 / P2 可以)、所属发布(R1 最小闭环 / R2 完整家庭版 / R3 增强),以及"原型是否已演示"的标记。书末如实列出 <strong>原型与规格的差距</strong>(尚存 4 项),其中影响最大的三项是:孩子端还没有提问输入框、没有登录与设备配对流程、教材导入没有关联到具体学习者。这三项补齐之前,原型不能当作"已闭环"来看。
+    </div>
+  </div>
+</header>
+
+<div class="layout">
+
+  <nav class="toc" aria-label="目录">
+    <div class="toc-title">目 录</div>
+    <ol id="tocList">
+      <li><a href="#s0">0 文档说明</a></li>
+      <li><a href="#s1">1 产品概述</a></li>
+      <li><a href="#s2">2 用户与权限</a></li>
+      <li><a href="#s3">3 产品结构</a></li>
+      <li><a href="#s4">4 端到端流程</a></li>
+      <li><a href="#s5">5 管理后台功能规格</a></li>
+      <li><a class="sub" href="#m-ovw">5.1 概览</a></li>
+      <li><a class="sub" href="#m-pip">5.2 内容管道 · 教材</a></li>
+      <li><a class="sub" href="#m-mat">5.3 专项材料导入</a></li>
+      <li><a class="sub" href="#m-rdg">5.4 课外书单管理</a></li>
+      <li><a class="sub" href="#m-mdl">5.5 大模型设置</a></li>
+      <li><a class="sub" href="#m-pb">5.6 备课</a></li>
+      <li><a class="sub" href="#m-usr">5.7 用户管理</a></li>
+      <li><a class="sub" href="#m-qa">5.8 问答记录</a></li>
+      <li><a class="sub" href="#m-rpt">5.9 周期报告</a></li>
+      <li><a class="sub" href="#m-aud">5.10 审计日志</a></li>
+      <li><a href="#s6">6 孩子学习端功能规格</a></li>
+      <li><a class="sub" href="#m-kau">6.1 登录与设备</a></li>
+      <li><a class="sub" href="#m-ktd">6.2 今天</a></li>
+      <li><a class="sub" href="#m-kbk">6.3 我的课本</a></li>
+      <li><a class="sub" href="#m-kas">6.4 提问</a></li>
+      <li><a class="sub" href="#m-ksh">6.5 书架</a></li>
+      <li><a class="sub" href="#m-kpr">6.6 练习</a></li>
+      <li><a class="sub" href="#m-kme">6.7 我的</a></li>
+      <li><a href="#s7">7 设备适配规格</a></li>
+      <li><a href="#s8">8 业务规则</a></li>
+      <li><a href="#s9">9 数据规格</a></li>
+      <li><a href="#s10">10 非功能需求</a></li>
+      <li><a href="#s11">11 合规要求</a></li>
+      <li><a href="#s12">12 发布范围与路线</a></li>
+      <li><a href="#s13">13 原型与规格差异</a></li>
+      <li><a href="#s14">14 决策记录</a></li>
+      <li><a href="#s15">15 术语表</a></li>
+      <li><a href="#s16">附录 原型索引与依据</a></li>
+    </ol>
+  </nav>
+
+  <details class="toc-mobile">
+    <summary>目录</summary>
+    <ol>
+      <li><a href="#s0">0 文档说明</a></li>
+      <li><a href="#s1">1 产品概述</a></li>
+      <li><a href="#s2">2 用户与权限</a></li>
+      <li><a href="#s3">3 产品结构</a></li>
+      <li><a href="#s4">4 端到端流程</a></li>
+      <li><a href="#s5">5 管理后台功能规格</a></li>
+      <li><a href="#s6">6 孩子学习端功能规格</a></li>
+      <li><a href="#s7">7 设备适配规格</a></li>
+      <li><a href="#s8">8 业务规则</a></li>
+      <li><a href="#s9">9 数据规格</a></li>
+      <li><a href="#s10">10 非功能需求</a></li>
+      <li><a href="#s11">11 合规要求</a></li>
+      <li><a href="#s12">12 发布范围与路线</a></li>
+      <li><a href="#s13">13 原型与规格差异</a></li>
+      <li><a href="#s14">14 决策记录</a></li>
+      <li><a href="#s15">15 术语表</a></li>
+      <li><a href="#s16">附录</a></li>
+    </ol>
+  </details>
+
+  <article>
+
+    <div class="fbar" id="fbar" role="group" aria-label="需求筛选">
+      <div class="fg"><span class="fl">发布</span><div class="fchips" data-k="r"><button class="on" data-v="all">全部</button><button data-v="1">R1</button><button data-v="2">R2</button><button data-v="3">R3</button></div></div>
+      <div class="fg"><span class="fl">优先级</span><div class="fchips" data-k="p"><button class="on" data-v="all">全部</button><button data-v="0">P0</button><button data-v="1">P1</button><button data-v="2">P2</button></div></div>
+      <div class="fg"><span class="fl">原型</span><div class="fchips" data-k="c"><button class="on" data-v="all">全部</button><button data-v="y">已演示</button><button data-v="p">部分</button><button data-v="n">未覆盖</button></div></div>
+      <div class="fcnt" id="fcnt" aria-live="polite"></div>
+    </div>
+
+    <!-- ========== 0 ========== -->
+    <section id="s0">
+      <h2><span class="no">0</span>文档说明</h2>
+      <h3><span class="idx">0.1</span>这本书管什么、不管什么</h3>
+      <div class="twrap"><table>
+        <thead><tr><th>文档</th><th>回答的问题</th><th>读者</th></tr></thead>
+        <tbody>
+          <tr><td><a href="DeepTutor调研报告.html">DeepTutor 调研报告</a></td><td>DeepTutor 是什么、值不值得用</td><td>决策者</td></tr>
+          <tr><td><a href="家庭AI家教部署方案书.html">部署方案书 v3</a></td><td>为什么这样设计、怎么在一台 Windows 电脑上搭起来</td><td>部署与运维(家长本人)</td></tr>
+          <tr><td><strong>产品规格书(本书)</strong></td><td><strong>产品做哪些功能、遵守哪些规则、达到什么标准算完成</strong></td><td>开发、验收、评审</td></tr>
+        </tbody>
+      </table></div>
+
+      <h3><span class="idx">0.2</span>修订记录</h3>
+      <div class="twrap"><table>
+        <thead><tr><th>版本</th><th>日期</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td class="mono">v1.0</td><td>2026-11-23</td><td>首版。依据部署方案书 v3、场景 Demo、管理后台与孩子学习端两份原型整理;逐条核对原型后标注覆盖情况,列出尚存的 10 项差异(第 13 章),并记录本次核对中已修复的 3 项原型问题。</td></tr>
+          <tr><td class="mono">v1.2</td><td>2026-11-23</td><td>新增备课模块(5.6、AD-PB、9.11、BR-23、决定 D-11);孩子端补齐提问、配对与家长密码门、今天页联动、多孩子,后台补齐教材导入归属与备课卡;原型覆盖标记与第 13 章差距清单同步更新。</td></tr>
+          <tr><td class="mono">v1.1</td><td>2026-11-23</td><td>产品负责人对 10 项待定事项作出决定(见第 14 章)。同步修改:R1 改为一开始支持多孩子(AD-OV-04、AD-RP-02 由 R2 提前到 R1);教材来源与呈现确定为"官方 PDF 原页面 + 文字层检索"(BR-22、AD-PI-03/05、AD-PI-08、KB-BK-03);换人改为家长密码门(BR-21、KB-AU-05/09、KB-ME-06);语音与拍照提问提前到 R2(KB-AS-07/08)。</td></tr>
+        </tbody>
+      </table></div>
+
+      <h3><span class="idx">0.3</span>编号与标记约定</h3>
+      <div class="twrap"><table>
+        <thead><tr><th>标记</th><th>含义</th></tr></thead>
+        <tbody>
+          <tr><td class="mono">AD-xx-nn</td><td>管理后台功能需求。模块缩写:OV 概览、PI 内容管道、MA 专项材料、RD 课外书单、MD 大模型设置、US 用户管理、QA 问答记录、RP 周期报告、AU 审计日志</td></tr>
+          <tr><td class="mono">KB-xx-nn</td><td>孩子学习端功能需求。模块缩写:AU 登录与设备、TD 今天、BK 我的课本、AS 提问、SH 书架、PR 练习、ME 我的</td></tr>
+          <tr><td class="mono">BR-nn / NFR-nn / CR-nn / GAP-nn / OQ-nn</td><td>业务规则 / 非功能需求 / 合规要求 / 原型差异 / 开放问题</td></tr>
+          <tr><td class="mono">AC-xx-nn</td><td>验收标准,按模块集中列在每张需求表之后</td></tr>
+        </tbody>
+      </table></div>
+      <div class="twrap"><table>
+        <thead><tr><th>维度</th><th>取值</th><th>含义</th></tr></thead>
+        <tbody>
+          <tr><td rowspan="3"><strong>优先级</strong></td><td><i class="pr p0">P0</i></td><td>必须。缺少它,所属发布版本不能交付</td></tr>
+          <tr><td><i class="pr p1">P1</i></td><td>应该。所属版本内尽量完成,可顺延一个版本</td></tr>
+          <tr><td><i class="pr p2">P2</i></td><td>可以。视使用反馈决定是否做</td></tr>
+          <tr><td rowspan="3"><strong>发布</strong></td><td><i class="rl">R1</i></td><td>最小闭环:能让孩子开始按课本学习</td></tr>
+          <tr><td><i class="rl">R2</i></td><td>完整家庭版:内容供给、监督与报告齐全</td></tr>
+          <tr><td><i class="rl">R3</i></td><td>增强:职场人使用、语音与拍照提问等</td></tr>
+          <tr><td rowspan="3"><strong>原型</strong></td><td><i class="cv cy">已演示</i></td><td>两份原型中已有可操作的界面与交互</td></tr>
+          <tr><td><i class="cv cp">部分</i></td><td>原型有界面或入口,但只演示了一部分(如只弹提示、数据写死)</td></tr>
+          <tr><td><i class="cv cn">未覆盖</i></td><td>原型中没有对应界面,仅有本规格的定义</td></tr>
+        </tbody>
+      </table></div>
+      <p class="lead">顶部的筛选条可以按发布、优先级、原型覆盖情况过滤全书的需求表,例如只看"R1 里原型未覆盖的需求"。</p>
+
+      <h3><span class="idx">0.4</span>需求规模</h3>
+      <div class="stats" id="stats"></div>
+      <p class="lead">以上数字由页面按需求表实时统计,与表格内容始终一致。</p>
+
+      <div class="callout warn"><p><span class="cap">关于原型</span>两份原型是<strong>界面与交互的演示</strong>,不是可运行的产品:数据是写死的演示数据,改动只存在内存里,刷新即重置;原型里"已保存""已通知家长""报告已生成"等提示只是界面反馈,并不代表真的写入了数据或发出了通知。因此"已演示"只说明<strong>界面和操作路径成立</strong>,不说明功能已实现。</p></div>
+    </section>
+
+    <!-- ========== 1 ========== -->
+    <section id="s1">
+      <h2><span class="no">1</span>产品概述</h2>
+      <h3><span class="idx">1.1</span>定位</h3>
+      <p>小灯学习台是部署在家中电脑上的一对一 AI 家教。家长把孩子的课本导进来,孩子在自己的平板、电脑或手机上打开课本目录,由 AI 老师按课讲解、出题、陪练、安排复习;家长在后台管理内容、查看孩子的每一次提问、按周期拿到学习报告。全部学习数据留在家中电脑上。</p>
+
+      <h3><span class="idx">1.2</span>要解决的问题</h3>
+      <ul>
+        <li><strong>讲完就忘,没有闭环</strong>:把教材丢给通用对话工具只能得到一次性的解释,系统不知道孩子学到哪、错过什么、下次该复习什么。</li>
+        <li><strong>内容不对路、数据不在自己手里</strong>:商业学习机内容封闭、不可扩展,家长看不到也带不走孩子的学习数据。</li>
+        <li><strong>家长无从监督</strong>:孩子用 AI 是在学习还是在抄答案,家长缺少可见的记录与可控的边界。</li>
+      </ul>
+
+      <h3><span class="idx">1.3</span>产品目标</h3>
+      <div class="twrap"><table>
+        <thead><tr><th>编号</th><th>目标</th><th>衡量方式</th></tr></thead>
+        <tbody>
+          <tr><td class="mono">G1</td><td>孩子能按课本目录逐课学,讲解有出处、过关有证据</td><td>课本进度、费曼过关与小测通过情况</td></tr>
+          <tr><td class="mono">G2</td><td>家长在半小时内完成"添加孩子、导入教材、交付使用"</td><td>首次开通耗时</td></tr>
+          <tr><td class="mono">G3</td><td>家长看得到、管得住:提问记录可查,限额、科目、素材可按人设置</td><td>问答记录完整率、设置生效情况</td></tr>
+          <tr><td class="mono">G4</td><td>学习数据全部留在家中电脑,不上报</td><td>外联清单审查(见 NFR-05)</td></tr>
+        </tbody>
+      </table></div>
+
+      <h3><span class="idx">1.4</span>不做什么</h3>
+      <ul>
+        <li>不做客户端 App,只提供网页。</li>
+        <li>不对公网提供服务,不做内网穿透;只在家庭局域网内使用。</li>
+        <li>不提供 6 岁以下学前儿童的学习者模式(见 CR-05)。</li>
+        <li>不做教材或课外书的分发与分享(见 CR-03、CR-04)。</li>
+        <li>不内置任何教材内容:教什么,全部由家长导入。</li>
+        <li>不替代学校教学,也不作为正式测评;报告中的数据供家长参考。</li>
+      </ul>
+
+      <h3><span class="idx">1.5</span>成功指标</h3>
+      <p class="lead">参考目标是产品建议值,不是承诺;使用一个学期后按实际情况调整。口径见 9.9。</p>
+      <div class="twrap"><table>
+        <thead><tr><th>指标</th><th>说明</th><th>参考目标</th></tr></thead>
+        <tbody>
+          <tr><td>周打卡率</td><td>一周内完成当日全部必做任务的天数占比</td><td>≥ 80%</td></tr>
+          <tr><td>错题重练正确率</td><td>错题再次出现时答对的比例</td><td>≥ 70%,并逐月上升</td></tr>
+          <tr><td>课本进度</td><td>已过关课时占目录总课时的比例</td><td>跟得上学校教学进度</td></tr>
+          <tr><td>家长响应时长</td><td>素材申请、求助从发出到处理的时间</td><td>当日处理</td></tr>
+          <tr><td>服务可用率</td><td>孩子打开时服务可用的比例</td><td>≥ 99%(按月)</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <!-- ========== 2 ========== -->
+    <section id="s2">
+      <h2><span class="no">2</span>用户与权限</h2>
+      <h3><span class="idx">2.1</span>角色</h3>
+      <div class="twrap"><table>
+        <thead><tr><th>角色</th><th>是谁</th><th>使用什么</th><th>核心诉求</th></tr></thead>
+        <tbody>
+          <tr><td><strong>管理员</strong></td><td>家长(通常是父母一方)。第一个注册的账号即管理员,之后不再开放注册</td><td>后台为主,电脑或手机均可;也能进入孩子端体验</td><td>把内容准备好、把边界设好、看得到学习情况</td></tr>
+          <tr><td><strong>学习者</strong></td><td>孩子,1–12 年级。由管理员创建,不能自行注册</td><td>孩子学习端:平板为主,电脑、手机均可</td><td>打开就知道今天做什么;讲得懂;不被打扰</td></tr>
+          <tr><td><strong>家长本人学习</strong> <i class="rl">R3</i></td><td>家长作为成年学习者使用完整能力(方案书 11.5)</td><td>标准账号,独立工作区</td><td>职场学习、阅读、调研,与孩子的内容隔离</td></tr>
+        </tbody>
+      </table></div>
+
+      <h3><span class="idx">2.2</span>权限矩阵</h3>
+      <div class="twrap"><table>
+        <thead><tr><th>能力</th><th>管理员</th><th>学习者</th><th>家长本人学习(R3)</th></tr></thead>
+        <tbody>
+          <tr><td>添加与设置学习者</td><td>可以</td><td>不可</td><td>不可</td></tr>
+          <tr><td>导入教材、专项材料、课外书</td><td>可以</td><td>可申请,需批准</td><td>仅自己的工作区</td></tr>
+          <tr><td>配置大模型与密钥</td><td>可以</td><td>不可,且看不到密钥</td><td>不可</td></tr>
+          <tr><td>查看问答记录、周期报告、审计日志</td><td>可以(所有学习者)</td><td>不可</td><td>仅本人</td></tr>
+          <tr><td>课本学习、练习、阅读</td><td>可以(体验)</td><td>可以</td><td>自己的内容</td></tr>
+          <tr><td>向老师提问</td><td>可以</td><td>可以</td><td>可以</td></tr>
+          <tr><td>联网搜索</td><td>可以</td><td>默认关闭,家长可开</td><td>可以</td></tr>
+          <tr><td>代码执行、安装技能</td><td>可以</td><td>恒定锁定</td><td>可以</td></tr>
+          <tr><td>即时通讯渠道接入(微信、QQ 等)</td><td>可以</td><td>默认关闭</td><td>可以</td></tr>
+        </tbody>
+      </table></div>
+
+      <h3><span class="idx">2.3</span>三条原则</h3>
+      <ul>
+        <li><strong>家长即管理员</strong>:系统里只有一位管理员,所有影响孩子的设置都由这个人决定,并且都留有记录。</li>
+        <li><strong>内容主权在家长</strong>:孩子能学什么,取决于家长导入并放行了什么;系统不自带任何教材或书目内容。</li>
+        <li><strong>最小权限</strong>:学习者默认拿不到联网搜索、代码执行、技能安装;需要时由家长逐项打开。</li>
+      </ul>
+    </section>
+
+    <!-- ========== 3 ========== -->
+    <section id="s3">
+      <h2><span class="no">3</span>产品结构</h2>
+      <h3><span class="idx">3.1</span>结构总图</h3>
+      <div class="ia" role="img" aria-label="产品结构图:管理后台与孩子学习端两个界面,建立在课程清单、DeepTutor 引擎和模型层之上">
+        <div class="ia-cols">
+          <div class="ia-col">
+            <div class="ia-h">管理后台<small>家长使用</small></div>
+            <div class="ia-items"><span>概览</span><span>内容管道 · 教材</span><span>专项材料导入</span><span>课外书单管理</span><span>大模型设置</span><span>用户管理</span><span>问答记录</span><span>周期报告</span><span>审计日志</span></div>
+          </div>
+          <div class="ia-col">
+            <div class="ia-h">孩子学习端<small>平板 / 电脑 / 手机</small></div>
+            <div class="ia-items"><span>登录与设备</span><span>今天</span><span>我的课本</span><span>提问</span><span>书架</span><span>练习</span><span>我的</span></div>
+          </div>
+        </div>
+        <div class="ia-base"><b>课程清单</b><span>每个学习者一份:年级与学期、各学科教材及其目录、专项材料、课外书单、学习记录与报告</span></div>
+        <div class="ia-base"><b>DeepTutor 引擎</b><span>讲解与出题、掌握度判定、间隔复习、可审计的学习记忆、账号与权限、审计日志</span></div>
+        <div class="ia-base"><b>模型层</b><span>云端主模型(讲题、出题、批改)· 本地任务模型(轻任务与断网兜底)· 本地嵌入模型(教材检索,内容不出本机)</span></div>
+      </div>
+      <p class="lead">两端的界面不同,但读写的是同一份课程清单:家长在后台的每一次导入与设置,最终体现为孩子端多了一门学科、一节课或一本书。</p>
+
+      <h3><span class="idx">3.2</span>核心对象</h3>
+      <div class="twrap"><table>
+        <thead><tr><th>对象</th><th>定义</th><th>由谁产生</th></tr></thead>
+        <tbody>
+          <tr><td><strong>学习者</strong></td><td>一个孩子:年级、学期、科目与限额设置</td><td>管理员创建</td></tr>
+          <tr><td><strong>设备凭证</strong></td><td>某台设备与某位学习者的绑定关系,可设有效期、可吊销</td><td>设备配对时生成</td></tr>
+          <tr><td><strong>课程清单</strong></td><td>某位学习者在某年级某学期的全部学习内容与状态</td><td>随学习者自动创建</td></tr>
+          <tr><td><strong>教材</strong></td><td>一册课本:文件、目录(单元、课、页码)、掌握路径</td><td>内容管道</td></tr>
+          <tr><td><strong>专项材料</strong></td><td>挂在某学科下的补充材料:教辅、讲义、教程</td><td>专项材料导入</td></tr>
+          <tr><td><strong>书</strong></td><td>课外阅读的一本书及其来源、讲法模式、章节进度</td><td>课外书单管理</td></tr>
+          <tr><td><strong>问答记录</strong></td><td>孩子的一次提问及老师的完整答复过程</td><td>孩子提问时自动产生</td></tr>
+          <tr><td><strong>周期报告</strong></td><td>某个时间段内一位学习者的学习情况汇总</td><td>管理员生成</td></tr>
+        </tbody>
+      </table></div>
+
+      <h3><span class="idx">3.3</span>关键状态</h3>
+      <h4>一册教材从导入到可见</h4>
+      <div class="flow">
+        <span><b>获取</b>下载或上传文件</span><i>→</i>
+        <span><b>解析</b>识别文字与页面</span><i>→</i>
+        <span><b>目录化</b>提取单元、课、页码</span><i>→</i>
+        <span class="alt"><b>待抽查</b>家长核对</span><i>→</i>
+        <span><b>已放行</b>孩子可以学习</span>
+      </div>
+      <p class="flow-note">前四步中任何一步都可能失败:失败时状态停在失败的那一步并说明原因,孩子端始终显示"教材尚未导入"。</p>
+      <h4>一位学习者某一天的使用状态</h4>
+      <div class="flow">
+        <span><b>可用</b>可以开始任务</span><i>→</i>
+        <span class="alt"><b>限额用尽</b>当天不能再学</span>
+        <span class="alt"><b>时段外</b>只能查看</span>
+        <span class="alt"><b>凭证失效</b>需要重新配对</span>
+      </div>
+      <p class="flow-note">"限额用尽"次日零点自动恢复为"可用";"时段外"到了开放时间自动恢复;"凭证失效"只能由管理员重新配对。</p>
+    </section>
+
+    <!-- ========== 4 ========== -->
+    <section id="s4">
+      <h2><span class="no">4</span>端到端流程</h2>
+      <h3><span class="idx">4.1</span>首次开通(管理员,一次性)</h3>
+      <div class="flow">
+        <span><b>① 成为管理员</b>注册首个账号</span><i>→</i>
+        <span><b>② 配置大模型</b>填密钥并测试</span><i>→</i>
+        <span><b>③ 添加学习者</b>姓名、年级、限额</span><i>→</i>
+        <span><b>④ 设科目</b>开启学科与版本</span><i>→</i>
+        <span><b>⑤ 导入教材</b>自动获取或上传</span><i>→</i>
+        <span><b>⑥ 抽查放行</b>核对目录与页码</span><i>→</i>
+        <span><b>⑦ 设备配对</b>孩子设备输入配对码</span><i>→</i>
+        <span><b>⑧ 交付</b>孩子打开即见今日任务</span>
+      </div>
+      <p class="flow-note">目标:一位家长、一个孩子、两门学科,从第②步到第⑧步在半小时内完成(G2)。</p>
+
+      <h3><span class="idx">4.2</span>孩子的一天(学习者)</h3>
+      <div class="flow">
+        <span><b>打开设备</b>已配对,直接进入</span><i>→</i>
+        <span><b>看今天</b>知道要做什么</span><i>→</i>
+        <span><b>学课本</b>按目录逐课</span><i>→</i>
+        <span><b>做练习</b>复习到期题目</span><i>→</i>
+        <span><b>读课外书</b>按学段讲法</span><i>→</i>
+        <span><b>打卡</b>明天自动排期</span>
+      </div>
+
+      <h3><span class="idx">4.3</span>素材申请与审批</h3>
+      <div class="flow">
+        <span><b>孩子申请</b>"想加这本书"</span><i>→</i>
+        <span class="alt"><b>进入待处理</b>后台概览置顶</span><i>→</i>
+        <span><b>家长批准或驳回</b></span><i>→</i>
+        <span><b>批准则入清单</b>驳回则告知原因</span>
+      </div>
+
+      <h3><span class="idx">4.4</span>周期复盘(管理员)</h3>
+      <div class="flow">
+        <span><b>看概览</b>待处理与异常</span><i>→</i>
+        <span><b>看问答记录</b>孩子问了什么</span><i>→</i>
+        <span><b>生成报告</b>日 / 周 / 月 / 学期</span><i>→</i>
+        <span><b>调整</b>限额、科目、内容</span>
+      </div>
+    </section>
+
+    <!-- ========== 5 ========== -->
+    <section id="s5">
+      <h2><span class="no">5</span>管理后台功能规格</h2>
+      <p class="lead">家长使用的后台,左侧九个入口分成"运维"和"孩子"两组;手机和平板上变为顶部横向滚动的导航条。</p>
+      <div class="links"><a href="小灯学习台-管理后台.html">打开管理后台原型</a></div>
+
+      <h3 id="m-ovw"><span class="idx">5.1</span>概览<span class="tcnt"></span></h3>
+      <p class="mp">家长打开后台先看到的状态:服务是否正常、有什么在等我处理、孩子本周学了什么。</p>
+      <div class="twrap"><table>
+        <thead><tr><th>编号</th><th>功能</th><th>说明与规则</th><th>级别 / 发布</th><th>原型</th></tr></thead>
+        <tbody>
+          <tr class="req" data-p="1" data-r="2" data-c="y"><td>AD-OV-01</td><td>服务状态</td><td>四张状态卡:应用运行(含内存占用)、本地任务模型(是否在线与生成速度)、今日使用(已用与剩余)、待处理数量。</td><td><i class="pr p1">P1</i><i class="rl">R2</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="1" data-r="2" data-c="y"><td>AD-OV-02</td><td>待我处理</td><td>素材申请(批准或驳回)与学习异常提醒(例如某一类题连续未作答);处理后条目置灰,待处理数减一。</td><td><i class="pr p1">P1</i><i class="rl">R2</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="1" data-r="2" data-c="y"><td>AD-OV-03</td><td>本周学习概览</td><td>最近七天的学习时长与重点掌握路径的进度;可跳到周期报告。</td><td><i class="pr p1">P1</i><i class="rl">R2</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="0" data-r="1" data-c="n"><td>AD-OV-04</td><td>多学习者切换</td><td>有多位学习者时,今日使用逐人显示,本周概览与待处理随所选学习者切换;默认选中最近使用的孩子(D-04)。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cn">未覆盖</i></td></tr>
+          <tr class="req" data-p="2" data-r="3" data-c="n"><td>AD-OV-05</td><td>系统提醒</td><td>磁盘空间不足、备份失败、模型通道不可用等,置顶显示在待处理区。</td><td><i class="pr p2">P2</i><i class="rl">R3</i></td><td><i class="cv cn">未覆盖</i></td></tr>
+        </tbody>
+      </table></div>
+      <p class="ac"><b>验收</b><span class="rid">AC-AD-OV-01</span>状态卡与真实服务一致:停掉本地模型后,对应卡片在 30 秒内显示离线。<span class="sep">|</span><span class="rid">AC-AD-OV-02</span>批准或驳回后待处理数减一,审计日志新增一条记录。<span class="sep">|</span><span class="rid">AC-AD-OV-03</span>有两位学习者时,切换后本周数据随之变化。</p>
+
+      <h3 id="m-pip"><span class="idx">5.2</span>内容管道 · 教材<span class="tcnt"></span></h3>
+      <p class="mp">管理员指定年级、学期、科目、版本,教材自动到位并计入课程清单;渠道不可用时改用上传。</p>
+      <p class="map"><b>DeepTutor 映射</b>知识库的创建与索引、多种文档解析器、按资料生成掌握路径、内容工作区。</p>
+      <div class="twrap"><table>
+        <thead><tr><th>编号</th><th>功能</th><th>说明与规则</th><th>级别 / 发布</th><th>原型</th></tr></thead>
+        <tbody>
+          <tr class="req" data-p="0" data-r="1" data-c="y"><td>AD-PI-01</td><td>指定教材</td><td>选择年级(一年级至高三共 12 级)、学期、科目、教材版本、来源渠道。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="0" data-r="1" data-c="y"><td>AD-PI-02</td><td>指定归属学习者</td><td>导入前必须选择计入哪位学习者(必填,不能留空),默认为当前选中的孩子;可勾选同时计入同年级的其他孩子(D-04)。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="0" data-r="1" data-c="p"><td>AD-PI-03</td><td>自动获取</td><td>首选来源为国家中小学智慧教育平台的电子教材(教材页 <code>basic.smartedu.cn/tchMaterial</code>);平台不可用或未收录该版本时,明确提示原因并直接引导到"家长上传"(D-01)。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cp">部分</i></td></tr>
+          <tr class="req" data-p="0" data-r="1" data-c="y"><td>AD-PI-04</td><td>管道进度可见</td><td>获取、解析、目录化、掌握路径、入清单五步;每步有"待进行、进行中、完成、失败"四种状态,带进度条和逐行日志,可取消。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="0" data-r="1" data-c="p"><td>AD-PI-05</td><td>文件处理</td><td>正源为 PDF:保留原页面作为阅读面,提取文字层用于检索与定位。家长上传支持 PDF、Word、图片、ZIP,统一转为 PDF 页面后再入管道;识别失败的单页标出,不阻塞整册,不提供逐页修补(D-02、D-09)。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cp">部分</i></td></tr>
+          <tr class="req" data-p="0" data-r="1" data-c="p"><td>AD-PI-06</td><td>目录化</td><td>提取"单元 → 课 → 页码"并生成目录索引;按目录生成掌握路径(知识点与先后关系),每个来源文件都要有着落。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cp">部分</i></td></tr>
+          <tr class="req" data-p="0" data-r="1" data-c="n"><td>AD-PI-07</td><td>抽查放行</td><td>入清单后为"待抽查";家长对照目录树与页码预览,通过后孩子才可见;可以打回重新解析。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cn">未覆盖</i></td></tr>
+          <tr class="req" data-p="0" data-r="1" data-c="p"><td>AD-PI-08</td><td>上传兜底</td><td>选择本地文件,走与自动获取相同的解析、目录化、抽查流程。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cp">部分</i></td></tr>
+          <tr class="req" data-p="0" data-r="1" data-c="y"><td>AD-PI-09</td><td>课程清单</td><td>按"学习者 · 年级 · 学期"列出教材、专项材料、书单条目,含类型、明细、状态;可按状态筛选。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="1" data-r="2" data-c="n"><td>AD-PI-10</td><td>重复导入</td><td>同一学习者、科目、版本已存在时,提示"替换"或"另存为新版本";旧版索引与学习进度保留。</td><td><i class="pr p1">P1</i><i class="rl">R2</i></td><td><i class="cv cn">未覆盖</i></td></tr>
+          <tr class="req" data-p="1" data-r="2" data-c="n"><td>AD-PI-11</td><td>失败重试</td><td>单步失败可从该步重试,不必整册重来。</td><td><i class="pr p1">P1</i><i class="rl">R2</i></td><td><i class="cv cn">未覆盖</i></td></tr>
+          <tr class="req" data-p="2" data-r="3" data-c="n"><td>AD-PI-12</td><td>教材改版提醒</td><td>渠道上出现新版本时提示家长。</td><td><i class="pr p2">P2</i><i class="rl">R3</i></td><td><i class="cv cn">未覆盖</i></td></tr>
+        </tbody>
+      </table></div>
+      <p class="ac"><b>验收</b><span class="rid">AC-AD-PI-01</span>选择"五年级上 · 数学 · 人教版"后,一次操作跑完五步,全程可见进度与日志。<span class="sep">|</span><span class="rid">AC-AD-PI-02</span>自动渠道不可用时,10 秒内给出提示并能直接转到上传。<span class="sep">|</span><span class="rid">AC-AD-PI-03</span>放行前孩子端该学科显示"尚未导入",放行后显示目录。<span class="sep">|</span><span class="rid">AC-AD-PI-04</span>抽 5 课核对,目录页码与纸质课本一致。</p>
+
+      <h3 id="m-mat"><span class="idx">5.3</span>专项材料导入<span class="tcnt"></span></h3>
+      <p class="mp">教辅、讲义、校外教程等补充材料,三步挂到某位学习者某门学科的课程清单里。</p>
+      <p class="map"><b>DeepTutor 映射</b>与教材共用知识库和解析能力,挂在同一学科的工作区下。</p>
+      <div class="twrap"><table>
+        <thead><tr><th>编号</th><th>功能</th><th>说明与规则</th><th>级别 / 发布</th><th>原型</th></tr></thead>
+        <tbody>
+          <tr class="req" data-p="0" data-r="2" data-c="y"><td>AD-MA-01</td><td>三步向导</td><td>放入文件 → 自动识别 → 挂载到课程清单;上一步没完成时下一步不可点。</td><td><i class="pr p0">P0</i><i class="rl">R2</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="0" data-r="2" data-c="p"><td>AD-MA-02</td><td>自动识别</td><td>识别页数、目录项、插图数、可入题库的练习题数,并可预览识别出的目录。</td><td><i class="pr p0">P0</i><i class="rl">R2</i></td><td><i class="cv cp">部分</i></td></tr>
+          <tr class="req" data-p="0" data-r="2" data-c="p"><td>AD-MA-03</td><td>挂载</td><td>选择学习者、科目与类型(拓展专项、预习、复习),确认后入清单。</td><td><i class="pr p0">P0</i><i class="rl">R2</i></td><td><i class="cv cp">部分</i></td></tr>
+          <tr class="req" data-p="0" data-r="2" data-c="p"><td>AD-MA-04</td><td>孩子端呈现</td><td>对应学科下出现"拓展"入口,任务带拓展标识;默认排在周末或家长指定的时段,不挤占课本任务。</td><td><i class="pr p0">P0</i><i class="rl">R2</i></td><td><i class="cv cp">部分</i></td></tr>
+          <tr class="req" data-p="1" data-r="2" data-c="n"><td>AD-MA-05</td><td>题目入题库</td><td>可勾选把识别出的练习题导入题库,参与复习排期。</td><td><i class="pr p1">P1</i><i class="rl">R2</i></td><td><i class="cv cn">未覆盖</i></td></tr>
+          <tr class="req" data-p="1" data-r="2" data-c="n"><td>AD-MA-06</td><td>摘除</td><td>已挂载的材料可停用或摘除,学习记录保留。</td><td><i class="pr p1">P1</i><i class="rl">R2</i></td><td><i class="cv cn">未覆盖</i></td></tr>
+        </tbody>
+      </table></div>
+      <p class="ac"><b>验收</b><span class="rid">AC-AD-MA-01</span>三步没走完前,下一步不可点击。<span class="sep">|</span><span class="rid">AC-AD-MA-02</span>挂载后孩子端对应学科出现拓展入口,当日任务的预计时长不超过限额。<span class="sep">|</span><span class="rid">AC-AD-MA-03</span>摘除后入口消失,之前的作答记录仍在。</p>
+
+      <h3 id="m-rdg"><span class="idx">5.4</span>课外书单管理<span class="tcnt"></span></h3>
+      <p class="mp">以教育部的推荐目录为底表,按孩子的学段下发书单;书由家长上传或从公有领域获取。</p>
+      <p class="map"><b>DeepTutor 映射</b>阅读活动(逐章阅读、讨论、摘录)、知识库、日历排期。</p>
+      <div class="twrap"><table>
+        <thead><tr><th>编号</th><th>功能</th><th>说明与规则</th><th>级别 / 发布</th><th>原型</th></tr></thead>
+        <tbody>
+          <tr class="req" data-p="0" data-r="2" data-c="p"><td>AD-RD-01</td><td>书单底表</td><td>一次性导入教育部《中小学生阅读指导目录(2020年版)》300 种(小学 110、初中 100、高中 90;分人文社科、文学、自然科学、艺术四类);家长可增补自选书目。</td><td><i class="pr p0">P0</i><i class="rl">R2</i></td><td><i class="cv cp">部分</i></td></tr>
+          <tr class="req" data-p="0" data-r="2" data-c="p"><td>AD-RD-02</td><td>按学段下发</td><td>按学习者的年级映射到适读学段(BR-07),每个孩子只看到自己学段的书单。</td><td><i class="pr p0">P0</i><i class="rl">R2</i></td><td><i class="cv cp">部分</i></td></tr>
+          <tr class="req" data-p="0" data-r="2" data-c="y"><td>AD-RD-03</td><td>添加书籍</td><td>填写书名、学段、获取方式后加入书架。</td><td><i class="pr p0">P0</i><i class="rl">R2</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="0" data-r="2" data-c="p"><td>AD-RD-04</td><td>到书方式</td><td>三种:公有领域作品自动下载;受版权保护的现代作品由家长上传家庭已购的副本;或填写在线阅读链接。</td><td><i class="pr p0">P0</i><i class="rl">R2</i></td><td><i class="cv cp">部分</i></td></tr>
+          <tr class="req" data-p="0" data-r="2" data-c="y"><td>AD-RD-05</td><td>书架管理</td><td>列表含书名、类别、来源、状态、讲法;可上传、下架,下架不删除文件。</td><td><i class="pr p0">P0</i><i class="rl">R2</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="0" data-r="2" data-c="p"><td>AD-RD-06</td><td>讲法模式</td><td>按学段自动匹配(BR-08),可逐本覆盖。</td><td><i class="pr p0">P0</i><i class="rl">R2</i></td><td><i class="cv cp">部分</i></td></tr>
+          <tr class="req" data-p="1" data-r="2" data-c="y"><td>AD-RD-07</td><td>阅读进度</td><td>每本书的章节进度与本周阅读时长。</td><td><i class="pr p1">P1</i><i class="rl">R2</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="2" data-r="3" data-c="n"><td>AD-RD-08</td><td>书目信息补全</td><td>自动匹配封面、作者、类别;缺失时可手填。</td><td><i class="pr p2">P2</i><i class="rl">R3</i></td><td><i class="cv cn">未覆盖</i></td></tr>
+        </tbody>
+      </table></div>
+      <p class="ac"><b>验收</b><span class="rid">AC-AD-RD-01</span>底表导入后总数为 300,三个学段分别为 110、100、90。<span class="sep">|</span><span class="rid">AC-AD-RD-02</span>一年级学习者的书架里不出现初中和高中的书目。<span class="sep">|</span><span class="rid">AC-AD-RD-03</span>上传一本书后,状态由"待上传"变为"已到书",孩子端可以打开。<span class="sep">|</span><span class="rid">AC-AD-RD-04</span>下架后孩子端不再可见,重新上架后进度保留。</p>
+
+      <h3 id="m-mdl"><span class="idx">5.5</span>大模型设置<span class="tcnt"></span></h3>
+      <p class="mp">分三步:填提供商与密钥、给每类任务指定模型、测试是否可用。密钥只留在家中电脑上。</p>
+      <p class="map"><b>DeepTutor 映射</b>提供商与模型目录配置、任务模型、嵌入模型设置。</p>
+      <div class="twrap"><table>
+        <thead><tr><th>编号</th><th>功能</th><th>说明与规则</th><th>级别 / 发布</th><th>原型</th></tr></thead>
+        <tbody>
+          <tr class="req" data-p="0" data-r="1" data-c="y"><td>AD-MD-01</td><td>选择提供商</td><td>DeepSeek、智谱 GLM、阿里通义 Qwen、自定义(任意兼容接口,含本机模型);切换时自动填入接口地址与默认模型名。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="0" data-r="1" data-c="p"><td>AD-MD-02</td><td>密钥</td><td>以密码方式输入,可显示或隐藏;保存后界面只回显末 4 位。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cp">部分</i></td></tr>
+          <tr class="req" data-p="0" data-r="1" data-c="y"><td>AD-MD-03</td><td>模型参数</td><td>接口地址、模型名称、推理强度(低、标准、高)。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="0" data-r="1" data-c="p"><td>AD-MD-04</td><td>测试连接</td><td>保存前可以测试,显示是否可达与延迟;失败时说明原因类别(密钥无效、地址不通、模型名有误、额度不足)。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cp">部分</i></td></tr>
+          <tr class="req" data-p="0" data-r="1" data-c="p"><td>AD-MD-05</td><td>保存</td><td>写入本机配置;需要重启或重建索引的变更要明确提示。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cp">部分</i></td></tr>
+          <tr class="req" data-p="0" data-r="1" data-c="y"><td>AD-MD-06</td><td>角色分配</td><td>主模型负责讲题、出题、批改;另有备份;任务模型负责起标题、闪卡等轻任务与断网兜底;嵌入模型负责教材检索;另留一个实验位。每个角色指定提供商、模型与接口地址。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="1" data-r="1" data-c="y"><td>AD-MD-07</td><td>切换主用</td><td>备份模型一键切为主用,并写入审计日志。</td><td><i class="pr p1">P1</i><i class="rl">R1</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="1" data-r="1" data-c="y"><td>AD-MD-08</td><td>健康检查</td><td>逐个通道探测,显示状态、延迟与本地模型的生成速度。</td><td><i class="pr p1">P1</i><i class="rl">R1</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="0" data-r="1" data-c="p"><td>AD-MD-09</td><td>嵌入变更保护</td><td>更换嵌入模型时提示需要重建知识库索引,确认后才生效。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cp">部分</i></td></tr>
+          <tr class="req" data-p="0" data-r="1" data-c="n"><td>AD-MD-10</td><td>密钥隔离</td><td>密钥只在本机使用,不出现在任何发往孩子设备的页面或请求中。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cn">未覆盖</i></td></tr>
+          <tr class="req" data-p="2" data-r="3" data-c="n"><td>AD-MD-11</td><td>按学习者指定模型</td><td>可对个别学习者覆盖主模型,例如高年级用更强的模型。</td><td><i class="pr p2">P2</i><i class="rl">R3</i></td><td><i class="cv cn">未覆盖</i></td></tr>
+          <tr class="req" data-p="2" data-r="3" data-c="n"><td>AD-MD-12</td><td>用量统计</td><td>本月各通道的调用次数与估算费用。</td><td><i class="pr p2">P2</i><i class="rl">R3</i></td><td><i class="cv cn">未覆盖</i></td></tr>
+        </tbody>
+      </table></div>
+      <p class="ac"><b>验收</b><span class="rid">AC-AD-MD-01</span>故意填错密钥,测试连接提示"密钥无效"。<span class="sep">|</span><span class="rid">AC-AD-MD-02</span>保存后刷新页面,密钥只显示末 4 位。<span class="sep">|</span><span class="rid">AC-AD-MD-03</span>在孩子端的页面和请求中搜不到密钥。<span class="sep">|</span><span class="rid">AC-AD-MD-04</span>更换嵌入模型时出现重建索引的提示。</p>
+
+      <h3 id="m-pb"><span class="idx">5.6</span>备课<span class="tcnt"></span></h3>
+      <p class="mp">家长在上课或陪学之前,先看清这一节课要达成什么、重点难点在哪里、建议怎么讲。备课卡按"学习者 · 年级 · 学期 · 学科 · 单元 · 课"组织,内容依据 2022 版课程标准与已导入教材生成,家长可以改备注、重新生成、应用到今晚任务。</p>
+      <div class="callout pen"><p><span class="cap">备课卡怎么生成(检索 → 生成 → 校验)</span><br>
+① <b>检索</b>:取这节课在<strong>已放行教材</strong>里的原文页(文字层 + 页码)、家长一次性导入的<strong>2022 版课标条目</strong>、掌握路径中的知识点,以及学习者的年级与学科。<br>
+② <b>备课(由 DeepTutor 自己完成)</b>:这是 Tutor 的本职,不是外挂一个通用大模型写教案。DeepTutor 用自己的教材知识库、掌握路径与教师人格驱动模型写作,并带上<strong>这个孩子</strong>在该课相关知识点上的掌握度和最近错题——备的是"给这个孩子上的这节课",不是一份通用教案。<br>
+③ <b>校验</b>:引用必须能对回教材页码与课标条目,对不上的标为"待核对"、不写入卡片;通过后存本机缓存,同一节课不重复调用,教材改版时才重建。<br>
+成本控制:学期初可按目录批量预生成,轻任务可先用任务模型起草。家长备注始终由人写,AI 不覆盖。</p></div>
+<p class="map"><b>DeepTutor 映射</b>教材知识库与页码定位、掌握路径的知识点、教师人格预设(引导不代劳的口径)、任务生成。</p>
+      <div class="twrap"><table>
+        <thead><tr><th>编号</th><th>功能</th><th>说明与规则</th><th>级别 / 发布</th><th>原型</th></tr></thead>
+        <tbody>
+          <tr class="req" data-p="0" data-r="2" data-c="y"><td>AD-PB-01</td><td>选择备课对象</td><td>按学习者、学科、册次切换;只列出该学习者已开启、且教材已放行的学科。</td><td><i class="pr p0">P0</i><i class="rl">R2</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="0" data-r="2" data-c="y"><td>AD-PB-02</td><td>目录与备课进度</td><td>左侧列出单元与课时,标注每课是否已备;底部给出本册"已备 / 全部"合计,并按单元统计覆盖情况。</td><td><i class="pr p0">P0</i><i class="rl">R2</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="0" data-r="2" data-c="y"><td>AD-PB-03</td><td>一句话目标与三维目标</td><td>先给一句"学完这节课,孩子能…"的能力描述,再分知识、能力、素养三条具体目标;用词对齐 2022 课标的核心素养表述。</td><td><i class="pr p0">P0</i><i class="rl">R2</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="0" data-r="2" data-c="y"><td>AD-PB-04</td><td>重点与难点</td><td>分别写清"这节课的核心"和"孩子最容易卡住的地方",难点要具体到可观察的表现。</td><td><i class="pr p0">P0</i><i class="rl">R2</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="0" data-r="2" data-c="y"><td>AD-PB-05</td><td>建议教学流程</td><td>按环节给出名称、建议时长与具体做法(情境导入、追问引导、变式练习、费曼复述等),并汇总总时长;环节顺序与时长可被家长调整。</td><td><i class="pr p0">P0</i><i class="rl">R2</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="1" data-r="2" data-c="y"><td>AD-PB-06</td><td>讲解分寸 · 常见误区 · 家长自检</td><td>"讲解分寸"写明哪些结论要让孩子自己归纳、答错时先问什么;"常见误区"列出本课典型错误;"家长自检"帮家长判断自己是否讲得清。</td><td><i class="pr p1">P1</i><i class="rl">R2</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="0" data-r="2" data-c="y"><td>AD-PB-07</td><td>来源引用</td><td>每张备课卡标注所依据的课标条目(学段 + 领域 + 表述)与教材页码;教材未放行的学科不可生成,只能手写备注(D-11)。</td><td><i class="pr p0">P0</i><i class="rl">R2</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="1" data-r="2" data-c="y"><td>AD-PB-08</td><td>家长备注与操作</td><td>备注随备课卡保存(只存本机);支持重新生成、应用到今晚任务、打印备课卡。</td><td><i class="pr p1">P1</i><i class="rl">R2</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="1" data-r="2" data-c="p"><td>AD-PB-09</td><td>年级 / 学期总览</td><td>按单元汇总课时数与备课覆盖,便于家长在学期初做整体安排。</td><td><i class="pr p1">P1</i><i class="rl">R2</i></td><td><i class="cv cp">部分</i></td></tr>
+          <tr class="req" data-p="2" data-r="3" data-c="n"><td>AD-PB-10</td><td>教材改版后重建</td><td>教材换版本或重新导入后,提示哪些备课卡需要重新生成,并保留家长备注。</td><td><i class="pr p2">P2</i><i class="rl">R3</i></td><td><i class="cv cn">未覆盖</i></td></tr>
+          <tr class="req" data-p="1" data-r="2" data-c="y"><td>AD-PB-11</td><td>按孩子备课</td><td>生成时读取该学习者在本课相关知识点上的掌握度与最近错题,在备课卡上标出"这个孩子可能卡在哪"和"上次错过的点要回扣";同一节课对两个孩子可以生成不同的备课卡。</td><td><i class="pr p1">P1</i><i class="rl">R2</i></td><td><i class="cv cy">已演示</i></td></tr>
+        </tbody>
+      </table></div>
+      <p class="ac"><b>验收</b><span class="rid">AC-AD-PB-01</span>切换到"小树 · 一年级上 · 语文",目录与备课卡随之切换,不出现五年级内容。<span class="sep">|</span><span class="rid">AC-AD-PB-02</span>课标引用与教材页码可核对:抽 3 张卡,页码能对应到教材原文。<span class="sep">|</span><span class="rid">AC-AD-PB-03</span>教材未放行的学科,只能写备注,不出现"生成备课卡"。<span class="sep">|</span><span class="rid">AC-AD-PB-04</span>备注保存后刷新仍在;换课再回来仍能看到。<span class="sep">|</span><span class="rid">AC-AD-PB-05</span>教学流程各环节时长之和等于卡上标注的总时长。</p>
+
+      <h3 id="m-usr"><span class="idx">5.7</span>用户管理<span class="tcnt"></span></h3>
+      <p class="mp">每个孩子一个账号;年级、学期、学科、限额和各种边界都按人设置。</p>
+      <p class="map"><b>DeepTutor 映射</b>多用户与学习者角色、设备凭证、监护授权。</p>
+      <div class="twrap"><table>
+        <thead><tr><th>编号</th><th>功能</th><th>说明与规则</th><th>级别 / 发布</th><th>原型</th></tr></thead>
+        <tbody>
+          <tr class="req" data-p="0" data-r="1" data-c="y"><td>AD-US-01</td><td>学习者列表</td><td>卡片形式显示姓名、年级与学期、每日限额、已开启的学科、设备配对状态;点选卡片后设置该学习者。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="0" data-r="1" data-c="p"><td>AD-US-02</td><td>添加学习者</td><td>填写姓名或昵称、年级、学期、每日限额(默认 30 分钟,可设 5 到 240 分钟);创建后生成配对码。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cp">部分</i></td></tr>
+          <tr class="req" data-p="0" data-r="1" data-c="y"><td>AD-US-03</td><td>年级与学期</td><td>按人设置,即时生效并记入审计;课程清单随之迁移到新的年级与学期。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="0" data-r="1" data-c="y"><td>AD-US-04</td><td>学科与教材版本</td><td>每个学科一行:开关加教材版本;关闭后不计入清单,孩子端不再显示该学科。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="0" data-r="1" data-c="y"><td>AD-US-05</td><td>每日限额</td><td>每天可使用的分钟数;用完后当天不能再开始任务,次日恢复。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="1" data-r="2" data-c="y"><td>AD-US-06</td><td>使用时段</td><td>每天可用的起止时间,默认 16:30 到 21:00;时段外只能查看。</td><td><i class="pr p1">P1</i><i class="rl">R2</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="0" data-r="2" data-c="y"><td>AD-US-07</td><td>素材审批</td><td>开启后,孩子申请新增书籍或资料需家长批准。</td><td><i class="pr p0">P0</i><i class="rl">R2</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="0" data-r="1" data-c="y"><td>AD-US-08</td><td>联网搜索</td><td>默认关闭;关闭时老师只依据课程清单内的材料作答。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="0" data-r="1" data-c="y"><td>AD-US-09</td><td>代码执行</td><td>学习者账号恒定锁定,界面上打不开。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="1" data-r="2" data-c="y"><td>AD-US-10</td><td>即时通讯渠道</td><td>微信、QQ 等接入,默认关闭。</td><td><i class="pr p1">P1</i><i class="rl">R2</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="0" data-r="1" data-c="y"><td>AD-US-11</td><td>设备凭证</td><td>查看已配对的设备与有效期;重置需二次确认,旧凭证立即失效。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="1" data-r="2" data-c="n"><td>AD-US-12</td><td>停用与删除</td><td>停用后无法登录、数据保留;删除需二次确认,并可先导出数据。</td><td><i class="pr p1">P1</i><i class="rl">R2</i></td><td><i class="cv cn">未覆盖</i></td></tr>
+          <tr class="req" data-p="2" data-r="3" data-c="n"><td>AD-US-13</td><td>家长本人学习</td><td>管理员另以标准账号使用完整能力,与孩子的内容隔离。</td><td><i class="pr p2">P2</i><i class="rl">R3</i></td><td><i class="cv cn">未覆盖</i></td></tr>
+        </tbody>
+      </table></div>
+      <p class="ac"><b>验收</b><span class="rid">AC-AD-US-01</span>新建一位一年级学习者后,默认限额 30 分钟、联网搜索关闭。<span class="sep">|</span><span class="rid">AC-AD-US-02</span>关闭某学科后,孩子端的学科切换里不再出现该学科。<span class="sep">|</span><span class="rid">AC-AD-US-03</span>限额用尽后孩子端当天不能开始任务,次日恢复。<span class="sep">|</span><span class="rid">AC-AD-US-04</span>重置凭证后,原设备下次打开要求重新配对。</p>
+
+      <h3 id="m-qa"><span class="idx">5.8</span>问答记录<span class="tcnt"></span></h3>
+      <p class="mp">孩子问过的每一个问题和老师的答复过程,家长都能查到。</p>
+      <p class="map"><b>DeepTutor 映射</b>会话历史、学习日志、可审计的学习记忆(明文文件,可直接查看)。</p>
+      <div class="twrap"><table>
+        <thead><tr><th>编号</th><th>功能</th><th>说明与规则</th><th>级别 / 发布</th><th>原型</th></tr></thead>
+        <tbody>
+          <tr class="req" data-p="0" data-r="2" data-c="y"><td>AD-QA-01</td><td>记录列表</td><td>每位孩子的提问与老师的答复,按时间倒序。</td><td><i class="pr p0">P0</i><i class="rl">R2</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="0" data-r="2" data-c="p"><td>AD-QA-02</td><td>筛选</td><td>按学习者、按学科。</td><td><i class="pr p0">P0</i><i class="rl">R2</i></td><td><i class="cv cp">部分</i></td></tr>
+          <tr class="req" data-p="0" data-r="2" data-c="y"><td>AD-QA-03</td><td>条目内容</td><td>提问原文、答复摘要、引用的教材页码、时间、设备、掌握度变化。</td><td><i class="pr p0">P0</i><i class="rl">R2</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="0" data-r="2" data-c="y"><td>AD-QA-04</td><td>展开全文</td><td>查看完整的辅导过程,包括多轮追问与提示。</td><td><i class="pr p0">P0</i><i class="rl">R2</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="1" data-r="2" data-c="n"><td>AD-QA-05</td><td>查看整段会话</td><td>从一条记录跳到那次学习的完整对话。</td><td><i class="pr p1">P1</i><i class="rl">R2</i></td><td><i class="cv cn">未覆盖</i></td></tr>
+          <tr class="req" data-p="1" data-r="2" data-c="n"><td>AD-QA-06</td><td>按日期筛选</td><td>指定起止日期。</td><td><i class="pr p1">P1</i><i class="rl">R2</i></td><td><i class="cv cn">未覆盖</i></td></tr>
+          <tr class="req" data-p="2" data-r="3" data-c="n"><td>AD-QA-07</td><td>家长备注与陪讲标记</td><td>对某条记录加备注,或标为"需要我讲一遍"。</td><td><i class="pr p2">P2</i><i class="rl">R3</i></td><td><i class="cv cn">未覆盖</i></td></tr>
+          <tr class="req" data-p="2" data-r="3" data-c="n"><td>AD-QA-08</td><td>导出</td><td>导出为 Markdown 或表格。</td><td><i class="pr p2">P2</i><i class="rl">R3</i></td><td><i class="cv cn">未覆盖</i></td></tr>
+        </tbody>
+      </table></div>
+      <p class="ac"><b>验收</b><span class="rid">AC-AD-QA-01</span>孩子每次提问后,一分钟内出现在问答记录里。<span class="sep">|</span><span class="rid">AC-AD-QA-02</span>按"学习者加学科"组合筛选,结果准确且不遗漏。<span class="sep">|</span><span class="rid">AC-AD-QA-03</span>展开全文显示完整的多轮内容。</p>
+
+      <h3 id="m-rpt"><span class="idx">5.9</span>周期报告<span class="tcnt"></span></h3>
+      <p class="mp">按天、周、月、学期或任意时间段,汇总一位学习者的学习情况。</p>
+      <p class="map"><b>DeepTutor 映射</b>学习日志、用量统计、学习记忆的追踪层。</p>
+      <div class="twrap"><table>
+        <thead><tr><th>编号</th><th>功能</th><th>说明与规则</th><th>级别 / 发布</th><th>原型</th></tr></thead>
+        <tbody>
+          <tr class="req" data-p="0" data-r="2" data-c="y"><td>AD-RP-01</td><td>周期类型</td><td>每天、每周、每月、每学期、自定义起止日期。</td><td><i class="pr p0">P0</i><i class="rl">R2</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="0" data-r="1" data-c="n"><td>AD-RP-02</td><td>选择学习者</td><td>报告针对某一位学习者生成,多孩子家庭可逐人切换或逐个生成(D-04)。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cn">未覆盖</i></td></tr>
+          <tr class="req" data-p="0" data-r="2" data-c="n"><td>AD-RP-03</td><td>学期设置</td><td>配置每学期的起止日期,"每学期"据此计算;没有配置时该选项不可用,并提示先配置。</td><td><i class="pr p0">P0</i><i class="rl">R2</i></td><td><i class="cv cn">未覆盖</i></td></tr>
+          <tr class="req" data-p="0" data-r="2" data-c="y"><td>AD-RP-04</td><td>报告内容</td><td>学习时长、课本进度(分学科)、练习量与正确率、错题的新增与已消化、课外阅读、打卡天数、各科掌握度。</td><td><i class="pr p0">P0</i><i class="rl">R2</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="0" data-r="2" data-c="p"><td>AD-RP-05</td><td>口径统一</td><td>报告里的数字与孩子端"今天""我的"页面来自同一份数据。</td><td><i class="pr p0">P0</i><i class="rl">R2</i></td><td><i class="cv cp">部分</i></td></tr>
+          <tr class="req" data-p="1" data-r="2" data-c="y"><td>AD-RP-06</td><td>AI 建议</td><td>一段面向家长的总结与建议,明确标注"供参考,不是正式成绩"。</td><td><i class="pr p1">P1</i><i class="rl">R2</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="1" data-r="2" data-c="n"><td>AD-RP-07</td><td>环比</td><td>与上一个同样长度的周期对比。</td><td><i class="pr p1">P1</i><i class="rl">R2</i></td><td><i class="cv cn">未覆盖</i></td></tr>
+          <tr class="req" data-p="1" data-r="2" data-c="p"><td>AD-RP-08</td><td>导出</td><td>导出 PDF 或 Markdown。</td><td><i class="pr p1">P1</i><i class="rl">R2</i></td><td><i class="cv cp">部分</i></td></tr>
+          <tr class="req" data-p="1" data-r="3" data-c="n"><td>AD-RP-09</td><td>自动生成</td><td>按设定的周期自动生成并归档,在后台提醒家长查看。</td><td><i class="pr p1">P1</i><i class="rl">R3</i></td><td><i class="cv cn">未覆盖</i></td></tr>
+          <tr class="req" data-p="2" data-r="3" data-c="n"><td>AD-RP-10</td><td>分学科下钻</td><td>展开某一学科的详细情况。</td><td><i class="pr p2">P2</i><i class="rl">R3</i></td><td><i class="cv cn">未覆盖</i></td></tr>
+        </tbody>
+      </table></div>
+      <p class="ac"><b>验收</b><span class="rid">AC-AD-RP-01</span>五种周期都能生成,自定义需要有效的起止日期。<span class="sep">|</span><span class="rid">AC-AD-RP-02</span>报告中的课本进度与孩子端课本页显示一致。<span class="sep">|</span><span class="rid">AC-AD-RP-03</span>数据没有变化时,同一周期重复生成的结果相同。<span class="sep">|</span><span class="rid">AC-AD-RP-04</span>导出文件的内容与页面一致。</p>
+
+      <h3 id="m-aud"><span class="idx">5.10</span>审计日志<span class="tcnt"></span></h3>
+      <p class="mp">谁在什么时候改了什么、孩子什么时候用了什么,都记在这里。</p>
+      <p class="map"><b>DeepTutor 映射</b>审计文件 <code>data/system/audit/usage.jsonl</code>。</p>
+      <div class="twrap"><table>
+        <thead><tr><th>编号</th><th>功能</th><th>说明与规则</th><th>级别 / 发布</th><th>原型</th></tr></thead>
+        <tbody>
+          <tr class="req" data-p="1" data-r="2" data-c="y"><td>AD-AU-01</td><td>日志列表</td><td>授权变更、资源访问、系统事件,按时间倒序。</td><td><i class="pr p1">P1</i><i class="rl">R2</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="1" data-r="2" data-c="y"><td>AD-AU-02</td><td>筛选</td><td>按孩子、家长、系统三类。</td><td><i class="pr p1">P1</i><i class="rl">R2</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="1" data-r="2" data-c="n"><td>AD-AU-03</td><td>只追加、留痕</td><td>事件只追加不修改;每条含操作者、对象、变更前后的值。</td><td><i class="pr p1">P1</i><i class="rl">R2</i></td><td><i class="cv cn">未覆盖</i></td></tr>
+          <tr class="req" data-p="2" data-r="3" data-c="n"><td>AD-AU-04</td><td>导出与保留期</td><td>导出日志;可设置保留时长。</td><td><i class="pr p2">P2</i><i class="rl">R3</i></td><td><i class="cv cn">未覆盖</i></td></tr>
+        </tbody>
+      </table></div>
+      <p class="ac"><b>验收</b><span class="rid">AC-AD-AU-01</span>每次修改限额、放行教材、切换模型都有记录,且含变更前后的值。<span class="sep">|</span><span class="rid">AC-AD-AU-02</span>三类筛选结果准确。</p>
+    </section>
+
+    <!-- ========== 6 ========== -->
+    <section id="s6">
+      <h2><span class="no">6</span>孩子学习端功能规格</h2>
+      <p class="lead">五个主页面(今天、我的课本、书架、练习、我的),加上贯穿各页的提问入口,以及进入前的登录与设备配对。顶栏始终显示"年级 · 学期"。孩子看到的界面里没有"管理员",只有老师和今天的任务。</p>
+      <div class="links"><a href="小灯学习台-孩子学习端.html">打开孩子学习端原型</a></div>
+
+      <h3 id="m-kau"><span class="idx">6.1</span>登录与设备<span class="tcnt"></span></h3>
+      <p class="mp">孩子的平板、电脑、手机怎么进入自己的学习台;几个孩子共用一台设备时怎么换人。</p>
+      <p class="map"><b>DeepTutor 映射</b>学习者角色、设备凭证(可设有效期与限额、可吊销)、可选的账号认证。</p>
+      <div class="twrap"><table>
+        <thead><tr><th>编号</th><th>功能</th><th>说明与规则</th><th>级别 / 发布</th><th>原型</th></tr></thead>
+        <tbody>
+          <tr class="req" data-p="0" data-r="1" data-c="n"><td>KB-AU-01</td><td>管理员登录</td><td>后台是独立入口,密码登录;第一个注册的账号即管理员,此后关闭注册。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cn">未覆盖</i></td></tr>
+          <tr class="req" data-p="0" data-r="1" data-c="y"><td>KB-AU-02</td><td>设备配对</td><td>家长在学习者卡片上生成配对码(6 位数字,附二维码,10 分钟内有效);孩子设备打开家庭地址,输入配对码或扫码,直接进入该学习者的学习台。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="0" data-r="1" data-c="p"><td>KB-AU-03</td><td>设备凭证</td><td>每台设备一份,绑定一位学习者;默认有效期到学期末(没有配置学期时为 180 天);家长可以查看与吊销。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cp">部分</i></td></tr>
+          <tr class="req" data-p="0" data-r="1" data-c="y"><td>KB-AU-04</td><td>免密进入</td><td>已配对的设备再次打开时直接进入,不必输入密码。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="0" data-r="1" data-c="y"><td>KB-AU-05</td><td>换人(家长密码门)</td><td>孩子会话常驻;要离开当前学习者、返回账号列表或切换到他人,必须由家长输入密码。孩子不能自行切换。各人的进度、任务、限额完全隔离(D-06)。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="0" data-r="1" data-c="n"><td>KB-AU-06</td><td>限额用尽</td><td>全屏温和提示"今天的学习时间用完了,明天几点再来";可以查看"我的",不能开始任务;次日自动恢复。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cn">未覆盖</i></td></tr>
+          <tr class="req" data-p="1" data-r="2" data-c="n"><td>KB-AU-07</td><td>时段外</td><td>提示开放时间,只能查看。</td><td><i class="pr p1">P1</i><i class="rl">R2</i></td><td><i class="cv cn">未覆盖</i></td></tr>
+          <tr class="req" data-p="1" data-r="1" data-c="n"><td>KB-AU-08</td><td>服务不可用</td><td>家里电脑没开机或断网时,说明原因并提示"请爸爸妈妈打开电脑",不显示空白页或报错。</td><td><i class="pr p1">P1</i><i class="rl">R1</i></td><td><i class="cv cn">未覆盖</i></td></tr>
+          <tr class="req" data-p="1" data-r="1" data-c="y"><td>KB-AU-09</td><td>退出设备</td><td>退出当前会话需家长密码;退出后该设备下次打开回到配对页(D-06)。</td><td><i class="pr p1">P1</i><i class="rl">R1</i></td><td><i class="cv cy">已演示</i></td></tr>
+        </tbody>
+      </table></div>
+      <p class="ac"><b>验收</b><span class="rid">AC-KB-AU-01</span>新设备输入配对码后,直接进入正确学习者的学习台。<span class="sep">|</span><span class="rid">AC-KB-AU-02</span>同一台平板上的两位学习者,在输入家长密码后切换,进度与限额互不影响;孩子自己点换人时,止步于密码输入。<span class="sep">|</span><span class="rid">AC-KB-AU-03</span>限额用尽、时段外、服务不可用三种情况都有明确的页面。<span class="sep">|</span><span class="rid">AC-KB-AU-04</span>吊销凭证后,该设备下次打开要求重新配对。</p>
+
+      <h3 id="m-ktd"><span class="idx">6.2</span>今天<span class="tcnt"></span></h3>
+      <p class="mp">孩子打开学习台看到的第一页:今天要做什么,做完什么算完成。</p>
+      <div class="twrap"><table>
+        <thead><tr><th>编号</th><th>功能</th><th>说明与规则</th><th>级别 / 发布</th><th>原型</th></tr></thead>
+        <tbody>
+          <tr class="req" data-p="0" data-r="1" data-c="y"><td>KB-TD-01</td><td>身份与学籍</td><td>问候语,显示"年级 · 学期"和日期;年级徽章常驻顶栏。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="0" data-r="1" data-c="y"><td>KB-TD-02</td><td>今日任务</td><td>课本任务、复习打卡、课外阅读三类,按 BR-12 排序;每项显示学科、内容与预计时长。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="0" data-r="1" data-c="y"><td>KB-TD-03</td><td>任务入口</td><td>点击直达对应的学科、课时、练习或书籍的续读位置。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="0" data-r="1" data-c="y"><td>KB-TD-04</td><td>完成联动</td><td>任务完成后打勾置灰,打卡计数更新;全部完成时显示打卡成功。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="1" data-r="1" data-c="y"><td>KB-TD-05</td><td>周打卡条</td><td>一周七天,今天高亮,已打卡的显示勾。</td><td><i class="pr p1">P1</i><i class="rl">R1</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="1" data-r="1" data-c="p"><td>KB-TD-06</td><td>各科进度</td><td>每门学科的课本进度,加课外阅读进度。</td><td><i class="pr p1">P1</i><i class="rl">R1</i></td><td><i class="cv cp">部分</i></td></tr>
+          <tr class="req" data-p="2" data-r="3" data-c="y"><td>KB-TD-07</td><td>本周战报</td><td>连续打卡天数、消灭的错题数、徽章。</td><td><i class="pr p2">P2</i><i class="rl">R3</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="1" data-r="1" data-c="p"><td>KB-TD-08</td><td>快捷入口</td><td>问老师、做练习、读书、课程表。</td><td><i class="pr p1">P1</i><i class="rl">R1</i></td><td><i class="cv cp">部分</i></td></tr>
+          <tr class="req" data-p="1" data-r="1" data-c="n"><td>KB-TD-09</td><td>空状态</td><td>当天没有任务时,给出"自由阅读"或"问老师"的去处。</td><td><i class="pr p1">P1</i><i class="rl">R1</i></td><td><i class="cv cn">未覆盖</i></td></tr>
+          <tr class="req" data-p="1" data-r="2" data-c="p"><td>KB-TD-10</td><td>拓展任务</td><td>家长挂载专项材料后才出现,带"拓展"标识。</td><td><i class="pr p1">P1</i><i class="rl">R2</i></td><td><i class="cv cp">部分</i></td></tr>
+        </tbody>
+      </table></div>
+      <p class="ac"><b>验收</b><span class="rid">AC-KB-TD-01</span>任务顺序符合 BR-12。<span class="sep">|</span><span class="rid">AC-KB-TD-02</span>在课本页打卡后回到"今天",对应任务显示为已完成。<span class="sep">|</span><span class="rid">AC-KB-TD-03</span>点任务直达对应的学科与续读位置。<span class="sep">|</span><span class="rid">AC-KB-TD-04</span>各科进度与课本页、周期报告一致。</p>
+
+      <h3 id="m-kbk"><span class="idx">6.3</span>我的课本<span class="tcnt"></span></h3>
+      <p class="mp">按学科区分的课本,每科一份目录;点开一节课,左边是课本内容,右边是老师的讲解。</p>
+      <p class="map"><b>DeepTutor 映射</b>沉浸式阅读(逐页引用)、每页对话、掌握路径、教师人格预设。</p>
+      <div class="twrap"><table>
+        <thead><tr><th>编号</th><th>功能</th><th>说明与规则</th><th>级别 / 发布</th><th>原型</th></tr></thead>
+        <tbody>
+          <tr class="req" data-p="0" data-r="1" data-c="y"><td>KB-BK-01</td><td>学科切换</td><td>顶部按学科切换,只显示家长开启的学科;每个学科有自己的图标、教材版本与进度。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="0" data-r="1" data-c="y"><td>KB-BK-02</td><td>目录树</td><td>单元可折叠;每个课时显示页码与状态(已学、今天、未学);当前课时高亮。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="0" data-r="1" data-c="y"><td>KB-BK-03</td><td>课本内容</td><td>当前课时的课本原页面(电子教材 PDF),标注页码与版本;页面可缩放,图形与公式保持原貌(D-02)。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="0" data-r="1" data-c="p"><td>KB-BK-04</td><td>切换课时</td><td>点目录里的其他课时,课本内容与讲解随之切换。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cp">部分</i></td></tr>
+          <tr class="req" data-p="0" data-r="1" data-c="y"><td>KB-BK-05</td><td>老师讲解</td><td>针对当前课本页讲解,标注引用的页码,可以回看原文。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="0" data-r="1" data-c="y"><td>KB-BK-06</td><td>渐进提示</td><td>"再讲细一点"逐级给提示,不直接给答案。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="0" data-r="1" data-c="y"><td>KB-BK-07</td><td>过关小测</td><td>每课 1 到 2 题,判分并给解析;答对才可以打卡。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="0" data-r="1" data-c="y"><td>KB-BK-08</td><td>费曼过关</td><td>孩子用自己的话讲给老师听(不少于 20 字),老师判断是否讲清;讲清才点亮掌握度。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="0" data-r="1" data-c="y"><td>KB-BK-09</td><td>打卡</td><td>进度加一,目录标记为已学,并写入学习记录。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="0" data-r="1" data-c="y"><td>KB-BK-10</td><td>未导入占位</td><td>说明该学科教材还没导入,并提供"提醒家长导入"(后台待处理加一)。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="1" data-r="1" data-c="n"><td>KB-BK-11</td><td>翻页</td><td>上一课、下一课与页内翻页。</td><td><i class="pr p1">P1</i><i class="rl">R1</i></td><td><i class="cv cn">未覆盖</i></td></tr>
+          <tr class="req" data-p="0" data-r="1" data-c="n"><td>KB-BK-12</td><td>公式与图形</td><td>数学公式、几何图形正确显示。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cn">未覆盖</i></td></tr>
+          <tr class="req" data-p="0" data-r="1" data-c="n"><td>KB-BK-13</td><td>语言适配</td><td>讲解用语随年级调整,低年级用短句、口语化。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cn">未覆盖</i></td></tr>
+        </tbody>
+      </table></div>
+      <p class="ac"><b>验收</b><span class="rid">AC-KB-BK-01</span>只显示家长开启的学科。<span class="sep">|</span><span class="rid">AC-KB-BK-02</span>点目录中任一课时,内容与讲解切换到该课时。<span class="sep">|</span><span class="rid">AC-KB-BK-03</span>讲解中引用的页码,能在课本里找到对应内容。<span class="sep">|</span><span class="rid">AC-KB-BK-04</span>小测没答对时不能打卡。<span class="sep">|</span><span class="rid">AC-KB-BK-05</span>费曼少于 20 字不能提交。<span class="sep">|</span><span class="rid">AC-KB-BK-06</span>提示与讲解中不出现小测和作业题的最终答案。</p>
+
+      <h3 id="m-kas"><span class="idx">6.4</span>提问<span class="tcnt"></span></h3>
+      <p class="mp">孩子在课本页、阅读页或"问老师"里向老师提问。这是后台"问答记录"的数据来源。</p>
+      <p class="map"><b>DeepTutor 映射</b>对话能力、教材检索、教师人格预设(先提问、小步走、不直接给答案)。</p>
+      <div class="twrap"><table>
+        <thead><tr><th>编号</th><th>功能</th><th>说明与规则</th><th>级别 / 发布</th><th>原型</th></tr></thead>
+        <tbody>
+          <tr class="req" data-p="0" data-r="1" data-c="y"><td>KB-AS-01</td><td>提问入口</td><td>课本页、阅读页和"问老师"都能输入问题。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="0" data-r="1" data-c="y"><td>KB-AS-02</td><td>引导式回答</td><td>默认先反问、再引导;问作业题时给思路,不给最终答案。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="0" data-r="1" data-c="y"><td>KB-AS-03</td><td>回答依据</td><td>联网搜索关闭时,只依据课程清单内的材料回答并标明出处;超出范围的问题如实说明,并建议问家长。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="0" data-r="1" data-c="y"><td>KB-AS-04</td><td>追问</td><td>支持多轮追问,保留上下文。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="1" data-r="2" data-c="n"><td>KB-AS-05</td><td>申请素材</td><td>孩子可以申请添加某本书或资料,申请进入家长的待处理。</td><td><i class="pr p1">P1</i><i class="rl">R2</i></td><td><i class="cv cn">未覆盖</i></td></tr>
+          <tr class="req" data-p="1" data-r="2" data-c="y"><td>KB-AS-06</td><td>求助家长</td><td>"求助家长"发提醒到后台。</td><td><i class="pr p1">P1</i><i class="rl">R2</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="1" data-r="2" data-c="n"><td>KB-AS-07</td><td>语音提问</td><td>平板和手机上按住说话,转成文字后提问,方便低年级打字不便的孩子(D-08)。</td><td><i class="pr p1">P1</i><i class="rl">R2</i></td><td><i class="cv cn">未覆盖</i></td></tr>
+          <tr class="req" data-p="1" data-r="2" data-c="n"><td>KB-AS-08</td><td>拍照提问</td><td>拍下题目提问;需要配置支持图片的模型,未配置时入口置灰并说明原因(D-08)。</td><td><i class="pr p1">P1</i><i class="rl">R2</i></td><td><i class="cv cn">未覆盖</i></td></tr>
+        </tbody>
+      </table></div>
+      <p class="ac"><b>验收</b><span class="rid">AC-KB-AS-01</span>三个入口都能提问并收到回复。<span class="sep">|</span><span class="rid">AC-KB-AS-02</span>问一道作业题,得到的是引导而不是答案。<span class="sep">|</span><span class="rid">AC-KB-AS-03</span>联网搜索关闭时,问与教材无关的问题,老师说明"课本里没有"并建议问家长。<span class="sep">|</span><span class="rid">AC-KB-AS-04</span>每次提问都出现在后台的问答记录里。</p>
+
+      <h3 id="m-ksh"><span class="idx">6.5</span>书架<span class="tcnt"></span></h3>
+      <p class="mp">课外阅读。同一本书,不同年级的孩子听到的讲法和被问到的问题不一样。</p>
+      <p class="map"><b>DeepTutor 映射</b>阅读活动(在文档与网页旁学习、笔记与摘录)。</p>
+      <div class="twrap"><table>
+        <thead><tr><th>编号</th><th>功能</th><th>说明与规则</th><th>级别 / 发布</th><th>原型</th></tr></thead>
+        <tbody>
+          <tr class="req" data-p="0" data-r="2" data-c="p"><td>KB-SH-01</td><td>书架</td><td>书卡显示封面、书名、类别与进度;只有已到书的可以打开,待家长上传的置灰。</td><td><i class="pr p0">P0</i><i class="rl">R2</i></td><td><i class="cv cp">部分</i></td></tr>
+          <tr class="req" data-p="0" data-r="2" data-c="y"><td>KB-SH-02</td><td>打开书籍</td><td>点书卡进入这本书的阅读页。</td><td><i class="pr p0">P0</i><i class="rl">R2</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="0" data-r="2" data-c="y"><td>KB-SH-03</td><td>阅读页</td><td>章节内容或导读,加老师按学段提出的问题。</td><td><i class="pr p0">P0</i><i class="rl">R2</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="0" data-r="2" data-c="p"><td>KB-SH-04</td><td>讲法随龄</td><td>讲述、复述、讨论、主题、思辨五种模式,随学习者的年级自动选择(BR-08);同一本书切换模式的对比见场景 Demo。</td><td><i class="pr p0">P0</i><i class="rl">R2</i></td><td><i class="cv cp">部分</i></td></tr>
+          <tr class="req" data-p="0" data-r="2" data-c="p"><td>KB-SH-05</td><td>回应老师</td><td>孩子写下自己的想法,老师给予回应。</td><td><i class="pr p0">P0</i><i class="rl">R2</i></td><td><i class="cv cp">部分</i></td></tr>
+          <tr class="req" data-p="1" data-r="2" data-c="p"><td>KB-SH-06</td><td>摘抄</td><td>把好词好句收进摘抄本。</td><td><i class="pr p1">P1</i><i class="rl">R2</i></td><td><i class="cv cp">部分</i></td></tr>
+          <tr class="req" data-p="0" data-r="2" data-c="y"><td>KB-SH-07</td><td>阅读进度</td><td>显示章节进度;读完一章打卡。</td><td><i class="pr p0">P0</i><i class="rl">R2</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="1" data-r="2" data-c="n"><td>KB-SH-08</td><td>低年级讲述模式</td><td>每次不超过 15 分钟;字词点一下就讲。</td><td><i class="pr p1">P1</i><i class="rl">R2</i></td><td><i class="cv cn">未覆盖</i></td></tr>
+          <tr class="req" data-p="1" data-r="2" data-c="n"><td>KB-SH-09</td><td>读后感点评</td><td>只点评结构与亮点,不代写。</td><td><i class="pr p1">P1</i><i class="rl">R2</i></td><td><i class="cv cn">未覆盖</i></td></tr>
+          <tr class="req" data-p="2" data-r="3" data-c="n"><td>KB-SH-10</td><td>朗读</td><td>选中文本朗读,需先配置语音服务。</td><td><i class="pr p2">P2</i><i class="rl">R3</i></td><td><i class="cv cn">未覆盖</i></td></tr>
+        </tbody>
+      </table></div>
+      <p class="ac"><b>验收</b><span class="rid">AC-KB-SH-01</span>只显示本学段且已到书的书。<span class="sep">|</span><span class="rid">AC-KB-SH-02</span>换一本书后,阅读页内容随之变化。<span class="sep">|</span><span class="rid">AC-KB-SH-03</span>一年级和六年级两位学习者打开同一本书,老师的提问方式不同。<span class="sep">|</span><span class="rid">AC-KB-SH-04</span>读完一章打卡后进度更新,"今天"里的阅读任务变为已完成。</p>
+
+      <h3 id="m-kpr"><span class="idx">6.6</span>练习<span class="tcnt"></span></h3>
+      <p class="mp">复习到期的题和当天新学的题;答错的题会更早再来一次。</p>
+      <p class="map"><b>DeepTutor 映射</b>题库、练习与间隔复习调度、错误类型诊断。</p>
+      <div class="twrap"><table>
+        <thead><tr><th>编号</th><th>功能</th><th>说明与规则</th><th>级别 / 发布</th><th>原型</th></tr></thead>
+        <tbody>
+          <tr class="req" data-p="0" data-r="1" data-c="y"><td>KB-PR-01</td><td>练习队列</td><td>到期的复习题加当日新学的题,按到期时间与薄弱程度排序。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="0" data-r="1" data-c="y"><td>KB-PR-02</td><td>答题判分</td><td>选择题即时判分,对与错用颜色和文字区分,并给解析。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="0" data-r="1" data-c="y"><td>KB-PR-03</td><td>错题处理</td><td>答错的题自动进错题本,安排更近的复习日(BR-11)。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="1" data-r="1" data-c="y"><td>KB-PR-04</td><td>完成总结</td><td>显示答对数量与鼓励语,可以再来一组。</td><td><i class="pr p1">P1</i><i class="rl">R1</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="1" data-r="1" data-c="n"><td>KB-PR-05</td><td>请老师提示</td><td>可以要提示,提示不给答案。</td><td><i class="pr p1">P1</i><i class="rl">R1</i></td><td><i class="cv cn">未覆盖</i></td></tr>
+          <tr class="req" data-p="1" data-r="2" data-c="n"><td>KB-PR-06</td><td>填空与解答题</td><td>支持填空和分步解答,按步骤给分。</td><td><i class="pr p1">P1</i><i class="rl">R2</i></td><td><i class="cv cn">未覆盖</i></td></tr>
+          <tr class="req" data-p="1" data-r="2" data-c="n"><td>KB-PR-07</td><td>分学科练习</td><td>按学科筛选练习内容。</td><td><i class="pr p1">P1</i><i class="rl">R2</i></td><td><i class="cv cn">未覆盖</i></td></tr>
+          <tr class="req" data-p="1" data-r="2" data-c="n"><td>KB-PR-08</td><td>错题本</td><td>查看错题、重新练习、按错误类型分类。</td><td><i class="pr p1">P1</i><i class="rl">R2</i></td><td><i class="cv cn">未覆盖</i></td></tr>
+          <tr class="req" data-p="1" data-r="1" data-c="y"><td>KB-PR-09</td><td>进度与限时</td><td>显示第几题、共几题,以及剩余时间提示。</td><td><i class="pr p1">P1</i><i class="rl">R1</i></td><td><i class="cv cy">已演示</i></td></tr>
+        </tbody>
+      </table></div>
+      <p class="ac"><b>验收</b><span class="rid">AC-KB-PR-01</span>答错的题在更近的日期再次出现,答对的题间隔变长。<span class="sep">|</span><span class="rid">AC-KB-PR-02</span>同一天内重复做同一题,不重复计入长期记忆。<span class="sep">|</span><span class="rid">AC-KB-PR-03</span>完成页显示的答对数与实际一致。<span class="sep">|</span><span class="rid">AC-KB-PR-04</span>提示里不含答案。</p>
+
+      <h3 id="m-kme"><span class="idx">6.7</span>我的<span class="tcnt"></span></h3>
+      <p class="mp">孩子自己的信息:年级、打卡、还能用多久;也是换人和退出的地方。</p>
+      <div class="twrap"><table>
+        <thead><tr><th>编号</th><th>功能</th><th>说明与规则</th><th>级别 / 发布</th><th>原型</th></tr></thead>
+        <tbody>
+          <tr class="req" data-p="0" data-r="1" data-c="y"><td>KB-ME-01</td><td>个人信息</td><td>姓名、"年级 · 学期"、已使用天数。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="1" data-r="1" data-c="y"><td>KB-ME-02</td><td>连续打卡</td><td>显示连续天数与本周情况。</td><td><i class="pr p1">P1</i><i class="rl">R1</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="1" data-r="1" data-c="y"><td>KB-ME-03</td><td>剩余时长</td><td>只读显示今天还能用多久,并说明时长由家长设定。</td><td><i class="pr p1">P1</i><i class="rl">R1</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="1" data-r="2" data-c="y"><td>KB-ME-04</td><td>求助家长</td><td>给家长发提醒。</td><td><i class="pr p1">P1</i><i class="rl">R2</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="2" data-r="3" data-c="y"><td>KB-ME-05</td><td>徽章</td><td>展示获得的徽章。</td><td><i class="pr p2">P2</i><i class="rl">R3</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="0" data-r="1" data-c="y"><td>KB-ME-06</td><td>换人与退出</td><td>入口在"我的";点击后先要家长密码,通过后才显示账号列表可切换或退出(D-06)。</td><td><i class="pr p0">P0</i><i class="rl">R1</i></td><td><i class="cv cy">已演示</i></td></tr>
+          <tr class="req" data-p="1" data-r="2" data-c="n"><td>KB-ME-07</td><td>笔记与摘抄本</td><td>查看自己的摘抄和笔记。</td><td><i class="pr p1">P1</i><i class="rl">R2</i></td><td><i class="cv cn">未覆盖</i></td></tr>
+        </tbody>
+      </table></div>
+      <p class="ac"><b>验收</b><span class="rid">AC-KB-ME-01</span>剩余时长与实际使用时间相差不超过 1 分钟。<span class="sep">|</span><span class="rid">AC-KB-ME-02</span>求助后,后台出现对应的提醒。<span class="sep">|</span><span class="rid">AC-KB-ME-03</span>通过家长密码换人或退出后,再次打开时进入正确的学习者或回到配对页。</p>
+    </section>
+
+    <!-- ========== 7 ========== -->
+    <section id="s7">
+      <h2><span class="no">7</span>设备适配规格</h2>
+      <p class="lead">孩子的设备是平板、电脑和手机,所以孩子学习端按这三类设备设计。家长也会在手机上处理审批、看报告,管理后台同样做了适配。</p>
+
+      <h3><span class="idx">7.1</span>孩子学习端:三档设备</h3>
+      <div class="twrap"><table>
+        <thead><tr><th>档位</th><th>视口宽度</th><th>导航</th><th>典型设备与使用姿势</th></tr></thead>
+        <tbody>
+          <tr><td><strong>手机</strong></td><td class="mono">≤ 760</td><td>底部 Tab 栏,并避开屏幕底部的主屏指示条;顶栏自动换行,年级徽章单独一行</td><td>手机竖屏为主,单手或双手持握</td></tr>
+          <tr><td><strong>平板</strong></td><td class="mono">761 – 1100</td><td>761–900 用底部 Tab 栏;901–1100 用顶部导航</td><td>iPad 等平板的竖屏与横屏</td></tr>
+          <tr><td><strong>电脑</strong></td><td class="mono">≥ 1101</td><td>顶部导航;悬停有反馈</td><td>笔记本、台式机,鼠标与键盘操作</td></tr>
+        </tbody>
+      </table></div>
+      <div class="callout pen"><p><span class="cap">两个分界</span>导航形态在宽度 900 处切换(900 及以下为底部 Tab,901 起为顶部导航);页面布局在 760 和 1100 处变化。因此宽度 901 到 1100 的平板横屏是"顶部导航 + 单列",1101 起才是电脑的双栏布局。</p></div>
+
+      <h3><span class="idx">7.2</span>孩子学习端:各页面的布局</h3>
+      <div class="twrap"><table>
+        <thead><tr><th>页面</th><th>手机</th><th>平板</th><th>电脑</th></tr></thead>
+        <tbody>
+          <tr><td>今天</td><td>单列;快捷入口 2 列</td><td>单列;快捷入口一行 4 个</td><td>双栏:左边是任务,右边是本周战报、各科进度与快捷入口</td></tr>
+          <tr><td>我的课本</td><td>单列:学科切换、目录、课本内容与讲解依次排列</td><td>左边目录,右边内容</td><td>同平板;页面滚动时目录固定不动</td></tr>
+          <tr><td>书架</td><td>书卡 2 列</td><td>书卡 3 列</td><td>书卡 4 列</td></tr>
+          <tr><td>阅读页</td><td>全宽</td><td>最大 880 像素</td><td>最大 880 像素,避免一行文字过长</td></tr>
+          <tr><td>练习</td><td>全宽;选项是整行的大按钮</td><td>最大 800 像素并居中</td><td>最大 800 像素并居中</td></tr>
+          <tr><td>我的</td><td>单列</td><td>单列</td><td>单列</td></tr>
+        </tbody>
+      </table></div>
+
+      <h3><span class="idx">7.3</span>管理后台</h3>
+      <div class="twrap"><table>
+        <thead><tr><th>视口宽度</th><th>导航</th><th>主要变化</th></tr></thead>
+        <tbody>
+          <tr><td class="mono">≤ 860</td><td>顶部一行可横向滚动的导航</td><td>单列;学习者卡片一列;报告指标两列;向导改为上下排列;表格可在卡片内横向滑动</td></tr>
+          <tr><td class="mono">≥ 861</td><td>左侧导航</td><td>左右两栏,内容区自适应</td></tr>
+        </tbody>
+      </table></div>
+      <p class="lead">手机上适合"看和批":概览、审批、问答记录、周期报告、调限额。首次配置、教材导入与抽查这类步骤多的操作,建议在电脑上做。</p>
+
+      <h3><span class="idx">7.4</span>触控与输入</h3>
+      <ul>
+        <li>可点击的区域不小于 44 × 44 像素。</li>
+        <li>手机上的主要操作按钮整行显示,容易点中;次要按钮并排或放在下方。</li>
+        <li>不依赖悬停:所有功能点一下就能完成,悬停只是电脑上的附加反馈。</li>
+        <li>点按没有明显延迟,也没有点击时的高亮闪烁。</li>
+        <li>基础字号 15 像素;题干与讲解使用比正文更大的字号。</li>
+        <li>竖屏、横屏都能用,不强制横屏;切换方向后保留当前进度。</li>
+        <li>弹出软键盘时,正在输入的框不被遮挡(待真机验收)。</li>
+        <li>系统开启"减少动态效果"时,页面不做过渡动画。</li>
+      </ul>
+
+      <h3><span class="idx">7.5</span>实测记录</h3>
+      <div class="twrap"><table>
+        <thead><tr><th>端</th><th>宽度</th><th>检查了什么</th><th>结果</th></tr></thead>
+        <tbody>
+          <tr><td rowspan="4">孩子学习端</td><td class="mono">1440</td><td>首页双栏;课本页滚动后目录保持固定(滚动 356 像素后目录位置不变);练习卡 800 像素、阅读页 880 像素;书架 4 列</td><td>通过</td></tr>
+          <tr><td class="mono">820</td><td>底部 Tab 栏;单列;书架 3 列</td><td>通过</td></tr>
+          <tr><td class="mono">390</td><td>底部 Tab 栏与底部留白;顶栏换行;书架 2 列;完整走一遍练习(对 3 题)与阅读打卡(第 9 章到第 10 章)</td><td>通过</td></tr>
+          <tr><td class="mono">320</td><td>五个页面是否出现横向滚动</td><td>均无</td></tr>
+          <tr><td rowspan="5">管理后台</td><td class="mono">1440</td><td>九个视图的主要操作:审批、教材导入、添加学习者、开关与时段校验、模型测试、问答筛选、五种周期报告、审计筛选</td><td>通过</td></tr>
+          <tr><td class="mono">1024</td><td>左侧纵向导航;抽查四个视图是否横向滚动</td><td>均无</td></tr>
+          <tr><td class="mono">768</td><td>导航变为顶部横向滚动;九个视图是否横向滚动</td><td>均无</td></tr>
+          <tr><td class="mono">390</td><td>九个视图是否横向滚动;添加学习者弹窗宽 351 像素</td><td>均无</td></tr>
+          <tr><td class="mono">320</td><td>九个视图是否横向滚动</td><td>均无</td></tr>
+        </tbody>
+      </table></div>
+      <div class="callout warn"><p><span class="cap">这份记录的边界</span>以上都是在电脑浏览器里<strong>把窗口设成相应宽度</strong>后截图和脚本测量的结果,不是在真实的 iPad、手机上测的。触控手势、软键盘遮挡、横竖屏切换、不同浏览器的渲染差异都还没有验证,它们列在下面的验收标准里,需要在真机上完成。</p></div>
+
+      <h3><span class="idx">7.6</span>验收标准</h3>
+      <p class="ac"><b>验收</b><span class="rid">AC-DEV-01</span>在 iPad 的 Safari、安卓平板的 Chrome、Windows 的 Edge 上各走一遍"配对 → 今天 → 课本打卡 → 练习 → 阅读",全程没有横向滚动和错位。<span class="sep">|</span><span class="rid">AC-DEV-02</span>手机上弹出软键盘时,正在输入的框不被遮挡。<span class="sep">|</span><span class="rid">AC-DEV-03</span>平板旋转屏幕后布局正确切换,当前进度不丢失。<span class="sep">|</span><span class="rid">AC-DEV-04</span>手机上完成一次"批准素材"和一次"查看周报"。</p>
+    </section>
+
+    <!-- ========== 8 ========== -->
+    <section id="s8">
+      <h2><span class="no">8</span>业务规则</h2>
+      <p class="lead">全书通用的规则。需求表里引用的 BR 编号都指向这里。</p>
+      <div class="twrap"><table>
+        <thead><tr><th>编号</th><th>规则</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td class="mono">BR-01</td><td><strong>课程清单的范围</strong></td><td>每位学习者在每个"年级 + 学期"下有一份独立的课程清单,清单之间互不影响。家长做的每一次导入与设置,都必须先确定归属哪位学习者。</td></tr>
+          <tr><td class="mono">BR-02</td><td><strong>教材的可见性</strong></td><td>一册教材走完"获取、解析、目录化、抽查放行"之后才对孩子可见;否则孩子端该学科显示"尚未导入"。</td></tr>
+          <tr><td class="mono">BR-03</td><td><strong>来源与兜底</strong></td><td>教材按"智慧教育平台 → 出版社在线版 → 家长上传"的顺序获取。任何一步失败都要说明原因并给出下一步,不能只显示失败。</td></tr>
+          <tr><td class="mono">BR-04</td><td><strong>回答的依据</strong></td><td>联网搜索关闭时,老师只依据这位学习者课程清单里的材料回答,并标注出处。</td></tr>
+          <tr><td class="mono">BR-05</td><td><strong>引导而不是代劳</strong></td><td>老师默认先反问、再给提示;对作业题和过关小测,不直接给出最终答案。</td></tr>
+          <tr><td class="mono">BR-06</td><td><strong>掌握度要有依据</strong></td><td>掌握度只能由学习者本人的作答或表述来证明;老师讲得再好,也不计入掌握度。DeepTutor 的学习引擎已有同样的约束。</td></tr>
+          <tr><td class="mono">BR-07</td><td><strong>年级与学段的对应</strong></td><td>1–2 年级为小学低段,3–4 年级为中段,5–6 年级为高段,初一至初三为初中,高一至高三为高中。书单与讲法按此对应。</td></tr>
+          <tr><td class="mono">BR-08</td><td><strong>讲法模式</strong></td><td>低段讲述,中段复述,高段讨论,初中主题,高中思辨;家长可以逐本书覆盖。</td></tr>
+          <tr><td class="mono">BR-09</td><td><strong>每日限额</strong></td><td>按学习者分别计算。用完后当天不能开始新任务,次日零点恢复。</td></tr>
+          <tr><td class="mono">BR-10</td><td><strong>使用时段</strong></td><td>默认 16:30 到 21:00,家长可以修改;时段外只能查看。</td></tr>
+          <tr><td class="mono">BR-11</td><td><strong>复习间隔</strong></td><td>答对的题下次间隔变长,答错的变短;同一天里短时间内的重复练习,不重复计入长期记忆。</td></tr>
+          <tr><td class="mono">BR-12</td><td><strong>今日任务</strong></td><td>顺序是课本任务、练习、课外阅读、拓展专项。所有任务的预计时长之和不超过当日限额的 90%,留出自由提问的时间。</td></tr>
+          <tr><td class="mono">BR-13</td><td><strong>素材审批</strong></td><td>学习者提出的新增素材进入家长的待处理;批准之前不可见。</td></tr>
+          <tr><td class="mono">BR-14</td><td><strong>课外书的来源</strong></td><td>公有领域的作品可以自动下载。受版权保护的作品只接受家长上传家庭已购的副本,或者在线阅读链接。</td></tr>
+          <tr><td class="mono">BR-15</td><td><strong>学期</strong></td><td>学期的起止日期由家长配置,建议在首次开通时设置。没有配置时,"每学期"的报告不可选;设备凭证的有效期按 180 天计算。</td></tr>
+          <tr><td class="mono">BR-16</td><td><strong>设备凭证</strong></td><td>一台设备在同一时间只有一个有效凭证;重置后旧凭证立即失效。</td></tr>
+          <tr><td class="mono">BR-17</td><td><strong>模型的分工</strong></td><td>讲题、出题、批改用主模型;起标题、闪卡等轻任务用任务模型;教材检索用嵌入模型。</td></tr>
+          <tr><td class="mono">BR-18</td><td><strong>新学习者的默认值</strong></td><td>每日限额 30 分钟;使用时段 16:30–21:00;联网搜索关闭;素材审批开启;代码执行锁定;通讯渠道关闭;语文、数学两科开启。</td></tr>
+          <tr><td class="mono">BR-19</td><td><strong>不设学前</strong></td><td>年级只提供一年级至高三,没有学前选项。</td></tr>
+          <tr><td class="mono">BR-20</td><td><strong>留存与删除</strong></td><td>下架、摘除、停用都不删除文件和学习记录。删除学习者需要二次确认,并且可以先导出数据。</td></tr>
+          <tr><td class="mono">BR-21</td><td><strong>家长密码门</strong></td><td>孩子的设备上,会话常驻、免密进入;但"换人""返回账号列表""退出设备"都必须输入家长密码。孩子端不出现管理员设置,也不提供任何绕过密码的入口(D-06)。</td></tr>
+          <tr><td class="mono">BR-22</td><td><strong>教材的正源与呈现</strong></td><td>教材首选国家中小学智慧教育平台的电子教材,家长上传为等价来源。阅读面使用 PDF 原页面,保留图形、公式与版式;同一 PDF 的文字层只用于检索与页码定位。两者走同一条解析、目录化、抽查流程(D-01、D-02)。</td></tr>
+          <tr><td class="mono">BR-23</td><td><strong>备课卡的来源与口径</strong></td><td>备课卡由 DeepTutor 的备课能力生成,必须以已放行的教材与 2022 版课程标准为据,标注课标条目与教材页码;生成时须读取该学习者在本课相关知识点上的掌握度与近期错题,按人备课而非按课备课;教材未放行的学科不可生成。目标是建议而非标准,家长可改备注;备课卡不替代学校教案,也不作为对孩子的考核依据(D-11)。</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <!-- ========== 9 ========== -->
+    <section id="s9">
+      <h2><span class="no">9</span>数据规格</h2>
+      <p class="lead">各核心对象的字段。类型只区分文本、数值、日期时间、枚举、布尔和列表;具体存储方式由 DeepTutor 现有结构决定,这里约定的是含义和取值范围。</p>
+
+      <h3><span class="idx">9.1</span>学习者</h3>
+      <div class="twrap"><table>
+        <thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td>编号</td><td>文本</td><td>系统生成,唯一</td></tr>
+          <tr><td>姓名或昵称</td><td>文本</td><td>必填,显示在孩子端</td></tr>
+          <tr><td>年级</td><td>枚举</td><td>一年级至高三,共 12 级</td></tr>
+          <tr><td>学期</td><td>枚举</td><td>上学期、下学期</td></tr>
+          <tr><td>每日限额</td><td>整数</td><td>分钟,5 到 240</td></tr>
+          <tr><td>使用时段</td><td>时间 ×2</td><td>开始与结束</td></tr>
+          <tr><td>学科配置</td><td>列表</td><td>每项含学科、是否开启、教材版本</td></tr>
+          <tr><td>权限开关</td><td>布尔 ×3</td><td>联网搜索、素材审批、通讯渠道;代码执行恒为关闭,不设开关</td></tr>
+          <tr><td>状态</td><td>枚举</td><td>正常、停用、已删除</td></tr>
+          <tr><td>创建时间</td><td>日期时间</td><td></td></tr>
+        </tbody>
+      </table></div>
+
+      <h3><span class="idx">9.2</span>设备凭证</h3>
+      <div class="twrap"><table>
+        <thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td>编号</td><td>文本</td><td>唯一</td></tr>
+          <tr><td>所属学习者</td><td>引用</td><td>指向一位学习者</td></tr>
+          <tr><td>设备名称与类型</td><td>文本、枚举</td><td>类型为平板、电脑或手机</td></tr>
+          <tr><td>签发时间 / 有效期至</td><td>日期时间 ×2</td><td>默认到学期末;未配置学期时为签发后 180 天</td></tr>
+          <tr><td>状态</td><td>枚举</td><td>有效、已吊销、已过期</td></tr>
+        </tbody>
+      </table></div>
+
+      <h3><span class="idx">9.3</span>教材</h3>
+      <div class="twrap"><table>
+        <thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td>编号 / 版本号</td><td>文本</td><td>同一册重复导入时版本号递增</td></tr>
+          <tr><td>归属学习者</td><td>引用</td><td>可同时归属多位同年级的学习者</td></tr>
+          <tr><td>年级 / 学期 / 学科 / 版本</td><td>枚举 ×4</td><td>版本指人教版、统编版等</td></tr>
+          <tr><td>来源</td><td>文本</td><td>渠道名称,或"家长上传"</td></tr>
+          <tr><td>文件</td><td>路径、格式</td><td>阅读面为 PDF 原页面;家长上传的 Word、图片、ZIP 先转为 PDF 页面再加入</td></tr>
+          <tr><td>文字层</td><td>按页的文本</td><td>只用于检索与页码定位,不替代阅读界面;某些页可能没有文字层</td></tr>
+          <tr><td>页数</td><td>整数</td><td></td></tr>
+          <tr><td>目录</td><td>嵌套列表</td><td>单元列表;每个单元含课时列表,每个课时有序号、标题、起止页</td></tr>
+          <tr><td>掌握路径</td><td>引用</td><td>生成的知识点与先后关系</td></tr>
+          <tr><td>状态</td><td>枚举</td><td>获取中、解析中、目录化、待抽查、已放行、失败</td></tr>
+          <tr><td>入清单时间</td><td>日期时间</td><td></td></tr>
+        </tbody>
+      </table></div>
+
+      <h3><span class="idx">9.4</span>课程清单条目</h3>
+      <div class="twrap"><table>
+        <thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td>编号</td><td>文本</td><td>唯一</td></tr>
+          <tr><td>学习者 / 年级 / 学期 / 学科</td><td>引用、枚举 ×3</td><td></td></tr>
+          <tr><td>类型</td><td>枚举</td><td>教材、专项材料、书单</td></tr>
+          <tr><td>标题 / 明细摘要</td><td>文本 ×2</td><td>例如"数学 · 人教版上册"与"8 单元 · 38 课时"</td></tr>
+          <tr><td>状态</td><td>枚举</td><td>待抽查、可用、已停用</td></tr>
+          <tr><td>关联对象</td><td>引用</td><td>指向教材、专项材料或书单</td></tr>
+          <tr><td>入清单时间</td><td>日期时间</td><td></td></tr>
+        </tbody>
+      </table></div>
+
+      <h3><span class="idx">9.5</span>专项材料</h3>
+      <p>字段与 9.3 教材相同,另加三项:</p>
+      <div class="twrap"><table>
+        <thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td>材料类型</td><td>枚举</td><td>拓展专项、预习、复习</td></tr>
+          <tr><td>排期时段</td><td>文本</td><td>默认周末,家长可指定</td></tr>
+          <tr><td>是否入题库</td><td>布尔</td><td>识别出的练习题是否导入题库</td></tr>
+        </tbody>
+      </table></div>
+
+      <h3><span class="idx">9.6</span>书与阅读进度</h3>
+      <div class="twrap"><table>
+        <thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td>编号 / 书名 / 作者 / 类别</td><td>文本 ×4</td><td>类别为人文社科、文学、自然科学、艺术</td></tr>
+          <tr><td>适读学段</td><td>枚举</td><td>见 BR-07</td></tr>
+          <tr><td>来源类型</td><td>枚举</td><td>公有领域、家长上传、在线链接</td></tr>
+          <tr><td>文件或链接</td><td>路径或网址</td><td></td></tr>
+          <tr><td>讲法模式</td><td>枚举,可空</td><td>为空时按学段自动选择</td></tr>
+          <tr><td>总章数</td><td>整数</td><td></td></tr>
+          <tr><td>阅读进度</td><td>按学习者一份</td><td>当前章节、已读章节、累计阅读时长、摘抄列表</td></tr>
+        </tbody>
+      </table></div>
+
+      <h3><span class="idx">9.7</span>问答记录</h3>
+      <div class="twrap"><table>
+        <thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td>编号 / 学习者 / 时间 / 设备</td><td></td><td></td></tr>
+          <tr><td>学科</td><td>枚举</td><td>按提问时所在的页面确定</td></tr>
+          <tr><td>来源入口</td><td>枚举 + 引用</td><td>课本某课时、某书某章、自由提问</td></tr>
+          <tr><td>提问原文</td><td>文本</td><td>语音提问存转写后的文字</td></tr>
+          <tr><td>答复摘要</td><td>文本</td><td>列表里显示的第一段</td></tr>
+          <tr><td>完整对话</td><td>引用</td><td>指向整段会话</td></tr>
+          <tr><td>引用页码</td><td>列表</td><td>答复依据的教材页</td></tr>
+          <tr><td>掌握度变化</td><td>数值,可空</td><td>有作答证据时才有</td></tr>
+          <tr><td>提问方式</td><td>枚举</td><td>文字、语音、拍照</td></tr>
+        </tbody>
+      </table></div>
+
+      <h3><span class="idx">9.8</span>练习记录</h3>
+      <div class="twrap"><table>
+        <thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td>学习者 / 题目 / 时间</td><td></td><td></td></tr>
+          <tr><td>首次结果 / 重练结果</td><td>枚举</td><td>对、错、未作答</td></tr>
+          <tr><td>用时</td><td>整数</td><td>秒</td></tr>
+          <tr><td>错误类型</td><td>枚举</td><td>结构性、偏差、应用、元认知</td></tr>
+          <tr><td>下次复习日</td><td>日期</td><td>由复习调度给出</td></tr>
+        </tbody>
+      </table></div>
+
+      <h3><span class="idx">9.9</span>周期报告与指标口径</h3>
+      <p>一份报告包含:学习者、周期类型、起止日期、下列指标的数值、给家长的建议、生成时间。指标口径全书统一,孩子端页面与后台报告都按此计算。</p>
+      <div class="twrap"><table>
+        <thead><tr><th>指标</th><th>口径</th></tr></thead>
+        <tbody>
+          <tr><td><strong>学习时长</strong></td><td>孩子端处于学习页面且有操作的时间;连续 5 分钟没有操作的部分不计</td></tr>
+          <tr><td><strong>课本进度</strong></td><td>已过关的课时数 ÷ 该学科目录的总课时数</td></tr>
+          <tr><td><strong>练习正确率</strong></td><td>首次作答时答对的题数 ÷ 首次作答的总题数</td></tr>
+          <tr><td><strong>错题新增</strong></td><td>周期内第一次答错的题目数</td></tr>
+          <tr><td><strong>错题已消化</strong></td><td>此前答错、在本周期内重练答对的题目数</td></tr>
+          <tr><td><strong>阅读进度</strong></td><td>已读完的章节数 ÷ 总章数</td></tr>
+          <tr><td><strong>打卡</strong></td><td>当天完成全部必做任务,记 1 天</td></tr>
+          <tr><td><strong>连续打卡</strong></td><td>从最近一个没有打卡的日子之后算起,连续完成的天数</td></tr>
+          <tr><td><strong>掌握度</strong></td><td>学习引擎给出的 0 到 100 的数值</td></tr>
+        </tbody>
+      </table></div>
+
+      <h3><span class="idx">9.10</span>模型配置与审计事件</h3>
+      <div class="twrap"><table>
+        <thead><tr><th>对象</th><th>字段</th></tr></thead>
+        <tbody>
+          <tr><td><strong>模型配置</strong></td><td>角色(主模型、备份、任务模型、嵌入、实验)、提供商、模型名称、接口地址、密钥(只存家中电脑,界面只显示末 4 位)、推理强度、状态</td></tr>
+          <tr><td><strong>审计事件</strong></td><td>时间、操作者、类别(孩子、家长、系统)、动作、对象、变更前的值、变更后的值</td></tr>
+        </tbody>
+      </table></div>
+
+      <h3><span class="idx">9.11</span>备课卡</h3>
+      <div class="twrap"><table>
+        <thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td>编号</td><td>文本</td><td>唯一</td></tr>
+          <tr><td>归属</td><td>引用</td><td>学习者 + 年级 + 学期 + 学科 + 教材版本</td></tr>
+          <tr><td>课时定位</td><td>引用</td><td>单元、课时标题、起止页</td></tr>
+          <tr><td>一句话目标</td><td>文本</td><td>"学完这节课,孩子能…"的能力描述</td></tr>
+          <tr><td>三维目标</td><td>列表</td><td>知识、能力、素养各一条</td></tr>
+          <tr><td>重点 / 难点</td><td>文本 ×2</td><td>难点需具体到可观察的表现</td></tr>
+          <tr><td>教学流程</td><td>列表</td><td>每项含环节名称、建议时长(分钟)、具体做法;合计时长由系统汇总</td></tr>
+          <tr><td>讲解分寸</td><td>列表</td><td>不直接给结论的地方、答错时的第一句追问</td></tr>
+          <tr><td>常见误区</td><td>列表</td><td>本课典型错误</td></tr>
+          <tr><td>家长自检</td><td>列表</td><td>上课前家长自己要先想清的问题</td></tr>
+          <tr><td>引用</td><td>文本 ×2</td><td>课标条目(学段 + 领域 + 表述)、教材页码</td></tr>
+          <tr><td>家长备注</td><td>文本</td><td>家长手写,只存本机</td></tr>
+          <tr><td>状态 / 生成时间</td><td>枚举、日期时间</td><td>已生成、待重建、手写中</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <!-- ========== 10 ========== -->
+    <section id="s10">
+      <h2><span class="no">10</span>非功能需求</h2>
+      <div class="twrap"><table>
+        <thead><tr><th>编号</th><th>类别</th><th>要求</th><th>怎么验证</th></tr></thead>
+        <tbody>
+          <tr><td class="mono">NFR-01</td><td>速度</td><td>局域网内任何页面首次打开不超过 2 秒</td><td>三种设备各打开 10 次取平均</td></tr>
+          <tr><td class="mono">NFR-02</td><td>速度</td><td>讲解发出后,3 秒内开始显示文字(云端模型)或 2 秒内(本地模型),边生成边显示</td><td>各测 20 次</td></tr>
+          <tr><td class="mono">NFR-03</td><td>速度</td><td>切换学科、展开目录、判分不超过 200 毫秒</td><td>操作计时</td></tr>
+          <tr><td class="mono">NFR-04</td><td>容量</td><td>支持 1 到 5 位学习者,两人同时使用互不阻塞;单册教材不超过 300 页;书架不超过 500 本</td><td>按上限构造数据测试</td></tr>
+          <tr><td class="mono">NFR-05</td><td>不上报</td><td>产品自身不向任何服务器上报使用数据。对外的网络请求只有三类:调用家长配置的模型服务;家长主动获取教材或公有领域书籍;读取新版本号</td><td>抓包逐条核对</td></tr>
+          <tr><td class="mono">NFR-06</td><td>数据在本机</td><td>全部学习数据存放在家中电脑的数据目录,用一份备份可以完整恢复</td><td>删除后从备份恢复一次</td></tr>
+          <tr><td class="mono">NFR-07</td><td>网络边界</td><td>只在家庭局域网内可达,不对公网开放</td><td>从外网尝试访问</td></tr>
+          <tr><td class="mono">NFR-08</td><td>凭据安全</td><td>密钥与密码不以明文出现在界面和日志里;登录状态 24 小时后过期</td><td>检查页面、日志与配置文件</td></tr>
+          <tr><td class="mono">NFR-09</td><td>可用性</td><td>电脑重启后 60 秒内服务自动恢复;云端模型不可用时,已导入课本的阅读与复习仍可进行</td><td>重启与断网各测一次</td></tr>
+          <tr><td class="mono">NFR-10</td><td>兼容性</td><td>Safari、Chrome、Edge 的最近两个大版本;iPadOS 16 及以上、Android 10 及以上、Windows 10 及以上;视口宽度 320 到 2560</td><td>真机与多浏览器走查</td></tr>
+          <tr><td class="mono">NFR-11</td><td>可读性</td><td>文字对比度不低于 4.5 : 1;键盘能完成主要操作;尊重系统"减少动态效果"的设置</td><td>对比度工具与键盘走查</td></tr>
+          <tr><td class="mono">NFR-12</td><td>可维护</td><td>锁定版本;升级前自动备份;配置集中在数据目录;提供体检命令</td><td>演练一次升级与一次体检</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <!-- ========== 11 ========== -->
+    <section id="s11">
+      <h2><span class="no">11</span>合规要求</h2>
+      <div class="twrap"><table>
+        <thead><tr><th>编号</th><th>要求</th><th>依据</th><th>产品里怎么落实</th></tr></thead>
+        <tbody>
+          <tr><td class="mono">CR-01</td><td>小学阶段不让孩子独自使用开放式内容生成</td><td>《中小学生成式人工智能使用指南(2025年版)》</td><td>联网搜索默认关闭,回答范围限定在已导入的材料内;小学阶段由家长陪同或引导使用;初中起家长可以放宽</td></tr>
+          <tr><td class="mono">CR-02</td><td>不让 AI 代劳,不用于考试</td><td>同上</td><td>老师给引导、不给答案(BR-05);考试和测验时段不使用,家长可通过使用时段来限制</td></tr>
+          <tr><td class="mono">CR-03</td><td>尊重教材版权</td><td>教材版权归出版社等单位</td><td>教材只存在家中电脑上、只供本家庭学习;不分享、不分发</td></tr>
+          <tr><td class="mono">CR-04</td><td>尊重课外书版权</td><td>著作权相关法律</td><td>受版权保护的书只上传家庭已购的副本(BR-14);自动下载只用于公有领域的作品</td></tr>
+          <tr><td class="mono">CR-05</td><td>不面向学前儿童</td><td>《3-6岁儿童学习与发展指南》强调以游戏为基本活动、防止"小学化"</td><td>不提供学前学习者模式(BR-19)</td></tr>
+          <tr><td class="mono">CR-06</td><td>保护孩子的个人信息</td><td>数据最小化原则</td><td>学习数据只存本机、不上报(NFR-05、NFR-06);家长可以导出与删除;问答记录是家长的监督手段,建议家长告诉孩子</td></tr>
+          <tr><td class="mono">CR-07</td><td>控制使用时长</td><td></td><td>每日限额是产品的默认建议值,由家长按孩子的情况调整;它不是政策规定的数值</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <!-- ========== 12 ========== -->
+    <section id="s12">
+      <h2><span class="no">12</span>发布范围与路线</h2>
+      <div class="twrap"><table>
+        <thead><tr><th>发布</th><th>目标</th><th>包含</th><th>完成的标志</th></tr></thead>
+        <tbody>
+          <tr><td><strong>R1 最小闭环</strong></td><td>一个家庭里的每个孩子都能在自己的设备上按课本目录学起来</td><td>登录与设备配对、家长密码门;按人设置的学习者管理、大模型设置、教材导入(含归属与抽查);多孩子切换;今天、我的课本、提问、练习、我的</td><td>两个孩子在各自的平板上连续学习一周,互不干扰</td></tr>
+          <tr><td><strong>R2 完整家庭版</strong></td><td>内容供给、监督与复盘齐全</td><td>概览、专项材料、课外书单与书架、问答记录、周期报告、审计日志、备课;使用时段与素材审批;语音与拍照提问</td><td>家长一个学期里只靠后台就能完成内容供给、监督与复盘</td></tr>
+          <tr><td><strong>R3 增强</strong></td><td>按使用反馈扩展</td><td>家长本人学习、语音与拍照提问、报告自动生成与分学科查看、徽章、朗读、用量统计</td><td>逐项按反馈决定是否做</td></tr>
+        </tbody>
+      </table></div>
+      <div class="callout pen"><p><span class="cap">两点说明</span>① R2 里也有大量"必须"级的需求。课外阅读、专项材料、问答记录、周期报告都是明确要求的使用场景,所以 R2 不是可做可不做的附加项,而是完整产品的一部分。② 与部署方案书的"三步走"对应:第 1 步"通"对应 R1;第 2 步"管"和第 3 步"教"主要落在 R2。</p></div>
+    </section>
+
+    <!-- ========== 13 ========== -->
+    <section id="s13">
+      <h2><span class="no">13</span>原型与规格差异</h2>
+      <p class="lead">逐条核对两份原型后得到的结果。这一章是给开发看的:实现时以规格为准,不要照搬原型里的做法。</p>
+
+      <h3><span class="idx">13.1</span>尚存的差异(4 项)</h3>
+      <p class="lead">逐条核对两份原型后得到的结果。这一章是给开发看的:实现时以规格为准,不要照搬原型里的做法。</p>
+      <div class="twrap"><table>
+        <thead><tr><th>编号</th><th>原型里的实际情况</th><th>涉及需求</th><th>影响</th></tr></thead>
+        <tbody>
+          <tr><td class="mono">GAP-01</td><td>孩子端已支持两位学习者,但<strong>后台的概览、周期报告仍固定显示小雨</strong>;问答记录的筛选只有预置项,新增学习者后不会出现</td><td class="mono">AD-OV-04 AD-RP-02 AD-QA-02</td><td>有两个以上孩子的家庭,后台看不到完整情况。按 D-04 必须在 R1 解决</td></tr>
+          <tr><td class="mono">GAP-03</td><td>没有"抽查放行"的操作界面。教材入清单后显示"待抽查",但没法把它变成"可用"</td><td class="mono">AD-PI-07</td><td>内容管道走不到最后一步</td></tr>
+          <tr><td class="mono">GAP-06</td><td>在课本页点目录里的其他课文,标题、页码与目录状态会切换,但<strong>课本正文与讲解仍是占位文本</strong></td><td class="mono">KB-BK-04 KB-BK-05</td><td>交互成立,内容待接入真实教材</td></tr>
+          <tr><td class="mono">GAP-08</td><td>大模型设置里的密钥以完整字符显示(可切换隐藏)</td><td class="mono">AD-MD-02</td><td>与规格"保存后只显示末 4 位"不符</td></tr>
+        </tbody>
+      </table></div>
+
+      <h3><span class="idx">13.2</span>已修复的问题(10 项)</h3>
+      <div class="twrap"><table>
+        <thead><tr><th>问题</th><th>原来是什么样</th><th>处理</th></tr></thead>
+        <tbody>
+          <tr><td><strong>孩子端没有提问入口</strong></td><td>唯一输入是费曼过关,"问老师"只弹一句提示;后台问答记录的数据没有来源</td><td>新增提问抽屉:文字、语音(演示转写)、拍照(未配视觉模型时置灰并说明);回答按学段引导、不直接给答案,并带教材引用</td></tr>
+          <tr><td><strong>没有登录、配对、换人与退出</strong></td><td>固定为"小雨 · 五年级"一个身份,第二个孩子无法使用</td><td>新增 6 位配对码门禁、家长密码门(演示 8888)、学习者列表与退出;配对状态存在会话里,刷新不掉</td></tr>
+          <tr><td><strong>"今天"页不随学习更新</strong></td><td>完成整课、整套练习、一章阅读后,四项任务一个都不会变成已完成</td><td>改为按状态渲染:课本/练习/阅读各自完成后打勾、进度条与"完成 x/3"同步,全部完成显示已打卡与明日安排</td></tr>
+          <tr><td><strong>孩子端只有一个孩子</strong></td><td>学科、任务、限额全写死</td><td>内置小雨(五年级)与小树(一年级)两套数据:年级徽章、教材、目录、讲法、练习与限额随人切换</td></tr>
+          <tr><td><strong>书架换书不换内容</strong></td><td>点《昆虫记》只改变选中态,阅读页仍是《小王子》</td><td>每本书带自己的导读、问题与章节进度,切换即换内容;待上传的书置灰并说明</td></tr>
+          <tr><td><strong>导入教材没有归属</strong></td><td>向导没有"计入哪位学习者"</td><td>新增"计入"选择(必选),导入完成提示带归属学习者</td></tr>
+          <tr><td><strong>进度数字两处不一致</strong></td><td>"今天"页写 2/38,课本页 1/38</td><td>统一由同一份教材数据计算,两处始终一致</td></tr>
+          <tr><td>用户管理缺四个设置</td><td>重写用户管理时遗漏了使用时段、素材审批、代码执行、通讯渠道</td><td>已补回,并加了起止时间输入与非法值校验</td></tr>
+          <tr><td>后台手机宽度横向溢出</td><td>"大模型设置"溢出到 623px、"用户管理"到 426px</td><td>已修复;九个视图在 320 / 390 / 768 宽度下均无横向滚动</td></tr>
+          <tr><td>孩子端电脑端卡片过宽</td><td>练习卡与阅读页被拉到 1100 多像素</td><td>限制为 800 / 880 像素并居中</td></tr>
+        </tbody>
+      </table></div>
+
+      <h3><span class="idx">13.3</span>建议的处理顺序</h3>
+      <ol>
+        <li><strong>先补"抽查放行"(GAP-03)</strong>。它卡在内容管道的最后一米 —— 没有它,导入的教材永远只有"待抽查"、孩子端永远显示"尚未导入"。</li>
+        <li><strong>再让后台的多孩子汇总贯通(GAP-01)</strong>。孩子端已经能切换身份,后台还停留在单孩子视图;概览、问答记录、周期报告都要按所选学习者重算。</li>
+        <li><strong>然后接入真实教材内容(GAP-06)</strong>,把占位正文换成 PDF 原页面 + 页码定位;这一步依赖教材管道真正落地。</li>
+        <li>最后收尾密钥遮罩(GAP-08)与备课卡的真实生成(AD-PB-07/08),两项都不影响主流程。</li>
+      </ol>
+    </section>
+
+    <!-- ========== 14 ========== -->
+    <section id="s14">
+      <h2><span class="no">14</span>决策记录</h2>
+      <p class="lead">2026-11-23,产品负责人对 10 项待定事项作出决定。本章是这些决定的唯一出处;受影响的业务规则、需求与数据字段已在正文中同步更新,括号里注明了对应条目。</p>
+      <div class="callout ok"><p><span class="cap">决定之后的变化</span>① 第一个版本(R1)从"单孩子"改为<strong>一开始就支持多孩子</strong>,教材导入必须选归属、概览与报告按人切换;② 语音与拍照提问从 R3 提前到 R2;③ 换人不再靠点头像,改为<strong>家长密码门</strong>;④ 教材阅读面确定为官方 PDF 原页面,不再做逐页校正功能。</p></div>
+
+      <h3><span class="idx">14.1</span>已决策(10 项)</h3>
+      <div class="twrap"><table>
+        <thead><tr><th>编号</th><th>决定</th><th>对应原问题</th><th>落在哪里</th></tr></thead>
+        <tbody>
+          <tr><td class="mono">D-01</td><td><strong>教材来源采用双轨</strong>:正源为国家中小学智慧教育平台的电子教材<span class="mono">(basic.smartedu.cn/tchMaterial)</span>,家长上传作为一等公民随时可用;两者走同一条解析、目录化与抽查流程。</td><td class="mono">A1 / OQ-02</td><td class="mono">BR-22 AD-PI-03 AD-PI-08</td></tr>
+          <tr><td class="mono">D-02</td><td><strong>课本呈现为电子教材 PDF</strong>:阅读面使用官方 PDF 的原页面(保住图形、公式与版式);同一 PDF 的文字层仅用于检索与定位页码,不替换阅读界面。</td><td class="mono">A2 / OQ-03</td><td class="mono">BR-22 AD-PI-04 KB-BK-03</td></tr>
+          <tr><td class="mono">D-03</td><td><strong>书单以官方三段为底表,家长按学期勾选</strong>:不追求逐本标注年级;每学期开始前,家长从本学段书目里选定当学期要读的几本。</td><td class="mono">A3 / OQ-01</td><td class="mono">AD-RD-01 AD-RD-02 BR-07</td></tr>
+          <tr><td class="mono">D-04</td><td><strong>第一个版本就支持多孩子</strong>:导入必须选择归属学习者,概览、问答记录、周期报告都能按人切换;不允许出现只有第一个孩子能用的结构。</td><td class="mono">A4</td><td class="mono">AD-OV-04 AD-PI-02 AD-RP-02 AD-QA-02</td></tr>
+          <tr><td class="mono">D-05</td><td><strong>先补原型断点,再接引擎</strong>:先补提问输入、登录配对、今天页联动、导入归属四项,再接入 DeepTutor。</td><td class="mono">A5</td><td class="mono">第 13.3 节处理顺序</td></tr>
+          <tr><td class="mono">D-06</td><td><strong>换人需家长密码</strong>:设备上孩子会话常驻;要离开当前学习者、返回账号列表或切换他人,必须输入家长密码。孩子不能自行切换或退出。</td><td class="mono">B1 / OQ-05</td><td class="mono">BR-21 KB-AU-05 KB-AU-09 KB-ME-06</td></tr>
+          <tr><td class="mono">D-07</td><td><strong>自由提问按学段放开</strong>:小学限定在已导入材料内;初中为已导入材料加已放行的拓展;高中放开,家长可随时关闭。</td><td class="mono">B2 / OQ-06</td><td class="mono">BR-04 KB-AS-03</td></tr>
+          <tr><td class="mono">D-08</td><td><strong>语音与拍照提问都做</strong>,一并排入 R2;拍照提问需要配置支持图片的模型,未配置时该入口置灰并说明原因。</td><td class="mono">B3 / OQ-07</td><td class="mono">KB-AS-07 KB-AS-08 AD-MD-06</td></tr>
+          <tr><td class="mono">D-09</td><td><strong>不做逐页校正</strong>:官方 PDF 清晰,教材只需核对目录与页码;识别失败时以"更换来源或重新上传"处理,不提供逐页修补工具。</td><td class="mono">B4 / OQ-04</td><td class="mono">AD-PI-05 AD-PI-11 KB-BK-12</td></tr>
+          <tr><td class="mono">D-11</td><td><strong>新增备课模块</strong>:家长需要按"年级 · 学期 · 每节课"了解学习目标与推荐教学方式,因此增设备课(AD-PB),以课标与已放行教材为据生成备课卡,家长可改备注、重新生成、应用到今晚任务。</td><td class="mono">本次新增</td><td class="mono">5.6 AD-PB-01..11 9.11 BR-23</td></tr>
+          <tr><td class="mono">D-10</td><td><strong>第三档按建议执行</strong>:每日限额默认 30 分钟;寒暑假安排、并发内存安排、讲解质量评测三项先用起来再定。</td><td class="mono">C1–C4</td><td class="mono">BR-18 14.2 节</td></tr>
+        </tbody>
+      </table></div>
+
+      <h3><span class="idx">14.2</span>仍待定(3 项,不影响开工)</h3>
+      <div class="twrap"><table>
+        <thead><tr><th>编号</th><th>问题</th><th>什么时候必须定</th></tr></thead>
+        <tbody>
+          <tr><td class="mono">OQ-08</td><td>寒暑假和节假日的任务怎么安排(是否停排、是否只保留阅读)</td><td>寒假前两周</td></tr>
+          <tr><td class="mono">OQ-09</td><td>两个以上孩子同时学习时,16GB 内存的电脑怎么安排本地模型(排队还是错峰)</td><td>第一位孩子用满一个月、出现第二个并发用户时</td></tr>
+          <tr><td class="mono">OQ-10</td><td>讲解质量用什么题、由谁评定</td><td>积累 20 次真实讲题记录后</td></tr>
+        </tbody>
+      </table></div>
+
+      <h3><span class="idx">14.3</span>需要你补的一项具体参数</h3>
+      <div class="callout pen"><p><span class="cap">学期起止日期</span>按 BR-15,"每学期"报告与设备凭证有效期都依赖它。首次开通报到时填写即可(例如上学期 2026-09-01 至 2027-01-20、下学期 2027-02-20 至 2027-07-10)。未填写时,凭证按 180 天计算,"每学期"报告不可选。</p></div>
+    </section>
+
+    <!-- ========== 15 ========== -->
+    <section id="s15">
+      <h2><span class="no">15</span>术语表</h2>
+      <div class="twrap"><table>
+        <thead><tr><th>术语</th><th>含义</th></tr></thead>
+        <tbody>
+          <tr><td><strong>学习者</strong></td><td>使用孩子学习端的孩子。每位学习者有自己的课程清单、设置与学习记录</td></tr>
+          <tr><td><strong>管理员</strong></td><td>家长。第一个注册的账号,负责一切设置与内容导入</td></tr>
+          <tr><td><strong>课程清单</strong></td><td>一位学习者在某年级某学期的全部学习内容:教材、专项材料、书单及其状态</td></tr>
+          <tr><td><strong>教材</strong></td><td>一册课本,以及从它提取出的目录和掌握路径</td></tr>
+          <tr><td><strong>目录化</strong></td><td>从课本文件里提取"单元、课、页码"的过程</td></tr>
+          <tr><td><strong>抽查放行</strong></td><td>家长核对提取出的目录与页码,确认无误后才让孩子看到这册教材</td></tr>
+          <tr><td><strong>专项材料</strong></td><td>挂在某学科下的补充材料,如教辅、讲义、校外教程</td></tr>
+          <tr><td><strong>讲法模式</strong></td><td>老师陪读一本书的方式,随学段不同:讲述、复述、讨论、主题、思辨</td></tr>
+          <tr><td><strong>掌握路径</strong></td><td>把一门课拆成知识点并排出先后关系,逐个过关的学习路线</td></tr>
+          <tr><td><strong>过关小测</strong></td><td>每节课后的一两道题,答对才可以打卡</td></tr>
+          <tr><td><strong>费曼过关</strong></td><td>孩子用自己的话把学到的东西讲给老师听,讲清了才算掌握</td></tr>
+          <tr><td><strong>主模型 / 任务模型 / 嵌入模型</strong></td><td>分别负责讲题出题、起标题等轻任务、教材检索的三类模型</td></tr>
+          <tr><td><strong>设备配对</strong></td><td>孩子的设备输入配对码,与某位学习者绑定的过程</td></tr>
+          <tr><td><strong>设备凭证</strong></td><td>配对后设备持有的凭据,有有效期,家长可以吊销</td></tr>
+          <tr><td><strong>DeepTutor</strong></td><td>本产品所依托的开源学习引擎(香港大学数据智能实验室,Apache 2.0 许可)</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <!-- ========== 16 ========== -->
+    <section id="s16">
+      <h2><span class="no">16</span>附录:原型索引与依据</h2>
+      <h3><span class="idx">16.1</span>原型索引</h3>
+      <div class="twrap"><table>
+        <thead><tr><th>原型</th><th>视图</th><th>对应需求</th></tr></thead>
+        <tbody>
+          <tr><td rowspan="9"><a href="小灯学习台-管理后台.html">管理后台</a></td><td>概览</td><td class="mono">AD-OV</td></tr>
+          <tr><td>内容管道 · 教材</td><td class="mono">AD-PI</td></tr>
+          <tr><td>专项材料导入</td><td class="mono">AD-MA</td></tr>
+          <tr><td>课外书单管理</td><td class="mono">AD-RD</td></tr>
+          <tr><td>大模型设置</td><td class="mono">AD-MD</td></tr>
+          <tr><td>用户管理</td><td class="mono">AD-US</td></tr>
+          <tr><td>问答记录</td><td class="mono">AD-QA</td></tr>
+          <tr><td>周期报告</td><td class="mono">AD-RP</td></tr>
+          <tr><td>审计日志</td><td class="mono">AD-AU</td></tr>
+          <tr><td rowspan="5"><a href="小灯学习台-孩子学习端.html">孩子学习端</a></td><td>今天</td><td class="mono">KB-TD</td></tr>
+          <tr><td>我的课本</td><td class="mono">KB-BK</td></tr>
+          <tr><td>书架</td><td class="mono">KB-SH</td></tr>
+          <tr><td>练习</td><td class="mono">KB-PR</td></tr>
+          <tr><td>我的</td><td class="mono">KB-ME</td></tr>
+          <tr><td><a href="家庭AI学习台-场景Demo.html">场景 Demo</a></td><td>课外阅读书单与讲解</td><td class="mono">KB-SH-04(同一本书切换五种讲法)</td></tr>
+          <tr><td colspan="2">尚无原型</td><td class="mono">KB-AU(登录与设备)、KB-AS(提问)</td></tr>
+        </tbody>
+      </table></div>
+
+      <h3><span class="idx">16.2</span>依据</h3>
+      <ul>
+        <li><a href="DeepTutor调研报告.html">DeepTutor 调研报告</a>:引擎能力、学习记忆、权限与审计机制的来源。</li>
+        <li><a href="家庭AI家教部署方案书.html">部署方案书 v3</a>:运行环境、模型分工、课本管道、课程清单、合规分析(第十一、十二章)。</li>
+        <li>政策文件:教育部《义务教育课程方案和课程标准(2022年版)》;《中小学生成式人工智能使用指南(2025年版)》;《中小学生阅读指导目录(2020年版)》;《3-6岁儿童学习与发展指南》。</li>
+        <li>教材来源:国家中小学智慧教育平台的电子教材。</li>
+      </ul>
+      <div class="verdict">
+        <div class="v-cap">这本书现在的状态</div>
+        <p>功能需求、业务规则、数据口径与验收标准已经成文,需求表可以直接作为开发清单使用。第 14 章记录的 10 项决定已经写回正文,R1 的范围也随之扩大(多孩子、家长密码门、官方 PDF 阅读面)。两份原型已补齐提问、配对与家长密码门、今天页联动、多孩子与备课卡,第 13 章只剩 4 项差距(抽查放行、后台多孩子汇总、真实教材内容、密钥遮罩)。按决定 D-05,先补完这四项,再接入 DeepTutor。</p>
+      </div>
+    </section>
+
+  </article>
+</div>
+
+<footer>小灯学习台 · 产品规格书 v1.0 · 2026-11-23 · 单文件离线可读 · 支持 ☾ 明暗模式与打印</footer>
+
+<script>
+(function(){
+  var $=function(id){return document.getElementById(id)};
+  /* 明暗切换 */
+  var btn=$('themeBtn');
+  function paint(){btn.textContent=document.documentElement.getAttribute('data-theme')==='dark'?'☀':'☾';}
+  btn.addEventListener('click',function(){
+    var nxt=document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark';
+    document.documentElement.setAttribute('data-theme',nxt);
+    try{localStorage.setItem('lamp-theme',nxt);}catch(e){}
+    paint();
+  });
+  paint();
+
+  /* 阅读进度 + 目录高亮 */
+  var bar=$('progress');
+  var links=[].slice.call(document.querySelectorAll('#tocList a'));
+  var secs=links.map(function(a){return document.getElementById(a.getAttribute('href').slice(1))});
+  function spy(){
+    var h=document.documentElement,max=h.scrollHeight-h.clientHeight;
+    bar.style.width=(max>0?(h.scrollTop/max*100):0)+'%';
+    var y=window.scrollY+150,idx=0;
+    secs.forEach(function(s,i){if(s&&s.offsetTop<=y)idx=i;});
+    links.forEach(function(a,i){a.classList.toggle('active',i===idx);});
+  }
+  var tick=false;
+  window.addEventListener('scroll',function(){if(!tick){tick=true;requestAnimationFrame(function(){spy();tick=false;});}},{passive:true});
+  window.addEventListener('resize',spy);
+  spy();
+
+  /* 需求筛选与统计 */
+  var rows=[].slice.call(document.querySelectorAll('tr.req'));
+  var state={r:'all',p:'all',c:'all'};
+  function count(f){return rows.filter(f).length;}
+  function renderStats(){
+    var total=rows.length;
+    $('coverCount').textContent=total;
+    var box=function(n,label){return '<div class="statx"><b>'+n+'</b><span>'+label+'</span></div>';};
+    $('stats').innerHTML=
+      box(total,'功能需求总数')
+      +box(count(function(r){return r.getAttribute('data-p')==='0';}),'P0 必须')
+      +box(count(function(r){return r.getAttribute('data-p')==='1';}),'P1 应该')
+      +box(count(function(r){return r.getAttribute('data-p')==='2';}),'P2 可以')
+      +box(count(function(r){return r.getAttribute('data-r')==='1';}),'R1 最小闭环')
+      +box(count(function(r){return r.getAttribute('data-r')==='2';}),'R2 完整家庭版')
+      +box(count(function(r){return r.getAttribute('data-r')==='3';}),'R3 增强')
+      +box(count(function(r){return r.getAttribute('data-c')==='n';}),'原型尚未覆盖');
+  }
+  function applyFilter(){
+    var shown=0;
+    rows.forEach(function(r){
+      var ok=(state.r==='all'||r.getAttribute('data-r')===state.r)
+        &&(state.p==='all'||r.getAttribute('data-p')===state.p)
+        &&(state.c==='all'||r.getAttribute('data-c')===state.c);
+      r.hidden=!ok; if(ok)shown++;
+    });
+    $('fcnt').textContent='显示 '+shown+' / '+rows.length+' 条';
+    $('fbar').classList.toggle('empty',shown===0);
+    /* 每个模块的计数 */
+    [].slice.call(document.querySelectorAll('h3 .tcnt')).forEach(function(el){
+      var h=el.closest('h3'),n=h.nextElementSibling,t=null;
+      while(n){if(n.classList&&n.classList.contains('twrap')&&n.querySelector('tr.req')){t=n;break;}n=n.nextElementSibling;}
+      if(!t)return;
+      var rs=[].slice.call(t.querySelectorAll('tr.req')),v=rs.filter(function(r){return !r.hidden;}).length;
+      el.textContent='显示 '+v+' / '+rs.length;
+    });
+  }
+  [].slice.call(document.querySelectorAll('.fchips')).forEach(function(g){
+    g.addEventListener('click',function(e){
+      if(e.target.tagName!=='BUTTON')return;
+      [].slice.call(g.children).forEach(function(b){b.classList.toggle('on',b===e.target);});
+      state[g.getAttribute('data-k')]=e.target.getAttribute('data-v');
+      applyFilter();
+    });
+  });
+  renderStats(); applyFilter();
+})();
+</script>
+</body>
+</html>

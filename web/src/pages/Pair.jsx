@@ -1,0 +1,53 @@
+import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { api, auth } from '../api.js';
+import { ThemeToggle } from '../components.jsx';
+import { IconLamp } from '../icons.jsx';
+
+export default function Pair() {
+  const nav = useNavigate();
+  const [code, setCode] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e) {
+    e?.preventDefault();
+    setErr(''); setBusy(true);
+    try {
+      const out = await api.pair(code.trim());
+      auth.set({ token: out.token, role: out.role, learner: out.learner });
+      nav('/kid', { replace: true });
+    } catch (e2) {
+      setErr(e2.message === 'invalid_code' ? '配对码不对或已过期,请让家长重新生成' : '连接失败,请检查家里的电脑是否开机');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="center">
+      <div style={{ position: 'fixed', top: 14, right: 14 }}><ThemeToggle /></div>
+      <form className="gatecard" onSubmit={submit}>
+        <div className="logo" style={{ justifyContent: 'center' }}><span className="brandmark"><IconLamp size={18} /></span>小灯学习台</div>
+        <h1>连接你的学习台</h1>
+        <p>输入爸爸妈妈给你的 6 位配对码</p>
+        <input
+          className="code" value={code} inputMode="numeric" maxLength={6}
+          placeholder="• • • • • •" autoFocus
+          onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+        />
+        <div className="err">{err}</div>
+        <button className="btn pri" style={{ width: '100%' }} disabled={busy || code.length < 6}>
+          {busy ? '连接中…' : '连接 →'}
+        </button>
+        <p style={{ marginTop: 12, fontSize: '.76rem' }}>
+          配对码由管理员在后台「概览」为孩子生成，10 分钟内有效；
+          每个孩子可以绑定多台设备。
+        </p>
+        <p style={{ marginTop: 6, fontSize: '.76rem' }}>
+          家长?<a href="/parent/login"> 进入管理后台</a>
+        </p>
+      </form>
+    </div>
+  );
+}

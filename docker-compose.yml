@@ -1,0 +1,23 @@
+services:
+  easy-tutor:
+    image: easy-tutor:0.1.0
+    container_name: easy-tutor
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      # 仅旧库兼容；新库在首次初始化页设置管理员密码
+      PARENT_PASSWORD: ${PARENT_PASSWORD:-8888}
+    volumes:
+      - ./data:/data
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmjs.org}

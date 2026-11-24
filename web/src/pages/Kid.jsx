@@ -1,0 +1,651 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { api, auth } from '../api.js';
+import { ErrBox, Loading, Meter, ThemeToggle, useToast } from '../components.jsx';
+import {
+  IconArrowRight, IconArrowUpRight, IconAlert, IconAsk, IconBookOpen, IconBooks, IconCheck,
+  IconCheckCircle, IconClock, IconClose, IconHome, IconKey, IconLamp, IconLogout,
+  IconMedal, IconPencil, IconSend, IconTeacher, TaskIcon, SubjectIcon,
+} from '../icons.jsx';
+
+const TABS = [
+  { key: 'today', icon: IconHome, label: '今天' },
+  { key: 'book', icon: IconBookOpen, label: '我的课本' },
+  { key: 'shelf', icon: IconBooks, label: '书架' },
+  { key: 'practice', icon: IconPencil, label: '练习' },
+  { key: 'me', icon: IconMedal, label: '我的' },
+];
+
+function lessonHint(lesson) {
+  const p = lesson.pageFrom;
+  const subject = lesson.subject || '';
+  if (['语文', '英语'].includes(subject)) {
+    return <>先读一遍 {p} 的课文,遇到不认识的字词先圈出来,再告诉我:<b>这段话主要讲了什么?</b>说清了再往下读。</>;
+  }
+  if (['道德与法治', '思想政治', '历史'].includes(subject)) {
+    return <>先看 {p} 的图和故事,想一想:<b>如果是你,会怎么做?为什么?</b>说完再对照课本。</>;
+  }
+  if (['科学', '物理', '化学', '生物', '地理'].includes(subject)) {
+    return <>先看 {p} 的现象或实验,猜一猜:<b>可能会发生什么?依据是什么?</b>再读课本验证。</>;
+  }
+  return <>先别急着算。读一遍 {p} 的例子,圈出关键的那一步,然后告诉我:<b>这一步为什么这样做?</b>说清了再动笔。</>;
+}
+
+export default function Kid() {
+  const nav = useNavigate();
+  const toast = useToast();
+  const learner = auth.learner;
+  const [usedMinutes, setUsedMinutes] = useState(learner?.usedMinutes || 0);
+  const warnedRef = useRef(false);
+  const [view, setView] = useState('today');
+  const [today, setToday] = useState(null);
+  const [curriculum, setCurriculum] = useState([]);
+  const [reading, setReading] = useState([]);
+  const [error, setError] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  const [subject, setSubject] = useState(null);
+  const [lessonId, setLessonId] = useState(null);
+  const [lesson, setLesson] = useState(null);
+
+  const [queue, setQueue] = useState([]);
+  const [qi, setQi] = useState(0);
+  const [picked, setPicked] = useState(null);
+  const [feedback, setFeedback] = useState(null);
+  const [done, setDone] = useState(false);
+
+  const [bookId, setBookId] = useState(null);
+  const [chapterIdx, setChapterIdx] = useState(0);
+  const [chapterData, setChapterData] = useState(null);
+  const [askOpen, setAskOpen] = useState(false);
+  const [msgs, setMsgs] = useState([]);
+  const [askText, setAskText] = useState('');
+  const [askBusy, setAskBusy] = useState(false);
+  const msgRef = useRef(null);
+
+  const load = useCallback(async () => {
+    if (!learner?.id) return;
+    setError(null);
+    try {
+      const [t, c, r] = await Promise.all([
+        api.today(learner.id), api.curriculum(learner.id), api.reading(learner.id),
+      ]);
+      setToday(t); setCurriculum(c); setReading(r);
+      const firstBook = c.find((b) => b.lessons?.length);
+      if (!subject && firstBook) setSubject(firstBook.id);
+      if (!lessonId && firstBook) {
+        const next = firstBook.lessons.find((l) => !l.done) || firstBook.lessons[0];
+        if (next) setLessonId(next.id);
+      }
+      if (!bookId) {
+        const ready = r.find((b) => b.status === 'ready');
+        if (ready) setBookId(ready.id);
+      }
+    } catch (e) {
+      if (e.status === 401) { auth.clear(); nav('/pair', { replace: true }); return; }
+      setError(e);
+    } finally {
+      setLoading(false);
+    }
+  }, [learner?.id, subject, lessonId, bookId, nav]);
+
+  useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 每分钟上报一次心跳,累计当天实际使用分钟数
+  useEffect(() => {
+    if (!learner?.id) return undefined;
+    let alive = true;
+    const beat = async () => {
+      if (document.visibilityState !== 'visible') return;
+      try {
+        const out = await api.heartbeat(learner.id);
+        if (!alive) return;
+        setUsedMinutes(out.usedMinutes || 0);
+        if (out.blocked && !warnedRef.current) {
+          warnedRef.current = true;
+          toast('今天的使用时间到上限了，先休息一下吧');
+        }
+      } catch { /* 心跳失败不影响学习 */ }
+    };
+    beat();
+    const timer = window.setInterval(beat, 60000);
+    const onVisible = () => { if (document.visibilityState === 'visible') beat(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [learner?.id, toast]);
+
+  useEffect(() => {
+    if (!lessonId) return;
+    api.lesson(lessonId).then(setLesson).catch(() => setLesson(null));
+  }, [lessonId]);
+
+  useEffect(() => {
+    if (view !== 'practice' || !learner?.id) return;
+    api.practice(learner.id).then((q) => {
+      setQueue(q); setQi(0); setPicked(null); setFeedback(null); setDone(q.length === 0);
+    }).catch(setError);
+  }, [view, learner?.id]);
+
+  useEffect(() => { if (msgRef.current) msgRef.current.scrollTop = msgRef.current.scrollHeight; }, [msgs]);
+
+  useEffect(() => {
+    const b = reading.find((x) => x.id === bookId);
+    if (!b || !b.hasChapters || b.status !== 'ready') { setChapterData(null); return; }
+    const idx = Math.min(Math.max(0, b.chapter), Math.max(0, b.total - 1));
+    setChapterIdx(idx);
+    api.readingChapter(b.id, idx).then(setChapterData).catch(() => setChapterData(null));
+  }, [bookId, reading]);
+
+  function openChapter(i) {
+    const b = reading.find((x) => x.id === bookId);
+    if (!b) return;
+    setChapterIdx(i);
+    api.readingChapter(b.id, i).then(setChapterData).catch(() => setChapterData(null));
+  }
+
+  async function checkin() {
+    try {
+      await api.checkin(lessonId, 3);
+      toast('已打卡，今天的课本任务完成');
+      await load();
+      if (learner?.id) setLesson(await api.lesson(lessonId));
+    } catch (e) { toast(e.message); }
+  }
+
+  async function answer(choice) {
+    if (picked !== null || !queue[qi]) return;
+    setPicked(choice);
+    try {
+      const out = await api.attempt(learner.id, queue[qi].id, choice);
+      setFeedback(out);
+      if (out.correct) toast('答对了');
+    } catch (e) { toast(e.message); }
+  }
+
+  async function nextQ() {
+    if (qi + 1 < queue.length) { setQi(qi + 1); setPicked(null); setFeedback(null); return; }
+    setDone(true);
+    await load();
+  }
+
+  async function chapterDone() {
+    try {
+      const out = await api.chapterDone(bookId);
+      toast(`第 ${out.chapter} 章读完了`);
+      await load();
+    } catch (e) { toast(e.message); }
+  }
+
+  async function sendAsk(text) {
+    const value = (text ?? askText).trim();
+    if (!value || askBusy) return;
+    setAskText('');
+    setMsgs((m) => [...m, { role: 'me', text: value }]);
+    setAskBusy(true);
+    try {
+      const out = await api.ask(learner.id, value, view === 'book' ? lessonId : null);
+      setMsgs((m) => [...m, { role: 'ai', text: out.html, cite: out.cite }]);
+    } catch (e) {
+      setMsgs((m) => [...m, { role: 'ai', text: '老师这边暂时连不上,过一会儿再试试。' }]);
+    } finally { setAskBusy(false); }
+  }
+
+  function openAsk() {
+    if (!askOpen) {
+      setAskOpen(true);
+      if (msgs.length === 0) {
+        setMsgs([{ role: 'ai', text: '我是你的老师。有不理解的地方就问我。我会先问你几个问题，再一起找答案，不会直接给答案哦。' }]);
+      }
+    }
+  }
+
+  function exit() {
+    auth.clear();
+    nav('/pair', { replace: true });
+  }
+
+  if (!learner) return <div className="center muted">没有学习者信息,请重新配对。<Link to="/pair">返回</Link></div>;
+  if (loading) return <div className="center"><Loading text="正在打开你的学习台…" /></div>;
+
+  const currentBook = curriculum.find((b) => b.id === subject) || curriculum[0];
+  const currentLesson = currentBook?.lessons.find((l) => l.id === lessonId) || currentBook?.lessons[0];
+  const currentReading = reading.find((b) => b.id === bookId);
+  const remain = Math.max(0, learner.dailyLimit - usedMinutes);
+
+  return (
+    <div className="wrap kid-wrap">
+      <header className="kid-top">
+        <div className="logo">
+          <span className="brandmark"><IconLamp size={19} /></span>
+          小灯学习台
+        </div>
+        <span className="grade"><IconTeacher size={14} />{learner.grade} · {learner.term}</span>
+        <div className="spacer" />
+        <span className={`limit${remain <= 5 ? ' low' : ''}`}><IconClock size={14} />剩 {remain} 分钟</span>
+        <Link to="/parent/login" className="parent-link" aria-label="家长入口"><IconKey size={14} /><span>家长入口</span></Link>
+        <ThemeToggle />
+        <span className="avatar" title={learner.name}>{learner.initial}</span>
+      </header>
+
+      <nav className="nav" aria-label="学习台导航">
+        {TABS.map((t) => {
+          const Icon = t.icon;
+          return (
+            <button key={t.key} className={view === t.key ? 'on' : ''} aria-current={view === t.key ? 'page' : undefined} onClick={() => setView(t.key)}>
+              <Icon size={17} />{t.label}
+            </button>
+          );
+        })}
+      </nav>
+
+      {error ? <ErrBox error={error} onRetry={load} /> : null}
+
+      {view === 'today' && today && (
+        <>
+          <section className="kid-hero">
+            <div className="kid-hero-copy">
+              <span className="kid-date">{new Date().toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' })}</span>
+              <h1>你好，{learner.name}</h1>
+              <p>{learner.grade}{learner.term} · 完成今天的任务就打卡</p>
+            </div>
+            <div
+              className="progress-ring"
+              style={{ '--p': `${Math.round((today.banner.done / Math.max(1, today.banner.total)) * 100)}%` }}
+              aria-label={`今天完成 ${today.banner.done} / ${today.banner.total} 个任务`}
+            >
+              <div><b>{today.banner.done}<small>/{today.banner.total}</small></b><span>今日任务</span></div>
+            </div>
+          </section>
+
+          <div className="today-grid">
+            <section className="today-tasks">
+              <div className="section-head">
+                <div><h2>今天要做</h2><p>按顺序完成，做完一项就轻松一点。</p></div>
+                <span className="pill pen">{today.tasks.length} 项</span>
+              </div>
+
+              {today.tasks.map((t) => (
+                <div key={t.type} className={`task${t.done ? ' done' : ''}`}>
+                  <div className={`ic${t.type === 'reading' ? ' warm' : ''}`}>
+                    <TaskIcon type={t.type} size={21} />
+                  </div>
+                  <div className="tx"><b>{t.title}</b><span>{t.sub}</span></div>
+                  {t.done
+                    ? <span className="pill ok"><IconCheck size={13} />已完成</span>
+                    : (
+                      <button className="btn pri mini task-start" onClick={() => setView(t.view)}>
+                        开始 <IconArrowRight size={14} />
+                      </button>
+                    )}
+                </div>
+              ))}
+
+              <div className={`day-summary${today.banner.allDone ? ' complete' : ''}`}>
+                <div className="grow">
+                  <b>{today.banner.allDone ? '今天全部完成，已打卡' : `今天还剩 ${today.banner.total - today.banner.done} 个任务`}</b>
+                  <span>{today.banner.done} / {today.banner.total}{today.banner.allDone ? ' · 明天已排期' : ''}</span>
+                </div>
+                {today.banner.allDone ? <IconCheckCircle size={24} /> : null}
+              </div>
+            </section>
+
+            <aside className="today-side">
+              <section className="card progress-card">
+                <div className="card-head">
+                  <h3>各科进度</h3>
+                  <button className="btn ghost mini" onClick={() => setView('book')}>去课本 <IconArrowRight size={13} /></button>
+                </div>
+                {today.progress.map((p) => (
+                  <div className="row subject-progress" key={p.subject}>
+                    <span className="subject-name"><SubjectIcon name={p.subject} size={15} />{p.subject}</span>
+                    <Meter value={(p.done / Math.max(1, p.total)) * 100} tone="ok" />
+                    <span className="pill pen">{p.done}/{p.total} 课</span>
+                  </div>
+                ))}
+                {currentReading ? (
+                  <div className="row subject-progress">
+                    <span className="subject-name"><IconBooks size={15} />阅读</span>
+                    <Meter value={(currentReading.chapter / Math.max(1, currentReading.total)) * 100} tone="warn" />
+                    <span className="pill pen">{Math.round((currentReading.chapter / Math.max(1, currentReading.total)) * 100)}%</span>
+                  </div>
+                ) : null}
+              </section>
+
+              <div className="quick-actions">
+                <button onClick={openAsk}>
+                  <span className="qic"><IconAsk size={19} /></span>
+                  <b>问老师</b><small>先想再问</small>
+                </button>
+                <button onClick={() => setView('practice')}>
+                  <span className="qic"><IconPencil size={19} /></span>
+                  <b>做练习</b><small>复习错题</small>
+                </button>
+                <button onClick={() => setView('shelf')}>
+                  <span className="qic"><IconBooks size={19} /></span>
+                  <b>读书</b><small>课外阅读</small>
+                </button>
+              </div>
+            </aside>
+          </div>
+        </>
+      )}
+
+      {view === 'book' && (
+        <>
+          <div className="section-head">
+            <div>
+              <h2>我的课本</h2>
+              <p>{currentBook ? `${currentBook.title} · 已学 ${currentBook.doneLessons} / ${currentBook.totalLessons} 课` : '该科目教材尚未导入'}</p>
+            </div>
+            {currentBook ? (
+              <a className="btn ghost mini" style={{ textDecoration: 'none' }} href={`/read/${currentBook.id}`} target="_blank" rel="noopener noreferrer">
+                阅读原版教材 <IconArrowUpRight size={13} />
+              </a>
+            ) : null}
+          </div>
+
+          <div className="chips subject-chips" style={{ marginBottom: 10 }}>
+            {curriculum.map((b) => {
+              const dup = curriculum.filter((x) => x.subject === b.subject).length > 1;
+              const label = dup
+                ? `${b.subject}·${b.term === '全' ? '全' : b.term}`
+                : (b.term === '全' ? `${b.subject}（全）` : b.subject);
+              return (
+                <button key={b.id} className={b.id === subject ? 'on' : ''} onClick={() => {
+                  setSubject(b.id);
+                  const next = b.lessons.find((l) => !l.done) || b.lessons[0];
+                  setLessonId(next?.id || null);
+                }}><SubjectIcon name={b.subject} size={15} />{label}</button>
+              );
+            })}
+            {learner.subjects
+              .filter((s) => s.on !== false && !curriculum.some((b) => b.subject === s.label))
+              .map((s) => (
+                <button key={s.label} disabled title="这个科目的教材还没导入">
+                  <SubjectIcon name={s.label} size={15} />{s.label}
+                </button>
+              ))}
+          </div>
+
+          <div className="duo">
+            <div className="toc">
+              {currentBook
+                ? [...new Set(currentBook.lessons.map((l) => l.unit))].map((unit) => (
+                  <div key={unit}>
+                    <div className="unit">{unit}</div>
+                    {currentBook.lessons.filter((l) => l.unit === unit).map((l) => (
+                      <button key={l.id} className={l.id === lessonId ? 'on' : ''} onClick={() => setLessonId(l.id)}>
+                        <span>{l.no} {l.title}</span>
+                        <span className="st">{l.done ? <IconCheck size={13} /> : `${l.pageFrom}-${l.pageTo}`}</span>
+                      </button>
+                    ))}
+                  </div>
+                ))
+                : <div className="muted">该科目教材尚未导入，请让家长在后台导入。</div>}
+            </div>
+            <div>
+              {lesson ? (
+                <>
+                  <div className="page">
+                    <div className="head"><span>{lesson.title}</span><span>{lesson.version} · {lesson.pageFrom}-{lesson.pageTo}</span></div>
+                    <div className="body">
+                      {lesson.pages.map((p) => (
+                        <p key={p.page}><span className="pn">{p.page}</span>{p.text}</p>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="ai">
+                    <b>老师提示</b>
+                    <p style={{ margin: '.4em 0' }}>
+                      {lessonHint(lesson)}
+                    </p>
+                    <div className="acts">
+                      <button className="btn ghost mini" onClick={openAsk}><IconAsk size={14} />问老师</button>
+                      <button className="btn ok mini" onClick={checkin} disabled={lesson.done}>
+                        {lesson.done ? <><IconCheck size={14} />本课已打卡</> : <><IconCheck size={14} />本课学完，打卡</>}
+                      </button>
+                    </div>
+                  </div>
+                </>
+              ) : <div className="card muted">选择左侧的一课开始。</div>}
+            </div>
+          </div>
+        </>
+      )}
+
+      {view === 'practice' && (
+        <>
+          <div className="section-head">
+            <div>
+              <h2>每日练习</h2>
+              <p>复习队列会按掌握情况自动排期，答错的题会更早再出现。</p>
+            </div>
+            {!done && queue.length > 0 ? <span className="pill pen">第 {qi + 1} / {queue.length} 题</span> : null}
+          </div>
+          {done && (
+            <div className="card empty-state practice-done">
+              <span className="empty-icon ok"><IconCheckCircle size={26} /></span>
+              <b>今天的练习完成</b>
+              <p className="muted">错题已进入错题本，明天会再安排一次。</p>
+              <button className="btn pri" onClick={() => setView('today')}>回到今天 <IconArrowRight size={15} /></button>
+            </div>
+          )}
+          {!done && queue[qi] && (
+            <div className="card practice-card">
+              <div className="practice-tag">{queue[qi].tag}</div>
+              <p className="practice-stem">{queue[qi].stem}</p>
+              {queue[qi].options.map((opt, idx) => {
+                let cls = 'opt';
+                if (picked !== null && feedback) {
+                  if (idx === feedback.answerIdx) cls += ' ok';
+                  else if (idx === picked) cls += ' no';
+                }
+                return (
+                  <button key={idx} className={cls} onClick={() => answer(idx)} disabled={picked !== null}>
+                    <span className="opt-key">{String.fromCharCode(65 + idx)}</span>
+                    <span>{opt}</span>
+                    {picked !== null && feedback && idx === feedback.answerIdx ? <IconCheckCircle size={18} /> : null}
+                    {picked !== null && feedback && idx === picked && idx !== feedback.answerIdx ? <IconClose size={18} /> : null}
+                  </button>
+                );
+              })}
+              {feedback && (
+                <div className={`fb ${feedback.correct ? 'ok' : 'no'}`}>
+                  <b className="fb-title">
+                    {feedback.correct ? <><IconCheckCircle size={17} />答对了</> : <><IconAlert size={17} />差一点。</>}
+                  </b>
+                  <span>{feedback.explanation}</span>
+                  <div style={{ marginTop: 10 }}>
+                    <button className="btn pri mini" onClick={nextQ}>
+                      {qi + 1 < queue.length ? <>下一题 <IconArrowRight size={14} /></> : '完成练习'}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+          {!done && queue.length === 0 && (
+            <div className="card empty-state">
+              <span className="empty-icon"><IconPencil size={22} /></span>
+              <b>今天没有到期的复习题</b>
+              <p className="muted">去课本学新的一课吧。</p>
+              <button className="btn ghost mini" onClick={() => setView('book')}>去课本 <IconArrowRight size={13} /></button>
+            </div>
+          )}
+        </>
+      )}
+
+      {view === 'shelf' && (
+        <>
+          <div className="section-head">
+            <div>
+              <h2>我的书架</h2>
+              <p>依据教育部《中小学生阅读指导目录（2020年版）》 · {currentReading?.band || '当前学段'}</p>
+            </div>
+            <span className="pill pen">{reading.length} 本</span>
+          </div>
+          <div className="books">
+            {reading.map((b) => (
+              <button key={b.id} className={`book${b.id === bookId ? ' sel' : ''}${b.status === 'ready' ? '' : ' off'}`}
+                onClick={() => { if (b.status !== 'ready') { toast('这本书还在等家长上传'); return; } setBookId(b.id); }}>
+                <div className="cov" style={{ background: b.color }}>
+                  <b>{b.title}</b>
+                  <span>{b.author}</span>
+                </div>
+                <div className="book-info">
+                  <b>{b.title}</b>
+                  <span>{b.status === 'ready' ? `${b.chapter ? Math.round((b.chapter / Math.max(1, b.total)) * 100) + '%' : '未开始'} · ${b.mode}` : '待家长上传'}</span>
+                </div>
+                <span className="book-progress"><i style={{ width: `${b.status === 'ready' ? Math.round((b.chapter / Math.max(1, b.total)) * 100) : 0}%` }} /></span>
+              </button>
+            ))}
+          </div>
+
+          {currentReading && currentReading.status === 'ready' && (
+            <div className="card reading-card" style={{ marginTop: 12 }}>
+              <div className="card-head">
+                <h3>{currentReading.title} · {currentReading.hasChapters ? (chapterData?.title || `第 ${chapterIdx + 1} 章`) : (currentReading.hasFile ? '原文' : `第 ${currentReading.chapter + 1} 章`)}</h3>
+                <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                  <span className="pill pen">{currentReading.mode}</span>
+                  {currentReading.hasFile ? (
+                    <a className="btn ghost mini" style={{ textDecoration: 'none' }} href={`/read-book/${currentReading.id}`} target="_blank" rel="noopener noreferrer">
+                      阅读原文 <IconArrowUpRight size={13} />
+                    </a>
+                  ) : null}
+                </div>
+              </div>
+
+              {currentReading.hasChapters ? (
+                <>
+                  <div className="chips" style={{ marginBottom: 10 }}>
+                    {currentReading.chapterTitles.map((t, i) => (
+                      <button key={i} className={i === chapterIdx ? 'on' : ''} onClick={() => openChapter(i)}>{t}</button>
+                    ))}
+                  </div>
+                  <div className="reading-text">
+                    {chapterData ? chapterData.text : '正在打开这一章…'}
+                  </div>
+                </>
+              ) : currentReading.hasFile ? (
+                <p className="muted">
+                  这本书以 {String(currentReading.fileType || '电子书').toUpperCase()} 原文件保存。
+                  点击上方「阅读原文」在新标签页查看原版内容。
+                </p>
+              ) : (
+                <p className="reading-text">{currentReading.excerpt}</p>
+              )}
+
+              <div className="ai reading-ask">
+                <b><IconTeacher size={16} />老师的问题</b>
+                <p style={{ margin: '.4em 0' }}>{currentReading.question || '这一章里，哪一句让你停了一下？先读给老师听，再说说为什么。'}</p>
+                <div className="acts">
+                  <button className="btn ghost mini" onClick={openAsk}><IconAsk size={14} />和老师聊</button>
+                  <button className="btn ok mini" onClick={chapterDone} disabled={currentReading.chapter >= currentReading.total}>
+                    <IconCheck size={14} />本章读完
+                  </button>
+                </div>
+              </div>
+
+              <div className="row reading-progress-row">
+                <span className="pill pen">阅读进度</span>
+                <Meter value={(currentReading.chapter / Math.max(1, currentReading.total)) * 100} tone="ok" />
+                <span className="muted">已读 {currentReading.chapter} / {currentReading.total} 章</span>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {view === 'me' && (
+        <>
+          <div className="section-head">
+            <div><h2>我的</h2><p>今天的可用时长、课程与设备入口都放在这里。</p></div>
+          </div>
+
+          <section className="me-card">
+            <span className="avatar xl">{learner.initial}</span>
+            <div className="grow">
+              <b>{learner.name}</b>
+              <span>{[learner.grade, `${learner.term}册`, learner.edition].filter(Boolean).join(' · ')}</span>
+            </div>
+            <span className="pill pen">{learner.subjects.filter((s) => s.on !== false).length} 门课</span>
+          </section>
+
+          <div className="grid2 me-grid">
+            <section className="card">
+              <div className="card-head"><h3>今天还能用</h3><span className="pill warn">{remain} / {learner.dailyLimit} 分钟</span></div>
+              <Meter value={(usedMinutes / Math.max(1, learner.dailyLimit)) * 100} tone="warn" />
+              <p className="muted" style={{ marginTop: 8 }}>用完今天就休息啦，时长由爸爸妈妈设定。</p>
+              <div className="action-row">
+                <button className="btn ghost mini" onClick={openAsk}><IconAsk size={14} />问老师</button>
+                <button className="btn ghost mini" onClick={exit}><IconLogout size={14} />退出这台设备</button>
+              </div>
+            </section>
+
+            <section className="card">
+              <div className="card-head"><h3>我的课程</h3><span className="muted">{learner.subjects.filter((s) => s.on !== false).length} 门已开启</span></div>
+              <div className="subject-list">
+                {learner.subjects.map((s) => {
+                  const hasBook = curriculum.some((b) => b.subject === s.key || b.subject === s.label);
+                  return (
+                    <div className="subject-row" key={s.key}>
+                      <span className="subject-ic"><SubjectIcon name={s.key} size={17} /></span>
+                      <div className="grow"><b>{s.label}</b><span className="muted">{s.on !== false ? '学习台可见' : '已关闭'}</span></div>
+                      <span className={`pill ${hasBook ? 'ok' : 'warn'}`}>{hasBook ? '教材已导入' : '未导入'}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          </div>
+        </>
+      )}
+
+      <div className="tabbar">
+        {TABS.map((t) => {
+          const Icon = t.icon;
+          return (
+            <button key={t.key} className={view === t.key ? 'on' : ''} aria-current={view === t.key ? 'page' : undefined} onClick={() => setView(t.key)}>
+              <Icon size={20} />{t.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {askOpen && (
+        <div className="sheet-mask ask-mask" onMouseDown={(e) => { if (e.target === e.currentTarget) setAskOpen(false); }}>
+          <div className="sheet ask-sheet">
+            <div className="sh">
+              <span className="avatar teacher"><IconTeacher size={16} /></span>
+              <b>问老师</b>
+              <span className="muted">{view === 'book' ? `课本 · ${lesson?.title || ''}` : '自由提问'}</span>
+              <div className="spacer" />
+              <button className="iconbtn" onClick={() => setAskOpen(false)} aria-label="关闭问答"><IconClose size={18} /></button>
+            </div>
+            <div className="msgs" ref={msgRef}>
+              {msgs.map((m, i) => (
+                <div key={i} className={`msg ${m.role}`}>
+                  {m.text}
+                  {m.cite ? <span className="cite">引用：{m.cite}</span> : null}
+                </div>
+              ))}
+            </div>
+            <div className="chips ask-suggestions">
+              {['这道题我不会', '为什么要这样做', '直接告诉我答案'].map((t) => (
+                <button key={t} className="btn ghost mini" onClick={() => sendAsk(t)}>{t}</button>
+              ))}
+            </div>
+            <form className="askbar" onSubmit={(e) => { e.preventDefault(); sendAsk(); }}>
+              <input value={askText} onChange={(e) => setAskText(e.target.value)} placeholder="说说不懂的地方…" />
+              <button className="send" type="submit" disabled={askBusy} aria-label="发送问题"><IconSend size={18} /></button>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

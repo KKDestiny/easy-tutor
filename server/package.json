@@ -1,0 +1,21 @@
+{
+  "name": "easy-tutor-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "EasyTutor backend — Express + node:sqlite",
+  "engines": {
+    "node": ">=22.5"
+  },
+  "scripts": {
+    "dev": "node --experimental-sqlite --watch src/index.js",
+    "start": "node src/index.js",
+    "seed": "node --experimental-sqlite src/seed.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "mammoth": "^1.13.0",
+    "multer": "^2.5.0",
+    "unpdf": "^1.9.1"
+  }
+}

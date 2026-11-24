@@ -1,0 +1,1166 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-zcode-design>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>家庭 AI 学习台 · 部署方案书(Windows / 局域网 / DeepTutor)</title>
+<script>
+(function(){try{var t=localStorage.getItem('lamp-theme');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){}})();
+</script>
+<style>
+  :root{
+    --paper:#F5F6F0; --card:#FFFFFF; --ink:#1F2A37; --ink2:#5C6672;
+    --rule:#DDE0D3; --pen:#2B5CA8; --pen-deep:#1F3F72; --pen-tint:#EDF1F8;
+    --mark:#BF4030; --mark-tint:#FBEFEA; --ok:#33705A; --ok-tint:#EBF3EE;
+    --warn:#96731A; --warn-tint:#F9F4E4;
+    --grid:rgba(43,92,168,.05); --code-bg:#EFEFE7;
+    --serif:"Noto Serif SC","Songti SC","STSong","SimSun",serif;
+    --sans:"PingFang SC","Hiragino Sans GB","Noto Sans SC","Microsoft YaHei",-apple-system,"Segoe UI",sans-serif;
+    --mono:"SF Mono","Menlo","Consolas","Liberation Mono",monospace;
+    color-scheme:light;
+  }
+  html[data-theme="dark"]{
+    --paper:#12161C; --card:#1A2029; --ink:#E3E8F0; --ink2:#94A1B2;
+    --rule:#2A3441; --pen:#6E9CDD; --pen-deep:#9CBEF0; --pen-tint:#1C2736;
+    --mark:#E26852; --mark-tint:#2C1E1B; --ok:#57A385; --ok-tint:#152620;
+    --warn:#C79B3A; --warn-tint:#292213;
+    --grid:rgba(110,156,221,.06); --code-bg:#10151B;
+    color-scheme:dark;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  @media (prefers-reduced-motion:reduce){ html{scroll-behavior:auto} *{transition:none!important;animation:none!important} }
+  body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:16px;line-height:1.85;-webkit-font-smoothing:antialiased}
+  a{color:var(--pen-deep);text-decoration:underline;text-decoration-color:rgba(43,92,168,.35);text-underline-offset:3px}
+  a:hover{text-decoration-color:var(--pen)}
+  a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--pen);outline-offset:3px;border-radius:2px}
+  .mono{font-family:var(--mono);font-size:.9em}
+  #progress{position:fixed;top:0;left:0;height:3px;width:0;background:var(--pen);z-index:60}
+  #themeBtn{
+    position:fixed;top:14px;right:16px;z-index:61;width:38px;height:38px;border-radius:50%;
+    border:1.5px solid var(--rule);background:var(--card);color:var(--ink);cursor:pointer;font-size:1rem;
+    display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.08);
+  }
+  #themeBtn:hover{border-color:var(--pen)}
+
+  /* ---------- 封面 ---------- */
+  .cover{position:relative;overflow:hidden;border-bottom:1px solid var(--rule);
+    background:repeating-linear-gradient(0deg,transparent 0 27px,var(--grid) 27px 28px),
+      repeating-linear-gradient(90deg,transparent 0 27px,var(--grid) 27px 28px),var(--card)}
+  .cover-inner{max-width:1160px;margin:0 auto;padding:64px 28px 40px}
+  .doc-tag{display:inline-block;font-family:var(--serif);font-size:.85rem;letter-spacing:.35em;color:var(--pen-deep);border:1px solid var(--pen);padding:2px 14px 2px 17px;border-radius:2px}
+  .cover h1{font-family:var(--serif);font-weight:700;color:var(--ink);font-size:clamp(1.9rem,4.4vw,2.9rem);line-height:1.3;margin:.5em 0 .15em;letter-spacing:.02em}
+  .cover .subtitle{font-size:1.05rem;color:var(--ink2);margin:0 0 26px}
+  .seal{position:absolute;top:52px;right:32px;transform:rotate(-7deg);border:3px solid var(--mark);border-radius:6px;color:var(--mark);padding:10px 18px;text-align:center;opacity:.88;user-select:none}
+  .seal b{display:block;font-family:var(--serif);font-size:1.3rem;letter-spacing:.14em;font-weight:700}
+  .seal span{display:block;font-size:.72rem;letter-spacing:.24em;margin-top:2px}
+  .facts{width:100%;border-collapse:collapse;background:var(--card);font-size:.92rem;border:1px solid var(--rule)}
+  .facts th{font-weight:600;color:var(--ink);text-align:left;white-space:nowrap;padding:9px 16px;border-bottom:1px solid var(--rule);width:8.5em;font-family:var(--serif)}
+  .facts td{padding:9px 16px;border-bottom:1px solid var(--rule)}
+  .facts tr:last-child th,.facts tr:last-child td{border-bottom:none}
+  .abstract{margin-top:22px;padding:16px 20px;background:var(--pen-tint);border-left:4px solid var(--pen);border-radius:0 6px 6px 0;font-size:.98rem}
+  .abstract strong{color:var(--pen-deep)}
+
+  /* ---------- 布局 ---------- */
+  .layout{max-width:1160px;margin:0 auto;padding:0 28px;display:grid;grid-template-columns:218px minmax(0,1fr);gap:52px}
+  article{max-width:780px;padding:8px 0 40px}
+
+  /* ---------- 目录 ---------- */
+  .toc{position:sticky;top:0;align-self:start;height:100vh;overflow-y:auto;padding:28px 0 40px;font-size:.86rem}
+  .toc .toc-title{font-family:var(--serif);font-weight:700;letter-spacing:.3em;color:var(--ink2);font-size:.8rem;margin-bottom:10px}
+  .toc ol{list-style:none;margin:0;padding:0}
+  .toc a{display:block;padding:6px 0 6px 14px;color:var(--ink2);text-decoration:none;border-left:2px solid var(--rule);line-height:1.5}
+  .toc a:hover{color:var(--ink)}
+  .toc a.active{color:var(--pen-deep);border-left-color:var(--pen);font-weight:600}
+  .toc-mobile{display:none}
+
+  /* ---------- 章节 ---------- */
+  section{margin:56px 0 0}
+  h2{font-family:var(--serif);font-size:1.5rem;font-weight:700;display:flex;align-items:baseline;gap:14px;margin:0 0 18px;padding-top:14px;border-top:2px solid var(--ink)}
+  h2 .no{color:var(--mark);font-size:1.15rem;letter-spacing:.1em;flex:none}
+  h3{font-family:var(--serif);font-size:1.1rem;font-weight:700;color:var(--pen-deep);margin:30px 0 10px}
+  h3 .idx{color:var(--mark);margin-right:8px;font-size:.95em}
+  p{margin:.7em 0}
+  ul,ol{padding-left:1.5em}
+  li{margin:.35em 0}
+  strong{color:var(--ink)}
+  .lead{color:var(--ink2)}
+  hr{border:none;border-top:1px solid var(--rule);margin:36px 0}
+
+  /* ---------- 表格 / 代码 / 提示框 ---------- */
+  .twrap{overflow-x:auto;margin:16px 0;border:1px solid var(--rule);border-radius:6px;background:var(--card)}
+  table{width:100%;border-collapse:collapse;font-size:.9rem;line-height:1.6}
+  th{text-align:left;font-weight:600;color:var(--pen-deep);background:var(--pen-tint);padding:9px 14px;border-bottom:1.5px solid var(--pen);white-space:nowrap}
+  td{padding:9px 14px;border-bottom:1px solid var(--rule);vertical-align:top}
+  tr:last-child td{border-bottom:none}
+  td code,p code,li code{font-family:var(--mono);font-size:.86em;background:var(--code-bg);border:1px solid var(--rule);border-radius:3px;padding:1px 5px}
+  pre{margin:16px 0;padding:14px 18px;background:var(--code-bg);border:1px solid var(--rule);border-radius:6px;overflow-x:auto;font-family:var(--mono);font-size:.85rem;line-height:1.7}
+  pre code{background:none;border:none;padding:0}
+  .callout{border-radius:0 6px 6px 0;padding:13px 18px;margin:16px 0;font-size:.94rem}
+  .callout p{margin:.3em 0}
+  .callout.pen{background:var(--pen-tint);border-left:4px solid var(--pen)}
+  .callout.mark{background:var(--mark-tint);border-left:4px solid var(--mark)}
+  .callout.ok{background:var(--ok-tint);border-left:4px solid var(--ok)}
+  .callout.warn{background:var(--warn-tint);border-left:4px solid var(--warn)}
+  .callout .cap{font-weight:700;font-family:var(--serif);margin-right:.5em}
+
+  /* ---------- 拓扑 / 分层图 ---------- */
+  .layers{border:1.5px solid var(--ink);border-radius:8px;overflow:hidden;margin:18px 0;background:var(--card)}
+  .layer{display:grid;grid-template-columns:118px 1fr;border-bottom:1px solid var(--rule)}
+  .layer:last-child{border-bottom:none}
+  .layer .tag{background:var(--pen-tint);color:var(--pen-deep);font-family:var(--serif);font-weight:700;display:flex;align-items:center;justify-content:center;padding:12px 8px;font-size:.92rem;border-right:1px solid var(--rule)}
+  .layer .body{padding:10px 16px;font-size:.88rem;line-height:1.8}
+  .layer .body em{font-style:normal;color:var(--ink2)}
+
+  /* ---------- 使用动线 ---------- */
+  .journey{border:1px solid var(--rule);border-radius:8px;background:var(--card);padding:18px 20px 14px;margin:16px 0}
+  .journey .j-cap{font-family:var(--serif);font-weight:700;color:var(--pen-deep);font-size:.95rem;margin-bottom:12px;display:flex;align-items:center;gap:8px}
+  .j-cap .who{font-size:.72rem;font-weight:600;letter-spacing:.15em;border:1px solid currentColor;border-radius:3px;padding:1px 8px}
+  .j-steps{display:flex;flex-wrap:wrap;gap:6px;align-items:stretch}
+  .j-step{flex:1 1 96px;background:var(--pen-tint);border:1px solid var(--rule);border-radius:6px;padding:9px 8px;text-align:center;position:relative;min-width:92px}
+  .j-step b{display:block;font-size:.82rem;color:var(--pen-deep);font-weight:600;line-height:1.4}
+  .j-step span{display:block;font-size:.7rem;color:var(--ink2);line-height:1.5;margin-top:2px}
+  .j-step .n{position:absolute;top:-9px;left:50%;transform:translateX(-50%);width:18px;height:18px;border-radius:50%;background:var(--pen);color:#fff;font-size:.68rem;display:flex;align-items:center;justify-content:center;font-weight:700}
+  .j-step.alt{background:var(--ok-tint)} .j-step.alt b{color:var(--ok)}
+  .j-step.warm{background:var(--warn-tint)} .j-step.warm b{color:var(--warn)}
+  .j-note{font-size:.8rem;color:var(--ink2);margin:10px 0 0}
+
+  /* ---------- 里程碑清单 ---------- */
+  ul.check{list-style:none;padding:0;margin:12px 0}
+  ul.check li{position:relative;padding:9px 12px 9px 40px;border:1px solid var(--rule);border-radius:6px;margin:8px 0;background:var(--card);font-size:.92rem}
+  ul.check li::before{content:"";position:absolute;left:12px;top:12px;width:16px;height:16px;border:2px solid var(--pen);border-radius:3px}
+  ul.check li b{color:var(--pen-deep)}
+
+  /* ---------- 原型展示区 ---------- */
+  .proto-stage{background:var(--paper);border:1px solid var(--rule);border-radius:10px;padding:22px 18px 18px;margin:18px 0;overflow-x:auto}
+  .proto-cap{font-family:var(--serif);font-weight:700;color:var(--pen-deep);font-size:.95rem;margin:0 0 4px}
+  .proto-sub{font-size:.8rem;color:var(--ink2);margin:0 0 16px}
+  .proto-row{display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap}
+  .proto-row .device{flex:none}
+
+  /* 设备外框 */
+  .browser-frame{border:1px solid var(--rule);border-radius:12px;overflow:hidden;background:var(--card);box-shadow:0 8px 24px rgba(0,0,0,.07)}
+  .browser-bar{display:flex;align-items:center;gap:8px;background:var(--code-bg);border-bottom:1px solid var(--rule);padding:8px 12px}
+  .browser-bar .dots{display:flex;gap:5px}
+  .browser-bar .dots i{width:9px;height:9px;border-radius:50%;background:var(--rule)}
+  .browser-bar .dots i:nth-child(1){background:#E26852}.browser-bar .dots i:nth-child(2){background:#D9A521}.browser-bar .dots i:nth-child(3){background:#57A385}
+  .browser-bar .url{flex:1;background:var(--card);border:1px solid var(--rule);border-radius:5px;font-family:var(--mono);font-size:.7rem;color:var(--ink2);padding:3px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .phone-frame{width:300px;border:2.5px solid var(--ink2);border-radius:26px;overflow:hidden;background:var(--card);box-shadow:0 8px 24px rgba(0,0,0,.07)}
+  .phone-notch{height:22px;background:var(--code-bg);display:flex;justify-content:center;align-items:flex-end;padding-bottom:4px}
+  .phone-notch i{display:block;width:70px;height:5px;border-radius:3px;background:var(--rule)}
+
+  /* ---------- 原型内部 UI(命名空间 .p) ---------- */
+  .p{font-family:var(--sans);font-size:13px;line-height:1.6;color:var(--ink);background:var(--paper);text-align:left}
+  .p *{box-sizing:border-box}
+  .p .p-top{display:flex;align-items:center;gap:12px;background:var(--card);border-bottom:1px solid var(--rule);padding:10px 16px}
+  .p .p-logo{font-family:var(--serif);font-weight:700;font-size:14px;color:var(--pen-deep);display:flex;align-items:center;gap:6px}
+  .p .p-logo i{width:18px;height:18px;border-radius:5px;background:linear-gradient(135deg,var(--pen) 55%,var(--mark) 55%)}
+  .p .p-nav{display:flex;gap:4px;flex:1}
+  .p .p-nav button{border:none;background:none;color:var(--ink2);font-size:12px;padding:6px 10px;border-radius:6px;cursor:pointer;font-family:inherit}
+  .p .p-nav button.on{background:var(--pen-tint);color:var(--pen-deep);font-weight:600}
+  .p .p-user{font-size:11px;color:var(--ink2);display:flex;align-items:center;gap:6px}
+  .p .p-ava{width:22px;height:22px;border-radius:50%;background:var(--pen);color:#fff;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700}
+  .p .p-ava.g{background:var(--ok)}
+  .p .p-body{padding:14px 16px 18px}
+  .p .p-h{font-family:var(--serif);font-weight:700;font-size:15px;margin:2px 0 10px}
+  .p .p-cards{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:12px}
+  .p .stat{background:var(--card);border:1px solid var(--rule);border-radius:8px;padding:10px 12px}
+  .p .stat b{display:block;font-size:17px;font-family:var(--serif);color:var(--pen-deep)}
+  .p .stat span{font-size:10.5px;color:var(--ink2)}
+  .p .stat .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ok);margin-right:4px}
+  .p .stat .dot.r{background:var(--mark)}.p .stat .dot.y{background:#D9A521}
+  .p .p-grid2{display:grid;grid-template-columns:1.25fr 1fr;gap:10px}
+  .p .p-grid2e{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .p .panel{background:var(--card);border:1px solid var(--rule);border-radius:8px;padding:12px 14px;margin-bottom:10px}
+  .p .panel h4{margin:0 0 8px;font-size:12.5px;font-family:var(--serif);color:var(--ink);display:flex;align-items:center;justify-content:space-between}
+  .p .panel h4 .more{font-size:10.5px;color:var(--pen-deep);font-weight:400;font-family:var(--sans)}
+  .p .row{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px dashed var(--rule);font-size:12px}
+  .p .row:first-of-type{border-top:none}
+  .p .row .grow{flex:1}
+  .p .row .t1{font-weight:600;font-size:12px}
+  .p .row .t2{font-size:10.5px;color:var(--ink2)}
+  .p .pill{font-size:10px;border-radius:10px;padding:1px 8px;font-weight:600}
+  .p .pill.ok{background:var(--ok-tint);color:var(--ok)}
+  .p .pill.pen{background:var(--pen-tint);color:var(--pen-deep)}
+  .p .pill.warn{background:var(--warn-tint);color:var(--warn)}
+  .p .pill.mark{background:var(--mark-tint);color:var(--mark)}
+  .p .btn{display:inline-block;border:none;border-radius:6px;padding:5px 12px;font-size:11.5px;font-weight:600;cursor:pointer;font-family:inherit}
+  .p .btn.pri{background:var(--pen);color:#fff}
+  .p .btn.ghost{background:none;border:1px solid var(--rule);color:var(--ink2)}
+  .p .btn.okb{background:var(--ok);color:#fff}
+  .p .meter{height:6px;border-radius:4px;background:var(--pen-tint);overflow:hidden;flex:1}
+  .p .meter i{display:block;height:100%;background:var(--pen)}
+  .p .meter i.g{background:var(--ok)}.p .meter i.y{background:#D9A521}
+  .p .bars{display:flex;align-items:flex-end;gap:7px;height:56px;padding:2px 4px 0}
+  .p .bars i{flex:1;background:var(--pen-tint);border-radius:3px 3px 0 0;position:relative}
+  .p .bars i.hot{background:var(--pen)}
+  .p .bars i em{position:absolute;bottom:-16px;left:0;right:0;text-align:center;font-style:normal;font-size:9px;color:var(--ink2)}
+  .p .log{font-family:var(--mono);font-size:10px;color:var(--ink2);line-height:1.9}
+  .p .log b{color:var(--ink)}
+  .p .switch{width:30px;height:17px;border-radius:10px;background:var(--rule);position:relative;flex:none;cursor:pointer;border:none;padding:0}
+  .p .switch::after{content:"";position:absolute;left:2px;top:2px;width:13px;height:13px;border-radius:50%;background:#fff;transition:.15s}
+  .p .switch.on{background:var(--ok)}
+  .p .switch.on::after{left:15px}
+  /* 孩子端 */
+  .p.kid{background:linear-gradient(180deg,var(--pen-tint) 0%,var(--paper) 120px)}
+  .p .kid-hi{padding:16px 16px 6px;display:flex;align-items:center;gap:10px}
+  .p .kid-hi .p-ava{width:40px;height:40px;font-size:16px;background:var(--ok)}
+  .p .kid-hi .hi b{display:block;font-family:var(--serif);font-size:16px}
+  .p .kid-hi .hi span{font-size:11px;color:var(--ink2)}
+  .p .task{background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:12px 14px;margin:10px 14px;display:flex;align-items:center;gap:12px}
+  .p .task .ic{width:34px;height:34px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:16px;flex:none;background:var(--pen-tint)}
+  .p .task .ic.g{background:var(--ok-tint)}.p .task .ic.y{background:var(--warn-tint)}
+  .p .task .tx{flex:1}
+  .p .task .tx b{display:block;font-size:12.5px}
+  .p .task .tx span{font-size:10.5px;color:var(--ink2)}
+  .p .quick{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:6px 14px 10px}
+  .p .quick button{border:1px solid var(--rule);background:var(--card);border-radius:10px;padding:10px 4px;font-size:11px;color:var(--ink);cursor:pointer;font-family:inherit}
+  .p .quick button b{display:block;font-size:16px;margin-bottom:2px}
+  .p .stars{color:#D9A521;font-size:11px;letter-spacing:2px}
+  .p .q-card{background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:14px 16px;margin:10px 14px}
+  .p .q-tag{font-size:10px;color:var(--pen-deep);font-weight:600;letter-spacing:.1em}
+  .p .q-text{font-family:var(--serif);font-size:14px;margin:6px 0 10px}
+  .p .opts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .p .opts button{border:1.5px solid var(--rule);background:var(--card);border-radius:8px;padding:9px 10px;font-size:12.5px;text-align:left;cursor:pointer;font-family:inherit;color:var(--ink)}
+  .p .opts button.sel{border-color:var(--pen);background:var(--pen-tint)}
+  .p .opts button.ok{border-color:var(--ok);background:var(--ok-tint)}
+  .p .opts button.no{border-color:var(--mark);background:var(--mark-tint)}
+  .p .fb{border-radius:8px;padding:10px 12px;font-size:12px;margin-top:10px;display:none}
+  .p .fb.show{display:block}
+  .p .fb.good{background:var(--ok-tint);border:1px solid var(--ok)}
+  .p .hint{background:var(--warn-tint);border:1px dashed var(--warn);border-radius:8px;padding:9px 12px;font-size:11.5px;margin-top:10px;display:none;color:var(--ink)}
+  .p .hint.show{display:block}
+  .p .tabbar{display:flex;background:var(--card);border-top:1px solid var(--rule);padding:6px 0 8px}
+  .p .tabbar button{flex:1;border:none;background:none;font-size:9.5px;color:var(--ink2);cursor:pointer;font-family:inherit}
+  .p .tabbar button b{display:block;font-size:15px}
+  .p .tabbar button.on{color:var(--pen-deep);font-weight:700}
+  /* 手机 */
+  .p .m-top{display:flex;align-items:center;justify-content:space-between;background:var(--card);border-bottom:1px solid var(--rule);padding:10px 14px}
+  .p .m-top .p-logo{font-size:13px}
+  .p .week{display:flex;gap:6px;margin:4px 14px 0}
+  .p .week i{flex:1;text-align:center;font-style:normal;font-size:9.5px;color:var(--ink2);background:var(--card);border:1px solid var(--rule);border-radius:6px;padding:5px 0}
+  .p .week i.today{background:var(--pen);color:#fff;border-color:var(--pen);font-weight:700}
+  .p .duo{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 14px}
+  .p .mini{background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:10px 12px}
+  .p .mini b{display:block;font-size:12px}
+  .p .mini span{font-size:10px;color:var(--ink2)}
+
+  /* ---------- 结论块 / 页脚 ---------- */
+  .verdict{margin:20px 0;padding:20px 24px;background:var(--card);border:1.5px solid var(--mark);border-radius:8px}
+  .verdict .v-cap{font-family:var(--serif);font-weight:700;color:var(--mark);letter-spacing:.2em;font-size:.9rem;margin-bottom:6px}
+  .verdict p{margin:.4em 0}
+  footer{border-top:1px solid var(--rule);margin-top:64px;padding:26px 28px 40px;color:var(--ink2);font-size:.85rem;text-align:center}
+
+  /* ---------- 响应式 ---------- */
+  @media (max-width:1020px){
+    .layout{grid-template-columns:minmax(0,1fr);gap:0}
+    .toc{display:none}
+    .toc-mobile{display:block;margin:20px 0 0}
+    .toc-mobile summary{cursor:pointer;font-family:var(--serif);font-weight:700;color:var(--pen-deep);background:var(--card);border:1px solid var(--rule);border-radius:6px;padding:10px 16px}
+    .toc-mobile ol{list-style:none;padding:8px 4px 4px;margin:0;columns:2;font-size:.88rem}
+    .toc-mobile a{display:block;padding:5px 0;color:var(--ink2);text-decoration:none}
+    .seal{position:static;display:inline-block;margin:6px 0 18px;transform:rotate(-3deg)}
+    .p .p-cards{grid-template-columns:repeat(2,1fr)}
+    .p .p-grid2,.p .p-grid2e{grid-template-columns:1fr}
+  }
+  @media (max-width:640px){
+    .cover-inner{padding:44px 20px 30px}
+    .layout{padding:0 20px}
+    .layer{grid-template-columns:92px 1fr}
+    .facts td{overflow-wrap:anywhere}
+    .j-steps{flex-direction:column}
+    .j-step{min-width:0}
+  }
+
+  /* ---------- 打印 ---------- */
+  @media print{
+    body{background:#fff;font-size:12px}
+    #progress,#themeBtn,.toc,.toc-mobile{display:none!important}
+    .layout{display:block;max-width:none;padding:0}
+    article{max-width:none}
+    .twrap,pre,.journey,ul.check li,.callout,.verdict,.layers,.proto-stage{break-inside:avoid}
+    a{color:var(--ink);text-decoration:none}
+  }
+</style>
+</head>
+<body>
+<div id="progress"></div>
+<button id="themeBtn" title="切换明暗模式" aria-label="切换明暗模式">☾</button>
+
+<!-- ===================== 封面 ===================== -->
+<header class="cover">
+  <div class="cover-inner">
+    <span class="doc-tag">产品方案书</span>
+    <h1>家庭 AI 学习台 · 部署方案书</h1>
+    <p class="subtitle">基于 DeepTutor 的私有化 AI 家教 · Windows 主机 / 局域网服务 / 平板·电脑·手机 Web 访问</p>
+    <div class="seal" aria-label="方案印章:CPU 可承载,三步走">
+      <b>CPU 可承载</b>
+      <span>云主脑 · 本地辅翼 · 三步走</span>
+    </div>
+    <table class="facts">
+      <tbody>
+        <tr><th>部署主机</th><td>Windows PC · Intel i9 · 16GB 内存 · 无独立显卡</td></tr>
+        <tr><th>服务形态</th><td>局域网 7×24 服务,浏览器访问(平板 / 电脑优先,手机 Web 兼容)</td></tr>
+        <tr><th>软件底座</th><td>DeepTutor(Apache 2.0,60.7k stars)+ 本地模型服务(bitnet.cpp / Ollama)</td></tr>
+        <tr><th>AI 双通道</th><td>云端国产 API(教学主脑)+ 局域网本地模型(轻任务 / 离线兜底 / 嵌入)</td></tr>
+        <tr><th>使用者</th><td>管理员 = 家长(Learner 角色 = 孩子,含设备凭证与每日限额)</td></tr>
+        <tr><th>编制日期</th><td>2026-11-19 首版 · 11-20 v2(源码深度调研) · 11-21 v3(课本管道 / 课程清单 / 课外阅读,见第十二节)</td></tr>
+      </tbody>
+    </table>
+    <div class="abstract">
+      <strong>方案摘要</strong> — 在一台 i9 / 16GB / 无显卡的 Windows 电脑上,部署 DeepTutor 作为家庭 AI 家教,经局域网向平板、电脑、手机浏览器提供服务。AI 采用<strong>双通道</strong>:云端国产 API 承担讲题、出题等"教学主脑"任务(月成本约几元至几十元);本地以微软 <strong>bitnet.cpp</strong>(llama-server,OpenAI 兼容)承担闪卡、标题等轻任务与离线兜底,Ollama 提供本地嵌入,实现"数据在本机、弱网可用、成本可控"。方案分<strong>三步走</strong>:第 1 天跑通云通道 → 第 2 周接入本地模型与家长监督 → 第 1 学期完成教材知识库与复习闭环。
+    </div>
+  </div>
+</header>
+
+<div class="layout">
+
+  <nav class="toc" aria-label="目录">
+    <div class="toc-title">目 录</div>
+    <ol id="tocList">
+      <li><a href="#s1">一、方案总览与三步走</a></li>
+      <li><a href="#s2">二、运行环境与资源评估</a></li>
+      <li><a href="#s3">三、总体架构</a></li>
+      <li><a href="#s4">四、AI 提供商方案</a></li>
+      <li><a href="#s5">五、部署实施(Windows)</a></li>
+      <li><a href="#s6">六、用户使用动线</a></li>
+      <li><a href="#s7">七、页面原型设计</a></li>
+      <li><a href="#s8">八、安全与家长控制</a></li>
+      <li><a href="#s9">九、风险与对策</a></li>
+      <li><a href="#s10">十、里程碑与验收清单</a></li>
+      <li><a href="#s11">十一、深度调研与思考</a></li>
+      <li><a href="#s13">十二、课本管道与课程清单</a></li>
+      <li><a href="#s12">附录 · 参考与依据</a></li>
+    </ol>
+  </nav>
+
+  <details class="toc-mobile">
+    <summary>目录</summary>
+    <ol>
+      <li><a href="#s1">一、方案总览与三步走</a></li>
+      <li><a href="#s2">二、运行环境与资源评估</a></li>
+      <li><a href="#s3">三、总体架构</a></li>
+      <li><a href="#s4">四、AI 提供商方案</a></li>
+      <li><a href="#s5">五、部署实施(Windows)</a></li>
+      <li><a href="#s6">六、用户使用动线</a></li>
+      <li><a href="#s7">七、页面原型设计</a></li>
+      <li><a href="#s8">八、安全与家长控制</a></li>
+      <li><a href="#s9">九、风险与对策</a></li>
+      <li><a href="#s10">十、里程碑与验收清单</a></li>
+      <li><a href="#s11">十一、深度调研与思考</a></li>
+      <li><a href="#s13">十二、课本管道与课程清单</a></li>
+      <li><a href="#s12">附录 · 参考与依据</a></li>
+    </ol>
+  </details>
+
+  <article>
+
+    <!-- ========== 一 ========== -->
+    <section id="s1">
+      <h2><span class="no">一</span>方案总览与三步走</h2>
+      <p>本方案把调研报告的结论落成一台<strong>可长期运行的家庭学习设备</strong>:一台 Windows 电脑成为全家的"AI 家教服务器",孩子的平板、家长的电脑、家里的手机都通过浏览器使用它,不需要安装任何 App。</p>
+
+      <h3><span class="idx">1.1</span>设计原则</h3>
+      <ul>
+        <li><strong>数据主权</strong>:对话、错题、记忆、学习档案全部落在自家电脑 <code>data/</code> 目录;教材仅在调用云端 API 时出网。</li>
+        <li><strong>家长即管理员</strong>:家长持有唯一管理员账号;孩子使用 Learner 角色,模型、知识库、素材全部受限,凭证可限额、可吊销。</li>
+        <li><strong>成本分层</strong>:贵的"聪明"只花在刀刃上 —— 讲题出题用云端 API;起标题、做闪卡等杂活交给本地 CPU 模型,零 API 费。</li>
+        <li><strong>弱网可用</strong>:本地模型服务在断网时兜底,保证"每天复习打卡"不被网络问题打断。</li>
+        <li><strong>只用 Web</strong>:不做客户端,不装 App;一台服务器,三种屏幕(平板 / 电脑 / 手机)。</li>
+        <li><strong>合规优先</strong>:家庭使用对齐教育部《中小学生成式人工智能使用指南(2025年版)》分学段要求 —— 小学阶段陪同 / 引导式使用,详见 11.2 与 11.4。</li>
+      </ul>
+
+      <h3><span class="idx">1.2</span>三步走路线</h3>
+      <div class="journey">
+        <div class="j-steps">
+          <div class="j-step"><span class="n">1</span><b>第 1 步 · 通(Day 1)</b><span>装 DeepTutor + 接云端 API<br>家长先当学生试用一周</span></div>
+          <div class="j-step"><span class="n">2</span><b>第 2 步 · 管(第 2 周)</b><span>开认证、建 Learner 账号<br>接本地模型(嵌入 + BitNet)</span></div>
+          <div class="j-step"><span class="n">3</span><b>第 3 步 · 教(第 1 学期)</b><span>教材知识库 + 人格预设<br>复习闭环跑通一学期</span></div>
+        </div>
+        <p class="j-note">每一步都有独立验收标准(见第十节),通过后再进入下一步;任何一步不达标都可以停在上一档稳定运行。</p>
+      </div>
+    </section>
+
+    <!-- ========== 二 ========== -->
+    <section id="s2">
+      <h2><span class="no">二</span>运行环境与资源评估</h2>
+      <h3><span class="idx">2.1</span>目标硬件</h3>
+      <div class="twrap"><table>
+        <thead><tr><th>项目</th><th>配置</th><th>评估</th></tr></thead>
+        <tbody>
+          <tr><td>CPU</td><td>Intel i9</td><td>✅ 充足。DeepTutor 本体只做编排与检索;BitNet 1-bit 模型正是为 CPU 设计(x86 提速 2.37–6.17x)</td></tr>
+          <tr><td>内存</td><td>16GB</td><td>✅ 够用但需预算。全家服务常驻约 7–9GB,余量留给系统(见 2.2);<strong>不要再跑大 dense 模型</strong></td></tr>
+          <tr><td>显卡</td><td>无(核显)</td><td>✅ 不构成瓶颈。推理全部由 CPU(本地)+ 云端 API 承担;Docling/MinerU 解析走云端或纯文本模式</td></tr>
+          <tr><td>存储</td><td>建议 SSD ≥ 256GB 空闲</td><td>知识库索引 + 模型文件 + 学期档案,建议预留 100GB</td></tr>
+          <tr><td>网络</td><td>局域网 Wi-Fi / 有线</td><td>平板、电脑、手机同网段访问;云端 API 需出网(可断网兜底)</td></tr>
+        </tbody>
+      </table></div>
+
+      <h3><span class="idx">2.2</span>16GB 内存预算(常驻)</h3>
+      <div class="twrap"><table>
+        <thead><tr><th>进程</th><th>预计占用</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td>Windows 11 系统</td><td>≈ 4GB</td><td>建议关闭无用开机项,保持系统干净</td></tr>
+          <tr><td>DeepTutor(后端 + 前端)</td><td>1 – 1.5GB</td><td>FastAPI + Next.js,常驻服务</td></tr>
+          <tr><td>bitnet.cpp llama-server(BitNet-b1.58-2B)</td><td>≈ 1.5 – 2GB</td><td>1-bit 权重约 1.1GB + 运行时;轻任务专用</td></tr>
+          <tr><td>Ollama(nomic-embed-text)</td><td>0.5 – 0.8GB</td><td>768 维本地嵌入,知识库检索用</td></tr>
+          <tr><td>Caddy 网关</td><td>&lt; 100MB</td><td>局域网入口,反向代理</td></tr>
+          <tr><td><strong>合计常驻</strong></td><td><strong>≈ 7 – 9GB</strong></td><td><strong>余量 7GB+</strong>:孩子写作业用浏览器不冲突</td></tr>
+        </tbody>
+      </table></div>
+      <div class="callout warn"><p><span class="cap">内存纪律</span>这台机器是服务器,不是玩具:不要在上面跑 7B 以上 dense 模型、不要用它玩大型游戏、浏览器标签尽量少。16GB 的失败模式只有一种 —— 被别的东西挤爆。</p></div>
+    </section>
+
+    <!-- ========== 三 ========== -->
+    <section id="s3">
+      <h2><span class="no">三</span>总体架构</h2>
+      <div class="layers">
+        <div class="layer">
+          <div class="tag">终端层</div>
+          <div class="body">孩子平板 / 家长电脑 / 家长与孩子手机 —— 全部浏览器访问,零安装 <em>· 平板与电脑为主要学习终端,手机用于随时问一题、家长查报告</em></div>
+        </div>
+        <div class="layer">
+          <div class="tag">网关层</div>
+          <div class="body">Caddy(Windows,端口 8089)—— 局域网唯一入口,反代 DeepTutor;开启基础认证防护 <em>· 防火墙仅放行 8089</em></div>
+        </div>
+        <div class="layer">
+          <div class="tag">应用层</div>
+          <div class="body">DeepTutor(FastAPI :3782 + Next.js)—— 教学工作区、知识库、题库、三层记忆、家长监督 <em>· 数据落 C:\lamp-home\data</em></div>
+        </div>
+        <div class="layer">
+          <div class="tag">模型层</div>
+          <div class="body">本地:bitnet.cpp llama-server(:8080,BitNet-2B 轻任务/离线)+ Ollama(:11434,本地嵌入)｜ 云端:DeepSeek / GLM / Qwen API(教学主脑,按需出网)</div>
+        </div>
+        <div class="layer">
+          <div class="tag">数据层</div>
+          <div class="body">本机 SSD:对话史、错题、记忆、知识库索引(全在本机);每周 robocopy 备份至移动硬盘 / NAS</div>
+        </div>
+      </div>
+      <div class="callout pen"><p><span class="cap">产品名约定</span>方案内把这套家庭部署称为「小灯学习台」(LAMP:Learner-Aware Micro Private-Stack)。文中 <code>http://xiaodeng.lan:8089</code> 为局域网访问地址示例,实际以主机名为准。</p></div>
+    </section>
+
+    <!-- ========== 四 ========== -->
+    <section id="s4">
+      <h2><span class="no">四</span>AI 提供商方案(双通道)</h2>
+      <p>DeepTutor 的模型层完全开放:40+ 云厂商 + 任意 OpenAI 兼容本地端点。本方案不做单选,而是<strong>按任务分工</strong>,让每一类任务都跑在最合适、最便宜的模型上。</p>
+
+      <h3><span class="idx">4.1</span>双通道分工矩阵</h3>
+      <div class="twrap"><table>
+        <thead><tr><th>任务</th><th>通道</th><th>模型</th><th>理由</th></tr></thead>
+        <tbody>
+          <tr><td><strong>讲题 / 解题 / 出题 / 活书</strong></td><td>云端 API</td><td>DeepSeek-V3.2 或 GLM / Qwen 旗舰</td><td>数学推理质量是家教的命根子,CPU 本地模型达不到,不硬撑</td></tr>
+          <tr><td><strong>苏格拉底追问 / 批改反馈</strong></td><td>云端 API</td><td>同上(同一模型保持口吻一致)</td><td>与讲题共享上下文与人格预设</td></tr>
+          <tr><td><strong>起标题 / 起始建议 / 闪卡生成</strong></td><td>本地(任务模型)</td><td>BitNet-b1.58-2B(bitnet.cpp)</td><td>高频小活,本地 2B 足够,零 API 费、零延迟出网</td></tr>
+          <tr><td><strong>知识库嵌入(检索)</strong></td><td>本地</td><td>Ollama · nomic-embed-text(768 维)</td><td>DeepTutor 官方文档明确支持;教材内容不出网</td></tr>
+          <tr><td><strong>嵌入(实验项)</strong></td><td>本地</td><td>BitNet-embedding-0.6B / 270M</td><td>微软 2026-07 新发布的 1-bit 嵌入模型,x86 提速 1.42–2.28x;待实测检索质量后决定是否替换</td></tr>
+          <tr><td><strong>断网兜底 / 英文陪练</strong></td><td>本地</td><td>BitNet-b1.58-2B</td><td>断网当天复习打卡不中断;英文对话能力可用</td></tr>
+        </tbody>
+      </table></div>
+
+      <h3><span class="idx">4.2</span>bitnet.cpp:为什么纳入本方案</h3>
+      <p>bitnet.cpp 是微软官方开源(MIT)的 <strong>1-bit 大模型 CPU 推理框架</strong>,专为"无 GPU、省电、低内存"场景而生 —— 正好命中这台 i9 / 16GB / 无显卡主机的约束:</p>
+      <ul>
+        <li><strong>官方性能口径</strong>:x86 CPU 提速 <strong>2.37x – 6.17x</strong>,能耗降低 71.9% – 82.2%;1-bit 架构下 100B 模型可单 CPU 跑到 5–7 tokens/s(人类阅读速度)。2B 官方模型在 i9 桌面平台上,建议部署后用 <code>e2e_benchmark.py</code> 实测,预期远高于阅读速度。</li>
+        <li><strong>内存友好</strong>:BitNet-b1.58-2B-4T(2.4B 参数,4T tokens 训练,官方 Chat-ready 模型)的 I2_S 量化权重仅约 1.1GB —— 16GB 内存毫无压力。</li>
+        <li><strong>接口现成</strong>:项目基于 llama.cpp,构建脚本显式开启 <code>LLAMA_BUILD_SERVER=ON</code>,编译即得 <code>llama-server.exe</code>,原生提供 OpenAI 兼容 <code>/v1/chat/completions</code> 接口 —— DeepTutor 的 <strong>llama.cpp Provider</strong>(<code>http://127.0.0.1:8080/v1</code>,Key 留空)直接对接,零胶水代码。</li>
+        <li><strong>附赠嵌入模型</strong>:微软同期发布 BitNet-embedding-0.6B / 270M(首个 1-bit 嵌入模型),为后续"全本地化"留了实验路径。</li>
+      </ul>
+      <div class="callout mark"><p><span class="cap">能力边界(务必知情)</span>BitNet-b1.58-2B-4T 以英文语料训练,<strong>中文能力弱,数学推理更弱 —— 它在本方案中绝不承担中文讲题</strong>。它的价值是:高频轻任务零成本、断网兜底、以及一条"自家电脑也能跑模型"的可行性验证。中文教学质量由云端 API 负责,这是有意的设计取舍,不是妥协。</p></div>
+
+      <h3><span class="idx">4.3</span>DeepTutor 中的配置落点</h3>
+      <div class="twrap"><table>
+        <thead><tr><th>DeepTutor 设置页</th><th>配置内容</th><th>对应通道</th></tr></thead>
+        <tbody>
+          <tr><td>Providers</td><td>新增 DeepSeek(或 GLM / DashScope),填 API Key;Base URL 用厂商默认</td><td>云端主脑</td></tr>
+          <tr><td>Language models</td><td>主模型选云厂商旗舰;Task Models(任务模型)选 <code>llama.cpp → BitNet-2B</code></td><td>双通道分工</td></tr>
+          <tr><td>Providers → llama.cpp</td><td>Base URL <code>http://127.0.0.1:8080/v1</code>,API Key 留空</td><td>本地轻任务</td></tr>
+          <tr><td>Embedding</td><td>Ollama · <code>nomic-embed-text</code> · 768 维 · <code>http://127.0.0.1:11434/v1</code></td><td>本地嵌入</td></tr>
+          <tr><td>Search</td><td>默认 DuckDuckGo(免凭据);进阶可自托管 SearXNG</td><td>联网检索</td></tr>
+        </tbody>
+      </table></div>
+      <div class="callout warn"><p><span class="cap">注意</span>本地端点一律写 <code>127.0.0.1</code>(同机部署);配置变更后用 <code>deeptutor doctor --online</code> 体检,确认"就绪度矩阵"全绿再交付孩子使用。</p></div>
+
+      <h3><span class="idx">4.4</span>费用预估(月)</h3>
+      <div class="twrap"><table>
+        <thead><tr><th>项目</th><th>费用</th><th>备注</th></tr></thead>
+        <tbody>
+          <tr><td>软件(DeepTutor / bitnet.cpp / Ollama / Caddy)</td><td>¥0</td><td>全部开源(Apache 2.0 / MIT)</td></tr>
+          <tr><td>云端 API(讲题出题主力)</td><td>≈ ¥10 – 50 / 月</td><td>国产模型价格量级,以官网实时价为准;每天 1–2 小时使用</td></tr>
+          <tr><td>本地推理</td><td>电费</td><td>BitNet 官方口径:x86 能耗比全精度低 71.9%–82.2%</td></tr>
+          <tr><td>硬件</td><td>已有</td><td>利用现有 i9 主机,零新增</td></tr>
+        </tbody>
+      </table></div>
+      <p class="lead">对比参照:真人 1 对 1 家教每小时 ¥200–500;商业学习机硬件一次性 ¥3000–6000 且数据不可控。本方案首年总成本预计 <strong>低于一节真人课</strong>。</p>
+    </section>
+
+    <!-- ========== 五 ========== -->
+    <section id="s5">
+      <h2><span class="no">五</span>部署实施(Windows 七步)</h2>
+
+      <h3><span class="idx">5.1</span>① 基础环境</h3>
+      <ul>
+        <li>Windows 11(22H2+),安装 <strong>Python 3.12</strong>、<strong>Node.js 22 LTS</strong>(DeepTutor PyPI 方式要求 Python 3.11–3.14 + Node 20.9+);固定主机名(如 <code>xiaodeng</code>),设置静态局域网 IP(如 <code>192.168.1.10</code>)。</li>
+        <li>创建数据主目录 <code>C:\lamp-home</code>(后续 <code>deeptutor start --home C:\lamp-home</code>,所有学习档案都收在这一处,便于备份)。</li>
+      </ul>
+
+      <h3><span class="idx">5.2</span>② 安装并启动 DeepTutor</h3>
+      <pre><code>mkdir C:\lamp-home
+pip install -U "deeptutor[full]"
+deeptutor init                 # 向导:端口 3782 + 提供商(先选云端 API)
+deeptutor start --home C:\lamp-home</code></pre>
+      <p>本机访问 <code>http://127.0.0.1:3782</code> 确认可用;服务默认只绑回环地址,不直接暴露局域网 —— 局域网入口交给下一步的 Caddy。</p>
+
+      <h3><span class="idx">5.3</span>③ Caddy 局域网网关 + 防火墙</h3>
+      <p>下载 Caddy 单文件 exe,与 <code>Caddyfile</code> 同放 <code>C:\lamp-home\gateway\</code>:</p>
+      <pre><code># C:\lamp-home\gateway\Caddyfile
+:8089 {
+  reverse_proxy 127.0.0.1:3782
+}</code></pre>
+      <pre><code>caddy start
+netsh advfirewall firewall add rule name="lamp-gateway" dir=in action=allow protocol=TCP localport=8089</code></pre>
+      <p>此后全家访问 <code>http://192.168.1.10:8089</code>(或 <code>http://xiaodeng.lan:8089</code>)。<strong>先别急着给孩子用 —— 认证在第④步开启之后才交付。</strong></p>
+
+      <h3><span class="idx">5.4</span>④ 开启认证,建立"家长—孩子"账号</h3>
+      <pre><code>C:\lamp-home\data\user\settings\auth.json
+{
+  "enabled": true,
+  "token_expire_hours": 24
+}</code></pre>
+      <p>重启后访问 <code>/register</code>:<strong>第一个注册的账号 = 管理员(家长)</strong>,注册随即关闭;再到 <code>/admin/users</code> 为孩子创建 <strong>Learner</strong> 账号(绑定设备凭证、设每日限额)。详见第八节。</p>
+
+      <h3><span class="idx">5.5</span>⑤ 本地模型服务(Ollama 先行,BitNet 进阶)</h3>
+      <p><strong>先落地 Ollama(5 分钟)</strong>:</p>
+      <pre><code>ollama pull nomic-embed-text   # 768 维本地嵌入
+ollama serve                    # 默认 :11434</code></pre>
+      <p><strong>再编译 bitnet.cpp(一次性,约 30–60 分钟)</strong>,需要四件套:Visual Studio 2022(勾选"C++ 桌面开发 / C++ CMake Tools / Clang 编译器 / MS-Build LLVM 支持")、conda(Python 3.10):</p>
+      <pre><code>git clone --recursive https://github.com/microsoft/BitNet.git
+cd BitNet
+conda create -n bitnet-cpp python=3.10 &amp;&amp; conda activate bitnet-cpp
+pip install -r requirements.txt
+huggingface-cli download microsoft/BitNet-b1.58-2B-4T-gguf --local-dir models/BitNet-2B
+python setup_env.py -md models/BitNet-2B -q i2_s      # 构建(含 llama-server)
+# 启动 OpenAI 兼容服务(在 VS2022 开发者命令行中):
+build\bin\Release\llama-server.exe -m models/BitNet-2B/ggml-model-i2_s.gguf ^
+  -t 8 --host 127.0.0.1 --port 8080 --ctx-size 4096</code></pre>
+      <p>自检:<code>curl http://127.0.0.1:8080/v1/models</code> 返回模型列表即成功;再用 <code>python utils/e2e_benchmark.py -m &lt;模型&gt; -t 8</code> 记录这台 i9 的实测 tokens/s,填入验收单。</p>
+
+      <h3><span class="idx">5.6</span>⑥ 开机自启(无人值守)</h3>
+      <pre><code>rem C:\lamp-home\start-all.bat
+cd /d C:\lamp-home
+start /min ollama serve
+start /min "" C:\BitNet\build\bin\Release\llama-server.exe -m C:\BitNet\models\BitNet-2B\ggml-model-i2_s.gguf -t 8 --port 8080
+start /min cmd /c "caddy start --config C:\lamp-home\gateway\Caddyfile"
+deeptutor start --home C:\lamp-home</code></pre>
+      <p>用 Windows <strong>任务计划程序</strong>在"登录时/启动时"运行此脚本(进阶可用 NSSM 注册为系统服务)。重启机器后,平板直接打开网页应能使用 —— 这条是第 2 步的验收项。</p>
+
+      <h3><span class="idx">5.7</span>⑦ 备份与守护</h3>
+      <pre><code>rem 每周日 21:00 任务计划执行:备份整个 data/ 至移动硬盘
+robocopy C:\lamp-home\data E:\lamp-backup\data /MIR /R:2 /W:5</code></pre>
+      <p>备份对象就是孩子的全部学习资产(对话、错题、记忆、知识库)。另建议在 DeepTutor 内开启每月一次的 <code>deeptutor doctor</code> 自检,升级 DeepTutor 前先跑一次备份并<strong>锁版本</strong>(周更项目,不追新)。</p>
+    </section>
+
+    <!-- ========== 六 ========== -->
+    <section id="s6">
+      <h2><span class="no">六</span>用户使用动线</h2>
+
+      <h3><span class="idx">6.1</span>家长动线 · 首次部署(一次,约半天)</h3>
+      <div class="journey">
+        <div class="j-steps">
+          <div class="j-step"><span class="n">1</span><b>装服务</b><span>七步部署<br>服务常驻</span></div>
+          <div class="j-step"><span class="n">2</span><b>配模型</b><span>云端 Key + 本地双引擎<br>doctor 全绿</span></div>
+          <div class="j-step"><span class="n">3</span><b>建账号</b><span>自己注册管理员<br>给孩子建 Learner</span></div>
+          <div class="j-step"><span class="n">4</span><b>建知识库</b><span>上传本期教材 PDF<br>kb eval 验检索</span></div>
+          <div class="j-step"><span class="n">5</span><b>写人格</b><span>苏格拉底式·中文<br>鼓励式·不给现成答案</span></div>
+          <div class="j-step"><span class="n">6</span><b>设限额</b><span>设备凭证 + 每日 60 分钟<br>关闭 IM/Deep Research</span></div>
+          <div class="j-step alt"><span class="n">7</span><b>自己先当学生</b><span>拿一章教材走完闭环<br>验收后再交付孩子</span></div>
+        </div>
+      </div>
+
+      <h3><span class="idx">6.2</span>家长动线 · 日常(每天约 10 分钟)</h3>
+      <div class="journey">
+        <div class="j-steps">
+          <div class="j-step"><span class="n">1</span><b>看报告</b><span>今晚学了什么<br>掌握度变化</span></div>
+          <div class="j-step"><span class="n">2</span><b>批素材</b><span>孩子申请的新资料<br>批准/驳回</span></div>
+          <div class="j-step"><span class="n">3</span><b>抽查记忆</b><span>翻 Memory 文件<br>看 AI 怎么理解孩子</span></div>
+          <div class="j-step warm"><span class="n">4</span><b>盯薄弱点</b><span>错题榜 Top3<br>周末人工再讲一遍</span></div>
+          <div class="j-step"><span class="n">5</span><b>查审计</b><span>usage.jsonl<br>确认使用符合约定</span></div>
+        </div>
+      </div>
+
+      <h3><span class="idx">6.3</span>孩子动线 · 每天(建议 30–60 分钟)</h3>
+      <div class="journey">
+        <div class="j-steps">
+          <div class="j-step"><span class="n">1</span><b>开平板登录</b><span>凭证设备免输密码<br>限额自动计时</span></div>
+          <div class="j-step"><span class="n">2</span><b>今日复习</b><span>Practice 到期题目<br>间隔重复自动排期</span></div>
+          <div class="j-step"><span class="n">3</span><b>学新知</b><span>掌握路径推进 或<br>沉浸式读书追问</span></div>
+          <div class="j-step"><span class="n">4</span><b>错题入库</b><span>做错的题自动进题库<br>标记薄弱知识点</span></div>
+          <div class="j-step alt"><span class="n">5</span><b>明天自动排期</b><span>Calendar 生成复习计划<br>同步家庭日历</span></div>
+        </div>
+        <p class="j-note">孩子的世界里没有"管理员",只有"老师":他能看到的界面被 Learner 角色裁剪,申请新素材会生成待家长批准的请求;达到每日限额后设备凭证自动失效,第二天自动恢复。</p>
+      </div>
+    </section>
+
+    <!-- ========== 七 ========== -->
+    <section id="s7">
+      <h2><span class="no">七</span>页面原型设计</h2>
+      <p class="lead">以下为可交互的高保真原型(HTML 直接嵌入本页,可在浏览器里点选体验,自动跟随本页明暗模式)。原型用于对齐界面布局与信息密度;<strong>实际上线以 DeepTutor 官方界面为准</strong>,原型中的组件与 DeepTutor 功能一一对应(Practice / Mastery Path / Calendar / admin users / 审计日志)。</p>
+
+      <!-- 原型 P1:家长管理台 -->
+      <div class="proto-stage">
+        <p class="proto-cap">原型 P1 · 家长端「管理控制台」(桌面 1280)</p>
+        <p class="proto-sub">家长每天 10 分钟在这里完成:看状态 → 看报告 → 批素材 → 查审计。导航可点击切换。</p>
+        <div class="browser-frame" style="max-width:1100px">
+          <div class="browser-bar"><div class="dots"><i></i><i></i><i></i></div><span class="url">http://xiaodeng.lan:8089/admin — 小灯学习台 · 管理控制台(家长)</span></div>
+          <div class="p admin" data-proto="admin">
+            <div class="p-top">
+              <span class="p-logo"><i></i>小灯学习台</span>
+              <nav class="p-nav">
+                <button class="on" data-tab="home">概览</button>
+                <button data-tab="users">用户与凭证</button>
+                <button data-tab="models">模型服务</button>
+                <button data-tab="audit">审计日志</button>
+              </nav>
+              <span class="p-user"><span class="p-ava">爸</span>家长 · 管理员</span>
+            </div>
+            <div class="p-body">
+              <div class="tabp" data-tab="home">
+                <div class="p-h">今晚概览 <span style="font-weight:400;font-size:11px;color:var(--ink2)">11 月 19 日 周三 · 21:05</span></div>
+                <div class="p-cards">
+                  <div class="stat"><span><span class="dot"></span>DeepTutor</span><b>运行中</b><span>运行 6 天 · 内存 1.2GB</span></div>
+                  <div class="stat"><span><span class="dot"></span>BitNet-2B(本地)</span><b>在线</b><span>11.4 tok/s · 任务模型</span></div>
+                  <div class="stat"><span><span class="dot y"></span>今日使用</span><b>42 / 60 分</b><span>小雨 · 限额剩 18 分钟</span></div>
+                  <div class="stat"><span><span class="dot r"></span>待处理</span><b>2 项</b><span>批准素材 · 错题异常</span></div>
+                </div>
+                <div class="p-grid2">
+                  <div class="panel">
+                    <h4>小雨本周学习 <a class="more" href="#" onclick="return false">查看完整报告 →</a></h4>
+                    <div class="bars">
+                      <i style="height:34%"><em>一</em></i><i style="height:52%"><em>二</em></i><i style="height:40%"><em>三</em></i><i style="height:74%"><em>四</em></i><i style="height:60%"><em>五</em></i><i style="height:20%" class="hot"><em>六</em></i><i style="height:46%" class="hot"><em>日</em></i>
+                    </div>
+                    <div style="height:16px"></div>
+                    <div class="row"><div class="grow"><div class="t1">分数的加减 · 掌握路径</div><div class="meter" style="margin-top:4px"><i class="g" style="width:68%"></i></div></div><span class="pill ok">68%</span></div>
+                    <div class="row"><div class="grow"><div class="t1">长方形的面积 · 掌握路径</div><div class="meter" style="margin-top:4px"><i class="y" style="width:42%"></i></div></div><span class="pill warn">42% 薄弱</span></div>
+                  </div>
+                  <div class="panel">
+                    <h4>待我处理</h4>
+                    <div class="row"><span class="pill pen">素材</span><div class="grow"><div class="t1">申请添加《黄冈口算 · 四下》PDF</div><div class="t2">来源:小雨 · 今天 19:12</div></div><button class="btn pri">批准</button><button class="btn ghost">驳回</button></div>
+                    <div class="row"><span class="pill mark">异常</span><div class="grow"><div class="t1">「简便运算」连续 5 题未作答</div><div class="t2">建议:今晚人工陪讲一次</div></div><button class="btn ghost">查看</button></div>
+                    <div class="row"><span class="pill ok">系统</span><div class="grow"><div class="t1">每周备份成功</div><div class="t2">E:\lamp-backup · 2.1GB · 周日 21:00</div></div><span class="pill ok">已归档</span></div>
+                  </div>
+                </div>
+              </div>
+              <div class="tabp" data-tab="users" hidden>
+                <div class="p-h">用户与凭证</div>
+                <div class="panel">
+                  <h4>家庭成员</h4>
+                  <div class="row"><span class="p-ava g">雨</span><div class="grow"><div class="t1">小雨 · Learner(五年级)</div><div class="t2">设备凭证 2 台:iPad-A4F2 · 华为手机 · 有效期至 12-31</div></div><span class="pill ok">正常</span><button class="btn ghost">重置凭证</button></div>
+                  <div class="row"><span class="p-ava">爸</span><div class="grow"><div class="t1">家长 · Administrator</div><div class="t2">全部权限 · API Key 仅保存在本机,不下发子账号</div></div><span class="pill pen">管理员</span></div>
+                </div>
+                <div class="panel">
+                  <h4>小雨 · 使用限额</h4>
+                  <div class="row"><div class="grow"><div class="t1">每日使用时长</div><div class="t2">达到后设备凭证自动失效,次日恢复</div></div><b class="mono">60 分钟/日</b><button class="switch on" role="switch" aria-checked="true" aria-label="每日限额开关"></button></div>
+                  <div class="row"><div class="grow"><div class="t1">使用时段</div><div class="t2">仅允许 16:30–21:00 提出讲题请求</div></div><b class="mono">16:30–21:00</b><button class="switch on" role="switch" aria-checked="true" aria-label="时段限制开关"></button></div>
+                  <div class="row"><div class="grow"><div class="t1">素材审批</div><div class="t2">新增知识库 / 技能需家长批准</div></div><button class="switch on" role="switch" aria-checked="true" aria-label="素材审批开关"></button></div>
+                  <div class="row"><div class="grow"><div class="t1">IM 渠道(微信 / QQ 接入)</div><div class="t2">家庭场景建议保持关闭</div></div><button class="switch" role="switch" aria-checked="false" aria-label="IM 渠道开关"></button></div>
+                </div>
+              </div>
+              <div class="tabp" data-tab="models" hidden>
+                <div class="p-h">模型服务(双通道)</div>
+                <div class="panel">
+                  <h4>云端 API · 教学主脑</h4>
+                  <div class="row"><span class="pill pen">主模型</span><div class="grow"><div class="t1">DeepSeek deepseek-chat</div><div class="t2">讲题 · 出题 · 活书 · 批改 | Key 仅存本机 data/system/user-secrets</div></div><span class="pill ok">正常 · 340ms</span></div>
+                </div>
+                <div class="panel">
+                  <h4>本地 · 局域网模型服务</h4>
+                  <div class="row"><span class="pill ok">任务模型</span><div class="grow"><div class="t1">BitNet-b1.58-2B · bitnet.cpp llama-server :8080</div><div class="t2">起标题 / 闪卡 / 断网兜底 | OpenAI 兼容 | 内存 1.7GB</div></div><span class="pill ok">在线 · 11.4 tok/s</span></div>
+                  <div class="row"><span class="pill ok">嵌入</span><div class="grow"><div class="t1">nomic-embed-text · Ollama :11434</div><div class="t2">知识库检索 768 维 · 教材不出网</div></div><span class="pill ok">在线</span></div>
+                  <div class="row"><span class="pill warn">实验</span><div class="grow"><div class="t1">BitNet-embedding-0.6B</div><div class="t2">1-bit 嵌入候选 · 待 kb eval 对比后决定替换</div></div><span class="pill warn">灰度中</span></div>
+                </div>
+              </div>
+              <div class="tabp" data-tab="audit" hidden>
+                <div class="p-h">审计日志 <span style="font-weight:400;font-size:11px;color:var(--ink2)">data/system/audit/usage.jsonl(最近 6 条)</span></div>
+                <div class="panel">
+                  <div class="log">
+                    <div>21:02 <b>小雨@iPad-A4F2</b> practice.submit · Q-1128 长方形面积 · 对 · 掌握度+0.1</div>
+                    <div>20:47 <b>小雨@iPad-A4F2</b> chat.turn(主脑=deepseek-chat) · 引用 KB「人教四下」P.87</div>
+                    <div>20:31 <b>小雨@iPad-A4F2</b> mastery.advance · 分数的加减 L3→L4</div>
+                    <div>19:12 <b>小雨@iPad-A4F2</b> kb.request_add · 黄冈口算四下.pdf → <b>待家长批准</b></div>
+                    <div>18:40 <b>家长@PC</b> auth.grant.update · daily_limit 45→60 分钟(审计:含旧值)</div>
+                    <div>18:02 系统 bitnet.health · llama-server 就绪 · ttft 96ms</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 原型 P2 + P3 -->
+      <div class="proto-stage">
+        <p class="proto-cap">原型 P2 · 孩子端「学习主页」(平板 820)与 P3 · 「每日练习」(平板 820)</p>
+        <p class="proto-sub">孩子视角没有设置、没有模型,只有任务和老师。练习页的选项可以点,「请老师提示」展示苏格拉底式引导。</p>
+        <div class="proto-row">
+          <div class="device">
+            <div class="browser-frame" style="width:520px">
+              <div class="browser-bar"><div class="dots"><i></i><i></i><i></i></div><span class="url">xiaodeng.lan:8089 — 我的学习台</span></div>
+              <div class="p kid" style="min-height:430px">
+                <div class="kid-hi">
+                  <span class="p-ava">雨</span>
+                  <div class="hi"><b>你好,小雨!</b><span>周三 · 今天复习 12 题就算完成打卡 ✦</span></div>
+                </div>
+                <div class="week"><i>一</i><i>二</i><i>三</i><i class="today">四</i><i>五</i><i>六</i><i>日</i></div>
+                <div class="task"><div class="ic">🗂️</div><div class="tx"><b>今日复习 · 数学 12 题</b><span>上次对了 9 题 · 错的 3 题今天再来一次</span></div><button class="btn pri">开始</button></div>
+                <div class="task"><div class="ic y">🧩</div><div class="tx"><b>掌握路径 · 分数的加减</b><span>还差 3 个知识点就能拿满这章 ★</span></div><div class="meter" style="max-width:110px"><i class="g" style="width:68%"></i></div><span class="pill ok">68%</span></div>
+                <div class="task"><div class="ic g">📖</div><div class="tx"><b>沉浸阅读 · 语文《蟋蟀的住宅》</b><span>昨晚读到第 4 段 · 老师留了 1 个追问</span></div><button class="btn ghost">继续</button></div>
+                <div class="quick">
+                  <button><b>💬</b>问老师</button><button><b>✏️</b>做练习</button><button><b>📚</b>读教材</button><button><b>🗓️</b>课程表</button>
+                </div>
+                <div class="task"><div class="ic">🏅</div><div class="tx"><b>本周战报</b><span>连续打卡 11 天 · 消灭错题 23 道 · 获得徽章「错题猎手」</span></div><span class="stars">★★★☆</span></div>
+              </div>
+            </div>
+          </div>
+          <div class="device">
+            <div class="browser-frame" style="width:520px">
+              <div class="browser-bar"><div class="dots"><i></i><i></i><i></i></div><span class="url">xiaodeng.lan:8089 — 每日练习</span></div>
+              <div class="p kid" style="min-height:430px">
+                <div class="p-body" style="padding-top:8px">
+                  <div class="row" style="border:none;padding:0 2px"><span class="pill pen">复习队列 3/12</span><span class="pill ok">上次:9/12 对</span><div class="grow"></div><span class="pill warn">限时:18 分钟</span></div>
+                  <div class="q-card">
+                    <div class="q-tag">数学 · 长方形的面积 · 错题重练(第 2 次)</div>
+                    <div class="q-text">一个长方形长 8 厘米、宽 5 厘米。如果宽不变、长增加 3 厘米,面积增加多少平方厘米?</div>
+                    <div class="opts">
+                      <button data-opt>16 平方厘米</button>
+                      <button class="ok" data-opt>15 平方厘米</button>
+                      <button data-opt>40 平方厘米</button>
+                      <button data-opt>24 平方厘米</button>
+                    </div>
+                    <div class="fb good show" id="pfb"><b>✓ 答对了!</b>宽不变,增加的是一小条:3 × 5 = 15。这道题两次都对了,<b>掌握度 ★★ → ★★★</b>,下次复习日:<b>11 月 26 日</b>(间隔拉长)。</div>
+                    <button class="btn ghost" id="phint" style="margin-top:10px">🤔 请老师提示(不给答案)</button>
+                    <div class="hint" id="phintbox">提示:别急着算大长方形。长"增加了 3 厘米"、宽没变 —— 增加的那一块是什么形状?它的长和宽各是多少?</div>
+                  </div>
+                  <div class="row" style="padding:2px 2px 0"><div class="grow t2">答错会自动进错题本,并安排更近的复习日期。</div><button class="btn pri">下一题 →</button></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 原型 P4:手机 -->
+      <div class="proto-stage">
+        <p class="proto-cap">原型 P4 · 手机网页(390 · 家长 / 孩子共用入口)</p>
+        <p class="proto-sub">不做 App:手机浏览器加入主屏即"类应用"体验。孩子侧只放最小任务集;家长在手机上重点看报告与批准请求。</p>
+        <div class="proto-row">
+          <div class="device">
+            <div class="phone-frame">
+              <div class="phone-notch"><i></i></div>
+              <div class="p kid" style="min-height:520px">
+                <div class="m-top"><span class="p-logo"><i></i>小灯学习台</span><span class="pill warn">剩 18 分</span></div>
+                <div class="kid-hi"><span class="p-ava">雨</span><div class="hi"><b>周三 16:40</b><span>今天还差 2 个任务完成打卡</span></div></div>
+                <div class="duo">
+                  <div class="mini"><b>今日复习</b><span>12 题 · 已完成 3</span><div class="meter" style="margin-top:6px"><i style="width:25%"></i></div></div>
+                  <div class="mini"><b>掌握路径</b><span>分数的加减</span><div class="meter" style="margin-top:6px"><i class="g" style="width:68%"></i></div></div>
+                </div>
+                <div class="task"><div class="ic">🗂️</div><div class="tx"><b>继续复习 · 第 4 题</b><span>简便运算 · 上次做错</span></div><button class="btn pri">开始</button></div>
+                <div class="task"><div class="ic y">💬</div><div class="tx"><b>问老师</b><span>语音 / 拍照都可以</span></div><button class="btn ghost">提问</button></div>
+                <div class="task"><div class="ic g">📝</div><div class="tx"><b>家长待批 · 1 项</b><span>《黄冈口算四下》等待批准</span></div><span class="pill warn">等爸爸/妈妈</span></div>
+                <div class="tabbar">
+                  <button class="on"><b>🏠</b>学习</button><button><b>✏️</b>练习</button><button><b>📚</b>书架</button><button><b>🏅</b>我的</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div style="min-width:260px;flex:1">
+            <div class="callout pen" style="margin-top:0"><p><span class="cap">手机适配策略</span>平板与电脑是主要学习屏;手机网页做三件事:随手问一题、看今日任务、家长批准与查报告。底部 Tab 与大按钮均为触屏尺寸(≥44px),弱网下优先渲染任务列表。</p></div>
+            <div class="callout warn"><p><span class="cap">预期管理</span>DeepTutor 官方 Web 为响应式,手机上的实际效果以部署后实测为准(验收项 10.2-④)。若手机端体验不达标,退化方案:手机仅保留"查报告 + 批准",学习仍回到平板 —— 原型即目标态,用于对照验收。</p></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== 八 ========== -->
+    <section id="s8">
+      <h2><span class="no">八</span>安全与家长控制</h2>
+      <div class="twrap"><table>
+        <thead><tr><th>层面</th><th>措施</th><th>落点</th></tr></thead>
+        <tbody>
+          <tr><td>网络边界</td><td>仅 Caddy 8089 端口对局域网开放;DeepTutor / 模型服务全部绑 127.0.0.1;不映射公网、不做内网穿透</td><td>防火墙规则 + Caddyfile</td></tr>
+          <tr><td>身份认证</td><td>auth.json 开启认证;首个账号 = 家长管理员;孩子为邀请制 Learner,token 24h 过期</td><td>5.4 步</td></tr>
+          <tr><td>权限隔离</td><td>Learner 锁定模型 / 知识库 / 技能;API Key 永不下发子账号会话;管理页对孩子裁剪</td><td>DeepTutor 内建</td></tr>
+          <tr><td>使用限额</td><td>设备凭证设有效期 + 每日 60 分钟限额,可随时吊销;时段 16:30–21:00</td><td>原型 P1「用户与凭证」</td></tr>
+          <tr><td>内容审批</td><td>孩子添加新素材需家长批准;人格预设写明"苏格拉底式引导、不直接给答案"</td><td>Guardian 机制</td></tr>
+          <tr><td>可审计</td><td>全部授权变更与资源访问落 usage.jsonl;记忆为明文文件可人工抽查</td><td>原型 P1「审计日志」</td></tr>
+          <tr><td>渠道收敛</td><td>孩子的 Learner 账号关闭 Partners IM / Deep Research / My Agents / exec / 技能安装;职场人(Standard 账号,见 11.5)按需开启</td><td>开关见 P1</td></tr>
+          <tr><td>内容合规</td><td>小学阶段陪同 / 引导式使用,开放对话限定教材知识库;禁止考试时段使用 —— 对齐《中小学生成式人工智能使用指南(2025年版)》</td><td>11.4 合规层</td></tr>
+          <tr><td>账号分级</td><td>家长本人以 Standard 账号使用完整能力(职场场景),与孩子的 Learner 隔离;API Key 均不下发子账号</td><td>11.5</td></tr>
+          <tr><td>数据资产</td><td>data/ 全目录每周 robocopy 镜像至移动硬盘;auth_secret 备份;升级前必备份</td><td>5.7 步</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <!-- ========== 九 ========== -->
+    <section id="s9">
+      <h2><span class="no">九</span>风险与对策</h2>
+      <ul class="graded cons" style="margin-top:6px">
+        <li><strong>BitNet 中文能力弱</strong>(英文为主语料):严格按 4.1 分工矩阵使用 —— 中文教学一律走云端 API;本地模型仅承担轻任务与离线兜底。部署后先自行评测,若体验不佳可将任务模型也切回云端小模型,本地通道降级为"断网应急"。</li>
+        <li><strong>16GB 内存挤爆</strong>:遵守 2.2 内存纪律;Ollama 与 llama-server 用完即走不叠加;给 start-all.bat 加"启动后 5 分钟自检内存"的提醒。</li>
+        <li><strong>DeepTutor 周更带来破坏性变更</strong>:锁版本 + 每学期集中升级一次;升级前 robocopy 备份 + 记录当前版本号。</li>
+        <li><strong>手机端体验不确定</strong>:以验收项实测为准,退化方案见 P4 附注。</li>
+        <li><strong>孩子诱导 AI 直接给答案</strong>:人格预设约束 + 审计日志抽查 + 每周让孩子"给家长讲一遍"作为人工校验。</li>
+        <li><strong>云端 API 依赖</strong>(厂商调价 / 限流):配置两个云厂商互为备份;本地通道保证断网日"复习打卡"最低可用。</li>
+        <li><strong>Windows 更新重启</strong>:任务计划设"每天 03:00 检查服务自检脚本",或把 Windows 更新活动时段调至凌晨并关闭使用时段内的自动重启。</li>
+      </ul>
+    </section>
+
+    <!-- ========== 十 ========== -->
+    <section id="s10">
+      <h2><span class="no">十</span>里程碑与验收清单</h2>
+      <h3><span class="idx">10.1</span>第 1 步「通」· Day 1 – Day 7(家长自测)</h3>
+      <ul class="check">
+        <li><b>①</b>主机重启后平板直接打开 <code>http://192.168.1.10:8089</code> 可用(免登录配置阶段)</li>
+        <li><b>②</b>一本教材 PDF 生成活书,章节结构合理、Page Chat 引用可回溯</li>
+        <li><b>③</b>家长自测 20 道四年级题,讲题正确率主观可接受,引用均指向教材原文</li>
+        <li><b>④</b>云端 API 周用量估算 ≤ ¥15(一周试用量 × 4)</li>
+      </ul>
+      <h3><span class="idx">10.2</span>第 2 步「管」· 第 2 周(家庭交付)</h3>
+      <ul class="check">
+        <li><b>①</b>Learner 账号登录:看不到任何管理员设置,请求模型被拒时不静默用家长额度</li>
+        <li><b>②</b>每日限额 60 分钟:到点后设备凭证失效、次日自动恢复;吊销立即生效</li>
+        <li><b>③</b>本地通道在线:BitNet 起标题 / 闪卡任务 0 出网(llama-server 日志确认);Ollama 嵌入建库成功</li>
+        <li><b>④</b>手机浏览器(孩子端 + 家长端)实测通过;不通过则启用 P4 退化方案</li>
+        <li><b>⑤</b>e2e_benchmark 实测 BitNet tok/s、llama-server 常驻内存,填入本表归档</li>
+        <li><b>⑥</b>备份演练:删掉 data/ 后从移动硬盘完整恢复,服务无感</li>
+        <li><b>⑦</b>合规自查:对照《中小学生成式人工智能使用指南(2025年版)》核验 —— 孩子不独自使用开放式生成、无人格化的"代劳"路径(11.4 合规层逐条过)</li>
+      </ul>
+      <h3><span class="idx">10.3</span>第 3 步「教」· 第 1 学期(学习闭环)</h3>
+      <ul class="check">
+        <li><b>①</b>连续 4 周复习打卡率 ≥ 90%(Calendar 导出核对)</li>
+        <li><b>②</b>错题重练正确率 ≥ 70%;薄弱知识点清单每月缩短</li>
+        <li><b>③</b>期中单元测:家长人工评估"讲懂了没有",与掌握度数据交叉印证</li>
+        <li><b>④</b>期末决定:维持现状 / 全本地化实验 / 追加第二学科</li>
+      </ul>
+    </section>
+
+    <!-- ========== 十一 ========== -->
+    <section id="s11">
+      <h2><span class="no">十一</span>深度调研与思考(源码审计 · 大纲对照 · 产品边界)</h2>
+      <p class="lead">本章基于对 DeepTutor <strong>v1.7.3 源码(commit <span class="mono">4c1e000d</span>,2026-11-16,主分支)的实地审计</strong>:浅克隆全仓(115MB,1,179 个 Python 文件 + Next.js 前端),逐项检查外联、提示词、学习引擎实现,并与中国大陆现行教育政策文件逐条对照。五个问题,五个明确结论。</p>
+
+      <h3><span class="idx">11.1</span>问题一:是否存在有害内容?—— <strong style="color:var(--ok)">审计结论:干净,但有三处需要家长主动管理的"开放面"</strong></h3>
+      <div class="twrap"><table>
+        <thead><tr><th>检查项</th><th>方法</th><th>结果</th></tr></thead>
+        <tbody>
+          <tr><td><strong>遥测 / 埋点 SDK</strong></td><td>import 级扫描(posthog / sentry / mixpanel / segment / GA / umami / plausible)</td><td>✅ <strong>零命中</strong>。无任何行为数据上报</td></tr>
+          <tr><td><strong>外联端点清单</strong></td><td>全仓 URL 审计</td><td>✅ 仅三类:① 用户自配的模型 / 嵌入 / 搜索端点;② GitHub Releases 版本检查(只读 GET,24h 缓存,<span class="mono">app_update.py</span>);③ 技能市场 ClawHub.ai 与 eduhub.deeptutor.info(仅用户主动安装技能时访问)</td></tr>
+          <tr><td><strong>危险代码执行</strong></td><td>eval / pickle / subprocess 审查</td><td>✅ eval 命中均为 Redis Lua 脚本;pickle 仅限父进程私有 IPC 文件(已标注 noqa);subprocess 120 处均为 Manim / 文档解析等工具调用,走统一沙箱服务</td></tr>
+          <tr><td><strong>exec 工具防护</strong></td><td>读 <span class="mono">exec_tool.py</span> 与沙箱服务</td><td>✅ 危险命令拒绝清单(<span class="mono">rm -rf、del /f、format、mkfs、diskpart、shutdown、fork 炸弹</span>等)+ 超时 / 资源限制 + Docker / 命名空间隔离档位;Windows 平台有专门路径处理</td></tr>
+          <tr><td><strong>技能包安装安全</strong></td><td>读 <span class="mono">skill/hub.py</span></td><td>✅ zip 炸弹检测(单文件上限 + 压缩比)、路径穿越拒绝、符号链接与权限位防护;插件需管理员 approve 后才可用</td></tr>
+          <tr><td><strong>提示词内容</strong></td><td>全部 capabilities / agents / learning 提示词敏感词扫描</td><td>✅ 无不良内容;内置 3 个人格预设(research-assistant / peer / <strong>teacher</strong>)文本健康、教学法专业</td></tr>
+        </tbody>
+      </table></div>
+      <div class="callout warn"><p><span class="cap">三处开放面(需家长管理)</span>① <strong>技能市场是社区内容</strong> —— "安装安全 ≠ 内容安全",孩子账号一律不授权技能安装(素材审批已覆盖);② <strong>web_search 默认 DuckDuckGo 无过滤</strong> —— 小学阶段建议直接关闭联网搜索,让 AI 只依据教材知识库作答;③ <strong>exec 工具对孩子应禁用</strong> —— Learner 授权默认不含代码执行,保持默认即可。</p></div>
+
+      <h3><span class="idx">11.2</span>问题二:与教育部大纲对照 —— <strong style="color:var(--mark)">三处冲突、五处更优,学前不建议直接用</strong></h3>
+      <p>对照依据(均为现行有效):<a href="http://www.moe.gov.cn/srcsite/A26/s8001/202204/t20220420_619921.html" target="_blank" rel="noopener">《义务教育课程方案和课程标准(2022年版)》</a>(中小学现行课标,暂无更新版)、教育部办公厅 2025-05-12 发布的<a href="https://www.edu.cn/xxh/focus/zc/202505/t20250513_2667996.shtml" target="_blank" rel="noopener">《中小学生成式人工智能使用指南(2025年版)》</a>与《中小学人工智能通识教育指南(2025年版)》、教育部 2024-11《关于加强中小学人工智能教育的通知》,以及学前阶段的《3-6岁儿童学习与发展指南》(2012,五大领域 / 游戏为基本活动 / 去小学化)。</p>
+      <div class="twrap"><table>
+        <thead><tr><th>政策要求</th><th>DeepTutor 现状(源码证据)</th><th>判定</th></tr></thead>
+        <tbody>
+          <tr><td><strong>小学禁止学生独自使用开放式内容生成</strong>(2025 版使用指南;初中可适度探索)</td><td>Chat 是开放式 agent 循环,无学段分级;但 Learner 角色 + 人格预设 + 素材审批可搭出"引导式使用"</td><td><span class="mono" style="color:var(--mark)">冲突</span> 家庭场景需落实"家长陪同 / 引导模式"(见 11.4 合规层),把孩子单独自由对话限制为"教材内引导学习"</td></tr>
+          <tr><td><strong>核心素养导向(价值观、品格、关键能力)</strong>(2022 课标)</td><td>知识点四分类 memory / concept / procedure / design 覆盖认知维度,<strong>无价值观 / 品格维度</strong></td><td><span class="mono" style="color:var(--mark)">冲突</span> 人文情感教育不在引擎内,靠家长人格预设与言传身教补位</td></tr>
+          <tr><td><strong>学业质量标准 / 学段衔接</strong>(2022 课标)</td><td>掌握度门槛是通用算法(近因加权 + FSRS 式稳定度,<span class="mono">mastery.py / scheduler.py</span>),不含课标学业质量分级</td><td><span class="mono" style="color:var(--warn)">差距</span> 需家长把课标学业质量描述写进知识点门槛(11.4 引擎层)</td></tr>
+          <tr><td><strong>杜绝"代劳式"使用、禁止用 AI 参加测验</strong>(2025 版使用指南)</td><td>教学层有<strong>工程化反代劳设计</strong>:掌握度授予必须以学习者消息中的<strong>原文引用为证据</strong>(<span class="mono">teaching.py:"teaching feedback gives no mastery credit"</span>),AI 无法自行授予掌握度</td><td><span class="mono" style="color:var(--ok)">更优</span> 引擎与政策方向一致;家庭约定配合即可</td></tr>
+          <tr><td><strong>证据溯源、不得凭空编造</strong>(2025 版通识指南)</td><td>全链路 citation:Chat / Book / Reading 引用可回溯知识库原文</td><td><span class="mono" style="color:var(--ok)">更优</span></td></tr>
+          <tr><td><strong>跨学科主题学习 ≥10% 课时</strong>(2022 课标)</td><td>无内置跨学科项目;Book / Research 可承载但需自建</td><td><span class="mono" style="color:var(--warn)">差距</span></td></tr>
+          <tr><td><strong>中华优秀传统文化等主题内容</strong>(2022 课标)</td><td>无内置内容(全仓扫描无教材 / 课标数据)</td><td><span class="mono" style="color:var(--warn)">差距</span> 需自建补充知识库</td></tr>
+          <tr><td><strong>学前(3-6 岁):五大领域、游戏化、去小学化</strong>(2012 指南)</td><td>DeepTutor 是学术型学习工具(识字 / 摸底 / 测验),与学前形态不符</td><td><span class="mono" style="color:var(--mark)">冲突</span> <strong>不建议 6 岁以下直接使用</strong>;家长可用 Book 生成共读绘本素材、由大人操作</td></tr>
+        </tbody>
+      </table></div>
+      <div class="callout pen"><p><span class="cap">更优点(工程实现层面)</span>市面"AI 家教"极少做到的,DeepTutor 都做了:① <strong>错误四分类诊断</strong>(结构 / 偏差 / 应用 / 元认知,<span class="mono">error_diagnosis</span> 提示词);② <strong>费曼技巧作为掌握判定</strong>(让孩子用自己的话讲清才算过关,<span class="mono">feynman</span> 提示词);③ <strong>精通式学习路线</strong>(Bloom 式四类知识目标 + 先修关系 + 逐文件交代,<span class="mono">topic</span> 提示词);④ <strong>FSRS 式间隔复习</strong>按知识类型分难度(memory 0.3 → design 0.6,目标保留率 0.9);⑤ <strong>掌握度证据链可审计</strong>。方法论底子是认真的。</p></div>
+
+      <h3><span class="idx">11.3</span>问题三:它是方法论,还是教学方案?—— <strong>明确答案:方法论引擎(有内置教法),无内置教学内容</strong></h3>
+      <p>从源码看,DeepTutor 的"教学"由三层构成,层次非常清晰:</p>
+      <div class="layers">
+        <div class="layer"><div class="tag">引擎层</div><div class="body">学习引擎 <span class="mono">deeptutor/learning/</span>(scheduler / mastery / teaching / grading / review_strategy):<strong>内置方法论</strong> —— 精通式学习(mastery learning)、费曼技巧判定、错误四分类、间隔重复。这部分是写死在代码里的,所有用户共享。</div></div>
+        <div class="layer"><div class="tag">教法层</div><div class="body">提示词与人格:<strong>半内置</strong> —— 内置 teacher 苏格拉底人格("先提问 / 小步走 / 诊断不说教 / 每次回复 ≤200 字 / 不直接给答案"),但默认 chat 提示词只是通用的"互动式学习教练";<strong>真正采用的教法由人格预设(Persona / Soul)决定</strong>,家长可完全覆盖。</div></div>
+        <div class="layer"><div class="tag">内容层</div><div class="body"><strong>完全无内置</strong> —— 全仓无任何教材 / 课标 / 题库数据;学习路线("精通式学习的课程架构师")从<strong>用户上传的资料</strong>中提取生成。教什么、按什么标准教,100% 由使用者供给。</div></div>
+      </div>
+      <div class="verdict">
+        <div class="v-cap">定性结论</div>
+        <p><strong>DeepTutor 提供的是一套方法论引擎 + 可编程的教法,不是一套现成的教学方案。</strong>它内置了"怎么教"(精通学习 / 费曼 / 间隔重复 / 苏格拉底人格),不内置"教什么"(课程内容零内置)。因此本方案第三章"内容准备(教材知识库)与教学约束设计"的工作量无法省略 —— 这既是中国家庭使用的门槛,也是它不会把课纲偏见 / 广告内容塞给孩子的根本原因:内容主权在家长手里。</p>
+      </div>
+
+      <h3><span class="idx">11.4</span>问题四:面向中国孩子的针对性培养 —— 五层改造清单</h3>
+      <div class="twrap"><table>
+        <thead><tr><th>层面</th><th>改造动作</th><th>对应大纲依据</th></tr></thead>
+        <tbody>
+          <tr><td><strong>① 内容层</strong></td><td>上传<strong>人教版(或所在地区)教材 PDF + 配套教师用书</strong>建知识库;<code>deeptutor kb eval</code> 验证检索;补充建"传统文化 / 跨学科项目"库;学期中同步单元讲义与试卷</td><td>2022 课标内容结构化、跨学科 ≥10%</td></tr>
+          <tr><td><strong>② 门槛层</strong></td><td>把课标<strong>学业质量描述</strong>改写进各知识点的掌握门槛(如"能列竖式并口述算理"而非"会做题");用错误四分类定期生成薄弱点报告</td><td>学业质量标准、教-学-评一致性</td></tr>
+          <tr><td><strong>③ 提示层</strong></td><td>分年级分学科写人格预设,固定句式要求:<strong>苏格拉底式引导、不直接给答案、计算题必须"列式 → 单位 → 答句"三步规范、错题先追问错因再讲</strong>;明确拒答话术("这是作业,我先给你讲思路")</td><td>杜绝代劳式使用(2025 指南)</td></tr>
+          <tr><td><strong>④ 合规层</strong></td><td><strong>小学阶段执行"陪同使用"</strong>:家长在场或共学时段使用,开放对话限定在教材知识库内;关闭 web_search / 图片生成 / exec / 技能安装;初中起放宽为"家长定期审计";禁止考试时段使用</td><td>2025 版使用指南分学段管控</td></tr>
+          <tr><td><strong>⑤ 引擎层</strong></td><td>间隔复习目标保留率默认 0.9 已够用;<strong>考前两周临时上调复习频次</strong>(desired_retention 上限 0.99);每日口算 / 字词小练习用 Practice 固定 5 分钟;中高考题型导入题库(选择 / 填空 / 解答分栏)</td><td>本地化题型与节奏</td></tr>
+        </tbody>
+      </table></div>
+      <div class="callout mark"><p><span class="cap">学前明确说明</span>6 岁以下不建议作为使用者。DeepTutor 的摸底测验 / 掌握度 / 测验闭环与《3-6岁儿童学习与发展指南》"游戏为基本活动、去小学化"的取向不符。替代用法:家长用 Book 把绘本 / 儿歌素材做成互动读物,大人操作、孩子共读 —— 引擎是好的,场景要换。</p></div>
+
+      <h3><span class="idx">11.5</span>问题五:不只给孩子用 —— 职场人扩展方案</h3>
+      <p>好消息:这<strong>几乎不需要改架构</strong>。DeepTutor 本来就是"终身学习工作台",职场人恰恰是它的一等公民;多用户隔离已经为"一台服务器、两种用户"准备好。调整只有授权与场景两处:</p>
+      <div class="twrap"><table>
+        <thead><tr><th>维度</th><th>孩子(Learner)</th><th>职场人(家长本人,Standard 账号)</th></tr></thead>
+        <tbody>
+          <tr><td>账号与授权</td><td>Learner:锁定模型 / 知识库 / 技能,每日限额</td><td><strong>Standard:完整工具权限</strong>(web_search、exec、Deep Research、技能市场全开)</td></tr>
+          <tr><td>工作区</td><td>"五年级学习"单一工作区 + 教材知识库</td><td>按项目建工作区:行业报告 / 在读证书 / 公司资料,各自隔离知识库</td></tr>
+          <tr><td>人格与技能</td><td>苏格拉底老师人格(不给答案)</td><td>行业顾问人格(直接给答案 + 给依据);自写 SKILL.md 技能(周报模板 / SQL 审查 / 会议纪要 / 面试复盘)</td></tr>
+          <tr><td>高频能力</td><td>Practice 复习 / Mastery Path / 沉浸阅读教材</td><td><strong>Reading 读长报告、Deep Research 带引用调研、Notebook 写作、Practice 考证刷题 / 外语</strong>;Partners 接飞书 / Telegram(成人可用)</td></tr>
+          <tr><td>模型分工</td><td>不变(云端主脑 + BitNet 轻任务)</td><td>不变;公司敏感资料建议<strong>本地嵌入优先</strong>(Ollama),出网调用注意脱敏,或敏感问答锁定本地通道</td></tr>
+        </tbody>
+      </table></div>
+      <div class="callout pen"><p><span class="cap">对整体方案的影响</span>① 硬件不变:家长白天职场使用 + 孩子晚间学习错峰,16GB 仍从容;② 家长账号从"只做管理"升级为 Standard 主力用户后,<strong>每日限额仅约束孩子,不影响家长</strong>;③ 第八节安全表的"渠道收敛"一条改为"孩子关闭,职场人按需开启";④ 备份对象新增职场工作区,保密等级提高 —— 建议备份盘加密(BitLocker)。</p></div>
+
+      <h3><span class="idx">11.6</span>追问:既然只是方法论,自己写一个不行吗?—— 核心价值与不可替代性</h3>
+      <p class="lead">这是正确的问题。答案分三层:<strong>方法论可以抄,工程深度抄不到,维护节奏买不到</strong>。</p>
+      <div class="twrap"><table>
+        <thead><tr><th>实测代码量(v1.7.3)</th><th>行数</th><th>这是什么</th></tr></thead>
+        <tbody>
+          <tr><td>后端 Python(deeptutor + CLI + web 服务)</td><td><strong>343,576 行</strong></td><td>28 个工具、17 个能力、多引擎 RAG、三层记忆、多用户/沙箱</td></tr>
+          <tr><td>前端 TS/TSX(web/,不含生成代码)</td><td><strong>303,318 行</strong></td><td>学习工作台全部界面:活书编辑器、练习、掌握路径、管理台…</td></tr>
+          <tr><td>学习引擎(deeptutor/learning/)</td><td>28,464 行</td><td>间隔调度 / 掌握度 / 教学证据 / 复习策略 —— 教学法的"正确性"所在</td></tr>
+          <tr><td>Agent 循环(deeptutor/agents/)</td><td>22,712 行</td><td>推理预算恢复、历史预算规划、工具重试、截断续写…全部边界情况</td></tr>
+          <tr><td>多用户 + 沙箱 + 运行时</td><td>19,593 行</td><td>凭证限额、授权隔离、审计、代码执行沙箱</td></tr>
+          <tr><td><strong>测试(tests/)</strong></td><td><strong>246,660 行 / 1,040 个文件</strong></td><td>这就是"已修好的 bug 的化石层" —— 每个测试对应一个真实踩过的坑</td></tr>
+        </tbody>
+      </table></div>
+
+      <h4 style="font-family:var(--serif);color:var(--pen-deep);margin:18px 0 8px;font-size:1.02rem">不可替代的部分(抄不到,也买不到现成的)</h4>
+      <ul>
+        <li><strong>学习引擎的正确性细节</strong>:源码里全是"没有论文、没有博客会写"的坑位决策 —— 同会话短间隔练习不计入长期记忆(issue #1541);掌握度授予必须以学习者消息<strong>逐字引用</strong>为证据;嵌入配置变更会导致索引失配的防护;带显式索引的向量响应顺序还原…… 你自己写 demo 一周能跑通,<strong>这些边界情况要吃一年</strong>,而且孩子第二天就会发现("复习队列怎么把今天刚做过的又排进来了?")。</li>
+        <li><strong>1,040 个测试文件</strong>:fork 或重写都绕不开重新踩一遍这些坑;测试网就是项目最值钱的资产。</li>
+        <li><strong>维护节奏本身</strong>:几乎周更、60k 用户替你试错、模型协议变化(新 provider、上下文策略、工具 schema 回退)由上游适配 —— <strong>你实际订阅的是一个工程团队,代码是免费赠品</strong>。</li>
+        <li><strong>中性引擎立场</strong>:无广告、无内容倾向、无付费导流(官方声明无付费产品),且全部数据明文本地 —— 这个立场由 Apache 2.0 + 港大实验室背书,自己写反而没有这种"可信中性"。</li>
+      </ul>
+
+      <h4 style="font-family:var(--serif);color:var(--pen-deep);margin:18px 0 8px;font-size:1.02rem">可以替代的部分(正是你的定制点)</h4>
+      <ul>
+        <li><strong>方法论提示词</strong>:全部可读可改 —— 人格预设、skill、起始提示本来就是官方留的定制接口,改它不是"对抗项目"而是"正常用法"。</li>
+        <li><strong>课程内容</strong>:你本来就要自己加,双方工作量相同 —— 不构成自建理由。</li>
+      </ul>
+
+      <h4 style="font-family:var(--serif);color:var(--pen-deep);margin:18px 0 8px;font-size:1.02rem">Build vs Adopt 决策表(诚实版)</h4>
+      <div class="twrap"><table>
+        <thead><tr><th>路线</th><th>工作量</th><th>你得到 / 失去</th><th>适合条件</th></tr></thead>
+        <tbody>
+          <tr><td><strong>自研最小版</strong>(RAG + agent 循环 + 出题 + 间隔复习 + Web + 局域网)</td><td>≈ 1.5 – 3 个月全职级(1–2 万行起步),此后每个边界问题自己扛</td><td>得到:完全掌控、彻底理解原理;失去:上游维护、测试网、非教学功能(书/阅读/多端)</td><td>只想要"闪卡+出题"窄工具 / 以学习 agent 工程为目的 / 想做完全不同的交互形态</td></tr>
+          <tr><td><strong>直接用 DeepTutor + 定制</strong>(本方案)</td><td>0 天引擎开发;把 90% 时间花在教材知识库与人格预设上</td><td>得到:全部能力 + 持续升级;代价:接受其架构与周更节奏</td><td>想要完整教学闭环、多端、家长监督 —— <strong>本方案默认路线</strong></td></tr>
+          <tr><td><strong>中间路线(推荐演进方向)</strong></td><td>按需 1–2 周级</td><td>DeepTutor 当引擎,你的代码走它的扩展点共生:SKILL.md 技能、Persona、MCP 服务、自建知识库;必要时用其 CLI SDK(NDJSON)把引擎嵌进你自己的界面</td><td>有自己的产品想法,但不想重写 65 万行</td></tr>
+        </tbody>
+      </table></div>
+      <div class="verdict">
+        <div class="v-cap">一句话结论</div>
+        <p>方法论是它的"卖点文案",<strong>工程深度 + 测试网 + 维护节奏才是"产品本体"</strong> —— 65 万行源码 + 24.7 万行测试不是一个周末的重写对象,而是一个正在被 60k 用户和上游团队持续保养的底座。你要做的不是"重写它",而是"在它的扩展点上写你家独有的 1%"。</p>
+      </div>
+    </section>
+
+    <!-- ========== 十二 ========== -->
+    <section id="s13">
+      <h2><span class="no">十二</span>课本管道与课程清单(自动导入 · 按目录讲解 · 课外阅读)</h2>
+      <p class="lead">本章把使用场景从"家长手动上传"升级为<strong>内容供给自动化</strong>:管理员指定年级,教材自动到位;学习者按课本目录逐课讲解;任何补充材料动态计入年级清单;每个年级配套教育部推荐课外书,按年龄适配讲解。全部交互原型见配套文件《<a href="家庭AI学习台-场景Demo.html">家庭AI学习台 · 使用场景 Demo</a>》。</p>
+
+      <h3><span class="idx">12.1</span>五大使用场景总览</h3>
+      <div class="journey">
+        <div class="j-steps">
+          <div class="j-step"><b>S1 · 教材一键到位</b><span>管理员指定年级(1-9 + 高中)与科目,教材自动下载导入,计入课程清单</span></div>
+          <div class="j-step"><b>S2 · 按目录讲解</b><span>学习者打开课本目录树,逐课 / 逐节讲解,引用精确到页码</span></div>
+          <div class="j-step"><b>S3 · 专项材料动态计入</b><span>任何书 / 教程 / 讲义随时导入,挂载到指定年级科目清单,做专项学习</span></div>
+          <div class="j-step"><b>S4 · 课外阅读书单</b><span>按年级出推荐书单(教育部 300 种),自动下载或管理员上传,按年龄适配讲解</span></div>
+          <div class="j-step alt"><b>S5 · 孩子的一天</b><span>课本任务 + 课外阅读 + 复习打卡,由日历自动排期合流</span></div>
+        </div>
+        <p class="j-note">配套交互式 Demo 演示全部五个场景(含管理员导入向导、目录树讲解页、导入挂载、书单与讲法切换、孩子日程),见 <a href="家庭AI学习台-场景Demo.html">场景 Demo 页</a>。</p>
+      </div>
+
+      <h3><span class="idx">12.2</span>课程清单:数据模型与 DeepTutor 映射</h3>
+      <p>核心抽象是「<strong>课程清单</strong>」(Grade Curriculum Ledger):以"年级 · 学期 · 科目"为主键,把教材、目录、掌握路径、拓展专项、课外书单组织成一张可追溯的表。全部复用 DeepTutor 现有能力映射实现,<strong>不新增引擎</strong>:</p>
+      <div class="twrap"><table>
+        <thead><tr><th>课程清单字段</th><th>示例(五年级上 · 数学)</th><th>DeepTutor 映射</th></tr></thead>
+        <tbody>
+          <tr><td>主键 workspace</td><td><code>G5-上-数学</code></td><td>内容工作区(Workspace),每科目一个,天然隔离</td></tr>
+          <tr><td>教材 textbook</td><td>人教版五年级上册(PDF, 108 页)</td><td>知识库(KB),版本化索引,绑定本工作区</td></tr>
+          <tr><td>目录 toc</td><td>8 单元 · 38 课时(第 1 单元:小数乘法)</td><td>目录索引文档 + <strong>Mastery Path</strong> 知识点图谱(逐单元 / 逐课)</td></tr>
+          <tr><td>讲解链路</td><td>逐课旁读 + 追问 + 例题步骤</td><td><strong>Immersive Reading</strong>(逐页引用)+ 每课 Page Chat</td></tr>
+          <tr><td>拓展专项 specials[]</td><td>《举一反三》奥数讲义 · 第 3 讲</td><td>动态导入的 KB / 文件,挂载同一工作区,清单内标注"拓展"</td></tr>
+          <tr><td>课外书单 reading[]</td><td>5-6 年级段书目(来自教育部 300 种)</td><td>独立"课外阅读"工作区 + Reading 活动,进度计入清单</td></tr>
+          <tr><td>复习链路</td><td>每课错题 → 题库 → 间隔复习</td><td>Question Bank + Practice + Calendar 排期</td></tr>
+        </tbody>
+      </table></div>
+
+      <h3><span class="idx">12.3</span>S1 · 教材自动导入管道</h3>
+      <p>管理员在管理台指定「学段 → 年级 → 学期 → 科目 → 版本」,管道五步自动执行,产物自动入清单:</p>
+      <div class="layers">
+        <div class="layer"><div class="tag">① 指定</div><div class="body">管理员选择:小学 1-6 / 初中 7-9 / 高中 10-12 × 科目(语文 / 数学 / 英语 / 科学 / 道德与法治 / 物理 / 化学…) × 版本(人教版 / 统编版 / 北师大版…) × 学期(上 / 下册)</div></div>
+        <div class="layer"><div class="tag">② 获取</div><div class="body">渠道适配器按优先级取书:<strong>国家中小学智慧教育平台</strong>(basic.smartedu.cn/tchMaterial 电子教材,覆盖各学段各版本)→ 出版社在线版 → <strong>管理员上传兜底</strong>(PDF / Word / 扫描图片 / ZIP)</div></div>
+        <div class="layer"><div class="tag">③ 解析</div><div class="body">PDF / DOCX / 扫描图片统一走 MinerU / Docling 解析为结构化文本 + 页图;乱序扫描页自动纠正;解析失败单文件剔除,不阻塞整册</div></div>
+        <div class="layer"><div class="tag">④ 目录化</div><div class="body">提取课本目录(单元 → 课 → 节,页码锚点)写入目录索引文档;按目录生成 <strong>Mastery Path</strong> 知识点图谱(逐课知识点 + 先修关系),教材文件逐册交代</div></div>
+        <div class="layer"><div class="tag">⑤ 入清单</div><div class="body">工作区 / 知识库 / 掌握路径注册到课程清单,生成"目录树"给学习者;<strong>家长抽查目录与章节结构后</strong>标记"可用",才对孩子可见</div></div>
+      </div>
+      <div class="twrap"><table>
+        <thead><tr><th>渠道</th><th>覆盖</th><th>方式</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td>国家中小学智慧教育平台</td><td>1-12 年级全学段 · 统编 / 人教等多版本</td><td>电子教材在线阅读;PDF 经解析工具获取</td><td>官方渠道,权威且更新及时;接口随平台变动,适配器做成可配置</td></tr>
+          <tr><td>开源解析工具</td><td>同上</td><td><a href="https://github.com/happycola233/tchMaterial-parser" target="_blank" rel="noopener">tchMaterial-parser</a>(GitHub 开源)或自研适配器调用其解析逻辑</td><td>渠道适配层的现成参考实现,失败可回退</td></tr>
+          <tr><td>出版社在线版</td><td>人教社等官网电子教材</td><td>适配器抓取 / Reading 在线链接</td><td>备选</td></tr>
+          <tr><td><strong>管理员上传</strong>(兜底)</td><td>任意</td><td>管理台上传 PDF / Word / 扫描图片 / ZIP,或放本地链接文件夹自动同步</td><td>管道不可用时的保底,与自动导入走同一解析 / 目录化流程</td></tr>
+        </tbody>
+      </table></div>
+      <pre><code># 管道产物 manifest(每册教材一份,入清单的依据)
+{
+  "grade": "G5", "term": "上", "subject": "数学",
+  "version": "人教版", "source": "smartedu",
+  "file": "textbooks/G5-shuxue-rj.pdf", "pages": 108,
+  "toc": [
+    {"unit": "1 小数乘法", "lessons": [
+      {"no": 1, "title": "小数乘整数", "pages": [2, 5]},
+      {"no": 2, "title": "小数乘小数", "pages": [6, 8]}]}
+  ],
+  "status": "parsed"          // fetched → parsed → toc_ready → approved
+}</code></pre>
+      <pre><code># 自动化接线:管道完成后调用 DeepTutor CLI 完成导入(家长抽查 approve 后)
+deeptutor workspace set "G5-上-数学"
+deeptutor kb create textbook --workspace "G5-上-数学"
+deeptutor kb add textbook --file textbooks/G5-shuxue-rj.pdf
+deeptutor run mastery_path "按课本目录生成掌握路径" --kb textbook
+deeptutor run immersive_reading "第1课 小数乘整数(第2-5页)" --kb textbook</code></pre>
+      <div class="callout mark"><p><span class="cap">版权与合规红线</span>教材版权属人民教育出版社等单位,智慧教育平台电子教材"仅供个人学习使用"。本管道的产物<strong>只存本机、只供本家庭孩子使用,不分发、不转售、不公开链接</strong>;渠道适配器仅在家庭内网运行。此红线同时是"为什么必须保留管理员上传兜底"的原因 —— 平台接口或授权政策变化时,家庭自行购买 / 拥有的材料随时可入管道。</p></div>
+
+      <h3><span class="idx">12.4</span>S2 · 按课本目录讲解(课本驱动学习动线)</h3>
+      <p>孩子打开"我的课本",看到的是<strong>目录树</strong>,而不是文件列表。每课三种讲法,孩子只选"今天学哪课":</p>
+      <div class="journey">
+        <div class="j-steps">
+          <div class="j-step"><span class="n">1</span><b>选课</b><span>目录树定位<br>"第 1 课 小数乘整数"</span></div>
+          <div class="j-step"><span class="n">2</span><b>旁读讲解</b><span>沉浸阅读:课本页 + AI 逐段讲解<br>引用精确到页码</span></div>
+          <div class="j-step"><span class="n">3</span><b>追问例题</b><span>Page Chat:例题分步<br>变式题即时出</span></div>
+          <div class="j-step"><span class="n">4</span><b>过关确认</b><span>费曼:让孩子讲给 AI 听<br>讲清才算掌握</span></div>
+          <div class="j-step alt"><span class="n">5</span><b>错题入册</b><span>练习错题进题库<br>间隔复习自动排期</span></div>
+        </div>
+        <p class="j-note">讲解人格约束(见 11.4 提示层)在课本场景下同样生效:先追问孩子怎么想,不直接给答案;讲解语言按年级词表适配。家长在管理台可看到每课的讲解记录与掌握度证据。</p>
+      </div>
+
+      <h3><span class="idx">12.5</span>S3 · 专项材料动态计入清单</h3>
+      <p>任何补充材料(教辅、奥数讲义、校外教程、家长收集的文章)走<strong>同一管道的"快速通道"</strong>:上传 → 自动解析 → 识别目录 → <strong>管理员选择挂载点</strong>(计入哪个年级 · 科目 · 类型:拓展 / 预习 / 复习)→ 入清单并给学习者打上"拓展"标签。挂载后该材料参与所在科目的掌握路径与复习排期,而不是散落在文件堆里。</p>
+
+      <h3><span class="idx">12.6</span>S4 · 课外阅读书单与年龄适配讲解</h3>
+      <p>书单底表采用教育部权威目录:<a href="http://www.moe.gov.cn/jyb_xwfb/gzdt_gzdt/s5987/202004/t20200422_445605.html" target="_blank" rel="noopener">《中小学生阅读指导目录(2020年版)》</a> —— 共 <strong>300 种</strong>(小学 110 / 初中 100 / 高中 90),分人文社科 / 文学 / 自然科学 / 艺术四类,官网提供完整书目 PDF,可一次导入作为书单底表。每个年级的孩子只看到自己学段的清单。</p>
+      <div class="twrap"><table>
+        <thead><tr><th>获取途径</th><th>适用</th><th>方式</th></tr></thead>
+        <tbody>
+          <tr><td>公有领域作品(古文 / 经典名著)</td><td>《西游记》《论语》《唐诗三百首》等</td><td>自动下载:维基文库 / 古登堡计划 / 开放书库,存本机知识库</td></tr>
+          <tr><td>家庭已购电子书 / 扫描本</td><td>现代出版物(《稻草人》《城南旧事》…)</td><td><strong>管理员上传</strong>(同 12.3 快速通道),挂"课外阅读"工作区</td></tr>
+          <tr><td>在线阅读版</td><td>平台 / 出版社在线资源</td><td>Reading 沉浸阅读挂链接,讲解与笔记仍回本机</td></tr>
+        </tbody>
+      </table></div>
+      <p>讲解方式按年龄适配 —— 同一本书,不同年级的"讲法"完全不同:</p>
+      <div class="twrap"><table>
+        <thead><tr><th>学段</th><th>讲解模式</th><th>示例(《稻草人》)</th></tr></thead>
+        <tbody>
+          <tr><td>1-2 年级</td><td><strong>讲述模式</strong>:AI 讲故事片段 + 3 个"说说看"问题;字词即点即讲;每次 ≤ 15 分钟</td><td>"稻草人为什么不能动?如果你是他,你想帮谁?"</td></tr>
+          <tr><td>3-4 年级</td><td><strong>复述模式</strong>:孩子复述章节,AI 补漏;生词卡进复习队列;好句摘抄进笔记本</td><td>"用三句话讲讲这一夜发生了什么"</td></tr>
+          <tr><td>5-6 年级</td><td><strong>讨论模式</strong>:人物动机 / 情节因果讨论题;写 100 字读后感,AI 点评结构不代笔</td><td>"叶圣陶为什么把结局写成悲剧?"</td></tr>
+          <tr><td>初中</td><td><strong>主题模式</strong>:主题概括 / 写作手法 / 名句赏析;关联考点</td><td>"结合时代背景谈'稻草人'的象征意义"</td></tr>
+          <tr><td>高中</td><td><strong>思辨模式</strong>:比较阅读 / 批判性提问;衔接《乡土中国》《红楼梦》整本书阅读任务</td><td>"与《呐喊》对照,知识分子的无力感有何异同?"</td></tr>
+        </tbody>
+      </table></div>
+      <p>阅读进度计入课程清单(年级 · 课外阅读),并与课本学习错峰排期:Calendar 自动安排"课本任务优先、课外书穿插",避免孩子只在读"闲书"或只在刷题。</p>
+
+      <h3><span class="idx">12.7</span>S5 · 五个场景如何在一个界面里合流</h3>
+      <p>孩子的"今天"由日历合流:课本任务(来自 12.4 目录进度)→ 课外阅读(12.6,轻量穿插)→ 复习打卡(Practice 到期)→ 拓展专项(仅家长开启时出现)。管理员的一切导入动作最终都只体现为孩子端多了一行任务、书架上多了一本书。全部界面的交互原型见 <a href="家庭AI学习台-场景Demo.html">场景 Demo 页</a>。</p>
+      <h4 style="font-family:var(--serif);color:var(--pen-deep);margin:18px 0 8px;font-size:1.02rem">验收项(管道专项)</h4>
+      <ul class="check">
+        <li><b>①</b>指定"五年级上 · 数学 · 人教版",一次点击完成获取 → 解析 → 目录化 → 入清单,耗时 ≤ 10 分钟(视解析速度)</li>
+        <li><b>②</b>目录树与纸质课本页码抽查一致(抽 5 课);讲解引用页码可回溯</li>
+        <li><b>③</b>动态导入一份教辅 PDF,挂载到指定科目清单,学习者端出现"拓展"标签</li>
+        <li><b>④</b>书单底表导入 300 种,按学段过滤正确;至少 1 本公有领域书自动下载成功,1 本管理员上传成功</li>
+        <li><b>⑤</b>1-2 年级与初中账号问同一本书,讲解模式输出明显不同(讲述 vs 主题)</li>
+        <li><b>⑥</b>渠道失效演练:smartedu 适配器断开时,管理员上传兜底链路可用</li>
+      </ul>
+    </section>
+
+    <!-- ========== 附录 ========== -->
+    <section id="s12">
+      <h2><span class="no">附录</span>参考与依据</h2>
+      <ul class="sources">
+        <li>本方案依据:《<a href="DeepTutor调研报告.html">DeepTutor 调研报告</a>(2026-11-19)》—— 项目背书、功能闭环、部署方式、 Learner/监护人机制均出自该报告实测调研</li>
+        <li>DeepTutor:<a href="https://github.com/HKUDS/DeepTutor" target="_blank" rel="noopener">GitHub</a> · <a href="https://docs.deeptutor.info/" target="_blank" rel="noopener">文档</a>(<a href="https://docs.deeptutor.info/get-started/providers/" target="_blank" rel="noopener">模型配置</a> / <a href="https://docs.deeptutor.info/get-started/multi-user/" target="_blank" rel="noopener">多用户</a> / <a href="https://docs.deeptutor.info/get-started/docker/" target="_blank" rel="noopener">Docker</a>)</li>
+        <li>bitnet.cpp:<a href="https://github.com/microsoft/BitNet" target="_blank" rel="noopener">microsoft/BitNet</a>(MIT;官方性能口径:x86 提速 2.37–6.17x、能耗 −71.9~82.2%;模型 <a href="https://huggingface.co/microsoft/BitNet-b1.58-2B-4T" target="_blank" rel="noopener">BitNet-b1.58-2B-4T</a>、<a href="https://huggingface.co/microsoft/BitNet-embedding-0.6B" target="_blank" rel="noopener">BitNet-embedding-0.6B/270M</a>)</li>
+        <li>本方案模型接口结论依据 BitNet 仓库 <code>setup_env.py</code>(<code>-DLLAMA_BUILD_SERVER=ON</code>,构建含 llama-server)与 <code>run_inference.py</code>(Windows 产物 <code>build/bin/Release/llama-cli.exe</code>)实测核查</li>
+        <li>政策文件:<a href="http://www.moe.gov.cn/srcsite/A26/s8001/202204/t20220420_619921.html" target="_blank" rel="noopener">教育部《义务教育课程方案和课程标准(2022年版)》</a>(中小学现行课标) · <a href="https://www.edu.cn/xxh/focus/zc/202505/t20250513_2667996.shtml" target="_blank" rel="noopener">教育部办公厅《中小学生成式人工智能使用指南(2025年版)》解读</a>(2025-05-12,与《中小学人工智能通识教育指南(2025年版)》同日发布) · 《3-6岁儿童学习与发展指南》(2012,学前)</li>
+        <li>源码审计:DeepTutor v1.7.3(commit <span class="mono">4c1e000d</span>,2026-11-16)浅克隆全仓核查 —— 遥测 / 外联 / exec 沙箱 / 技能安全门 / 学习引擎(<span class="mono">scheduler.py、mastery.py、teaching.py、learning/prompts/zh.yaml</span>)与人格预设(<span class="mono">persona/presets/teacher</span>)均为一手读码结论;审计日期 2026-11-20</li>
+        <li>课本管道依据:教育部基础教育课程教材发展中心<a href="http://www.moe.gov.cn/jyb_xwfb/gzdt_gzdt/s5987/202004/t20200422_445605.html" target="_blank" rel="noopener">《中小学生阅读指导目录(2020年版)》</a>(共 300 种,官方书目 <a href="http://www.moe.gov.cn/jyb_xwfb/gzdt_gzdt/s5987/202004/W020200422556593462993.pdf" target="_blank" rel="noopener">PDF 明细</a>) · <a href="https://basic.smartedu.cn/tchMaterial" target="_blank" rel="noopener">国家中小学智慧教育平台电子教材</a>(1-12 年级各版本在线阅读) · 开源解析参考 <a href="https://github.com/happycola233/tchMaterial-parser" target="_blank" rel="noopener">tchMaterial-parser</a></li>
+        <li>厂商价格提示:云端 API 费用为量级估算,以 DeepSeek / 智谱 / 阿里云官网实时牌价为准</li>
+      </ul>
+      <hr>
+      <div class="verdict">
+        <div class="v-cap">方案结论</div>
+        <p><strong>这台 i9 / 16GB / 无显卡的 Windows 电脑,足以承载整套家庭 AI 家教。</strong>关键取舍:教学主脑放云端(质量),轻任务与嵌入放本地(成本与隐私),BitNet 提供 CPU 侧可行性与离线兜底 —— 三步走、每步可验收、每步可回退。</p>
+        <p>建议启动顺序:本周完成第 1 步「通」,下周完成第 2 步「管」,学期内完成第 3 步「教」。</p>
+      </div>
+    </section>
+
+  </article>
+</div>
+
+<footer>家庭 AI 学习台 · 部署方案书 · 2026-11-19 · 单文件离线可读 · 支持 ☾ 明暗模式与打印</footer>
+
+<script>
+(function(){
+  /* 进度条 + 目录高亮 */
+  var bar=document.getElementById('progress');
+  var links=Array.prototype.slice.call(document.querySelectorAll('#tocList a'));
+  var secs=links.map(function(a){return document.getElementById(a.getAttribute('href').slice(1))});
+  function spy(){
+    var y=window.scrollY+140, idx=0;
+    for(var i=0;i<secs.length;i++){ if(secs[i]&&secs[i].offsetTop<=y) idx=i; }
+    links.forEach(function(a,i){ a.classList.toggle('active',i===idx); });
+    var h=document.documentElement, max=h.scrollHeight-h.clientHeight;
+    bar.style.width=(max>0?(h.scrollTop/max*100):0)+'%';
+  }
+  var tick=false;
+  window.addEventListener('scroll',function(){ if(!tick){tick=true;requestAnimationFrame(function(){spy();tick=false;});} },{passive:true});
+  spy();
+
+  /* 明暗切换 */
+  var btn=document.getElementById('themeBtn');
+  function paint(){ btn.textContent = document.documentElement.getAttribute('data-theme')==='dark' ? '☀' : '☾'; }
+  btn.addEventListener('click',function(){
+    var cur=document.documentElement.getAttribute('data-theme')==='dark'?'dark':'light';
+    var nxt=cur==='dark'?'light':'dark';
+    document.documentElement.setAttribute('data-theme',nxt);
+    try{localStorage.setItem('lamp-theme',nxt);}catch(e){}
+    paint();
+  });
+  paint();
+
+  /* 原型 P1:管理台 Tab 切换 */
+  document.querySelectorAll('[data-proto="admin"] .p-nav button').forEach(function(b){
+    b.addEventListener('click',function(){
+      var root=b.closest('[data-proto="admin"]');
+      root.querySelectorAll('.p-nav button').forEach(function(x){x.classList.toggle('on',x===b);});
+      root.querySelectorAll('.tabp').forEach(function(p){ p.hidden = p.getAttribute('data-tab')!==b.getAttribute('data-tab'); });
+    });
+  });
+  /* 原型 P1:开关 */
+  document.querySelectorAll('.p .switch').forEach(function(s){
+    s.addEventListener('click',function(){
+      s.classList.toggle('on');
+      s.setAttribute('aria-checked', s.classList.contains('on')?'true':'false');
+    });
+  });
+  /* 原型 P3:选项点选 + 提示 */
+  document.querySelectorAll('.p .opts button').forEach(function(o){
+    o.addEventListener('click',function(){
+      o.parentElement.querySelectorAll('button').forEach(function(x){x.classList.remove('sel');});
+      o.classList.add('sel');
+    });
+  });
+  var hb=document.getElementById('phint'), hx=document.getElementById('phintbox');
+  if(hb&&hx){ hb.addEventListener('click',function(){ hx.classList.toggle('show'); hb.textContent = hx.classList.contains('show')?'收起提示':'🤔 请老师提示(不给答案)'; }); }
+})();
+</script>
+</body>
+</html>

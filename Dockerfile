@@ -1,0 +1,38 @@
+# ---------- 1. 构建前端 ----------
+FROM node:22-alpine AS web
+ARG NPM_REGISTRY=https://registry.npmjs.org
+WORKDIR /app/web
+COPY web/package*.json ./
+RUN npm config set registry $NPM_REGISTRY
+RUN npm ci --no-audit --no-fund
+COPY web/ ./
+RUN npm run build
+
+# ---------- 2. 运行时(Express + node:sqlite) ----------
+FROM node:22-alpine
+ARG NPM_REGISTRY=https://registry.npmjs.org
+WORKDIR /app
+ENV NODE_ENV=production \
+    PORT=8080 \
+    DATA_DIR=/data \
+    TZ=Asia/Shanghai \
+    NODE_OPTIONS=--experimental-sqlite
+
+COPY server/package*.json ./server/
+RUN npm config set registry $NPM_REGISTRY && cd server && npm ci --omit=dev --no-audit --no-fund
+
+COPY server/ ./server/
+COPY --from=web /app/web/dist ./web/dist
+
+RUN mkdir -p /data \
+ && addgroup -S app && adduser -S app -G app \
+ && chown -R app:app /app /data
+
+USER app
+VOLUME ["/data"]
+EXPOSE 8080
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:8080/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+
+CMD ["node", "server/src/index.js"]

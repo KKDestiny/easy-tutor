@@ -1,0 +1,65 @@
+export const GRADES = [
+  { key: '一年级', n: 1, stage: '小学' }, { key: '二年级', n: 2, stage: '小学' },
+  { key: '三年级', n: 3, stage: '小学' }, { key: '四年级', n: 4, stage: '小学' },
+  { key: '五年级', n: 5, stage: '小学' }, { key: '六年级', n: 6, stage: '小学' },
+  { key: '初一', n: 7, stage: '初中' }, { key: '初二', n: 8, stage: '初中' }, { key: '初三', n: 9, stage: '初中' },
+  { key: '高一', n: 10, stage: '高中' }, { key: '高二', n: 11, stage: '高中' }, { key: '高三', n: 12, stage: '高中' },
+];
+
+export const SUBJECTS = [
+  { key: '语文', label: '语文', from: 1 },
+  { key: '数学', label: '数学', from: 1 },
+  { key: '英语', label: '英语', from: 3 },
+  { key: '科学', label: '科学', from: 1, to: 6 },
+  { key: '道德与法治', label: '道德与法治', from: 1, to: 9 },
+  { key: '思想政治', label: '思想政治', from: 10 },
+  { key: '历史', label: '历史', from: 7 },
+  { key: '地理', label: '地理', from: 7 },
+  { key: '生物', label: '生物', from: 7 },
+  { key: '物理', label: '物理', from: 8 },
+  { key: '化学', label: '化学', from: 9 },
+];
+
+/** 全国统一使用统编版的科目 */
+export const UNIFIED = new Set(['语文', '道德与法治', '思想政治', '历史']);
+
+/** 课外书按学段公共管理,不绑定某个孩子 */
+export const READING_BANDS = ['1-2 年级', '3-4 年级', '5-6 年级', '初中', '高中'];
+
+export function bandForGrade(grade) {
+  const g = gradeOf(grade);
+  if (!g) return READING_BANDS[0];
+  if (g.n <= 2) return '1-2 年级';
+  if (g.n <= 4) return '3-4 年级';
+  if (g.n <= 6) return '5-6 年级';
+  if (g.n <= 9) return '初中';
+  return '高中';
+}
+
+export const gradeOf = (key) => GRADES.find((g) => g.key === key) || null;
+export const applies = (subject, n) =>
+  (!subject.from || n >= subject.from) && (!subject.to || n <= subject.to);
+
+/** 某科目实际使用的版本:统编科目固定统编版,其余用学习者/库选择的版本 */
+export const editionFor = (subject, edition) => (UNIFIED.has(subject) ? '统编版' : edition || '人教版');
+
+/** 判断某教材是否属于该学习者当前可用(年级一致、册次匹配或全一册、版本匹配) */
+export function textbookVisibleTo(textbook, learner) {
+  if (!textbook || !learner) return false;
+  if (textbook.grade !== learner.grade) return false;
+  if (!['上', '下', '全'].includes(textbook.term)) return false;
+  if (textbook.term !== '全' && textbook.term !== learner.term) return false;
+  const want = editionFor(textbook.subject, learner.edition);
+  return textbook.edition === want;
+}
+
+/** 该学习者当前可用的科目列表(用于今日任务排序) */
+export function learnerSubjects(learner) {
+  const raw = learner?.subjects;
+  if (Array.isArray(raw)) return raw;
+  try { return JSON.parse(raw || '[]'); } catch { return []; }
+}
+
+export function enabledSubjects(learner) {
+  return learnerSubjects(learner).filter((s) => s.on !== false).map((s) => s.key);
+}

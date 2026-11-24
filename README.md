@@ -1,0 +1,155 @@
+# EasyTutor · 小灯学习台
+
+家庭私有化 AI 家教。孩子用平板/电脑/手机浏览器打开,按课本目录学习、提问、练习、读课外书;家长在后台管理学习者、教材、备课、问答记录与周期报告。全部数据存放在家中一台电脑上。
+
+- 前端:React + Vite(单页应用)
+- 后端:Node.js + Express
+- 数据库:**Node.js 内置 `node:sqlite`**(无第三方数据库依赖,单文件)
+- 部署:Docker 单容器,Express 同时托管前端静态文件与 API
+
+> 产品背景、需求与原型见 `docs/proposals/`(调研报告、部署方案书、产品规格书、两份可交互原型、备课能力草案)。
+
+## 目录
+
+```
+easy-tutor/
+├── server/                 Express + node:sqlite
+│   ├── src/
+│   │   ├── index.js        入口(API + 静态托管)
+│   │   ├── db.js           建表、连接、设置/事件
+│   │   ├── seed.js         静态资料(课标条目/推荐书单),不生成演示孩子
+│   │   ├── setup.js        首次初始化(管理员密码/唯一孩子/真实数学教材)
+│   │   ├── auth.js         配对码、会话、管理员密码校验
+│   │   ├── passwords.js    管理员密码 scrypt 哈希
+│   │   ├── llm.js          多供应商/多模型调用与用量记录
+│   │   ├── usage.js        AI Token 用量记录与聚合
+│   │   ├── citations.js    备课卡结构与引用校验
+│   │   ├── prep.js         备课:取料/生成/校验/缓存
+│   │   └── routes/         setup / auth / learners / learn / qa / prep / reports / parent / usage / imports
+│   └── data/               本地开发时的数据库(已忽略)
+├── web/                    React + Vite
+│   └── src/pages/          Setup / Pair / Kid / ParentLogin / Parent / Usage / ModelSettings
+├── docs/
+│   ├── DEPLOY-Windows.md   Windows 部署手册
+│   └── proposals/          调研、方案、规格书、原型、备课能力草案
+├── Dockerfile
+├── docker-compose.yml
+└── .env.example
+```
+
+## 本地开发
+
+要求 Node.js ≥ 22.5(`node:sqlite` 需 `--experimental-sqlite`)。
+
+```bash
+# 后端(8080)
+cd server
+npm install
+npm run dev            # 已带 --experimental-sqlite
+
+# 前端(5173,代理 /api 到 8080)
+cd web
+npm install
+npm run dev
+```
+
+打开 http://localhost:5173 。
+
+### 首次初始化
+
+```text
+空数据库第一次打开 → 初始化页
+1. 设置管理员密码（至少 6 位，写入本机 SQLite 的 scrypt 哈希）
+2. 建立唯一的孩子档案（称呼 / 年级 / 学期 / 教材版本）
+3. 可选：自动从国家中小学智慧教育平台下载并解析真实的人教版一年级数学上册（7 个单元）
+```
+
+初始化完成后：
+
+- 家长用刚设置的密码进入 `/parent/login`；
+- 孩子的配对码由家长在后台「概览」生成，10 分钟内有效；
+- 其他教材在「教材管理」按平台链接 / PDF 直链 / 本地上传导入。
+
+旧库升级会保持原样，继续兼容 `.env` 的 `PARENT_PASSWORD`；不会重新弹出初始化页。
+
+## Docker
+
+```bash
+cp .env.example .env      # 可选：时区；PARENT_PASSWORD 仅旧库兼容
+docker compose up -d --build
+# http://localhost:8080
+```
+
+数据持久化在 `./data/easy-tutor.db`(SQLite,WAL 模式)。
+
+## API 一览
+
+所有 `/api/*` 需要 `Authorization: Bearer <token>`(登录/配对接口除外)。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/setup/status` | 首次初始化状态与可选年级(公开) |
+| POST | `/api/setup` | 设置管理员密码 + 创建唯一孩子(仅空库一次) |
+| POST | `/api/setup/math` | 初始化时导入真实人教版一年级数学上册(家长) |
+| POST | `/api/auth/pair` | 配对码换学习者 token |
+| POST | `/api/auth/parent` | 管理员密码换 token |
+| POST | `/api/auth/switch` | 家长切换到某位学习者 |
+| GET | `/api/learners` | 学习者列表(家长) |
+| PATCH | `/api/learners/:id` | 每日使用限额（分钟/日）、科目开关(家长) |
+| POST | `/api/learners/:id/heartbeat` | 孩子端每分钟上报，累计当天使用时长 |
+| GET | `/api/learners/:id/today` | 今日任务、打卡进度、各科进度 |
+| GET | `/api/learners/:id/curriculum` | 按孩子年级/学期/版本从公共库取书 |
+| GET | `/api/library?edition=` | 课本库矩阵(年级×科目×上/下/全) |
+| GET | `/api/textbooks/:id` | 单本教材与目录 |
+| PATCH | `/api/textbooks/:id` | 修改教材名称 |
+| GET | `/api/textbooks/:id/pages` | 教材逐页文本(后台阅读器) |
+| GET | `/api/textbooks/:id/pdf` | 教材原始 PDF(阅读器内嵌,支持 `?token=` 供 iframe 使用) |
+| GET | `/api/lessons/:id` | 课时内容(按页码) |
+| POST | `/api/lessons/:id/checkin` | 课时打卡 |
+| GET/POST | `/api/learners/:id/practice`、`/attempts` | 练习队列与判分 |
+| GET/POST | `/api/learners/:id/reading`、`/api/reading/:bookId/chapter-done` | 按学段取书、按孩子记录阅读进度 |
+| POST | `/api/learners/:id/ask` | 提问(带课时上下文) |
+| GET | `/api/learners/:id/qa` | 问答记录 |
+| POST | `/api/imports/resolve-link` | 解析智慧教育平台教材页链接,返回书名与真实 PDF 地址 |
+| POST | `/api/imports/preview` | 上传文件 / PDF 直链 / 平台页面链接,解析并预览目录 |
+| POST | `/api/imports/commit` | 确认导入:教材需 grade+term+subject+edition;课外书需 band |
+| GET | `/api/reading-library?band=` | 学段公共书库 |
+| GET | `/api/recommended?band=` | 分学段推荐书单 |
+| POST | `/api/reading-library/from-recommended` | 推荐书加入学段书库(待上传) |
+| GET | `/api/reading/:bookId/chapter/:index` | 读某一章 |
+| GET | `/api/reading/:bookId` | 课外书信息与原文格式 |
+| GET | `/api/reading/:bookId/file` | 课外书原文件(PDF/TXT/EPUB/MOBI/AZW3) |
+| DELETE | `/api/textbooks/:id`、`/api/reading-library/:id` | 删除教材 / 课外书 |
+| GET | `/api/learners/:id/prep` | 备课目录与状态 |
+| GET/POST | `/api/learners/:id/prep/:lessonId`、`/generate` | 备课卡与生成 |
+| PUT | `/api/learners/:id/prep/:lessonId/note` | 家长备注 |
+| GET | `/api/learners/:id/report?period=` | 周期报告(day/week/month/term) |
+| GET/PUT | `/api/parent/models` | 多供应商/多模型配置(Key 只回掩码;留空表示不修改) |
+| POST | `/api/parent/models/test` | 单模型或整条供应商的连接测试 |
+| GET | `/api/parent/usage/overview` | AI 用量总览(可按时间/能力/供应商模型筛选) |
+| GET | `/api/parent/usage/entities` | 按孩子汇总的 AI 用量 |
+| GET | `/api/parent/usage/options` | 用量筛选用的历史供应商/模型 |
+| GET | `/api/parent/usage/daily?days=` | 近 N 天每日 Token |
+| GET | `/api/parent/usage/entity?refId=&days=` | 单个孩子的能力/模型/每日/最近调用明细 |
+| GET | `/api/parent/audit` | 审计日志 |
+| GET | `/api/health` | 健康检查 |
+
+## 当前范围与已知边界
+
+- 已实现:首次初始化与管理员密码、单孩子起步/可继续添加、配对码、教材/课时/打卡、练习与间隔复习、阅读进度、提问、备课卡生成与引用核对、周期报告、模型配置、AI 用量统计、审计日志。
+- **公共课本库**:教材按「年级 × 册次 × 科目 × 版本」存放,不属于任何孩子;矩阵页一眼看出缺口。**每格有上/下/全**:导入“全”后只显示全(上下学期都可见),导入上或下后不再显示全,二者不可并存。
+- **内容导入**:教材可在[国家中小学智慧教育平台](https://basic.smartedu.cn/tchMaterial)按「学段 → 年级 → 学科 → 版本」查找。**直接粘贴平台教材详情页链接,系统会自动解析出真实 PDF 并下载解析**(平台详情接口公开、无需登录);原有的本地文件上传与 PDF 直链方式保留。每本教材会保存**用户提供的原始链接**和**实际 PDF 地址**,在课本详情里可直接打开。
+- **阅读教材**:后台课本详情里点「阅读教材 ↗」会在**新标签页**直接打开原始 PDF;左侧目录按单元/课时跳转,右侧原生 PDF 查看器按页码定位,支持上一页/下一页、页码跳转和键盘方向键;可切换文字版,旧数据没有 PDF 时才回退到提取文本。手机端目录收进抽屉。
+- **孩子取书**:学习者只保存年级、学期、教材版本;换年级或换学期自动读库里对应的书。
+- **课外书管理**:课外书按「学段」存放在公共书库(1-2 年级 / 3-4 年级 / 5-6 年级 / 初中 / 高中),不属于某个孩子;孩子在哪个学段就自动看到对应书库。可从 21 本推荐书目加入书库,再上传家庭已有电子书;PDF、TXT/Markdown、EPUB、MOBI、AZW/AZW3 支持在新标签页直接阅读原文件,DOCX/DOC 仍按章节文本导入。阅读进度按孩子单独记录。
+- 教材保留**原始 PDF**(`data/books/`),课外书保留**原文件**(`data/reading/`),同时保存提取/章节文本;删除时同步删除文件。备份请连同整个 `data/` 目录一起备份。
+- 备课生成:未配置模型时使用**本地模板**(引用仍逐条核对);配置模型后走模型生成,引用对不上的卡保存为 `draft`。模型返回空内容、超时或 JSON 不合法时会自动回退本地模板并在界面提示,不再直接报 502。
+- **模型设置**:多供应商、每供应商多模型;支持 OpenAI Completions / Anthropic Messages / OpenAI Responses 三种 API 格式;自定义请求头、逐模型连接测试、显式设置默认模型;改动自动保存,Key 只存本机且接口只回掩码。供应商预设分「常用 / 全部」两组并带品牌图标;OpenCode 系预设默认带 `x-opencode-session=${session_id}` 请求头。
+- **AI 用量**:问答、备课等所有实际模型调用按一条记录写入 `ai_usage_events`(输入/输出 Token、供应商/模型、耗时、成功/失败);提供近一年热力图、7/30/90 天与全部范围、能力/供应商模型筛选、按模型与按孩子汇总,以及单个孩子的能力拆分/每日柱状/最近调用明细。以厂商响应里的 `usage` 为准,没有返回 usage 的调用不记录,连接测试不计入。
+- 未实现:从教育部平台**批量自动抓取**教材(需要账号与授权,系统只支持你提供的合法链接)、扫描图片 OCR、语音/拍照提问、报告导出 PDF、多设备凭证吊销界面。这些在 `docs/proposals/小灯学习台-产品规格书.html` 中有条目,标为后续发布。
+- 推荐书单是 21 本常用书目,不是官方 300 种全量;完整目录可按同一格式扩充 `server/seed/recommended.json`。
+- 新库不包含演示教材/题库/备课卡;首次初始化只创建一个孩子,并可选导入真实的一年级数学上册。其他内容由家长按需导入。
+
+## 部署
+
+见 [docs/DEPLOY-Windows.md](docs/DEPLOY-Windows.md)。

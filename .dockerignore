@@ -1,0 +1,10 @@
+**/node_modules
+**/dist
+server/data
+data
+.git
+.gitignore
+.env
+docs/proposals
+*.log
+.DS_Store

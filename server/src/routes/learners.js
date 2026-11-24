@@ -1,0 +1,245 @@
+import { Router } from 'express';
+import { db, logEvent, nowIso, uid } from '../db.js';
+import { auth, canAccessLearner, issuePairCode, requireParent } from '../auth.js';
+import {
+  GRADES, SUBJECTS, applies, editionFor, enabledSubjects, learnerSubjects, textbookVisibleTo,
+} from '../subjects.js';
+import { readingBooksForLearner } from '../reading.js';
+
+const r = Router();
+r.use(auth);
+
+const parse = (l) => {
+  if (!l) return null;
+  return {
+    id: l.id, name: l.name, initial: l.initial, grade: l.grade, term: l.term,
+    edition: l.edition, dailyLimit: l.daily_limit, usedMinutes: l.used_minutes,
+    hours: JSON.parse(l.hours || '[]'), flags: JSON.parse(l.flags || '{}'),
+    subjects: JSON.parse(l.subjects || '[]'),
+  };
+};
+
+/** 该学习者当前可用的教材(年级一致、册次匹配或全一册、版本匹配、科目开启) */
+function textbooksFor(learner, { onlyEnabled = true } = {}) {
+  const rows = db.prepare(
+    'SELECT * FROM textbooks WHERE grade = ? ORDER BY subject, term',
+  ).all(learner.grade);
+  const enabled = new Set(enabledSubjects(learner));
+  const order = learnerSubjects(learner).map((s) => s.key);
+  const rank = (subject) => {
+    const i = order.indexOf(subject);
+    return i < 0 ? 99 : i;
+  };
+  return rows
+    .filter((t) => (onlyEnabled ? enabled.has(t.subject) : true))
+    .filter((t) => textbookVisibleTo(t, learner))
+    .sort((a, b) => rank(a.subject) - rank(b.subject) || a.term.localeCompare(b.term));
+}
+
+r.get('/', requireParent, (req, res) => {
+  const rows = db.prepare('SELECT * FROM learners ORDER BY created_at').all();
+  res.json(rows.map(parse));
+});
+
+r.post('/', requireParent, (req, res) => {
+  const { name, grade, dailyLimit = 30 } = req.body || {};
+  if (!name || !grade) return res.status(400).json({ error: 'name_and_grade_required' });
+  const term = req.body?.term === '下' || req.body?.term === '下学期' ? '下' : '上';
+  const edition = String(req.body?.edition || '人教版').trim().slice(0, 20) || '人教版';
+  const id = 'l' + uid().slice(0, 8);
+  db.prepare(
+    `INSERT INTO learners(id,name,initial,grade,term,edition,daily_limit,used_minutes,hours,flags,subjects,created_at)
+     VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+  ).run(
+    id, String(name), String(name).slice(0, 1), String(grade), term, edition,
+    Number(dailyLimit) || 30, 0, JSON.stringify(['16:30', '21:00']),
+    JSON.stringify({ search: false, approve: true, hours: true, im: false }),
+    JSON.stringify([
+      { key: '语文', label: '语文', icon: '', on: true },
+      { key: '数学', label: '数学', icon: '', on: true },
+    ]),
+    nowIso(),
+  );
+  logEvent({ learnerId: id, actor: 'parent', type: 'learner.create', payload: { name, grade, term, edition } });
+  res.status(201).json(parse(db.prepare('SELECT * FROM learners WHERE id = ?').get(id)));
+});
+
+r.get('/:id', (req, res) => {
+  if (!canAccessLearner(req, req.params.id)) return res.status(403).json({ error: 'forbidden' });
+  const learner = db.prepare('SELECT * FROM learners WHERE id = ?').get(req.params.id);
+  if (!learner) return res.status(404).json({ error: 'not_found' });
+  res.json(parse(learner));
+});
+
+/** 孩子端每分钟心跳:按分钟累计当天使用时长,跨天自动归零。 */
+r.post('/:id/heartbeat', (req, res) => {
+  if (!canAccessLearner(req, req.params.id)) return res.status(403).json({ error: 'forbidden' });
+  const learner = db.prepare('SELECT * FROM learners WHERE id = ?').get(req.params.id);
+  if (!learner) return res.status(404).json({ error: 'not_found' });
+  const d = new Date();
+  const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const base = learner.used_date === day ? Number(learner.used_minutes) || 0 : 0;
+  const used = Math.min(24 * 60, base + 1);
+  db.prepare('UPDATE learners SET used_minutes=?, used_date=? WHERE id=?').run(used, day, learner.id);
+  const limit = Number(learner.daily_limit) || 30;
+  res.json({
+    usedMinutes: used,
+    dailyLimit: limit,
+    remaining: Math.max(0, limit - used),
+    blocked: used >= limit,
+  });
+});
+
+r.patch('/:id', requireParent, (req, res) => {
+  const cur = db.prepare('SELECT * FROM learners WHERE id = ?').get(req.params.id);
+  if (!cur) return res.status(404).json({ error: 'not_found' });
+  const { dailyLimit, hours, flags, subjects, term, edition, grade } = req.body || {};
+  if (term && !['上', '下'].includes(term)) return res.status(400).json({ error: 'bad_term' });
+  if (grade && !GRADES.some((g) => g.key === grade)) return res.status(400).json({ error: 'bad_grade' });
+  db.prepare(
+    'UPDATE learners SET daily_limit=?, hours=?, flags=?, subjects=?, term=?, edition=?, grade=? WHERE id=?',
+  ).run(
+    dailyLimit != null ? Number(dailyLimit) : cur.daily_limit,
+    hours ? JSON.stringify(hours) : cur.hours,
+    flags ? JSON.stringify(flags) : cur.flags,
+    subjects ? JSON.stringify(subjects) : cur.subjects,
+    term || cur.term,
+    edition || cur.edition,
+    grade || cur.grade,
+    req.params.id,
+  );
+  logEvent({ learnerId: req.params.id, actor: 'parent', type: 'learner.update', payload: req.body });
+  res.json(parse(db.prepare('SELECT * FROM learners WHERE id = ?').get(req.params.id)));
+});
+
+r.get('/:id/curriculum', (req, res) => {
+  if (!canAccessLearner(req, req.params.id)) return res.status(403).json({ error: 'forbidden' });
+  const learner = db.prepare('SELECT * FROM learners WHERE id = ?').get(req.params.id);
+  if (!learner) return res.status(404).json({ error: 'not_found' });
+
+  const out = textbooksFor(learner).map((t) => {
+    const lessons = db.prepare(
+      `SELECT l.*, p.status AS progress FROM lessons l
+         LEFT JOIN progress p ON p.lesson_id = l.id AND p.learner_id = ?
+        WHERE l.textbook_id = ? ORDER BY l.seq`,
+    ).all(learner.id, t.id);
+    const done = lessons.filter((l) => l.progress === 'done').length;
+    return {
+      id: t.id, subject: t.subject, title: t.title, version: t.version,
+      grade: t.grade, term: t.term, edition: t.edition,
+      totalLessons: t.total_lessons,
+      doneLessons: done,
+      units: JSON.parse(t.toc).map((u) => u.u),
+      lessons: lessons.map((l) => ({
+        id: l.id, unit: l.unit, no: l.no, title: l.title,
+        pageFrom: l.page_from, pageTo: l.page_to, seq: l.seq,
+        done: l.progress === 'done',
+      })),
+    };
+  });
+  res.json(out);
+});
+
+r.get('/:id/today', (req, res) => {
+  if (!canAccessLearner(req, req.params.id)) return res.status(403).json({ error: 'forbidden' });
+  const learner = parse(db.prepare('SELECT * FROM learners WHERE id = ?').get(req.params.id));
+  if (!learner) return res.status(404).json({ error: 'not_found' });
+  const today = new Date().toISOString().slice(0, 10);
+  const doneToday = (type) => Boolean(db.prepare(
+    "SELECT 1 FROM events WHERE learner_id=? AND type=? AND created_at LIKE ? LIMIT 1",
+  ).get(req.params.id, type, `${today}%`));
+
+  const doneLessonEvent = db.prepare(
+    "SELECT payload FROM events WHERE learner_id=? AND type='lesson.checkin' AND created_at LIKE ? ORDER BY created_at DESC LIMIT 1",
+  ).get(req.params.id, `${today}%`);
+  const doneLessonId = doneLessonEvent ? JSON.parse(doneLessonEvent.payload || '{}').lessonId : null;
+
+  function firstUnfinishedInTextbook(textbookId) {
+    return db.prepare(
+      `SELECT l.*, t.title AS book_title, t.subject, t.term AS book_term
+         FROM lessons l JOIN textbooks t ON t.id = l.textbook_id
+        WHERE t.id = ?
+          AND NOT EXISTS (SELECT 1 FROM progress p WHERE p.lesson_id = l.id AND p.learner_id = ?)
+        ORDER BY l.seq LIMIT 1`,
+    ).get(textbookId, req.params.id);
+  }
+
+  let nextLesson = null;
+  if (doneLessonId) {
+    nextLesson = db.prepare(
+      `SELECT l.*, t.title AS book_title, t.subject, t.term AS book_term
+         FROM lessons l JOIN textbooks t ON t.id = l.textbook_id WHERE l.id = ?`,
+    ).get(doneLessonId);
+  } else {
+    for (const t of textbooksFor(learner)) {
+      const l = firstUnfinishedInTextbook(t.id);
+      if (l) { nextLesson = l; break; }
+    }
+  }
+
+  const due = db.prepare(
+    "SELECT COUNT(*) AS c FROM questions WHERE learner_id = ? AND (due_at IS NULL OR due_at <= ?)",
+  ).get(req.params.id, nowIso()).c;
+
+  const doneReadEvent = db.prepare(
+    "SELECT payload FROM events WHERE learner_id=? AND type='reading.chapter' AND created_at LIKE ? ORDER BY created_at DESC LIMIT 1",
+  ).get(req.params.id, `${today}%`);
+  const doneRead = doneReadEvent ? JSON.parse(doneReadEvent.payload || '{}') : null;
+  const bandBooks = readingBooksForLearner(req.params.id);
+  const book = (doneRead && bandBooks.find((b) => b.id === doneRead.bookId))
+    || bandBooks.find((b) => b.status === 'ready' && (Number(b.progress_chapter) || 0) < (Number(b.total) || 0))
+    || null;
+
+  const tasks = [];
+  if (nextLesson) {
+    tasks.push({
+      type: 'book', done: doneToday('lesson.checkin'),
+      title: `${nextLesson.subject} · ${nextLesson.title}`,
+      sub: `${nextLesson.book_title} · ${nextLesson.page_from}-${nextLesson.page_to} · 约 ${learner.grade.includes('一') ? 12 : 25} 分钟`,
+      lessonId: nextLesson.id, view: 'book',
+    });
+  }
+  const practiceDone = doneToday('practice.completed');
+  if (due > 0 || practiceDone) {
+    tasks.push({
+      type: 'practice', done: practiceDone,
+      title: practiceDone && due === 0 ? '复习打卡(已完成)' : `复习打卡 ${due} 题`,
+      sub: '间隔复习自动排期 · 答错的题会更早再来', view: 'practice',
+    });
+  }
+  const readingDone = doneToday('reading.chapter');
+  const readCount = Number(book?.progress_chapter) || 0;
+  const readTotal = Number(book?.total) || 0;
+  if (book && (readCount < readTotal || readingDone)) {
+    const chap = readingDone ? (doneRead?.chapter || readCount) : readCount + 1;
+    tasks.push({
+      type: 'reading', done: readingDone,
+      title: `课外阅读 ${learner.grade.includes('一') ? 10 : 20} 分钟`,
+      sub: `${book.title} 第 ${chap} 章 · ${book.mode}`,
+      bookId: book.id, view: 'shelf',
+    });
+  }
+
+  const done = tasks.filter((t) => t.done).length;
+  res.json({
+    learner,
+    tasks,
+    banner: { done, total: tasks.length, allDone: tasks.length > 0 && done === tasks.length },
+    progress: textbooksFor(learner).map((t) => {
+      const done = db.prepare(
+        'SELECT COUNT(*) AS c FROM progress WHERE learner_id=? AND lesson_id IN (SELECT id FROM lessons WHERE textbook_id=?)',
+      ).get(learner.id, t.id).c;
+      return { subject: t.subject, term: t.term, done, total: t.total_lessons };
+    }),
+  });
+});
+
+r.post('/:id/pair-code', requireParent, (req, res) => {
+  const learner = db.prepare('SELECT id FROM learners WHERE id = ?').get(req.params.id);
+  if (!learner) return res.status(404).json({ error: 'not_found' });
+  const out = issuePairCode(req.params.id, 10);
+  logEvent({ learnerId: req.params.id, actor: 'parent', type: 'pair.issue', payload: { expires: out.expires } });
+  res.json(out);
+});
+
+export default r;

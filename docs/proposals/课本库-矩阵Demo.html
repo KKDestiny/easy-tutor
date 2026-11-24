@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-zcode-design data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>课本库 · 年级 × 科目 × 版本(设计 Demo)</title>
+<style>
+:root{
+  --paper:#f5f6f0; --card:#fff; --ink:#1f2a37; --ink2:#5c6672;
+  --rule:#dde0d3; --pen:#2b5ca8; --pen-deep:#1f3f72; --pen-tint:#edf1f8;
+  --ok:#33705a; --ok-tint:#ebf3ee; --warn:#96731a; --warn-tint:#f9f4e4;
+  --mark:#bf4030; --mark-tint:#fbefea; --grid:rgba(43,92,168,.05); --code:#efefe7;
+  --serif:"Noto Serif SC","Songti SC",STSong,SimSun,serif;
+  --sans:"PingFang SC","Hiragino Sans GB","Noto Sans SC","Microsoft YaHei",system-ui,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+html[data-theme="dark"]{
+  --paper:#12161c; --card:#1a2029; --ink:#e3e8f0; --ink2:#94a1b2;
+  --rule:#2a3441; --pen:#6e9cdd; --pen-deep:#9cbef0; --pen-tint:#1c2736;
+  --ok:#57a385; --ok-tint:#152620; --warn:#c79b3a; --warn-tint:#292213;
+  --mark:#e26852; --mark-tint:#2c1e1b; --grid:rgba(110,156,221,.06); --code:#10151b;
+  color-scheme:dark;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:14.5px;line-height:1.7}
+button,input,select{font-family:inherit;font-size:inherit;color:inherit}
+button{cursor:pointer}
+a{color:var(--pen-deep)}
+.wrap{max-width:1280px;margin:0 auto;padding:0 18px 60px}
+
+/* 顶部 */
+.cover{border-bottom:1px solid var(--rule);background:
+  repeating-linear-gradient(0deg,transparent 0 27px,var(--grid) 27px 28px),
+  repeating-linear-gradient(90deg,transparent 0 27px,var(--grid) 27px 28px),var(--card)}
+.cover-inner{max-width:1280px;margin:0 auto;padding:30px 18px 22px}
+.tag{display:inline-block;font-family:var(--serif);font-size:.78rem;letter-spacing:.3em;color:var(--pen-deep);border:1px solid var(--pen);padding:1px 12px 1px 15px;border-radius:2px}
+h1{font-family:var(--serif);font-size:clamp(1.5rem,3vw,2rem);margin:.45em 0 .1em}
+.sub{color:var(--ink2);margin:0 0 14px;font-size:.92rem}
+.rulebox{background:var(--pen-tint);border-left:4px solid var(--pen);border-radius:0 8px 8px 0;padding:10px 14px;font-size:.88rem}
+.rulebox b{color:var(--pen-deep)}
+
+/* 工具条 */
+.toolbar{position:sticky;top:0;z-index:30;background:var(--paper);border-bottom:1px solid var(--rule);padding:10px 0 8px;margin-bottom:12px}
+.trow{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.trow+.trow{margin-top:8px}
+.tlabel{font-size:.76rem;color:var(--ink2);margin-right:2px}
+.seg{display:flex;border:1.5px solid var(--rule);border-radius:10px;overflow:hidden;background:var(--card)}
+.seg button{border:none;background:none;padding:7px 14px;font-size:.86rem;color:var(--ink2);border-right:1px solid var(--rule)}
+.seg button:last-child{border-right:none}
+.seg button.on{background:var(--pen);color:#fff;font-weight:700}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chips button{border:1.5px solid var(--rule);background:var(--card);border-radius:16px;padding:4px 12px;font-size:.8rem;color:var(--ink2)}
+.chips button.on{border-color:var(--pen);background:var(--pen-tint);color:var(--pen-deep);font-weight:700}
+.spacer{flex:1}
+.stat{font-size:.8rem;color:var(--ink2)}
+.stat b{color:var(--pen-deep);font-family:var(--serif);font-size:1rem}
+.covbar{width:120px;height:7px;border-radius:5px;background:var(--pen-tint);overflow:hidden}
+.covbar i{display:block;height:100%;background:var(--ok)}
+.btn{border:none;border-radius:9px;padding:7px 14px;font-size:.84rem;font-weight:700}
+.btn.pri{background:var(--pen);color:#fff}
+.btn.ok{background:var(--ok);color:#fff}
+.btn.ghost{background:transparent;border:1.5px solid var(--rule);color:var(--ink2)}
+.btn.ghost:hover{border-color:var(--pen);color:var(--pen-deep)}
+.btn.mini{padding:4px 10px;font-size:.76rem;border-radius:7px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.legend{display:flex;gap:12px;font-size:.74rem;color:var(--ink2);flex-wrap:wrap}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:4px;vertical-align:middle}
+
+/* 主区 */
+.main{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:16px;align-items:start}
+@media(max-width:1080px){.main{grid-template-columns:1fr}}
+.matrix-wrap{background:var(--card);border:1px solid var(--rule);border-radius:12px;overflow:auto;max-height:calc(100vh - 210px)}
+@media(max-width:1080px){.matrix-wrap{max-height:none}}
+table.mx{border-collapse:separate;border-spacing:0;width:100%;font-size:.78rem}
+.mx th,.mx td{border-bottom:1px solid var(--rule);border-right:1px solid var(--rule);padding:0}
+.mx thead th{position:sticky;top:0;z-index:5;background:var(--pen-tint);color:var(--pen-deep);font-weight:700;padding:8px 6px;white-space:nowrap;font-size:.76rem}
+.mx thead th.grade-h{left:0;z-index:6;background:var(--pen-tint);width:96px}
+.mx tbody th{position:sticky;left:0;z-index:4;background:var(--card);text-align:left;padding:7px 8px;white-space:nowrap;font-weight:600;font-size:.8rem}
+.mx tbody th small{display:block;color:var(--ink2);font-weight:400;font-size:.68rem}
+.mx tr.stage-start td,.mx tr.stage-start th{border-top:2px solid var(--pen)}
+.cell{display:block;width:100%;min-height:46px;border:none;background:transparent;text-align:left;padding:5px 6px;font-size:.72rem;line-height:1.45;color:var(--ink2)}
+.cell:hover{background:var(--pen-tint)}
+.cell .s1{display:block;font-weight:700;font-size:.74rem}
+.cell .s2{display:block;color:var(--ink2);font-size:.68rem}
+.cell.ok{background:var(--ok-tint)}
+.cell.ok .s1{color:var(--ok)}
+.cell.pending{background:var(--warn-tint)}
+.cell.pending .s1{color:var(--warn)}
+.cell.missing .s1{color:var(--ink2);font-weight:400}
+.cell.unified{box-shadow:inset 3px 0 0 var(--pen)}
+.cell.sel{outline:2px solid var(--pen);outline-offset:-2px;background:var(--pen-tint)!important}
+.cell.na{opacity:.28;cursor:not-allowed}
+.cell.sel-na{outline:2px dashed var(--pen);outline-offset:-2px}
+.mx td.col-unified{background:rgba(43,92,168,.035)}
+.cellwrap{padding:3px 4px}
+.slot{display:flex;width:100%;justify-content:space-between;align-items:center;gap:6px;border:none;background:transparent;border-radius:5px;padding:3px 5px;font-size:.7rem;line-height:1.5;color:var(--ink2)}
+.slot:hover{background:var(--pen-tint)}
+.slot .tm{font-family:var(--mono);font-weight:700;font-size:.66rem;width:14px;flex:none;text-align:center;border-radius:3px;background:var(--code)}
+.slot .st{flex:1;text-align:right;white-space:nowrap}
+.slot.ok{background:var(--ok-tint)}
+.slot.ok .tm{color:var(--ok);background:transparent}
+.slot.ok .st{color:var(--ok);font-weight:600}
+.slot.pending{background:var(--warn-tint)}
+.slot.pending .tm{color:var(--warn);background:transparent}
+.slot.pending .st{color:var(--warn)}
+.slot.missing .st{color:var(--ink2);opacity:.7}
+.slot.sel{outline:2px solid var(--pen);outline-offset:-1px}
+.slot.dim{opacity:.18}
+.msubj-block{background:var(--paper);border:1.5px solid var(--rule);border-radius:9px;padding:5px 7px}
+.msubj-block .nm{font-size:.78rem;font-weight:600;margin-bottom:3px}
+.msubj-block .two{display:flex;gap:4px}
+.msubj-block .two button{flex:1;border:1px solid var(--rule);background:var(--card);border-radius:6px;padding:2px 4px;font-size:.7rem;color:var(--ink2)}
+.msubj-block .two button.ok{background:var(--ok-tint);border-color:transparent;color:var(--ok)}
+.msubj-block .two button.pending{background:var(--warn-tint);border-color:transparent;color:var(--warn)}
+.msubj-block .two button.sel{outline:2px solid var(--pen);outline-offset:-1px}
+.mx-mobile{display:none}
+@media(max-width:760px){.matrix-wrap{display:none}.mx-mobile{display:block}}
+.mgrade{background:var(--card);border:1px solid var(--rule);border-radius:12px;padding:11px 13px;margin-bottom:10px}
+.mgrade h4{font-family:var(--serif);font-size:.95rem;margin:0 0 8px;display:flex;align-items:center;gap:8px}
+.mgrade h4 small{font-weight:400;color:var(--ink2);font-size:.72rem}
+.msubj{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
+.msubj button{border:1.5px solid var(--rule);background:var(--paper);border-radius:9px;padding:7px 9px;text-align:left;font-size:.8rem;color:var(--ink2);display:flex;justify-content:space-between;gap:6px;align-items:center}
+.msubj button.ok{background:var(--ok-tint);border-color:transparent;color:var(--ok)}
+.msubj button.pending{background:var(--warn-tint);border-color:transparent;color:var(--warn)}
+.msubj button.sel{outline:2px solid var(--pen);outline-offset:-2px}
+.msubj button .t{font-weight:600}
+.msubj button .s{font-size:.68rem}
+html[data-theme="dark"] .mx td.col-unified{background:rgba(110,156,221,.05)}
+.unibadge{display:inline-block;font-size:.6rem;line-height:1.4;padding:0 4px;border:1px solid var(--pen);color:var(--pen-deep);border-radius:3px;margin-left:3px;vertical-align:1px}
+
+/* 右侧详情 */
+.side{position:sticky;top:150px;display:flex;flex-direction:column;gap:10px}
+@media(max-width:1080px){.side{position:static}}
+.card{background:var(--card);border:1px solid var(--rule);border-radius:12px;padding:13px 15px}
+.card h3{font-family:var(--serif);font-size:.96rem;margin:0 0 8px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.kv{display:flex;gap:8px;font-size:.8rem;padding:4px 0;border-top:1px dashed var(--rule)}
+.kv:first-of-type{border-top:none}
+.kv .k{width:60px;flex:none;color:var(--ink2)}
+.kv .v{flex:1}
+.pill{display:inline-block;font-size:.68rem;border-radius:10px;padding:1px 8px;font-weight:600}
+.pill.ok{background:var(--ok-tint);color:var(--ok)}
+.pill.warn{background:var(--warn-tint);color:var(--warn)}
+.pill.pen{background:var(--pen-tint);color:var(--pen-deep)}
+.pill.mark{background:var(--mark-tint);color:var(--mark)}
+.toc{border:1px solid var(--rule);border-radius:8px;padding:6px 8px;max-height:180px;overflow:auto;background:var(--paper)}
+.toc .u{font-weight:700;font-size:.8rem;padding:4px 0}
+.toc .l{display:flex;justify-content:space-between;gap:6px;font-size:.76rem;color:var(--ink2);padding:2px 0 2px 10px}
+.sourcebox{border:1px solid var(--rule);background:var(--card);border-radius:9px;padding:9px 11px;margin-top:9px;font-size:.8rem}
+.sourcebox b{display:block;font-family:var(--serif);margin-bottom:3px}
+.sourcebox a{display:inline-block;margin-bottom:4px;font-weight:600}
+.drop{border:2px dashed var(--pen);border-radius:10px;background:var(--pen-tint);padding:16px 12px;text-align:center;font-size:.82rem;color:var(--pen-deep)}
+.drop b{display:block;font-size:1.3rem;margin-bottom:2px}
+.input{width:100%;border:1.5px solid var(--rule);background:var(--paper);border-radius:8px;padding:7px 10px;font-size:.82rem;margin-top:8px}
+.acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.note{font-size:.74rem;color:var(--ink2)}
+.progress{height:6px;border-radius:4px;background:var(--pen-tint);overflow:hidden;margin-top:8px}
+.progress i{display:block;height:100%;background:var(--pen);width:0;transition:width .3s}
+
+/* 孩子视角 */
+.kids{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}
+@media(max-width:820px){.kids{grid-template-columns:1fr}}
+.kidcard{background:var(--card);border:1px solid var(--rule);border-radius:12px;padding:12px 14px}
+.kidcard .kh{display:flex;align-items:center;gap:9px;margin-bottom:8px}
+.ava{width:32px;height:32px;border-radius:50%;background:var(--ok);color:#fff;display:grid;place-items:center;font-weight:700;font-size:.82rem}
+.kidcard .kh b{font-family:var(--serif)}
+.avail{display:flex;justify-content:space-between;gap:8px;font-size:.8rem;padding:5px 0;border-top:1px dashed var(--rule)}
+.avail:first-of-type{border-top:none}
+.avail .src{color:var(--ink2);font-size:.72rem}
+
+/* 说明 */
+.why{margin-top:22px;background:var(--card);border:1px solid var(--rule);border-radius:12px;padding:16px 18px}
+.why h2{font-family:var(--serif);font-size:1.05rem;margin:0 0 8px}
+.why ul{margin:6px 0;padding-left:1.2em}
+.why li{margin:4px 0;font-size:.88rem}
+.why code{font-family:var(--mono);font-size:.82em;background:var(--code);border:1px solid var(--rule);border-radius:3px;padding:0 4px}
+.model{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}
+@media(max-width:820px){.model{grid-template-columns:1fr}}
+.model pre{margin:0;background:var(--code);border:1px solid var(--rule);border-radius:8px;padding:10px;font-size:.74rem;overflow:auto;line-height:1.6}
+
+/* 弹窗/提示 */
+.mask{position:fixed;inset:0;background:rgba(8,12,18,.5);display:none;place-items:center;z-index:80;padding:16px}
+.mask.on{display:grid}
+.modal{width:min(620px,96vw);max-height:86vh;overflow:auto;background:var(--card);border:1px solid var(--rule);border-radius:14px;padding:16px 18px}
+.modal h3{font-family:var(--serif);margin:0 0 4px;font-size:1rem}
+.mrow{display:flex;align-items:center;gap:8px;font-size:.84rem;padding:6px 0;border-top:1px dashed var(--rule)}
+.mrow:first-of-type{border-top:none}
+.toast{position:fixed;right:14px;bottom:16px;z-index:100;display:flex;flex-direction:column;gap:8px}
+.toast div{background:var(--ink);color:var(--paper);padding:8px 13px;border-radius:9px;font-size:.8rem;max-width:320px}
+html[data-theme="dark"] .toast div{background:#2e3a48;color:#e3e8f0}
+.themebtn{position:fixed;top:12px;right:14px;z-index:70;width:36px;height:36px;border-radius:50%;border:1.5px solid var(--rule);background:var(--card);font-size:.95rem}
+</style>
+</head>
+<body>
+<button class="themebtn" id="themeBtn" title="切换明暗">☾</button>
+
+<header class="cover">
+  <div class="cover-inner">
+    <span class="tag">设计 Demo</span>
+    <h1>课本库 · 年级 × 科目 × 版本</h1>
+    <p class="sub">课本是公共资源库,不属于任何孩子;孩子只按"年级 + 学期 + 版本"从库里取书。点任意格子查看已导入的课本与目录。</p>
+    <div class="rulebox"><b>这次要改的核心</b> — 导入时选的是「年级 / 科目 / 版本 / 学期」;学习者只保存自己的年级与所用版本。换年级时自动换书,不需要为每个孩子重复导入同一本课本。</div>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="toolbar">
+    <div class="trow">
+      <span class="tlabel">版本</span>
+      <div class="seg" id="versionSeg"></div>
+      <span class="pill pen" style="margin-left:8px">每格含上 / 下两册</span>
+      <div class="spacer"></div>
+      <span class="stat">覆盖 <b id="covText">0/0</b></span>
+      <div class="covbar"><i id="covBar"></i></div>
+    </div>
+    <div class="trow">
+      <span class="tlabel">筛选</span>
+      <div class="chips" id="filterChips">
+        <button data-f="all" class="on">全部</button>
+        <button data-f="ok">已导入</button>
+        <button data-f="missing">未导入</button>
+        <button data-f="pending">处理中</button>
+      </div>
+      <div class="spacer"></div>
+      <div class="legend">
+        <span><i style="background:var(--ok)"></i>已导入</span>
+        <span><i style="background:var(--warn)"></i>处理中</span>
+        <span><i style="background:var(--rule)"></i>未导入</span>
+        <span><i style="background:var(--pen)"></i>统编科目</span>
+      </div>
+      <button class="btn pri mini" id="batchBtn">批量补齐本学段</button>
+    </div>
+  </div>
+
+  <div class="main">
+    <div class="matrix-wrap">
+      <table class="mx" id="mx"></table>
+    </div>
+    <div class="mx-mobile" id="mxMobile"></div>
+
+    <aside class="side">
+      <div class="card" id="detail">
+        <h3>课本详情</h3>
+        <p class="note">点左侧任意格子查看或导入。</p>
+      </div>
+      <div class="card">
+        <h3>这个库怎么用</h3>
+        <div class="note">
+          ① 家长按「版本 / 年级 / 科目 / 学期」导入一次;<br />
+          ② 多个孩子共用同一本课本,互不影响进度;<br />
+          ③ 孩子升级年级时,自动读新年级的书;<br />
+          ④ 语文 / 道德与法治 / 历史 全国统一使用统编版,切换版本不影响这三科。
+        </div>
+        <div style="margin-top:10px;padding-top:8px;border-top:1px dashed var(--rule)">
+          <div class="note" style="margin-bottom:4px">官方教材来源</div>
+          <a class="btn ghost mini" href="https://basic.smartedu.cn/tchMaterial" target="_blank" rel="noopener">国家中小学智慧教育平台 ↗</a>
+          <p class="note" style="margin:6px 0 0">仅供家庭学习,请勿上传或分发到公网。</p>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <div class="kids" id="kids"></div>
+
+  <section class="why">
+    <h2>为什么这样改(数据模型)</h2>
+    <ul>
+      <li><b>课本去孩子化</b>:主键是 <code>年级 + 学期 + 科目 + 版本</code>,一本书只存一份;孩子的进度单独一张表,按「孩子 + 课时」记。</li>
+      <li><b>学习者只记两个字段</b>:<code>grade</code>(当前年级)与 <code>edition</code>(数学/英语等分科版本);统编科目忽略 edition。</li>
+      <li><b>换年级 = 换书架</b>:孩子从一年级升二年级,系统按新年级查库;旧年级的书仍在库中,老二还能用。</li>
+      <li><b>导入页 = 矩阵</b>:一眼看出哪个年级哪科缺书,支持批量补齐;点格子看目录、替换、删除,不影响孩子的进度记录。</li>
+    </ul>
+    <div class="model">
+      <pre>textbooks(
+  id,
+  grade,        -- 一年级..高三
+  term,         -- 上 / 下
+  subject,      -- 语文 / 数学 / 英语…
+  edition,      -- 人教版 / 统编版 / 北师大版…
+  title, pages, toc,
+  status,       -- ready / pending / missing
+  imported_at
+)
+
+learner_books(   -- 孩子与书的"进度"关系
+  learner_id,
+  textbook_id,
+  lesson_id,
+  status, stars,
+  updated_at
+)
+
+learners(
+  id, name,
+  grade,        -- 当前年级
+  edition,      -- 默认版本(统编科目忽略)
+  term
+)</pre>
+      <pre>取书逻辑(伪代码)
+
+function booksFor(learner) {
+  return TEXTBOOKS.filter(b =>
+    b.grade === learner.grade &&
+    b.term  === learner.term &&
+    b.subject 属于该学段开设科目 &&
+    b.edition === (
+      统编科目(b.subject)
+        ? '统编版'
+        : learner.edition
+    )
+  ).map(b => ({
+    ...b,
+    progress: learnerBooks(learner, b)
+  }))
+}</pre>
+    </div>
+  </section>
+</div>
+
+<div class="mask" id="mask"><div class="modal" id="modal"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const toastBox = $('#toast');
+  const toast = (msg) => {
+    const d = document.createElement('div');
+    d.textContent = msg;
+    toastBox.appendChild(d);
+    setTimeout(() => { d.style.opacity = '0'; d.style.transition = 'opacity .3s'; setTimeout(() => d.remove(), 320); }, 2600);
+  };
+
+  /* ---------- 基础数据 ---------- */
+  const VERSIONS = ['人教版', '统编版', '北师大版', '苏教版'];
+  const GRADES = [
+    { key: '一年级', n: 1, stage: '小学' }, { key: '二年级', n: 2, stage: '小学' },
+    { key: '三年级', n: 3, stage: '小学' }, { key: '四年级', n: 4, stage: '小学' },
+    { key: '五年级', n: 5, stage: '小学' }, { key: '六年级', n: 6, stage: '小学' },
+    { key: '初一', n: 7, stage: '初中' }, { key: '初二', n: 8, stage: '初中' }, { key: '初三', n: 9, stage: '初中' },
+    { key: '高一', n: 10, stage: '高中' }, { key: '高二', n: 11, stage: '高中' }, { key: '高三', n: 12, stage: '高中' }
+  ];
+  const SUBJECTS = [
+    { key: '语文', always: true }, { key: '数学', always: true }, { key: '英语', from: 3 },
+    { key: '科学', from: 1, to: 6 }, { key: '道德与法治', from: 1, to: 9 },
+    { key: '思想政治', from: 10 }, { key: '历史', from: 7 }, { key: '地理', from: 7 },
+    { key: '生物', from: 7 }, { key: '物理', from: 8 }, { key: '化学', from: 9 }
+  ];
+  const UNIFIED = new Set(['语文', '道德与法治', '思想政治', '历史']);
+  const applies = (subj, n) => (!subj.from || n >= subj.from) && (!subj.to || n <= subj.to);
+  // 各版本实际发行的科目;统编科目不受版本影响
+  const VERSION_SUBJECTS = {
+    '人教版': null,
+    '统编版': new Set(['语文', '道德与法治', '思想政治', '历史']),
+    '北师大版': new Set(['数学']),
+    '苏教版': new Set(['数学', '科学'])
+  };
+  const offered = (subject) => {
+    if (UNIFIED.has(subject)) return true;
+    const set = VERSION_SUBJECTS[state.version];
+    return !set || set.has(subject);
+  };
+
+  /* 示例书库:key = edition|subject|grade|term */
+  const LIB = {};
+  const add = (edition, subject, grade, term, info = {}) => {
+    const ed = UNIFIED.has(subject) ? '统编版' : edition;
+    const unitNames = info.units || ['第一单元', '第二单元', '第三单元'];
+    LIB[`${ed}|${subject}|${grade}|${term}`] = {
+      edition: ed, subject, grade, term,
+      pages: info.pages || 120,
+      units: unitNames,
+      unitDetail: unitNames.map((u, i) => ({
+        u: `${i + 1} ${u}`,
+        ls: [
+          { no: '1', t: `${subject}第${i + 1}单元第1课`, p: `P${i * 12 + 1}-${i * 12 + 6}` },
+          { no: '2', t: `${subject}第${i + 1}单元第2课`, p: `P${i * 12 + 7}-${i * 12 + 12}` }
+        ]
+      })),
+      lessons: info.lessons || 36,
+      source: info.source || '家长上传',
+      updated: info.updated || '2026-11-20',
+      status: info.status || 'ok'
+    };
+  };
+
+  // 人教版:数学 1-6、初1-3、高1;英语 3-6、初1、高1;科学 1/3/5;物理 初二/高一;化学 初三
+  ['一年级', '二年级', '三年级', '四年级', '五年级', '六年级', '初一', '初二', '初三', '高一'].forEach((g) => add('人教版', '数学', g, '上'));
+  ['三年级', '四年级', '五年级', '六年级', '初一', '高一'].forEach((g) => add('人教版', '英语', g, '上'));
+  ['一年级', '三年级', '五年级'].forEach((g) => add('人教版', '科学', g, '上'));
+  add('人教版', '物理', '初二', '上'); add('人教版', '物理', '高一', '上');
+  add('人教版', '化学', '初三', '上');
+  add('人教版', '数学', '五年级', '下', { status: 'pending', pages: 0, lessons: 0 });
+  // 统编:语文 1-6、初1-3、高一;道法 1-6、初1;历史 初1
+  ['一年级', '二年级', '三年级', '四年级', '五年级', '六年级', '初一', '初二', '初三', '高一'].forEach((g) => add('统编版', '语文', g, '上'));
+  ['一年级', '二年级', '三年级', '四年级', '五年级', '六年级', '初一'].forEach((g) => add('统编版', '道德与法治', g, '上'));
+  add('统编版', '历史', '初一', '上'); add('统编版', '历史', '初二', '上');
+  add('统编版', '思想政治', '高一', '上');
+  add('统编版', '语文', '五年级', '下');
+  // 北师大版:数学 1/2/3/5、初一
+  ['一年级', '二年级', '三年级', '五年级', '初一'].forEach((g) => add('北师大版', '数学', g, '上', { source: '链接导入' }));
+  // 苏教版:数学 2/4/6;科学 4/6
+  ['二年级', '四年级', '六年级'].forEach((g) => add('苏教版', '数学', g, '上'));
+  ['四年级', '六年级'].forEach((g) => add('苏教版', '科学', g, '上'));
+
+  // 补足目录细节
+  Object.values(LIB).forEach((b) => {
+    b.unitDetail = b.units.map((u, i) => ({
+      u: `${i + 1} ${u}`,
+      ls: [
+        { no: '1', t: `${b.subject}第${i + 1}单元第1课`, p: `P${i * 12 + 1}-${i * 12 + 6}` },
+        { no: '2', t: `${b.subject}第${i + 1}单元第2课`, p: `P${i * 12 + 7}-${i * 12 + 12}` }
+      ]
+    }));
+  });
+
+  /* ---------- 状态 ---------- */
+  const state = { version: '人教版', filter: 'all', sel: null };
+  const learners = [
+    { id: 'yu', name: '小雨', initial: '雨', grade: '五年级', edition: '人教版', term: '上' },
+    { id: 'shu', name: '小树', initial: '树', grade: '一年级', edition: '人教版', term: '上' }
+  ];
+
+  const keyOf = (subject, grade, term) => {
+    const ed = UNIFIED.has(subject) ? '统编版' : state.version;
+    return `${ed}|${subject}|${grade}|${term}`;
+  };
+  const booksForLearner = (l) =>
+    SUBJECTS.filter((s) => applies(s, GRADES.find((g) => g.key === l.grade).n))
+      .map((s) => {
+        const ed = UNIFIED.has(s.key) ? '统编版' : l.edition;
+        return { subject: s.key, book: LIB[`${ed}|${s.key}|${l.grade}|${l.term}`] || null, edition: ed };
+      });
+
+  /* ---------- 渲染工具条 ---------- */
+  function renderToolbar() {
+    $('#versionSeg').innerHTML = VERSIONS.map((v) =>
+      `<button data-v="${v}" class="${v === state.version ? 'on' : ''}">${v}</button>`).join('');
+    $$('#versionSeg button').forEach((b) => b.onclick = () => {
+      state.version = b.dataset.v; state.sel = null; renderAll();
+    });
+    $$('#filterChips button').forEach((b) => {
+      b.classList.toggle('on', b.dataset.f === state.filter);
+      b.onclick = () => { state.filter = b.dataset.f; renderAll(); };
+    });
+  }
+
+  /* ---------- 渲染矩阵 ---------- */
+  function cellInfo(subject, grade, term) {
+    const k = keyOf(subject.key, grade.key, term);
+    const b = LIB[k];
+    return { b, k, unified: UNIFIED.has(subject.key) };
+  }
+
+  function renderMatrix() {
+    const table = $('#mx');
+    const head = `<thead><tr><th class="grade-h">年级 / 册次</th>${SUBJECTS.map((s) => {
+      const uni = UNIFIED.has(s.key);
+      return `<th class="${uni ? 'col-unified' : ''}">${s.key}${uni ? '<span class="unibadge">统编</span>' : ''}</th>`;
+    }).join('')}</tr></thead>`;
+
+    let applicable = 0, ready = 0;
+    const rows = GRADES.map((g, gi) => {
+      const stageStart = gi === 0 || GRADES[gi - 1].stage !== g.stage;
+      const tds = SUBJECTS.map((s) => {
+        if (!applies(s, g.n)) return `<td><button class="cell na" disabled title="该年级不开设">—</button></td>`;
+        if (!offered(s.key)) return `<td class="na-col"><button class="cell na" disabled title="${state.version}未发行此科目">—</button></td>`;
+
+        const slots = ['上', '下'].map((term) => {
+          applicable += 1;
+          const k = keyOf(s.key, g.key, term);
+          const b = LIB[k];
+          let cls = 'slot', txt = '＋';
+          if (b) {
+            if (b.status === 'ok') ready += 1;
+            if (b.status === 'pending') { cls += ' pending'; txt = '处理中'; }
+            else { cls += ' ok'; txt = `${b.lessons}课`; }
+          } else {
+            cls += ' missing';
+          }
+          const match = state.filter === 'all'
+            || (state.filter === 'ok' && b && b.status === 'ok')
+            || (state.filter === 'missing' && !b)
+            || (state.filter === 'pending' && b && b.status === 'pending');
+          if (state.sel === k) cls += ' sel';
+          if (!match) cls += ' dim';
+          return `<button class="${cls}" data-k="${k}" data-subject="${s.key}" data-grade="${g.key}" data-term="${term}" title="${s.key} ${g.key}${term}册">
+            <span class="tm">${term}</span><span class="st">${txt}</span></button>`;
+        }).join('');
+
+        return `<td class="cellwrap${UNIFIED.has(s.key) ? ' col-unified' : ''}">${slots}</td>`;
+      }).join('');
+      return `<tr class="${stageStart ? 'stage-start' : ''}"><th>${g.key}<small>${g.stage}${g.n <= 6 ? ' · ' + g.n + '年级' : g.n <= 9 ? ' · ' + (g.n - 6) + '年级' : ' · 高中' + (g.n - 9)}</small></th>${tds}</tr>`;
+    }).join('');
+
+    table.innerHTML = head + `<tbody>${rows}</tbody>`;
+    $('#covText').textContent = `${ready}/${applicable}`;
+    $('#covBar').style.width = `${applicable ? Math.round(ready / applicable * 100) : 0}%`;
+
+    $$('.slot[data-k]').forEach((btn) => btn.onclick = () => {
+      state.sel = btn.dataset.k;
+      renderMatrix();
+      if (window.matchMedia('(max-width: 760px)').matches) {
+        openMobileDetail(btn.dataset.subject, btn.dataset.grade, btn.dataset.term);
+      } else {
+        renderDetail(btn.dataset.subject, btn.dataset.grade, btn.dataset.term);
+        document.querySelector('.side').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    });
+  }
+
+  function renderMobile() {
+    const box = $('#mxMobile');
+    if (!box) return;
+    box.innerHTML = GRADES.map((g) => {
+      const items = SUBJECTS.filter((s) => applies(s, g.n) && offered(s.key)).map((s) => {
+        const btns = ['上', '下'].map((term) => {
+          const k = keyOf(s.key, g.key, term);
+          const b = LIB[k];
+          let cls = '';
+          let txt = '＋';
+          if (b) {
+            if (b.status === 'pending') { cls = 'pending'; txt = '处理中'; }
+            else { cls = 'ok'; txt = `${b.lessons}课`; }
+          }
+          if (state.sel === k) cls += ' sel';
+          return `<button class="${cls}" data-k="${k}" data-subject="${s.key}" data-grade="${g.key}" data-term="${term}">${term} ${txt}</button>`;
+        }).join('');
+        return `<div class="msubj-block"><div class="nm">${s.key}</div><div class="two">${btns}</div></div>`;
+      }).join('');
+      return `<div class="mgrade">
+        <h4>${g.key} <small>${g.stage} · 全学年 · ${state.version}</small></h4>
+        <div class="msubj">${items}</div>
+      </div>`;
+    }).join('');
+    $$('#mxMobile button[data-k]').forEach((b) => b.onclick = () => {
+      state.sel = b.dataset.k;
+      renderMobile(); renderMatrix();
+      openMobileDetail(b.dataset.subject, b.dataset.grade, b.dataset.term);
+    });
+  }
+
+  /* ---------- 详情(桌面侧栏 / 手机弹层) ---------- */
+  function buildDetail(subject, grade, term) {
+    const gObj = GRADES.find((g) => g.key === grade);
+    const { b, k, unified } = cellInfo({ key: subject }, { key: grade, n: gObj.n }, term);
+    const ed = unified ? '统编版' : state.version;
+    const who = learners.filter((l) => l.grade === grade);
+    const usage = who.length ? who.map((l) => `${l.name}(${l.grade})`).join('、') : '暂无同年级孩子';
+
+    if (!b) {
+      return { kind: 'missing', k, html: `
+        <h3>${subject} · ${grade}${term}册 <span class="pill warn">未导入</span></h3>
+        <div class="kv"><span class="k">版本</span><span class="v">${ed}${unified ? '(统编科目)' : ''}</span></div>
+        <div class="sourcebox">
+          <b>教材去哪找?</b>
+          <a href="https://basic.smartedu.cn/tchMaterial" target="_blank" rel="noopener">国家中小学智慧教育平台 · 电子教材 ↗</a>
+          <div class="note">按「学段 → 年级 → 学科 → 版本」找到这一册,在线阅读;可下载时保存 PDF 再上传。平台页面地址不能直接抓取,请用 PDF 文件或其直链。</div>
+        </div>
+        <div class="drop" style="margin-top:10px"><b>＋</b>放入教材文件<br /><span class="note">PDF / DOCX / TXT,或填写可直接下载的链接</span></div>
+        <input class="input" placeholder="https://…/book.pdf(可选)" />
+        <div class="acts">
+          <button class="btn pri mini" id="doImport">解析并导入</button>
+          <button class="btn ghost mini" id="doDemo">演示:直接导入</button>
+        </div>
+        <div class="progress"><i style="width:0"></i></div>
+        <p class="note" style="margin-top:8px">导入后归入课本库,所有该年级的孩子自动可用;不需要为每个孩子重复导入。</p>` };
+    }
+
+    return { kind: 'book', k, html: `
+      <h3>${subject} · ${grade}${term}册 <span class="pill ${b.status === 'ok' ? 'ok' : 'warn'}">${b.status === 'ok' ? '已导入' : '处理中'}</span></h3>
+      <div class="kv"><span class="k">版本</span><span class="v">${b.edition}${unified ? ' · 全国统一' : ''}</span></div>
+      <div class="kv"><span class="k">规模</span><span class="v">${b.pages} 页 · ${b.units.length} 单元 · ${b.lessons} 课</span></div>
+      <div class="kv"><span class="k">来源</span><span class="v">${b.source}</span></div>
+      <div class="kv"><span class="k">更新</span><span class="v">${b.updated}</span></div>
+      <div class="kv"><span class="k">正在用</span><span class="v">${usage}</span></div>
+      <div style="margin-top:8px" class="note">目录预览</div>
+      <div class="toc">
+        ${(b.unitDetail || []).map((u) => `<div class="u">${u.u}</div>${u.ls.map((l) => `<div class="l"><span>${l.no} ${l.t}</span><span>${l.p}</span></div>`).join('')}`).join('')}
+      </div>
+      <div class="acts">
+        <button class="btn ghost mini" id="reImport">替换文件</button>
+        <button class="btn ghost mini" id="delBook" style="color:var(--mark);border-color:var(--mark)">从库中删除</button>
+      </div>
+      <p class="note" style="margin-top:8px">删除会移除课本与目录;孩子的历史记录保留,但对应课时将不可读。</p>` };
+  }
+
+  function bindDetail(root, subject, grade, term, info) {
+    const q = (sel) => root.querySelector(sel);
+    if (info.kind === 'missing') {
+      q('#doImport').onclick = () => runImport(info.k, false, false, root);
+      q('#doDemo').onclick = () => runImport(info.k, true, false, root);
+      return;
+    }
+    q('#reImport').onclick = () => runImport(info.k, true, true, root);
+    q('#delBook').onclick = () => {
+      delete LIB[info.k];
+      state.sel = null;
+      closeModal();
+      renderAll();
+      toast(`已从课本库删除 ${subject} ${grade}${term}册`);
+    };
+  }
+
+  function renderDetail(subject, grade, term) {
+    const info = buildDetail(subject, grade, term);
+    const box = $('#detail');
+    box.innerHTML = info.html;
+    bindDetail(box, subject, grade, term, info);
+  }
+
+  function openMobileDetail(subject, grade, term) {
+    const info = buildDetail(subject, grade, term);
+    const m = $('#modal');
+    m.innerHTML = info.html + '<div class="acts" style="justify-content:flex-end;margin-top:12px"><button class="btn ghost mini" id="mClose">关闭</button></div>';
+    $('#mask').classList.add('on');
+    bindDetail(m, subject, grade, term, info);
+    m.querySelector('#mClose').onclick = closeModal;
+  }
+
+  /* ---------- 模拟导入 ---------- */
+  function runImport(key, demo, replace = false, root = null) {
+    const bar = (root || document).querySelector('.progress i');
+    if (!bar) return;
+    bar.style.width = '8%';
+    toast(replace ? '正在替换(演示)…' : '正在解析(演示)…');
+    setTimeout(() => { bar.style.width = '45%'; }, 400);
+    setTimeout(() => { bar.style.width = '80%'; }, 900);
+    setTimeout(() => {
+      const [ed, subject, grade, term] = key.split('|');
+      add(ed, subject, grade, term, {
+        pages: 108, units: ['第一单元', '第二单元', '第三单元', '第四单元'],
+        lessons: 32, source: demo ? '演示导入' : '家长上传', updated: '今天'
+      });
+      state.sel = key;
+      closeModal();
+      renderAll();
+      toast(`已导入:${subject} ${grade}${term}册(${ed})`);
+    }, 1500);
+  }
+
+  /* ---------- 孩子视角 ---------- */
+  function renderKids() {
+    $('#kids').innerHTML = learners.map((l) => {
+      const rows = booksForLearner(l).map((x) => {
+        const stateText = !x.book ? '库里缺书' : (x.book.status === 'ok' ? `${x.book.lessons} 课` : '处理中');
+        const color = !x.book ? 'var(--mark)' : (x.book.status === 'ok' ? '' : 'var(--warn)');
+        return `<div class="avail">
+          <span>${x.subject}<span class="src"> · ${x.edition} · ${l.term}册</span></span>
+          <span class="${x.book && x.book.status === 'ok' ? '' : 'src'}" style="${color ? `color:${color}` : ''}">${stateText}</span>
+        </div>`;
+      }).join('');
+      return `<div class="kidcard">
+        <div class="kh"><span class="ava">${l.initial}</span><div><b>${l.name}</b><div class="note">${l.grade} · ${l.term}册</div></div>
+        <div class="spacer" style="flex:1"></div>
+        <select class="btn ghost mini" data-kid-term="${l.id}" style="padding:4px 6px">
+          ${['上', '下'].map((t) => `<option value="${t}" ${t === l.term ? 'selected' : ''}>${t}册</option>`).join('')}
+        </select>
+        <select class="btn ghost mini" data-kid="${l.id}" style="padding:4px 6px">
+          ${VERSIONS.filter((v) => v !== '统编版').map((v) => `<option ${v === l.edition ? 'selected' : ''}>${v}</option>`).join('')}
+        </select></div>
+        ${rows}
+        <p class="note" style="margin:6px 0 0">孩子不拥有课本:换年级或换版本,这里自动换成库里的另一套。</p>
+      </div>`;
+    }).join('');
+    $$('select[data-kid]').forEach((s) => s.onchange = () => {
+      const l = learners.find((x) => x.id === s.dataset.kid);
+      l.edition = s.value; renderKids(); toast(`${l.name} 改用 ${s.value}(数学/英语等分科科目)`);
+    });
+    $$('select[data-kid-term]').forEach((s) => s.onchange = () => {
+      const l = learners.find((x) => x.id === s.dataset.kidTerm);
+      l.term = s.value; renderKids(); toast(`${l.name} 切到 ${s.value}册(按库里的书自动换)`);
+    });
+  }
+
+  /* ---------- 批量导入弹窗 ---------- */
+  function openBatch() {
+    const missing = [];
+    GRADES.forEach((g) => ['上', '下'].forEach((term) => SUBJECTS.forEach((s) => {
+      if (!applies(s, g.n) || !offered(s.key)) return;
+      const k = keyOf(s.key, g.key, term);
+      if (!LIB[k]) missing.push({ k, subject: s.key, grade: g.key, term });
+    })));
+    const stage = '小学';
+    const list = missing.filter((m) => GRADES.find((g) => g.key === m.grade).stage === stage);
+    $('#modal').innerHTML = `
+      <h3>批量补齐 · 小学 · 全学年(${state.version})</h3>
+      <p class="note">这里列的是"上/下两册"里还缺的格子。实际系统可一次上传多个文件,按文件名自动匹配年级、科目与册次,再让家长确认。</p>
+      <div style="max-height:46vh;overflow:auto;margin-top:8px">
+        ${list.length ? list.map((m) => `<div class="mrow"><span class="pill pen">${m.grade}${m.term}</span><span>${m.subject}</span><span class="note" style="margin-left:auto">待导入</span></div>`).join('') : '<p class="note">这个学段两册都已齐。</p>'}
+      </div>
+      <div class="acts" style="justify-content:flex-end">
+        <button class="btn ghost mini" id="closeModal">取消</button>
+        <button class="btn pri mini" id="runBatch" ${list.length ? '' : 'disabled'}>模拟批量导入 ${list.length} 本</button>
+      </div>`;
+    $('#mask').classList.add('on');
+    $('#closeModal').onclick = closeModal;
+    $('#runBatch').onclick = () => {
+      list.forEach((m) => {
+        const [ed, subject, grade, term] = m.k.split('|');
+        add(ed, subject, grade, term, { pages: 96, lessons: 28, source: '批量导入', updated: '今天' });
+      });
+      closeModal(); renderAll();
+      toast(`已批量导入 ${list.length} 本(演示)`);
+    };
+  }
+
+  function closeModal() { $('#mask').classList.remove('on'); }
+  $('#mask').onclick = (e) => { if (e.target === $('#mask')) closeModal(); };
+  $('#batchBtn').onclick = openBatch;
+
+  /* ---------- 明暗 ---------- */
+  const themeBtn = $('#themeBtn');
+  function paintTheme() {
+    themeBtn.textContent = document.documentElement.dataset.theme === 'dark' ? '☀' : '☾';
+  }
+  themeBtn.onclick = () => {
+    const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem('mx-theme', next); } catch (e) {}
+    paintTheme();
+  };
+  try {
+    const saved = localStorage.getItem('mx-theme');
+    if (saved) document.documentElement.dataset.theme = saved;
+  } catch (e) {}
+  paintTheme();
+
+  function renderAll() {
+    renderToolbar(); renderMatrix(); renderMobile(); renderKids();
+    if (state.sel) {
+      const [, subject, grade, term] = state.sel.split('|');
+      renderDetail(subject, grade, term);
+    } else {
+      $('#detail').innerHTML = '<h3>课本详情</h3><p class="note">点左侧任意格子查看或导入。</p>';
+    }
+  }
+
+  renderAll();
+})();
+</script>
+</body>
+</html>

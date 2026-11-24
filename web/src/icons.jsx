@@ -1,0 +1,94 @@
+import React from 'react';
+import {
+  Activity, AlertCircle, ArrowRight, ArrowUpRight, Atom, BarChart3, BookMarked, BookOpen,
+  BookText, Bot, Calculator, CalendarDays, Check, CheckCircle2, ChevronLeft, ChevronRight,
+  ClipboardList, Clock3, Dna, FileText, FlaskConical, Gauge, Globe2, GraduationCap, Hourglass,
+  House, KeyRound, Lamp, Landmark, Languages, Library, LibraryBig, Link2, ListTree, LogOut,
+  Medal, MessageCircle, MessagesSquare, Monitor, Moon, Music, NotebookPen, Palette, PencilLine,
+  Plus, Scale, ScrollText, Send, Settings2, SlidersHorizontal, Sparkles, Sun, Trash2, Upload,
+  Users, X,
+} from 'lucide-react';
+
+/* 全站统一图标尺寸与线宽，避免同一界面出现粗细不一的图标。 */
+const wrap = (Glyph) => function Icon({ size = 18, strokeWidth = 1.8, ...rest }) {
+  return <Glyph size={size} strokeWidth={strokeWidth} aria-hidden="true" focusable="false" {...rest} />;
+};
+
+export const IconLamp = wrap(Lamp);
+export const IconDashboard = wrap(BarChart3);
+export const IconUsers = wrap(Users);
+export const IconBookMarked = wrap(BookMarked);
+export const IconLibrary = wrap(Library);
+export const IconNotebook = wrap(NotebookPen);
+export const IconMessages = wrap(MessagesSquare);
+export const IconReport = wrap(ClipboardList);
+export const IconUsage = wrap(Gauge);
+export const IconModel = wrap(Bot);
+export const IconAudit = wrap(ScrollText);
+
+export const IconHome = wrap(House);
+export const IconBookOpen = wrap(BookOpen);
+export const IconBooks = wrap(LibraryBig);
+export const IconPencil = wrap(PencilLine);
+export const IconMedal = wrap(Medal);
+
+export const IconSun = wrap(Sun);
+export const IconMoon = wrap(Moon);
+export const IconLogout = wrap(LogOut);
+export const IconArrowRight = wrap(ArrowRight);
+export const IconArrowUpRight = wrap(ArrowUpRight);
+export const IconCheck = wrap(Check);
+export const IconClose = wrap(X);
+export const IconPlus = wrap(Plus);
+export const IconTrash = wrap(Trash2);
+export const IconCheckCircle = wrap(CheckCircle2);
+export const IconAlert = wrap(AlertCircle);
+export const IconClock = wrap(Clock3);
+export const IconTeacher = wrap(GraduationCap);
+export const IconSend = wrap(Send);
+export const IconAsk = wrap(MessageCircle);
+export const IconSparkles = wrap(Sparkles);
+export const IconUpload = wrap(Upload);
+export const IconLink = wrap(Link2);
+export const IconFile = wrap(FileText);
+export const IconChevronLeft = wrap(ChevronLeft);
+export const IconChevronRight = wrap(ChevronRight);
+export const IconCalendar = wrap(CalendarDays);
+export const IconToc = wrap(ListTree);
+export const IconSettings = wrap(Settings2);
+export const IconSliders = wrap(SlidersHorizontal);
+export const IconKey = wrap(KeyRound);
+export const IconMonitor = wrap(Monitor);
+
+const SUBJECT_ICONS = {
+  语文: wrap(BookText),
+  数学: wrap(Calculator),
+  英语: wrap(Languages),
+  科学: wrap(FlaskConical),
+  道德与法治: wrap(Scale),
+  思想政治: wrap(Landmark),
+  历史: wrap(Hourglass),
+  地理: wrap(Globe2),
+  生物: wrap(Dna),
+  物理: wrap(Atom),
+  化学: wrap(FlaskConical),
+  体育: wrap(Activity),
+  音乐: wrap(Music),
+  美术: wrap(Palette),
+  信息技术: wrap(Monitor),
+};
+
+const SubjectFallback = wrap(BookOpen);
+
+/** 学科图标按名称匹配，兼容「语文(全)」「道德与法治」等带后缀的写法。 */
+export function SubjectIcon({ name, size = 18, ...rest }) {
+  const label = String(name || '');
+  const key = Object.keys(SUBJECT_ICONS).find((k) => label.includes(k));
+  const Glyph = key ? SUBJECT_ICONS[key] : SubjectFallback;
+  return <Glyph size={size} {...rest} />;
+}
+
+export function TaskIcon({ type, size = 20, ...rest }) {
+  const Glyph = type === 'practice' ? IconPencil : type === 'reading' ? IconBooks : IconBookOpen;
+  return <Glyph size={size} {...rest} />;
+}
