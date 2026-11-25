@@ -1,0 +1,1141 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light" data-zcode-design>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>小灯学习台 · 教师与学生模式重构方案</title>
+<style>
+:root {
+  --paper: #f3f5f7;
+  --paper-2: #eef2f5;
+  --card: #fefefe;
+  --card-2: #f7f9fb;
+  --ink: #18222d;
+  --ink2: #5f6c79;
+  --ink3: #5a6672;
+  --rule: #dce3e9;
+  --rule-strong: #c6d1da;
+  --pen: #2c5f8a;
+  --pen-deep: #1d476c;
+  --pen-tint: #e9f0f6;
+  --mark: #b1463a;
+  --mark-tint: #fbeeec;
+  --ok: #2f705a;
+  --ok-tint: #e9f4ef;
+  --warn: #84641f;
+  --warn-tint: #f8f2e2;
+  --code: #eef2f5;
+  --shadow: 0 1px 2px rgba(24, 34, 45, .04), 0 16px 40px -32px rgba(24, 34, 45, .38);
+  --shadow-pop: 0 24px 64px -26px rgba(24, 34, 45, .44);
+  --sans: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+  --serif: "Noto Serif SC", "Songti SC", STSong, SimSun, serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --radius: 12px;
+  --radius-sm: 8px;
+  --radius-lg: 18px;
+  --nav-w: 248px;
+  --notes-w: 244px;
+  --measure: 72ch;
+  color-scheme: light;
+}
+html[data-theme="dark"] {
+  --paper: #0f1419;
+  --paper-2: #121920;
+  --card: #161e26;
+  --card-2: #1b242e;
+  --ink: #e6edf3;
+  --ink2: #9aa8b5;
+  --ink3: #8b98a5;
+  --rule: #293641;
+  --rule-strong: #3a4a59;
+  --pen: #7aa8d4;
+  --pen-deep: #a9cbea;
+  --pen-tint: #1a2937;
+  --mark: #e07764;
+  --mark-tint: #2c1e1b;
+  --ok: #5dad8e;
+  --ok-tint: #152722;
+  --warn: #d0a64a;
+  --warn-tint: #2a2416;
+  --code: #111820;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .28), 0 18px 40px -30px rgba(0, 0, 0, .9);
+  --shadow-pop: 0 26px 70px -28px rgba(0, 0, 0, .9);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html { scroll-behavior: smooth; scroll-padding-top: 96px; }
+body {
+  margin: 0; background: var(--paper); color: var(--ink);
+  font-family: var(--sans); font-size: 16px; line-height: 1.78;
+  -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+}
+a { color: var(--pen-deep); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+a:hover { color: var(--pen); }
+button { font: inherit; color: inherit; }
+button:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid var(--pen); outline-offset: 3px; }
+::selection { background: var(--pen-tint); color: var(--ink); }
+.skip { position: absolute; left: -999px; top: 8px; z-index: 200; background: var(--card); padding: 8px 12px; border-radius: 8px; }
+.skip:focus { left: 12px; }
+.progressbar { position: fixed; inset: 0 auto auto 0; width: 100%; height: 3px; z-index: 120; background: transparent; }
+.progressbar span { display: block; width: 100%; height: 100%; background: var(--pen); transform: scaleX(0); transform-origin: left; transition: transform .12s linear; }
+.masthead {
+  position: sticky; top: 0; z-index: 100;
+  display: flex; align-items: center; justify-content: space-between; gap: 20px;
+  min-height: 62px; padding: 10px 28px;
+  background: color-mix(in srgb, var(--paper) 92%, transparent);
+  border-bottom: 1px solid var(--rule); backdrop-filter: blur(12px);
+}
+.brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.brand-mark {
+  width: 34px; height: 34px; display: grid; place-items: center; flex: none;
+  border: 1px solid color-mix(in srgb, var(--pen) 24%, var(--rule));
+  border-radius: 10px; background: var(--pen-tint); color: var(--pen-deep);
+}
+.brand-copy { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
+.brand-copy b { font-size: .9rem; letter-spacing: -.01em; }
+.brand-copy small { color: var(--ink3); font-size: .75rem; letter-spacing: .06em; }
+.mast-actions { display: flex; align-items: center; gap: 6px; }
+.iconbtn {
+  width: 38px; height: 38px; display: inline-grid; place-items: center;
+  border: 1px solid var(--rule); border-radius: 9px; background: var(--card); color: var(--ink2);
+  cursor: pointer; transition: border-color .15s ease, background .15s ease, color .15s ease;
+}
+.iconbtn:hover { border-color: var(--pen); background: var(--pen-tint); color: var(--pen-deep); }
+.button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  min-height: 38px; padding: 0 13px; border: 1px solid var(--pen); border-radius: 9px;
+  background: var(--pen); color: #fff; font-size: .78rem; font-weight: 600; cursor: pointer;
+}
+.button:hover { filter: brightness(1.04); }
+.button.ghost { background: var(--card); color: var(--pen-deep); }
+.layout {
+  display: grid;
+  grid-template-columns: minmax(220px, var(--nav-w)) minmax(0, 760px) minmax(210px, var(--notes-w));
+  gap: 40px; align-items: start;
+  max-width: 1480px; margin: 0 auto; padding: 34px 36px 90px;
+}
+.side { position: sticky; top: 78px; align-self: start; }
+.side-sticky { display: flex; flex-direction: column; gap: 18px; }
+.side-title { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 0 8px; }
+.side-title b { font-size: .78rem; letter-spacing: .08em; text-transform: uppercase; }
+.side-title span { font-family: var(--mono); font-size: .75rem; color: var(--ink3); }
+.side nav { display: flex; flex-direction: column; gap: 13px; }
+.nav-group { display: flex; flex-direction: column; gap: 2px; }
+.nav-group-label {
+  padding: 0 8px 4px; color: var(--ink3); font-size: .75rem;
+  font-weight: 700; letter-spacing: .12em; text-transform: uppercase;
+}
+.nav-link {
+  display: flex; align-items: baseline; gap: 8px; min-height: 31px; padding: 4px 9px;
+  border-left: 2px solid transparent; border-radius: 0 7px 7px 0;
+  color: var(--ink2); text-decoration: none; font-size: .78rem; line-height: 1.45;
+  transition: background .15s ease, color .15s ease, border-color .15s ease;
+}
+.nav-link .n { font-family: var(--mono); font-size: .75rem; color: var(--ink3); min-width: 16px; }
+.nav-link:hover { background: var(--paper-2); color: var(--ink); }
+.nav-link.active { border-left-color: var(--pen); background: var(--pen-tint); color: var(--pen-deep); font-weight: 600; }
+.nav-link.active .n { color: var(--pen-deep); }
+.side-meta { padding: 12px 10px; border-top: 1px solid var(--rule); color: var(--ink3); font-size: .75rem; line-height: 1.7; }
+.side-meta strong { display: block; color: var(--ink2); font-size: .75rem; margin-bottom: 3px; }
+.doc { min-width: 0; }
+.hero { padding: 8px 0 34px; border-bottom: 1px solid var(--rule-strong); }
+.hero-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+.eyebrow {
+  display: inline-flex; align-items: center; gap: 6px; color: var(--pen-deep);
+  font-size: .75rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase;
+}
+.stamp {
+  display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px;
+  border: 1px solid color-mix(in srgb, var(--mark) 45%, var(--rule));
+  border-radius: 4px; color: var(--mark); font-size: .75rem; font-weight: 700; letter-spacing: .06em;
+}
+.hero h1 {
+  margin: 0; max-width: 16ch;
+  font-family: var(--serif); font-size: clamp(2.8rem, 6vw, 4.25rem);
+  font-weight: 600; line-height: 1.08; letter-spacing: -.035em;
+}
+.hero .sub {
+  margin: 14px 0 0; max-width: 44ch; color: var(--ink2);
+  font-family: var(--serif); font-size: clamp(1.05rem, 2vw, 1.28rem); line-height: 1.65;
+}
+.hero .lede { margin: 20px 0 0; max-width: var(--measure); color: var(--ink2); font-size: .96rem; line-height: 1.9; }
+.doc-meta-row { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 24px; color: var(--ink3); font-family: var(--mono); font-size: .75rem; }
+.summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 26px 0 0; }
+.summary-card {
+  padding: 14px; border: 1px solid var(--rule); border-radius: var(--radius);
+  background: var(--card); box-shadow: var(--shadow);
+}
+.summary-card .k { display: block; margin-bottom: 6px; color: var(--ink3); font-family: var(--mono); font-size: .75rem; letter-spacing: .08em; text-transform: uppercase; }
+.summary-card b { display: block; font-size: .9rem; line-height: 1.5; }
+.summary-card p { margin: 5px 0 0; color: var(--ink2); font-size: .875rem; line-height: 1.65; }
+.quick-read {
+  display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 16px;
+  margin: 26px 0 0; padding: 18px; border: 1px solid var(--rule-strong); border-radius: var(--radius);
+  background: var(--card-2);
+}
+.quick-read .qmark {
+  display: grid; place-items: center; align-self: start;
+  width: 54px; height: 54px; border-radius: 50%; border: 1px solid var(--rule);
+  color: var(--pen-deep); font-family: var(--serif); font-size: 1.5rem;
+}
+.quick-read h2 { margin: 0 0 4px; font-size: 1rem; }
+.quick-read p { margin: 0; color: var(--ink2); font-size: .875rem; line-height: 1.8; }
+.article { padding-top: 34px; }
+.section { padding: 34px 0 38px; border-top: 1px solid var(--rule); scroll-margin-top: 96px; }
+.section:first-child { border-top: 0; padding-top: 0; }
+.section-head { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 12px; align-items: start; margin-bottom: 18px; }
+.section-no {
+  padding-top: 5px; color: var(--pen-deep);
+  font-family: var(--mono); font-size: .75rem; font-weight: 700; letter-spacing: .08em;
+}
+.section h2 {
+  margin: 0; font-family: var(--serif); font-size: clamp(1.55rem, 3vw, 2rem);
+  font-weight: 600; line-height: 1.3; letter-spacing: -.02em;
+}
+.section h2 .en { display: block; margin-top: 4px; color: var(--ink3); font-family: var(--mono); font-size: .75rem; font-weight: 400; letter-spacing: .08em; text-transform: uppercase; }
+.section h3 { margin: 26px 0 8px; font-size: 1.02rem; letter-spacing: -.01em; }
+.section h4 { margin: 18px 0 6px; font-size: .88rem; }
+.section p { max-width: var(--measure); margin: 10px 0; color: var(--ink2); }
+.section p strong { color: var(--ink); }
+.section ul, .section ol { max-width: var(--measure); margin: 10px 0; padding-left: 1.2em; color: var(--ink2); }
+.section li { margin: 5px 0; }
+.small { font-size: .875rem; color: var(--ink2); }
+.mono { font-family: var(--mono); font-size: .76rem; }
+.callout {
+  margin: 18px 0; padding: 14px 16px; border: 1px solid var(--rule);
+  border-radius: var(--radius-sm); background: var(--card); font-size: .875rem; line-height: 1.8;
+}
+.callout b { display: block; margin-bottom: 3px; color: var(--ink); font-size: .875rem; }
+.callout p { margin: 0; max-width: none; font-size: inherit; }
+.callout.note { border-left: 3px solid var(--pen); background: var(--pen-tint); }
+.callout.warn { border-left: 3px solid var(--mark); background: var(--mark-tint); }
+.callout.ok { border-left: 3px solid var(--ok); background: var(--ok-tint); }
+.callout .label { display: block; margin-bottom: 5px; font-family: var(--mono); font-size: .75rem; letter-spacing: .08em; text-transform: uppercase; }
+.grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 16px 0; }
+.grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 16px 0; }
+.card {
+  padding: 15px; border: 1px solid var(--rule); border-radius: var(--radius-sm);
+  background: var(--card);
+}
+.card h3, .card h4 { margin-top: 0; }
+.card p:last-child { margin-bottom: 0; }
+.card .num { display: block; margin-bottom: 7px; color: var(--pen-deep); font-family: var(--mono); font-size: .75rem; font-weight: 700; }
+.card .tagline { color: var(--ink3); font-size: .75rem; }
+.tag {
+  display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px;
+  border: 1px solid var(--rule); border-radius: 999px; color: var(--ink2);
+  background: var(--paper); font-size: .75rem; white-space: nowrap;
+}
+.tag.pen { color: var(--pen-deep); border-color: color-mix(in srgb, var(--pen) 28%, var(--rule)); background: var(--pen-tint); }
+.tag.mark { color: var(--mark); border-color: color-mix(in srgb, var(--mark) 28%, var(--rule)); background: var(--mark-tint); }
+.tag.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 28%, var(--rule)); background: var(--ok-tint); }
+.pill-row { display: flex; flex-wrap: wrap; gap: 5px; }
+.table-wrap { margin: 14px 0; overflow-x: auto; border: 1px solid var(--rule); border-radius: var(--radius-sm); background: var(--card); }
+table { width: 100%; border-collapse: collapse; font-size: .76rem; }
+th, td { padding: 9px 11px; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; }
+th { background: var(--paper-2); color: var(--ink2); font-size: .75rem; font-weight: 700; letter-spacing: .02em; white-space: nowrap; }
+tr:last-child td { border-bottom: 0; }
+td strong { color: var(--ink); }
+.table-note { margin-top: 6px; color: var(--ink3); font-size: .875rem; }
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 14px 0 0; border-bottom: 1px solid var(--rule); }
+.tabs button {
+  min-height: 38px; padding: 0 12px; border: 0; border-bottom: 2px solid transparent;
+  background: transparent; color: var(--ink2); font-size: .78rem; cursor: pointer;
+}
+.tabs button[aria-selected="true"] { color: var(--pen-deep); border-bottom-color: var(--pen); font-weight: 700; }
+.tab-panel { padding-top: 14px; }
+.tab-panel[hidden] { display: none; }
+.timeline { display: flex; flex-direction: column; gap: 0; margin: 16px 0; }
+.tl-item { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 14px; padding: 12px 0; border-top: 1px solid var(--rule); }
+.tl-item:first-child { border-top: 0; }
+.tl-year { color: var(--pen-deep); font-family: var(--mono); font-size: .75rem; font-weight: 700; }
+.tl-body b { display: block; color: var(--ink); font-size: .875rem; }
+.tl-body p { margin: 3px 0 0; font-size: .875rem; }
+.figure { margin: 20px 0; }
+.figure svg { display: block; width: 100%; height: auto; }
+.figure figcaption { margin-top: 7px; color: var(--ink3); font-size: .75rem; }
+.diagram { padding: 14px; border: 1px solid var(--rule); border-radius: var(--radius-sm); background: var(--card); overflow-x: auto; }
+.diagram svg { min-width: 620px; }
+.role-explorer { display: grid; grid-template-columns: 250px minmax(0, 1fr); align-items: start; gap: 12px; margin: 16px 0; }
+.role-list { display: flex; flex-direction: column; gap: 3px; }
+.role-btn {
+  display: flex; align-items: center; gap: 8px; min-height: 39px; padding: 7px 9px;
+  border: 1px solid transparent; border-radius: 7px; background: transparent;
+  color: var(--ink2); text-align: left; cursor: pointer; font-size: .76rem;
+}
+.role-btn:hover { background: var(--paper-2); }
+.role-btn[aria-pressed="true"] { border-color: color-mix(in srgb, var(--pen) 24%, var(--rule)); background: var(--pen-tint); color: var(--pen-deep); font-weight: 600; }
+.role-btn .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--rule-strong); flex: none; }
+.role-btn[aria-pressed="true"] .dot { background: var(--pen); }
+.role-detail { min-height: 0; padding: 16px; border: 1px solid var(--rule); border-radius: var(--radius-sm); background: var(--card); }
+.role-detail h3 { margin: 0 0 2px; font-size: 1.02rem; }
+.role-detail .scope { color: var(--ink3); font-family: var(--mono); font-size: .75rem; }
+.role-detail .role-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+.role-detail h4 { margin: 0 0 4px; color: var(--ink2); font-size: .75rem; letter-spacing: .04em; }
+.role-detail ul { margin: 0; padding-left: 1.1em; font-size: .875rem; }
+.role-detail li { margin: 3px 0; }
+.role-detail .boundary { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--rule); color: var(--mark); font-size: .75rem; }
+.matrix th, .matrix td { text-align: center; white-space: nowrap; }
+.matrix th:first-child, .matrix td:first-child { text-align: left; }
+.matrix .yes { color: var(--ok); font-weight: 700; }
+.matrix .read { color: var(--pen-deep); font-weight: 600; }
+.matrix .self { color: var(--warn); font-weight: 600; }
+.matrix .no { color: var(--ink3); }
+.shell-map { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 7px; margin: 16px 0; }
+.shell-card { padding: 11px; border: 1px solid var(--rule); border-radius: 8px; background: var(--card); }
+.shell-card .sh-icon { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; background: var(--paper-2); color: var(--pen-deep); margin-bottom: 7px; }
+.shell-card b { display: block; font-size: .76rem; }
+.shell-card span { display: block; margin-top: 3px; color: var(--ink3); font-size: .75rem; line-height: 1.5; }
+.flow { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin: 16px 0; }
+.flow-step { position: relative; padding: 11px; border: 1px solid var(--rule); border-radius: 8px; background: var(--card); }
+.flow-step:not(:last-child)::after { content: ""; position: absolute; top: 50%; right: -6px; width: 6px; height: 1px; background: var(--rule-strong); }
+.flow-step .n { display: block; margin-bottom: 4px; color: var(--pen-deep); font-family: var(--mono); font-size: .75rem; font-weight: 700; }
+.flow-step b { display: block; font-size: .75rem; }
+.flow-step span { display: block; margin-top: 3px; color: var(--ink3); font-size: .75rem; line-height: 1.5; }
+.mock {
+  margin: 20px 0; border: 1px solid var(--rule-strong); border-radius: var(--radius);
+  background: var(--card); box-shadow: var(--shadow-pop); overflow: hidden;
+}
+.mock-bar { display: flex; align-items: center; gap: 5px; padding: 8px 10px; border-bottom: 1px solid var(--rule); background: var(--paper-2); }
+.mock-bar i { width: 7px; height: 7px; border-radius: 50%; background: var(--rule-strong); }
+.mock-bar span { margin-left: 5px; color: var(--ink3); font-family: var(--mono); font-size: .75rem; }
+.mock-body { padding: 14px; }
+.mock-label { margin: 0 0 10px; color: var(--ink3); font-family: var(--mono); font-size: .75rem; letter-spacing: .06em; text-transform: uppercase; }
+.mock-row { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--rule); }
+.mock-row:first-of-type { border-top: 0; }
+.mock-name { flex: 1; min-width: 0; font-size: .75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar { width: 96px; height: 6px; border-radius: 999px; background: var(--paper-2); overflow: hidden; flex: none; }
+.bar i { display: block; height: 100%; border-radius: inherit; background: var(--pen); }
+.mock-static { color: var(--ink3); font-family: var(--mono); font-size: .75rem; }
+.heat { display: grid; grid-template-columns: repeat(12, 1fr); gap: 3px; margin: 10px 0; }
+.heat i { aspect-ratio: 1; border-radius: 2px; background: var(--paper-2); }
+.heat .l1 { background: color-mix(in srgb, var(--pen) 20%, var(--paper-2)); }
+.heat .l2 { background: color-mix(in srgb, var(--pen) 40%, var(--paper-2)); }
+.heat .l3 { background: color-mix(in srgb, var(--pen) 65%, var(--paper-2)); }
+.heat .l4 { background: var(--pen); }
+.comment-mock { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, .65fr); gap: 10px; }
+.comment-editor { padding: 12px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper); }
+.comment-editor textarea { width: 100%; min-height: 150px; resize: vertical; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: .875rem; line-height: 1.8; }
+.comment-side { display: flex; flex-direction: column; gap: 6px; }
+.evidence { padding: 8px 9px; border: 1px solid var(--rule); border-radius: 7px; background: var(--card); }
+.evidence b { display: block; font-size: .75rem; }
+.evidence span { display: block; color: var(--ink3); font-size: .75rem; margin-top: 2px; }
+.rating { display: flex; gap: 4px; }
+.rating span { width: 28px; height: 28px; display: grid; place-items: center; border: 1px solid var(--rule); border-radius: 6px; color: var(--ink3); font-family: var(--mono); font-size: .75rem; }
+.rating span.on { border-color: var(--pen); background: var(--pen-tint); color: var(--pen-deep); font-weight: 700; }
+.source-list { list-style: none; margin: 12px 0; padding: 0; display: flex; flex-direction: column; gap: 9px; }
+.source-list li { padding: 10px 12px; border: 1px solid var(--rule); border-radius: 8px; background: var(--card); }
+.source-list b { display: block; color: var(--ink); font-size: .875rem; }
+.source-list span { display: block; margin-top: 2px; color: var(--ink3); font-size: .875rem; line-height: 1.6; }
+.source-list a { font-size: .875rem; overflow-wrap: anywhere; word-break: normal; }
+.notes { position: sticky; top: 78px; align-self: start; display: flex; flex-direction: column; gap: 12px; }
+.note-card { padding: 14px; border: 1px solid var(--rule); border-radius: var(--radius-sm); background: var(--card); }
+.note-card .label { display: block; margin-bottom: 6px; color: var(--ink3); font-family: var(--mono); font-size: .75rem; letter-spacing: .08em; text-transform: uppercase; }
+.note-card b { display: block; font-family: var(--serif); font-size: .98rem; line-height: 1.55; }
+.note-card p { margin: 6px 0 0; color: var(--ink2); font-size: .875rem; line-height: 1.7; }
+.note-card .big { display: block; margin: 2px 0; color: var(--pen-deep); font-family: var(--mono); font-size: 1.45rem; font-weight: 700; letter-spacing: -.03em; }
+.note-card ul { margin: 6px 0 0; padding-left: 1.1em; color: var(--ink2); font-size: .875rem; line-height: 1.7; }
+.backtop {
+  position: fixed; right: 24px; bottom: 24px; z-index: 80;
+  width: 42px; height: 42px; display: grid; place-items: center;
+  border: 1px solid var(--rule); border-radius: 50%; background: var(--card); color: var(--ink2);
+  box-shadow: var(--shadow); cursor: pointer; opacity: 0; visibility: hidden;
+  transition: opacity .18s ease, visibility .18s ease, border-color .15s ease;
+}
+.backtop.show { opacity: 1; visibility: visible; }
+.backtop:hover { border-color: var(--pen); color: var(--pen-deep); }
+.doc-footer { margin-top: 40px; padding-top: 18px; border-top: 1px solid var(--rule-strong); color: var(--ink3); font-size: .875rem; line-height: 1.7; }
+.doc-footer b { color: var(--ink2); }
+.icon { width: 1.1em; height: 1.1em; display: inline-block; vertical-align: -0.16em; flex: none; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+.quote-block {
+  margin: 18px 0; padding: 18px 20px;
+  border-top: 1px solid var(--rule-strong); border-bottom: 1px solid var(--rule-strong);
+  background: var(--card-2);
+}
+.quote-block p {
+  margin: 0; max-width: 58ch; color: var(--ink);
+  font-family: var(--serif); font-size: 1.12rem; line-height: 1.75;
+}
+.quote-block cite { display: block; margin-top: 8px; color: var(--ink3); font-size: .75rem; font-style: normal; }
+code {
+  padding: .08em .34em; border-radius: 4px; background: var(--code);
+  color: var(--ink); font-family: var(--mono); font-size: 1em;
+}
+@media (max-width: 1240px) {
+  .layout { grid-template-columns: minmax(210px, 230px) minmax(0, 1fr); gap: 32px; }
+  .notes { display: none; }
+}
+@media (max-width: 860px) {
+  .masthead { position: static; padding: 9px 16px; }
+  .brand-copy small, .mast-actions .button span { display: none; }
+  .layout { display: block; padding: 18px 16px 72px; }
+  .side { position: static; top: auto; z-index: 60; margin: 0 -16px 18px; padding: 8px 16px; background: var(--paper); border-bottom: 1px solid var(--rule); }
+  .side-sticky { display: block; }
+  .side-title, .side-meta { display: none; }
+  .side nav { flex-direction: row; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+  .side nav::-webkit-scrollbar { display: none; }
+  .nav-group { flex-direction: row; gap: 6px; }
+  .nav-group-label { display: none; }
+  .nav-link { min-height: 34px; padding: 5px 9px; border: 1px solid var(--rule); border-radius: 999px; white-space: nowrap; }
+  .nav-link.active { border-left-color: var(--rule); }
+  .summary-grid, .grid-3 { grid-template-columns: 1fr 1fr; }
+  .section-head { grid-template-columns: 38px minmax(0, 1fr); gap: 8px; }
+  .quick-read { grid-template-columns: 1fr; }
+  .quick-read .qmark { width: 40px; height: 40px; font-size: 1.1rem; }
+  .role-explorer { grid-template-columns: 1fr; }
+  .role-list { display: grid; grid-template-columns: 1fr 1fr; }
+  .role-detail .role-grid { grid-template-columns: 1fr; }
+  .comment-mock { grid-template-columns: 1fr; }
+  .shell-map, .flow { grid-template-columns: 1fr 1fr; }
+  .flow-step:not(:last-child)::after { display: none; }
+}
+@media (max-width: 560px) {
+  body { font-size: 15px; }
+  .hero h1 { font-size: 2.45rem; }
+  .hero .sub { font-size: 1.02rem; }
+  .summary-grid, .grid-2, .grid-3, .shell-map, .flow { grid-template-columns: 1fr; }
+  .role-list { grid-template-columns: 1fr; }
+  .tl-item { grid-template-columns: 1fr; gap: 3px; }
+  .section { padding: 28px 0 30px; }
+  .tabs button { padding: 0 9px; font-size: .75rem; }
+  .mast-actions .button { width: 38px; padding: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; }
+}
+@media print {
+  @page { margin: 16mm; }
+  body { background: #fff; color: #111; font-size: 11pt; }
+  .progressbar, .masthead, .side, .notes, .backtop { display: none !important; }
+  .layout { display: block; max-width: none; padding: 0; }
+  .doc { max-width: none; }
+  .hero h1 { font-size: 34pt; }
+  .section { break-inside: avoid; padding: 18pt 0; }
+  .mock, .card, .callout, .table-wrap { box-shadow: none; break-inside: avoid; }
+  a { color: inherit; text-decoration: none; }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">跳到正文</a>
+<div class="progressbar" aria-hidden="true"><span id="progressBar"></span></div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5zM4 20.5V5.5M8 7h8M8 11h6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20M10 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM20 20v-1.5a3.5 3.5 0 0 0-2.6-3.4M15.5 4.1a3.5 3.5 0 0 1 0 6.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-building" viewBox="0 0 24 24"><path d="M4 21V5l8-2 8 2v16M8 8h1M8 12h1M8 16h1M15 8h1M15 12h1M15 16h1M3 21h18M10 21v-3h4v3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V4M4 20h16M8 16l4-5 3 2 5-7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="m4 20 4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10L4 20ZM13.5 7.5l3 3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.5 2.8 7.7 7 10 4.2-2.3 7-5.5 7-10V6l-7-3Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="m9 12 2 2 4-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M14 7l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="12" r="1" fill="currentColor"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
+  <symbol id="i-comment" viewBox="0 0 24 24"><path d="M5 5h14v11H9l-4 4V5Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8 9h8M8 12h5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-clipboard" viewBox="0 0 24 24"><path d="M8 5h8M9 3h6v4H9zM6 5h2M16 5h2a1 1 0 0 1 1 1v14H5V6a1 1 0 0 1 1-1" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 11h8M8 15h6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-grad" viewBox="0 0 24 24"><path d="m3 9 9-5 9 5-9 5-9-5ZM7 11v5c2.8 2 7.2 2 10 0v-5M21 9v6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-print" viewBox="0 0 24 24"><path d="M7 8V4h10v4M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M7 14h10v6H7z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><circle cx="17" cy="11" r=".7" fill="currentColor"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 15.5A8.5 8.5 0 0 1 8.5 4 8.5 8.5 0 1 0 20 15.5Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
+</svg>
+
+<header class="masthead">
+  <div class="brand">
+    <span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="#i-grad"></use></svg></span>
+    <span class="brand-copy"><b>小灯学习台</b><small>教师与学生模式 · 研究稿</small></span>
+  </div>
+  <div class="mast-actions">
+    <button class="button ghost" id="printBtn" type="button" title="打印或导出 PDF">
+      <svg class="icon" aria-hidden="true"><use href="#i-print"></use></svg><span>打印 / PDF</span>
+    </button>
+    <button class="iconbtn" id="themeBtn" type="button" aria-label="切换深浅主题" title="切换深浅主题">
+      <svg class="icon" id="themeIcon" aria-hidden="true"><use href="#i-moon"></use></svg>
+    </button>
+  </div>
+</header>
+
+<div class="layout">
+  <aside class="side" aria-label="方案目录">
+    <div class="side-sticky">
+      <div class="side-title"><b>方案目录</b><span>v0.1</span></div>
+      <nav id="toc">
+        <div class="nav-group"><div class="nav-group-label">研究</div>
+          <a class="nav-link" href="#summary"><span class="n">01</span>摘要与判断</a>
+          <a class="nav-link" href="#policy"><span class="n">02</span>政策基线</a>
+          <a class="nav-link" href="#stages"><span class="n">03</span>三学段教研</a>
+          <a class="nav-link" href="#shenzhen"><span class="n">04</span>深圳样本</a>
+          <a class="nav-link" href="#meizhou"><span class="n">05</span>梅州样本</a>
+          <a class="nav-link" href="#compare"><span class="n">06</span>双城对比</a>
+        </div>
+        <div class="nav-group"><div class="nav-group-label">设计</div>
+          <a class="nav-link" href="#principles"><span class="n">07</span>产品原则</a>
+          <a class="nav-link" href="#roles"><span class="n">08</span>角色与权限</a>
+          <a class="nav-link" href="#ia"><span class="n">09</span>信息架构</a>
+          <a class="nav-link" href="#flows"><span class="n">10</span>核心流程</a>
+        </div>
+        <div class="nav-group"><div class="nav-group-label">模块</div>
+          <a class="nav-link" href="#comments"><span class="n">11</span>学期评语</a>
+          <a class="nav-link" href="#feedback"><span class="n">12</span>学生评教</a>
+          <a class="nav-link" href="#analytics"><span class="n">13</span>学习状态</a>
+          <a class="nav-link" href="#research"><span class="n">14</span>教研协作</a>
+        </div>
+        <div class="nav-group"><div class="nav-group-label">落地</div>
+          <a class="nav-link" href="#data"><span class="n">15</span>数据与迁移</a>
+          <a class="nav-link" href="#roadmap"><span class="n">16</span>路线图</a>
+          <a class="nav-link" href="#risks"><span class="n">17</span>风险与合规</a>
+          <a class="nav-link" href="#sources"><span class="n">18</span>参考资料</a>
+        </div>
+      </nav>
+      <div class="side-meta"><strong>研究口径</strong>公开政策、地方规划与教育新闻；不含学校内部访谈数据。设计判断需在试点校验证。</div>
+    </div>
+  </aside>
+
+  <main class="doc" id="main">
+    <section class="hero" id="top" data-od-id="hero">
+      <div class="hero-meta">
+        <span class="eyebrow"><svg class="icon" aria-hidden="true"><use href="#i-layers"></use></svg>产品重构研究</span>
+        <span class="stamp">研究稿 · 2026.11</span>
+      </div>
+      <h1>从家长版<br>到学校版</h1>
+      <p class="sub">不是把“孩子”改名为“学生”，而是把产品的最小组织单位，从一个家庭，改为一所学校里的班级、课程与学期。</p>
+      <p class="lede">这份方案研究深圳与梅州小学、初中、高中的公开教研实践，重新定义小灯学习台的角色模型、信息架构、学期评语、学生评教、学习状态分析与教研协作。结论是：保留家庭版作为轻量部署模式，新建以“教师工作台”为核心的学校版，两者共用学习与 AI 内核。</p>
+      <div class="doc-meta-row">
+        <span>研究对象：深圳 / 梅州</span>
+        <span>学段：小学 / 初中 / 高中</span>
+        <span>方法：公开资料研究</span>
+        <span>版本：v0.1</span>
+      </div>
+      <div class="summary-grid">
+        <div class="summary-card"><span class="k">核心矛盾</span><b>家长版按“一个孩子”组织，学校版必须按“班级与课程”组织。</b><p>同一套学习内核，需要两套组织方式与权限边界。</p></div>
+        <div class="summary-card"><span class="k">设计主线</span><b>教学、学习、评价、教研形成闭环。</b><p>评语和评教不是孤立表单，而是学习证据与教学改进的出口。</p></div>
+        <div class="summary-card"><span class="k">交付策略</span><b>双模式、同一内核、分阶段迁移。</b><p>家庭版继续可用；学校版以班级、教师、学期为第一批一等公民。</p></div>
+      </div>
+      <article class="quick-read" aria-label="核心结论">
+        <span class="qmark" aria-hidden="true">研</span>
+        <div>
+          <h2>先给结论</h2>
+          <p>学校版的核心不是“更多管理字段”，而是让老师在一个工作台里完成：看班级状态、找需要关注的学生、写学期评语、发起学生反馈、参加教研。管理员负责组织与权限，学生获得自主学习与成长记录，家长只看到自己孩子的内容。深圳需要多校区、数据整合与精准教研；梅州需要低门槛、移动优先、跨校教研与离线可用。</p>
+        </div>
+      </article>
+    </section>
+    <article class="article">
+      <section class="section" id="summary" data-od-id="summary">
+        <div class="section-head"><span class="section-no">01</span><h2>摘要与判断<span class="en">Executive summary</span></h2></div>
+        <p>当前产品已经把“课本、练习、阅读、提问、备课、报告、班级分组”串成了一条可用的学习链。这条链的默认主角是家长，孩子是账号，家长承担配置、监督和解释工作。学校场景完全不同：老师每天面对多个班级、几十到上百名学生、不同学科与不同学期，工作重点不是“替一个孩子配置”，而是<strong>发现谁需要帮助、判断为什么、留下可复用的教学证据</strong>。</p>
+        <p>因此，这次重构不从页面改版开始，而从四个基础判断开始。</p>
+        <div class="grid-2">
+          <div class="card"><span class="num">判断 A</span><h3>班级，是学校版的第一等公民</h3><p>课程、作业、评语、评教、学习状态都以班级或教学班为组织单位。单个学生仍然重要，但不再是唯一的导航入口。</p></div>
+          <div class="card"><span class="num">判断 B</span><h3>教师工作台，是产品的主界面</h3><p>管理员配置组织，学生完成学习，家长查看结果；老师则要在同一个工作台里完成教学、评价与教研。</p></div>
+          <div class="card"><span class="num">判断 C</span><h3>评语和评教，必须由证据驱动</h3><p>没有学习过程证据的评语容易空泛；没有匿名保护与使用边界的评教容易失真。两者都需要工作流，而不是一张表单。</p></div>
+          <div class="card"><span class="num">判断 D</span><h3>一套内核，两种部署模式</h3><p>家庭版保留“家长 + 孩子”的轻量体验；学校版增加组织、角色、班级、学期与教研。两套模式共享教材、练习、阅读与 AI 能力。</p></div>
+        </div>
+        <div class="callout note"><span class="label">研究边界</span><p>本方案使用公开政策、地方规划与教育新闻做桌面研究，没有进入学校做访谈，也没有使用任何学校的内部数据。文中“设计含义”是基于公开资料的推断，不是对某一所学校现状的断言。下一步应在深圳与梅州各选 1 至 2 所学校，访谈校长、教务、教研组长、班主任、学科教师、学生与家长后再定版。</p></div>
+      </section>
+
+      <section class="section" id="policy" data-od-id="policy">
+        <div class="section-head"><span class="section-no">02</span><h2>政策基线<span class="en">Policy baseline</span></h2></div>
+        <p>学校版不能只满足“老师想用的功能”，还要能解释它如何与国家评价导向一致。四条政策线最关键。</p>
+        <div class="timeline">
+          <div class="tl-item"><div class="tl-year">2019</div><div class="tl-body"><b>教研工作意见：教研是基础教育的专业支撑</b><p>教育部要求完善教研工作体系，强化校本教研，围绕课程教学改革、课堂诊断、质量分析、教师专业发展开展工作。产品含义：教研不是附属功能，应与备课、听评课、质量分析同属一条工作流。</p></div></div>
+          <div class="tl-item"><div class="tl-year">2020</div><div class="tl-body"><b>新时代教育评价改革：破“五唯”</b><p>评价对象覆盖党委政府、学校、教师、学生与用人。产品含义：不能用单一分数或 Token 用量替代教学判断，过程证据、增值与多元评价要进入设计。</p></div></div>
+          <div class="tl-item"><div class="tl-year">2021</div><div class="tl-body"><b>义务教育质量评价指南：县域、学校、学生三层</b><p>学生发展质量重点看品德发展、学业发展、身心发展、审美素养、劳动与社会实践。产品含义：学生画像不能只有成绩，成长档案、阅读、项目、劳动与自我陈述都应有位置。</p></div></div>
+          <div class="tl-item"><div class="tl-year">2022</div><div class="tl-body"><b>普通高中办学质量评价与新课标</b><p>高中评价关注办学方向、课程教学、教师发展、学校管理与学生发展；新课标强调素养导向与“教、学、评”一致性。产品含义：高中需要选课走班、学分、生涯与综合素质评价的支持。</p></div></div>
+        </div>
+        <div class="callout"><span class="label">设计底线</span><p><b>不公布排名，不把学生变成分数画像。</b>学校版可以给老师提供诊断，但不做公开排行榜；可以生成班级趋势，但不把复杂学习简化为一个红黄绿标签；可以给学生反馈，但不把单次评教变成对教师的终局判决。</p></div>
+        <h3>政策对产品的四个直接约束</h3>
+        <div class="grid-2">
+          <div class="card"><span class="num">01</span><b>过程证据优先</b><p class="small">评语、报告、班级分析都要能追溯到课时、练习、阅读、提问、作品或教师观察。</p></div>
+          <div class="card"><span class="num">02</span><b>多主体评价</b><p class="small">教师、学生、家长、同伴都可以贡献证据，但各自可见范围不同。</p></div>
+          <div class="card"><span class="num">03</span><b>教与评一致</b><p class="small">评语维度要能回到课程目标与课堂表现，不做脱离教学的“文案生成”。</p></div>
+          <div class="card"><span class="num">04</span><b>未成年人优先</b><p class="small">最小必要收集、分级授权、可撤回、可导出、可删除，默认不公开。</p></div>
+        </div>
+      </section>
+
+      <section class="section" id="stages" data-od-id="stages">
+        <div class="section-head"><span class="section-no">03</span><h2>三学段教研实况<span class="en">Primary · Junior · Senior</span></h2></div>
+        <p>小学、初中、高中的教研不是同一件事。它们的班级组织、考试压力、教师协作方式与评价语言都不同。下面的差异会直接决定产品的默认页面、评语语气和分析指标。</p>
+        <div class="tabs" role="tablist" aria-label="按学段查看">
+          <button type="button" role="tab" id="tab-primary" aria-controls="panel-primary" aria-selected="true" data-stage="primary">小学</button>
+          <button type="button" role="tab" id="tab-junior" aria-controls="panel-junior" aria-selected="false" data-stage="junior">初中</button>
+          <button type="button" role="tab" id="tab-senior" aria-controls="panel-senior" aria-selected="false" data-stage="senior">高中</button>
+        </div>
+        <div class="tab-panel" id="panel-primary" role="tabpanel" aria-labelledby="tab-primary" data-stage-panel="primary">
+          <div class="grid-2">
+            <div class="card"><span class="num">组织</span><h3>班主任是事实上的学习 coordinator</h3><p>低年级常见包班或全科教学，班主任同时承担学习习惯、行为养成和家校沟通。学科教师之间的协作强度不如中学，但班主任对“完整孩子”的信息最全。</p></div>
+            <div class="card"><span class="num">教研</span><h3>主题教研、课例打磨、作业设计</h3><p>常见形式是年级组或学科组围绕一个具体问题反复磨课：识字、计算、写话、课堂组织。公开课与推门课并用，重视可复制的小方法。</p></div>
+            <div class="card"><span class="num">评价</span><h3>过程性、成长档案、鼓励性评语</h3><p>“双减”背景下，低年级强调无纸笔考试与过程记录。评语要具体、可行动，避免空泛表扬；家长参与度高，但不应把家长变成批改员。</p></div>
+            <div class="card"><span class="num">产品含义</span><h3>简单、少文字、强提醒</h3><p>老师需要一键看到今天谁没读、谁卡在同一类题；评语模板要支持语音转文字、常用句和照片证据；家长端要能读懂，不要堆指标。</p></div>
+          </div>
+          <div class="callout ok"><span class="label">默认语气</span><p>“你愿意把想法说给同伴听，这学期在____上更主动了。下一步试着在____时先停一停，把条件读完整，再动笔。”<br><span class="small">小学评语以具体行为、可模仿的下一步为主，少用抽象能力标签。</span></p></div>
+        </div>
+        <div class="tab-panel" id="panel-junior" role="tabpanel" aria-labelledby="tab-junior" data-stage-panel="junior" hidden>
+          <div class="grid-2">
+            <div class="card"><span class="num">组织</span><h3>学科教研组 + 年级组双线运行</h3><p>班主任负责班级管理，学科教师按备课组协作。月考、期中、期末带来明显的质量分析节奏，临界生与分层作业是常见议题。</p></div>
+            <div class="card"><span class="num">教研</span><h3>集体备课、命题研究、质量分析</h3><p>教研活动围绕单元整体设计、作业分层、试题命制、错题归因展开。听评课更关注目标达成、学生参与和当堂反馈。</p></div>
+            <div class="card"><span class="num">评价</span><h3>学业水平 + 综合素质评价</h3><p>中考压力真实存在，但综合素质评价、写实记录、学生自评互评也在进入日常。评语需要兼顾学业、行为与成长，不要只写分数。</p></div>
+            <div class="card"><span class="num">产品含义</span><h3>学科协作与班级洞察并重</h3><p>老师要能按班级、学科、知识点看趋势，也要能跨学科看到同一个学生的状态。评语要有证据侧栏，支持班主任与科任分工。</p></div>
+          </div>
+          <div class="callout ok"><span class="label">默认语气</span><p>“你已经能在____上形成比较稳定的方法，这说明你会总结。面对____时，建议先把题目拆成两个小问题，再判断用哪个方法。下一步我们一起盯住____。”</p></div>
+        </div>
+        <div class="tab-panel" id="panel-senior" role="tabpanel" aria-labelledby="tab-senior" data-stage-panel="senior" hidden>
+          <div class="grid-2">
+            <div class="card"><span class="num">组织</span><h3>选课走班、学科组、年级部</h3><p>行政班与教学班并存，学生跨班上课。学科教师面对多个教学班，班主任或导师关注生涯与学业规划，教研组更强调命题与备考策略。</p></div>
+            <div class="card"><span class="num">教研</span><h3>新高考研究、单元重构、培优补差</h3><p>教研围绕课程标准、选择性考试、跨模块整合和分层任务。公开课、专题研讨、校际联考分析都很常见。</p></div>
+            <div class="card"><span class="num">评价</span><h3>学分、综合素质、生涯与自主管理</h3><p>学生更有能力参与自评与目标管理。评语应更尊重学生的自主性，聚焦方法、选择与长期方向，而不是替学生下结论。</p></div>
+            <div class="card"><span class="num">产品含义</span><h3>教学班视图与学生自主视图</h3><p>老师要能切换行政班与教学班；学生要看到选课、学分、目标与成长记录；评教要能区分课程、教学班与教师，不用单一分数概括。</p></div>
+          </div>
+          <div class="callout ok"><span class="label">默认语气</span><p>“你能自己规划____，这说明你开始用长期目标反过来安排当下。建议把____从‘完成作业’变成‘形成可复用的方法’，并在____上给自己设一个可验证的节点。”</p></div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>维度</th><th>小学</th><th>初中</th><th>高中</th></tr></thead>
+            <tbody>
+              <tr><td><strong>核心组织</strong></td><td>班主任、年级组</td><td>班主任 + 学科备课组</td><td>行政班 + 教学班 + 学科组</td></tr>
+              <tr><td><strong>教研重心</strong></td><td>课堂组织、识字计算、作业设计</td><td>单元教学、命题、质量分析</td><td>课标解读、选考、备考、分层</td></tr>
+              <tr><td><strong>评价语言</strong></td><td>具体行为、习惯、鼓励</td><td>方法、努力、学科能力</td><td>自主、选择、方法、规划</td></tr>
+              <tr><td><strong>家长角色</strong></td><td>高参与、陪伴与习惯</td><td>配合与阶段沟通</td><td>支持自主与生涯选择</td></tr>
+              <tr><td><strong>产品默认页</strong></td><td>班级今日状态</td><td>班级 + 学科质量面板</td><td>教学班 + 学生自主面板</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="table-note">表中“产品默认页”是建议，不是现状。三学段都应允许学校按自己的教研制度调整。</p>
+      </section>
+      <section class="section" id="shenzhen" data-od-id="shenzhen">
+        <div class="section-head"><span class="section-no">04</span><h2>深圳样本<span class="en">Shenzhen field notes</span></h2></div>
+        <p>深圳的公开规划呈现出一种“高标准、强数字化、强集团化”的教研生态。它适合做学校版的深度样板，但不适合把复杂能力直接照搬到所有地区。</p>
+        <div class="grid-3">
+          <div class="card"><span class="num">组织</span><b>集团化与学区化</b><p class="small">规划提出探索多种集团化办学模式，实现学区化、集团化办学全覆盖，并支持教育集团增值发展。学校版需要支持多校区、多法人或不同校区的数据边界。</p></div>
+          <div class="card"><span class="num">教研</span><b>三级教研 + 智慧教研</b><p class="small">市级教研机构负责全市高中教研并统筹初小幼教研，学校对接市、区教研部门做校本教研。规划提出构建智慧教研新模式，借助大数据做精准教研与精准教学诊断。</p></div>
+          <div class="card"><span class="num">队伍</span><b>教研员 7‰ 与“旋转门”</b><p class="small">规划提出专职教研员占专职教师比例达到 7‰，并建立教研员与教师之间的“旋转门”制度。产品需要支持教研员跨校查看、指导与回流。</p></div>
+        </div>
+        <div class="quote-block">
+          <p>“构建智慧教研新模式，加强线上教研，借力大数据分析”“实施精准教研、精准教学诊断”。</p>
+          <cite>《深圳市教育发展“十四五”规划》</cite>
+        </div>
+        <h3>对产品的要求</h3>
+        <ul>
+          <li><strong>多校区组织：</strong>校区、集团、年级、学科组、教学班可以同时存在，权限不能只按“学校”一层切。</li>
+          <li><strong>数据整合：</strong>需要预留与区域平台、校本系统、考试系统对接的导入接口，不能要求学校把所有数据重新手抄一遍。</li>
+          <li><strong>精准教研：</strong>班级与学科面板要支持按知识点、题型、班级、时间段切片，生成可讨论的教研议题，而不是只给一张总分表。</li>
+          <li><strong>教师发展：</strong>教研活动、公开课、听评课、课题与资源需要沉淀为教师成长档案，支撑名师工作室与校本研修。</li>
+          <li><strong>云端学校：</strong>“总部校区 + N 所入驻学校”的共同体形态，要求跨校共享课程、作业与教研资源，同时隔离学生隐私。</li>
+        </ul>
+        <div class="callout note"><span class="label">设计含义</span><p>深圳版本应把“精细分析、跨校区协同、教师专业发展”做成默认能力，但不能把复杂看板塞给每一位老师。默认首页仍然要回答一个朴素问题：今天我最该关注谁，为什么。</p></div>
+      </section>
+
+      <section class="section" id="meizhou" data-od-id="meizhou">
+        <div class="section-head"><span class="section-no">05</span><h2>梅州样本<span class="en">Meizhou field notes</span></h2></div>
+        <p>梅州的公开信息更强调“市县校三级教研、专兼结合、优秀学科组、城乡均衡”。这不是低配版深圳，而是另一种真实：教研组织有力量，但学校之间的数字化条件、师资结构与家庭支持差异更大。</p>
+        <div class="grid-3">
+          <div class="card"><span class="num">体系</span><b>市县校三级联动</b><p class="small">规划提出健全市县校三级教研联动机制，按课程方案配齐配强专职教研员；通过遴选兼职教研员，形成“专兼结合、梯队衔接”的队伍。</p></div>
+          <div class="card"><span class="num">抓手</span><b>优秀学科教研组与全市大教研</b><p class="small">2024 年公布第一批 100 个市优秀学科教研组，2025 年又为第二批 124 名学科兼职教研员颁发聘书，并持续开展“梅州全市大教研”主题研讨。</p></div>
+          <div class="card"><span class="num">条件</span><b>城乡均衡与数字补位</b><p class="small">规划强调县域优质均衡、县中提升、留守儿童与随迁子女保障，并通过专递课堂、名师课堂、名校网络课堂补足乡村学校资源。</p></div>
+        </div>
+        <div class="quote-block">
+          <p>“构建以提升教育教学质量为核心目标、紧密围绕课程标准及教学改革要求的具有梅州特色的教研体系”“教研队伍配备尚显不足、专业水平仍需持续提升、体系建设亟须进一步完善”。</p>
+          <cite>梅州市教研体系建设会议公开报道</cite>
+        </div>
+        <h3>对产品的要求</h3>
+        <ul>
+          <li><strong>低门槛：</strong>老师不应为了记录一次教研活动填十张表；移动端要能拍一张听课记录、说一段语音，自动形成结构化草稿。</li>
+          <li><strong>跨校教研：</strong>兼职教研员与学科组需要共享备课包、课例、听评课记录和命题资源，但学生数据必须按学校隔离。</li>
+          <li><strong>弱网与离线：</strong>支持离线查看班级名单、离线记录观察、恢复网络后同步；重要报告可打印。</li>
+          <li><strong>班主任视角：</strong>留守儿童、家庭支持不足的学生更需要班主任与科任协同，产品应把“谁需要额外关注”放在班级首页。</li>
+          <li><strong>县域治理：</strong>教育局或教师发展中心需要跨校查看教研开展情况与资源使用，而不是只看活跃度排名。</li>
+        </ul>
+        <div class="callout warn"><span class="label">不要做</span><p>不要把“数字化”做成更多表格和更多打卡。对师资紧张、网络不稳的学校，任何增加老师录入负担的功能都会失败。能自动采集的不要手填，能一句话说清的不要做成十个字段。</p></div>
+      </section>
+
+      <section class="section" id="compare" data-od-id="compare">
+        <div class="section-head"><span class="section-no">06</span><h2>双城对比与设计含义<span class="en">What changes, what stays</span></h2></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>维度</th><th>深圳</th><th>梅州</th><th>产品含义</th></tr></thead>
+            <tbody>
+              <tr><td><strong>数字化基础</strong></td><td>智慧教研、云端学校、数据诊断</td><td>专递课堂、网络补位、条件不均</td><td>同一数据模型，提供“完整版 / 轻量版”能力开关</td></tr>
+              <tr><td><strong>教研组织</strong></td><td>市、区、校三级，集团与学区并存</td><td>市、县、校三级，专兼结合</td><td>组织树要支持区域、集团、学校、学科组多层级</td></tr>
+              <tr><td><strong>教师协作</strong></td><td>名师工作室、跨校区共同体</td><td>优秀学科组、全市大教研、跨校帮扶</td><td>教研空间既支持校内，也支持跨校共享与隔离</td></tr>
+              <tr><td><strong>评价重点</strong></td><td>精准诊断、等级评价、综合素质</td><td>县域均衡、成长档案、学生全面发展</td><td>分析要能解释，不排名；评语要有证据、可读</td></tr>
+              <tr><td><strong>家庭条件</strong></td><td>家长参与度高，数字工具熟悉</td><td>留守儿童与隔代照护更常见</td><td>家长端要极简，支持短信/打印/学校代发</td></tr>
+              <tr><td><strong>首发策略</strong></td><td>做深，做多校区与数据整合</td><td>做轻，做移动、离线与跨校教研</td><td>建议先在梅州做轻量试点，再在深圳做深度共创</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="callout note"><span class="label">统一判断</span><p>两地不是两个产品，而是同一产品的两种“组织复杂度”。核心数据模型必须一致：学校、学期、班级、课程、教学班、角色、评价、证据。差异放在配置、默认首页和功能开关里。</p></div>
+      </section>
+      <section class="section" id="principles" data-od-id="principles">
+        <div class="section-head"><span class="section-no">07</span><h2>产品原则<span class="en">Design principles</span></h2></div>
+        <p>学校版不是给家长版加一层“教师端”。它需要一套不同的组织逻辑。以下八条作为后续所有页面与接口的判断标准。</p>
+        <div class="grid-2">
+          <div class="card"><span class="num">01</span><h3>班级优先，学生不缺席</h3><p>默认入口是“我的班级”，但任何班级视图都能一键下钻到学生。不能为了管理效率，把学生变成一行行没有上下文的记录。</p></div>
+          <div class="card"><span class="num">02</span><h3>证据先于结论</h3><p>每一句评语、每一个预警、每一份班级分析，都能点开证据：哪节课、哪道题、哪次阅读、哪次提问、哪次观察。</p></div>
+          <div class="card"><span class="num">03</span><h3>老师做决定，AI 做草稿</h3><p>AI 可以总结、聚类、起草、检查语气，但不能自动发布评语、自动判定学生能力、自动给教师打分。</p></div>
+          <div class="card"><span class="num">04</span><h3>评价为了改进，不为了排序</h3><p>不公布学生排名，不做公开教师排名。比较只用于自我基线与班级整体趋势。</p></div>
+          <div class="card"><span class="num">05</span><h3>角色决定能做什么，关系决定能看谁</h3><p>“班主任”不是一个权限更大的“教师”，而是与班级有特定关系。关系与数据范围必须进入权限模型。</p></div>
+          <div class="card"><span class="num">06</span><h3>轻量优先，复杂可展开</h3><p>首页只回答“今天最该关注什么”。复杂分析放在二级页面，不把老师淹没在图表里。</p></div>
+          <div class="card"><span class="num">07</span><h3>弱网、移动、可打印</h3><p>梅州与乡村学校的现实要求：手机能完成核心动作，关键报告能导出，断网不丢草稿。</p></div>
+          <div class="card"><span class="num">08</span><h3>家庭版继续存在</h3><p>家庭用户不需要学校组织。家庭版保留家长与孩子两条主线，学校版新增组织与教师工作台。</p></div>
+        </div>
+      </section>
+
+      <section class="section" id="roles" data-od-id="roles">
+        <div class="section-head"><span class="section-no">08</span><h2>角色与权限模型<span class="en">Roles, relationships, scopes</span></h2></div>
+        <p>只做“管理员、教师、学生”三种角色不够。学校里的“教师”至少分成学科教师、班主任、教研组长、年级主任；校外还有教研员、督导、家长。正确做法不是无限增加角色，而是<strong>角色预设 + 关系 + 数据范围</strong>三层组合。</p>
+        <div class="grid-3">
+          <div class="card"><span class="num">Layer 1</span><b>角色 Role</b><p class="small">决定能做什么：管理学校、写评语、查看班级分析、发起评教。</p></div>
+          <div class="card"><span class="num">Layer 2</span><b>关系 Relation</b><p class="small">决定与谁有关：任教这门课、担任这个班班主任、是这个孩子的监护人。</p></div>
+          <div class="card"><span class="num">Layer 3</span><b>范围 Scope</b><p class="small">决定能看多少：全校、年级、班级、教学班、本人、关联孩子。</p></div>
+        </div>
+        <div class="role-explorer">
+          <div class="role-list" id="roleList" aria-label="角色列表"></div>
+          <div class="role-detail" id="roleDetail" aria-live="polite"></div>
+        </div>
+        <p class="table-note">同一用户可以叠加多个角色。例如“班主任 + 语文教师”“教研组长 + 备课组长”“年级主任 + 数学教师”。产品不要求学校先整理出完美岗位，再开始使用。</p>
+
+        <h3>权限矩阵</h3>
+        <div class="table-wrap">
+          <table class="matrix">
+            <thead><tr><th>能力域</th><th>平台运维</th><th>学校管理员</th><th>教务 / 年级</th><th>教研组长</th><th>班主任</th><th>学科教师</th><th>学生</th><th>家长</th><th>教研员</th></tr></thead>
+            <tbody>
+              <tr><td>学校与学期设置</td><td class="yes">管理</td><td class="yes">管理</td><td class="read">查看</td><td class="no">无</td><td class="no">无</td><td class="no">无</td><td class="no">无</td><td class="no">无</td><td class="no">无</td></tr>
+              <tr><td>班级与学生管理</td><td class="read">开通</td><td class="yes">管理</td><td class="yes">管理</td><td class="read">查看</td><td class="read">本班</td><td class="read">任课班</td><td class="no">无</td><td class="self">本人孩子</td><td class="no">无</td></tr>
+              <tr><td>教师账号与任课</td><td class="read">开通</td><td class="yes">管理</td><td class="yes">管理</td><td class="read">本组</td><td class="no">无</td><td class="no">无</td><td class="no">无</td><td class="no">无</td><td class="read">查看</td></tr>
+              <tr><td>教材与资源发布</td><td class="read">配置</td><td class="yes">管理</td><td class="yes">管理</td><td class="yes">本学科</td><td class="read">使用</td><td class="yes">本科</td><td class="read">使用</td><td class="read">查看</td><td class="read">评审</td></tr>
+              <tr><td>备课与作业</td><td class="no">无</td><td class="read">查看</td><td class="read">查看</td><td class="yes">本组</td><td class="read">本班</td><td class="yes">本人课程</td><td class="read">本人</td><td class="read">查看结果</td><td class="read">查看</td></tr>
+              <tr><td>学期评语</td><td class="no">无</td><td class="read">查看</td><td class="read">审核</td><td class="read">审核</td><td class="yes">本班</td><td class="yes">本科</td><td class="read">本人</td><td class="self">本人孩子</td><td class="read">抽样</td></tr>
+              <tr><td>学生评教</td><td class="no">无</td><td class="yes">发起</td><td class="yes">组织</td><td class="read">本组汇总</td><td class="read">本班汇总</td><td class="read">本人汇总</td><td class="yes">匿名提交</td><td class="no">无</td><td class="read">区域趋势</td></tr>
+              <tr><td>学习状态分析</td><td class="read">运维</td><td class="yes">全校</td><td class="yes">年级</td><td class="read">本学科</td><td class="read">本班</td><td class="read">任课班</td><td class="read">本人</td><td class="self">本人孩子</td><td class="read">脱敏趋势</td></tr>
+              <tr><td>教研活动与听评课</td><td class="no">无</td><td class="read">查看</td><td class="read">查看</td><td class="yes">本组</td><td class="yes">参与</td><td class="yes">参与</td><td class="no">无</td><td class="no">无</td><td class="yes">指导</td></tr>
+              <tr><td>审计与数据导出</td><td class="yes">管理</td><td class="yes">管理</td><td class="read">按范围</td><td class="no">无</td><td class="no">无</td><td class="no">无</td><td class="self">本人</td><td class="self">本人孩子</td><td class="read">脱敏</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="table-note">图例：管理 = 可创建、修改、审批；查看 = 只读；本班 / 任课班 / 本人 = 受关系约束；本人孩子 = 仅关联孩子；无 = 默认不可见。最终权限以学校配置为准。</p>
+        <div class="callout warn"><span class="label">关键边界</span><p>教师不能查看其他教师的教学评价原文，只能看到自己课程的汇总；家长不能查看其他孩子；教研员默认只看脱敏后的区域与学校趋势，除非学校明确授权进入课堂观察。平台运维可以维护系统，但不默认可读教学内容。</p></div>
+      </section>
+
+      <section class="section" id="ia" data-od-id="ia">
+        <div class="section-head"><span class="section-no">09</span><h2>信息架构<span class="en">Product shells</span></h2></div>
+        <p>学校版不是一个“更大的后台”，而是五个互相连接的工作台。它们共享同一套组织、课程与证据，但默认首页完全不同。</p>
+        <div class="shell-map">
+          <div class="shell-card"><span class="sh-icon"><svg class="icon" aria-hidden="true"><use href="#i-building"></use></svg></span><b>学校管理台</b><span>组织、班级、账号、任课、学期、评价活动、审计</span></div>
+          <div class="shell-card"><span class="sh-icon"><svg class="icon" aria-hidden="true"><use href="#i-book"></use></svg></span><b>教师工作台</b><span>我的班级、备课、作业、学习状态、评语、评教、教研</span></div>
+          <div class="shell-card"><span class="sh-icon"><svg class="icon" aria-hidden="true"><use href="#i-grad"></use></svg></span><b>学生学习台</b><span>今天、课程、练习、阅读、AI 答疑、成长档案</span></div>
+          <div class="shell-card"><span class="sh-icon"><svg class="icon" aria-hidden="true"><use href="#i-users"></use></svg></span><b>家长门户</b><span>孩子概览、评语、报告、阅读、沟通</span></div>
+          <div class="shell-card"><span class="sh-icon"><svg class="icon" aria-hidden="true"><use href="#i-target"></use></svg></span><b>教研中心</b><span>集体备课、听评课、课题、资源、跨校共同体</span></div>
+        </div>
+        <div class="grid-2">
+          <div class="card"><span class="num">教师默认首页</span><h3>今天先看三件事</h3><ul><li>本班今日学习状态与异常提醒</li><li>待处理的评语、反馈与作业</li><li>本周教研任务与待听课</li></ul></div>
+          <div class="card"><span class="num">管理员默认首页</span><h3>学校运行与教学改进</h3><ul><li>班级/年级覆盖与数据完整度</li><li>评语与评教活动进度</li><li>教研活动与资源使用，不做教师排名</li></ul></div>
+          <div class="card"><span class="num">学生默认首页</span><h3>今天学什么、卡在哪</h3><ul><li>今日任务与目标</li><li>AI 老师、错题与阅读</li><li>我的成长记录与自评</li></ul></div>
+          <div class="card"><span class="num">家长默认首页</span><h3>孩子这周怎么样</h3><ul><li>老师评语与阶段报告</li><li>阅读与习惯变化</li><li>与老师沟通的入口</li></ul></div>
+        </div>
+      </section>
+
+      <section class="section" id="flows" data-od-id="flows">
+        <div class="section-head"><span class="section-no">10</span><h2>核心流程<span class="en">Four loops</span></h2></div>
+        <p>四个闭环决定学校版是否真的有用。它们都应该能在手机端完成最小动作，在桌面端完成批量处理。</p>
+        <h3>流程 A · 学期评语</h3>
+        <div class="flow"><div class="flow-step"><span class="n">01</span><b>发起</b><span>教务按学期、班级、评语类型建活动</span></div><div class="flow-step"><span class="n">02</span><b>取证</b><span>系统汇总课时、练习、阅读、提问与教师观察</span></div><div class="flow-step"><span class="n">03</span><b>起草</b><span>教师写作，AI 给结构化草稿与语气检查</span></div><div class="flow-step"><span class="n">04</span><b>审核</b><span>班主任/教研组长/年级抽样审核</span></div><div class="flow-step"><span class="n">05</span><b>发布</b><span>学生与家长查看，确认或提出疑问</span></div></div>
+        <h3>流程 B · 学生评教</h3>
+        <div class="flow"><div class="flow-step"><span class="n">01</span><b>设定</b><span>按学段选择维度、匿名规则与开放时间</span></div><div class="flow-step"><span class="n">02</span><b>填写</b><span>学生匿名评分与可选文字反馈</span></div><div class="flow-step"><span class="n">03</span><b>聚合</b><span>达到最小样本量后生成汇总</span></div><div class="flow-step"><span class="n">04</span><b>反馈</b><span>教师查看汇总并回应改进点</span></div><div class="flow-step"><span class="n">05</span><b>改进</b><span>教研组讨论，形成下阶段行动</span></div></div>
+        <h3>流程 C · 学习状态</h3>
+        <div class="flow"><div class="flow-step"><span class="n">01</span><b>采集</b><span>课时、练习、阅读、提问、作业与观察</span></div><div class="flow-step"><span class="n">02</span><b>识别</b><span>趋势、知识点、参与度与求助信号</span></div><div class="flow-step"><span class="n">03</span><b>解释</b><span>AI 摘要 + 证据 + 置信度，不贴标签</span></div><div class="flow-step"><span class="n">04</span><b>行动</b><span>教师选择谈话、分层任务、家校沟通</span></div><div class="flow-step"><span class="n">05</span><b>回看</b><span>记录干预与结果，形成下一次判断</span></div></div>
+        <h3>流程 D · 教研协作</h3>
+        <div class="flow"><div class="flow-step"><span class="n">01</span><b>选题</b><span>从班级错题、课堂问题或课标要求出发</span></div><div class="flow-step"><span class="n">02</span><b>共备</b><span>主备人初稿，组内批注与版本</span></div><div class="flow-step"><span class="n">03</span><b>观课</b><span>统一观察表，记录证据而非印象</span></div><div class="flow-step"><span class="n">04</span><b>复盘</b><span>围绕学生表现讨论，形成改进点</span></div><div class="flow-step"><span class="n">05</span><b>沉淀</b><span>教案、任务单、课例进入资源库</span></div></div>
+      </section>
+      <section class="section" id="comments" data-od-id="comments">
+        <div class="section-head"><span class="section-no">11</span><h2>学期评语系统<span class="en">Semester comments</span></h2></div>
+        <p>评语不是“AI 写一段好听的话”。它是一次有证据、有分工、有审核、有发布对象的正式教育沟通。产品要把评语从个人文档，变成学校可以治理的工作流。</p>
+        <div class="grid-3">
+          <div class="card"><span class="num">类型</span><b>班主任评语</b><p class="small">关注整体状态、习惯、品格、合作与阶段成长，由班主任主笔。</p></div>
+          <div class="card"><span class="num">类型</span><b>学科评语</b><p class="small">关注学科方法、知识掌握、课堂表现与下一步建议，由科任教师主笔。</p></div>
+          <div class="card"><span class="num">类型</span><b>综合评语</b><p class="small">用于综合素质评价或成长报告，由班主任汇总，年级/学校审核。</p></div>
+        </div>
+        <h3>评语对象的数据结构</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>字段</th><th>说明</th><th>设计要点</th></tr></thead>
+            <tbody>
+              <tr><td><strong>student_id / term_id</strong></td><td>学生与学期</td><td>同一学生同一学期可有多类型评语，但同一类型只保留一个正式版本</td></tr>
+              <tr><td><strong>author / reviewer</strong></td><td>主笔与审核人</td><td>支持班主任、科任、年级抽样审核，保留操作记录</td></tr>
+              <tr><td><strong>evidence_refs</strong></td><td>证据引用</td><td>指向课时、练习、阅读、提问、作品、教师观察，不复制敏感原文</td></tr>
+              <tr><td><strong>draft / final</strong></td><td>草稿与定稿</td><td>AI 只写草稿，教师确认后才进入审核</td></tr>
+              <tr><td><strong>status</strong></td><td>状态</td><td>草稿、待审核、退回、已发布、已确认、有异议</td></tr>
+              <tr><td><strong>visibility</strong></td><td>可见范围</td><td>学生、家长、班主任、学校管理员；默认不公开</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3>写作工作台</h3>
+        <p>老师打开一个学生，左侧是评语编辑器，右侧是证据与建议。AI 可以给三个方向：肯定具体进步、指出一个可改进点、给一个可执行的下一步。老师可以接受、改写或完全不用。</p>
+        <div class="mock">
+          <div class="mock-bar"><i></i><i></i><i></i><span>教师工作台 / 学期评语 / 五年级 2 班</span></div>
+          <div class="mock-body">
+            <p class="mock-label">界面示意 · 数据为演示</p>
+            <div class="comment-mock">
+              <div class="comment-editor">
+                <div class="pill-row" style="margin-bottom:8px"><span class="tag pen">班主任评语</span><span class="tag">草稿</span><span class="tag">约 180 字</span></div>
+                <textarea aria-label="评语草稿示例" readonly>这学期你在小组讨论里更愿意先听别人说完，再补充自己的看法，这一点很珍贵。数学应用题上，你已经会先圈条件，但遇到两步问题时还会急着列式。下学期试着先用自己的话复述题意，再写出第一步。老师相信你会越来越稳。</textarea>
+                <div class="pill-row" style="margin-top:8px"><span class="tag">语气：温和具体</span><span class="tag">避免标签化</span><span class="tag">已引用 4 条证据</span></div>
+              </div>
+              <div class="comment-side">
+                <div class="evidence"><b>课时与作业</b><span>本学期的完成趋势与两次单元表现</span></div>
+                <div class="evidence"><b>错题类型</b><span>两步应用题漏条件 3 次</span></div>
+                <div class="evidence"><b>课堂观察</b><span>小组讨论中主动倾听</span></div>
+                <div class="evidence"><b>AI 建议</b><span>把“数学不好”改写为具体行为与下一步</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <h3>分学段写作规范</h3>
+        <div class="grid-3">
+          <div class="card"><span class="num">小学</span><b>具体、短句、可模仿</b><p class="small">建议 80 至 150 字。少用“优秀”“聪明”等标签，多写看到的行为和下一步动作。低年级可由老师口述、语音转文字。</p></div>
+          <div class="card"><span class="num">初中</span><b>方法、努力、学科策略</b><p class="small">建议 150 至 250 字。把学业表现与学习方法连起来，指出一个可训练的环节，避免把一次考试等同于能力。</p></div>
+          <div class="card"><span class="num">高中</span><b>自主、选择、长期方向</b><p class="small">建议 200 至 350 字。尊重学生自主性，讨论目标、方法与选择，不用评语替学生下终局结论。</p></div>
+        </div>
+        <h3>审核与发布</h3>
+        <ul>
+          <li><strong>分工：</strong>科任写学科评语，班主任写班级评语，年级或教研组长抽样审核，学校管理员配置发布窗口。</li>
+          <li><strong>检查：</strong>敏感词、比较性表述、空泛套话、事实冲突、隐私泄露。AI 给出修改建议，不自动改稿。</li>
+          <li><strong>发布：</strong>学生与家长在各自门户查看；可确认阅读，可提出疑问；异议进入班主任或年级处理，不公开争论。</li>
+          <li><strong>版本：</strong>保留草稿、审核稿、定稿与修改原因；发布后修改需留痕并通知相关人。</li>
+        </ul>
+        <div class="callout warn"><span class="label">不要做</span><p>不要一键批量生成并直接发布；不要用评语给学生贴“懒”“粗心”“不适合”等稳定标签；不要把家长看不到的“内部评语”和给学生看的“成长评语”混在一起；不要让 AI 编造未发生的课堂细节。</p></div>
+      </section>
+
+      <section class="section" id="feedback" data-od-id="feedback">
+        <div class="section-head"><span class="section-no">12</span><h2>学生评教系统<span class="en">Student feedback</span></h2></div>
+        <p>学生评教在学校里最容易被做坏：要么变成走过场，要么变成对老师的情绪打分。产品应把它设计成<strong>形成性、匿名、聚合、可回应</strong>的教学改进机制，而不是人事考核工具。</p>
+        <div class="grid-2">
+          <div class="card"><span class="num">原则 01</span><b>形成性优先</b><p class="small">结果主要用于教师改进与教研讨论，不直接进入奖惩、职称或绩效。学校如要用于考核，必须另行告知并建立申诉机制。</p></div>
+          <div class="card"><span class="num">原则 02</span><b>匿名与最小样本</b><p class="small">单个学生的回答永不单独展示。一个教学班至少 5 份有效回答才生成汇总；低于阈值只显示“样本不足”。</p></div>
+          <div class="card"><span class="num">原则 03</span><b>年龄适配</b><p class="small">小学低年级用三档表情与一个开放问题；初中用五级量表与两个开放问题；高中增加课程难度、节奏与生涯支持维度。</p></div>
+          <div class="card"><span class="num">原则 04</span><b>教师可回应</b><p class="small">教师看到汇总后，可以写一段面向教研组的改进说明。学生不期待每条建议都被采纳，但需要看到被认真对待。</p></div>
+        </div>
+        <div class="mock">
+          <div class="mock-bar"><i></i><i></i><i></i><span>学生端 / 课程反馈 / 匿名</span></div>
+          <div class="mock-body">
+            <p class="mock-label">界面示意 · 数据为演示</p>
+            <div class="mock-row"><div class="mock-name"><b>老师讲清楚了吗？</b><br><span class="mock-static">按本学期的真实感受选择</span></div><div class="rating"><span>1</span><span>2</span><span>3</span><span class="on">4</span><span>5</span></div></div>
+            <div class="mock-row"><div class="mock-name"><b>遇到不懂时，老师会给你提示而不是直接给答案吗？</b></div><div class="rating"><span>1</span><span>2</span><span class="on">3</span><span>4</span><span>5</span></div></div>
+            <div class="mock-row"><div class="mock-name"><b>你最希望老师保留什么？</b><br><span class="mock-static">可选，匿名显示</span></div><span class="tag">文字反馈</span></div>
+            <div class="mock-row"><div class="mock-name"><b>你觉得哪一件事可以变得更好？</b></div><span class="tag">文字反馈</span></div>
+            <p class="mock-static" style="margin:10px 0 0">提示：反馈在课程结束后统一汇总，老师看不到你的名字。请描述具体做法，而不是评价老师本人。</p>
+          </div>
+        </div>
+        <h3>评价维度</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>维度</th><th>问题示例</th><th>适用学段</th></tr></thead>
+            <tbody>
+              <tr><td><strong>讲解清晰</strong></td><td>老师能把新知识讲到我听懂吗？</td><td>小学高年级至高中</td></tr>
+              <tr><td><strong>节奏适配</strong></td><td>讲得太快、太慢，还是刚好？</td><td>小学高年级至高中</td></tr>
+              <tr><td><strong>反馈与帮助</strong></td><td>我卡住时，老师会给我提示吗？</td><td>全学段</td></tr>
+              <tr><td><strong>公平与尊重</strong></td><td>老师会公平对待不同水平的学生吗？</td><td>全学段</td></tr>
+              <tr><td><strong>负担合理</strong></td><td>作业量与课堂节奏是否合适？</td><td>小学高年级至高中</td></tr>
+              <tr><td><strong>课程支持</strong></td><td>课程资源是否帮助我理解与复习？</td><td>初中至高中</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3>安全与治理</h3>
+        <ul>
+          <li><strong>时间：</strong>避开考试周与成绩发布后 3 天，减少情绪性评价。</li>
+          <li><strong>匿名：</strong>不记录学生身份与设备指纹；开放题自动检测可识别信息，提醒修改。</li>
+          <li><strong>展示：</strong>教师只看到自己课程的汇总；教研组长看本组趋势；管理员看学校层面的完成率与改进闭环，不查看单个学生回答。</li>
+          <li><strong>反报复：</strong>学校需公开“不得因评教报复学生”的制度；产品提供异常投诉与关闭活动的管理入口。</li>
+          <li><strong>不排名：</strong>不生成教师排行榜；不把评教分数与绩效直接绑定。</li>
+        </ul>
+        <div class="callout note"><span class="label">产品判断</span><p>学生评教的价值不在“给老师打分”，而在让老师知道：哪一节课的哪个环节，学生真正没听懂。因此开放题的质量、汇总的解释和后续教研，比分数本身重要。</p></div>
+      </section>
+
+      <section class="section" id="analytics" data-od-id="analytics">
+        <div class="section-head"><span class="section-no">13</span><h2>学习状态分析<span class="en">Learning state</span></h2></div>
+        <p>“随时分析每个学生的学习状态”不能等于“给每个学生算一个分数”。老师需要的是<strong>可解释的变化、可行动的线索、可回看的干预</strong>。所以产品用“状态卡”而不是“评分卡”。</p>
+        <div class="grid-3">
+          <div class="card"><span class="num">学术</span><b>掌握与进步</b><p class="small">知识点掌握、练习正确率、错题类型、课时完成、单元趋势。看自己的基线，不做公开横比。</p></div>
+          <div class="card"><span class="num">行为</span><b>投入与坚持</b><p class="small">学习时长、任务完成、阅读连续天数、求助频率、修改次数。避免把“时长”当成“努力”的唯一证据。</p></div>
+          <div class="card"><span class="num">体验</span><b>信心与负担</b><p class="small">学生自评、课堂观察、家长反馈、评教中的课程体验。低置信度数据不生成强结论。</p></div>
+        </div>
+        <div class="mock">
+          <div class="mock-bar"><i></i><i></i><i></i><span>教师工作台 / 五年级 2 班 / 本周</span></div>
+          <div class="mock-body">
+            <p class="mock-label">界面示意 · 数据为演示</p>
+            <div class="grid-2" style="margin:0">
+              <div>
+                <div class="mock-row"><div class="mock-name"><b>需要关注</b><br><span class="mock-static">3 名学生出现连续两週的同类错误</span></div><span class="tag mark">查看证据</span></div>
+                <div class="mock-row"><div class="mock-name"><b>班级掌握</b><br><span class="mock-static">分数加减法 78% · 应用题条件提取 61%</span></div><span class="tag pen">知识点</span></div>
+                <div class="mock-row"><div class="mock-name"><b>阅读坚持</b><br><span class="mock-static">本周 18/32 人完成 3 次以上阅读</span></div><span class="tag ok">趋势向上</span></div>
+                <div class="mock-row"><div class="mock-name"><b>待处理</b><br><span class="mock-static">2 条评语草稿 · 1 个评教活动</span></div><span class="tag">去处理</span></div>
+              </div>
+              <div>
+                <div class="mock-static" style="margin-bottom:5px">近 6 周学习投入</div>
+                <div class="heat" aria-label="近六周学习投入热力图示意">
+                  <i class="l2"></i><i class="l3"></i><i class="l2"></i><i class="l1"></i><i class="l3"></i><i class="l4"></i>
+                  <i class="l1"></i><i class="l3"></i><i class="l4"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i>
+                  <i class="l2"></i><i class="l2"></i><i class="l3"></i><i class="l3"></i><i class="l4"></i><i class="l3"></i>
+                  <i class="l1"></i><i class="l2"></i><i class="l2"></i><i class="l4"></i><i class="l3"></i><i class="l2"></i>
+                </div>
+                <div class="mock-static">不是排名，是班级整体趋势与个体基线</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <h3>四种视图</h3>
+        <ul>
+          <li><strong>班级状态：</strong>今天谁需要关注、班级共同卡点、本周变化。首页只放三到五条，不堆图表。</li>
+          <li><strong>学生时间线：</strong>一个学生的课时、练习、阅读、提问、评语与干预记录按时间排列，支持导出。</li>
+          <li><strong>知识点热图：</strong>按单元、知识点、题型看班级掌握，支持与备课、作业联动。</li>
+          <li><strong>干预记录：</strong>老师做了什么、什么时候回看、结果如何。没有闭环的分析不算完成。</li>
+        </ul>
+        <div class="callout warn"><span class="label">解释边界</span><p>所有 AI 摘要都要显示证据入口与置信度。数据不足时写“证据不足”，不要用“学习态度差”“基础薄弱”等标签替代解释。家长端只展示自己孩子的趋势和建议，不展示班级排名。</p></div>
+      </section>
+
+      <section class="section" id="research" data-od-id="research">
+        <div class="section-head"><span class="section-no">14</span><h2>教研协作<span class="en">Teaching research</span></h2></div>
+        <p>教研是学校版与家庭版最大的差异。老师不仅需要“教自己的课”，还需要与同组、跨校、跨学段的人共同打磨课例、分析学生、沉淀资源。</p>
+        <div class="grid-2">
+          <div class="card"><span class="num">校内</span><h3>教研组空间</h3><ul><li>集体备课：主备初稿、组内批注、版本对比</li><li>听评课：观察表、证据记录、复盘任务</li><li>主题教研：从班级数据生成议题</li><li>资源库：教案、任务单、课件、课例</li></ul></div>
+          <div class="card"><span class="num">跨校</span><h3>共同体空间</h3><ul><li>深圳：集团校区、名师工作室、云端学校</li><li>梅州：市县校三级、兼职教研员、优秀学科组</li><li>共享备课包与课例，不共享学生原始数据</li><li>教研员可发起区域主题研讨与资源评审</li></ul></div>
+        </div>
+        <div class="mock">
+          <div class="mock-bar"><i></i><i></i><i></i><span>教研中心 / 五年级数学 / 单元整体教学</span></div>
+          <div class="mock-body">
+            <p class="mock-label">界面示意 · 数据为演示</p>
+            <div class="grid-3" style="margin:0">
+              <div class="card"><span class="num">待共备</span><b>分数加减法</b><p class="small">主备：李老师 · 3 条批注 · 明天 16:00 研讨</p><div class="pill-row"><span class="tag">第 3 版</span><span class="tag pen">待确认</span></div></div>
+              <div class="card"><span class="num">待观课</span><b>应用题条件提取</b><p class="small">观察重点：学生是否先复述题意 · 2 人已报名</p><div class="pill-row"><span class="tag">周五</span><span class="tag">同课异构</span></div></div>
+              <div class="card"><span class="num">待复盘</span><b>单元作业分层</b><p class="small">班级错题集中在两步计算 · 需要调整任务单</p><div class="pill-row"><span class="tag mark">有证据</span><span class="tag">生成议题</span></div></div>
+            </div>
+          </div>
+        </div>
+        <h3>听评课的“证据化”</h3>
+        <p>传统听评课容易停留在“教态自然、环节完整”。产品要把观察表绑定到学生表现：有多少人参与、在哪个环节卡住、教师如何处理错误、任务是否分层。听课后自动生成一份可编辑的复盘草稿，组内补充，而不是只留一张打分表。</p>
+        <div class="callout note"><span class="label">AI 的位置</span><p>AI 可以聚类错题、总结课堂观察、对比版本差异、起草教研简报。它不能替教研组下“这节课成功或失败”的结论，也不能用模型生成的学生画像替代教师对课堂的判断。</p></div>
+      </section>
+      <section class="section" id="data" data-od-id="data">
+        <div class="section-head"><span class="section-no">15</span><h2>数据模型与迁移<span class="en">Data model and migration</span></h2></div>
+        <p>学校版的数据模型要同时支持家庭版与学校版。最稳妥的路径不是新建一套产品，而是在现有学习数据上增加组织层，让“一个孩子”既可以是家庭里的孩子，也可以是学校里的学生。</p>
+        <h3>核心实体</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>实体</th><th>作用</th><th>关键关系</th></tr></thead>
+            <tbody>
+              <tr><td><strong>Organization</strong></td><td>部署实例、学校或教育集团</td><td>拥有学校、学期、角色与数据边界</td></tr>
+              <tr><td><strong>School / Campus</strong></td><td>学校或校区</td><td>归属组织；可独立设置管理员与学期</td></tr>
+              <tr><td><strong>Term</strong></td><td>学年、学期、评价周期</td><td>关联课程、评语、评教、报告</td></tr>
+              <tr><td><strong>Grade / Class / TeachingClass</strong></td><td>年级、行政班、教学班</td><td>学生属于行政班；教师任教教学班</td></tr>
+              <tr><td><strong>User / RoleAssignment</strong></td><td>账号与角色</td><td>一个用户可有多个角色</td></tr>
+              <tr><td><strong>TeacherAssignment</strong></td><td>教师任课关系</td><td>教师 × 教学班 × 学科 × 学期</td></tr>
+              <tr><td><strong>StudentEnrollment</strong></td><td>学生就读关系</td><td>学生 × 学校 × 班级 × 学期</td></tr>
+              <tr><td><strong>GuardianRelation</strong></td><td>家长与学生的关系</td><td>家长 × 学生 × 可见范围</td></tr>
+              <tr><td><strong>Comment</strong></td><td>学期评语</td><td>学生 × 学期 × 类型 × 作者 × 证据</td></tr>
+              <tr><td><strong>FeedbackCampaign / Response</strong></td><td>评教活动与匿名回答</td><td>课程 × 教学班 × 学期；回答不带学生 ID</td></tr>
+              <tr><td><strong>Intervention</strong></td><td>学习状态干预</td><td>学生 × 问题 × 行动 × 回看结果</td></tr>
+              <tr><td><strong>ResearchProject / Observation</strong></td><td>教研项目与听评课</td><td>教研组 × 学科 × 课例 × 参与人</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3>从现有系统迁移</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>现状</th><th>迁移方式</th><th>兼容策略</th></tr></thead>
+            <tbody>
+              <tr><td><code>learners</code> / 家长账号</td><td>保留 id，新增学生档案与监护人关系；家庭版继续使用同一张表</td><td>现有家长登录、配对码、学习记录不迁移、不丢数据</td></tr>
+              <tr><td>班级分组</td><td>升级为 <code>Class</code>，保留原有成员关系</td><td>家庭版可隐藏“学校/年级”字段</td></tr>
+              <tr><td>教材、练习、阅读、问答</td><td>增加 <code>org_id</code> 与可选 <code>school_id</code></td><td>旧数据默认归属家庭组织；新学校数据按组织隔离</td></tr>
+              <tr><td>教学报告</td><td>保留个人报告；新增班级、教学班、年级报告</td><td>不重写历史指标，新增口径需标注</td></tr>
+              <tr><td>家长角色</td><td>迁移为 <code>guardian</code>，家庭管理员保留家庭级管理权限</td><td>学校版家长只能看关联孩子</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="callout note"><span class="label">权限实现建议</span><p>每次请求先解析“用户 → 角色 → 关系 → 数据范围”，再做资源级校验。不要只在菜单层隐藏按钮。班级、学生、评语、评教、分析接口都必须独立校验，避免通过 URL 越权。</p></div>
+      </section>
+
+      <section class="section" id="roadmap" data-od-id="roadmap">
+        <div class="section-head"><span class="section-no">16</span><h2>路线图<span class="en">Roadmap</span></h2></div>
+        <p>建议分五阶段推进。每一阶段都以“老师能完成一个真实闭环”为验收，不以页面数量为验收。</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>阶段</th><th>交付</th><th>验收标准</th></tr></thead>
+            <tbody>
+              <tr><td><strong>0 · 底座</strong><br><span class="small">3 至 4 周</span></td><td>组织、学校、学期、班级、角色、关系、数据范围；家庭版兼容</td><td>现有家庭用户无感升级；学校可导入班级与任课关系；越权测试通过</td></tr>
+              <tr><td><strong>1 · 教师工作台</strong><br><span class="small">6 至 8 周</span></td><td>我的班级、教学班、学生时间线、班级状态、评语草稿</td><td>一位老师能在 10 分钟内完成一次班级周检视并留下干预记录</td></tr>
+              <tr><td><strong>2 · 评价闭环</strong><br><span class="small">6 至 8 周</span></td><td>学期评语工作流、学生评教、家长门户、审核与发布</td><td>一个学期内完成评语活动；评教达到最小样本并生成教师汇总；家长可读</td></tr>
+              <tr><td><strong>3 · 教研协作</strong><br><span class="small">6 至 8 周</span></td><td>教研组空间、集体备课、听评课、课题、资源库</td><td>一个学科组完成一次“共备、观课、复盘、沉淀”的完整周期</td></tr>
+              <tr><td><strong>4 · 区域与多校</strong><br><span class="small">8 至 12 周</span></td><td>教育集团、跨校共同体、教研员视图、区域报告、系统对接</td><td>两所以上学校或一个集团可独立管理，教研员只看到授权数据</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3>需要拍板的五件事</h3>
+        <div class="grid-2">
+          <div class="card"><span class="num">01</span><b>首发市场</b><p class="small">建议先在梅州选 1 至 2 所学校做轻量试点，验证教师工作流；再在深圳选集团校做深度共创。不要同时追求“功能最全”和“所有学校都能用”。</p></div>
+          <div class="card"><span class="num">02</span><b>部署形态</b><p class="small">家庭版继续私有化单机；学校版建议“学校私有化 + 区县统一运维”两种形态，数据默认留在学校或区县。</p></div>
+          <div class="card"><span class="num">03</span><b>评教用途</b><p class="small">建议明确“形成性改进”定位，不直接进入绩效。若要用于考核，必须单独设计告知、申诉与复核流程。</p></div>
+          <div class="card"><span class="num">04</span><b>家长可见范围</b><p class="small">建议家长只看自己孩子的评语、报告、阅读与教师主动公开的沟通，不看班级其他学生数据。</p></div>
+          <div class="card"><span class="num">05</span><b>家庭版去留</b><p class="small">建议保留家庭版，作为学校版的轻量入口与转介绍渠道；两套模式共用教材、练习与 AI 内核。</p></div>
+          <div class="card"><span class="num">06</span><b>试点验证</b><p class="small">先找 2 所学校、各 10 位教师连续使用 4 周，验证评语耗时、班级状态使用率与教师反馈，再决定是否扩大。</p></div>
+        </div>
+      </section>
+
+      <section class="section" id="risks" data-od-id="risks">
+        <div class="section-head"><span class="section-no">17</span><h2>风险与合规<span class="en">Risks and guardrails</span></h2></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>风险</th><th>为什么危险</th><th>产品对策</th></tr></thead>
+            <tbody>
+              <tr><td><strong>未成年人数据</strong></td><td>学校场景涉及大量未成年人个人信息，泄露或滥用代价极高</td><td>最小必要收集、分级授权、默认不公开、可导出删除、审计留痕、数据留在本地或区县</td></tr>
+              <tr><td><strong>评教被武器化</strong></td><td>匿名评价可能被用来攻击教师，或反向导致教师报复学生</td><td>最小样本、匿名阈值、开放题审核、反报复制度、教师回应、禁止直接绑定绩效</td></tr>
+              <tr><td><strong>AI 贴标签</strong></td><td>模型可能把复杂学习简化为“差生”“态度不好”</td><td>只生成证据摘要与建议；显示置信度；禁止自动发布；教师最终确认</td></tr>
+              <tr><td><strong>教师负担</strong></td><td>更多表格、更多打卡会让老师放弃使用</td><td>默认一屏三件事；批量操作；语音与拍照；能自动采集的不手填</td></tr>
+              <tr><td><strong>数据质量</strong></td><td>缺数据、错数据会导致误判</td><td>数据完整度提示；低置信度不下结论；支持教师修正与备注</td></tr>
+              <tr><td><strong>数字鸿沟</strong></td><td>梅州部分学校网络与设备条件有限</td><td>移动优先、离线草稿、打印导出、低带宽模式</td></tr>
+              <tr><td><strong>采购与集成</strong></td><td>学校已有教务、考试、区域平台</td><td>Excel 导入导出、标准 API、单点登录预留、分阶段对接</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="callout warn"><span class="label">上线门槛</span><p>学校版上线前必须完成：权限越权测试、未成年人数据影响评估、评教匿名性测试、AI 输出抽检、离线与打印测试、教师试点反馈闭环。没有这些，功能再完整也不应进入真实学校。</p></div>
+      </section>
+
+      <section class="section" id="sources" data-od-id="sources">
+        <div class="section-head"><span class="section-no">18</span><h2>参考资料<span class="en">Sources</span></h2></div>
+        <p>以下资料为公开网络来源，访问时间为 2026 年 11 月 26 日。地方规划转载页用于补齐原文，正式引用时应以政府公报刊印文本为准。</p>
+        <ul class="source-list">
+          <li><b>深圳市人民政府：《深圳市教育发展“十四五”规划》</b><span>关于三级教研、智慧教研、大数据精准诊断、集团化办学、选课走班、等级评价等表述。</span><a href="https://www.sz.gov.cn/zfgb/2022/gb1230/content/post_9582949.html" target="_blank" rel="noopener noreferrer">sz.gov.cn</a></li>
+          <li><b>梅州市人民政府：《梅州市教育发展“十四五”规划》（转载整理）</b><span>关于市县校三级教研、教研员准入与研修、教研基地、学生成长档案、专递课堂、城乡均衡等表述。</span><a href="https://www.gcs66.com/document_detail/74053.html" target="_blank" rel="noopener noreferrer">gcs66.com 转载页</a></li>
+          <li><b>梅州日报：梅州市第一批优秀学科教研组名单出炉</b><span>全市 100 个优秀学科教研组，以及教研组建设与评选背景。</span><a href="https://mzrb.meizhou.cn/html/2024-12/04/content_371588.htm" target="_blank" rel="noopener noreferrer">mzrb.meizhou.cn</a></li>
+          <li><b>梅州教育：全市教研体系建设工作推进暨学科教研组建设总结会议</b><span>市县校三级教研、专兼结合教研员、第二批 124 名兼职教研员、全市大教研、AI 赋能科组等公开信息。</span><a href="https://y.meizhou.cn/jiaoyu/p/198959.html" target="_blank" rel="noopener noreferrer">y.meizhou.cn</a></li>
+          <li><b>教育部：《关于加强和改进新时代基础教育教研工作的意见》</b><span>教研工作体系、校本教研、课堂诊断、质量分析与教师专业发展。</span><a href="https://www.moe.gov.cn/srcsite/A06/s3321/201911/t20191128_409950.html" target="_blank" rel="noopener noreferrer">moe.gov.cn</a></li>
+          <li><b>教育部等六部门：《义务教育质量评价指南》</b><span>县域、学校、学生三层评价；学生发展质量包括品德发展、学业发展、身心发展、审美素养、劳动与社会实践。</span><a href="https://www.gov.cn/zhengce/2021-03/19/content_5593818.htm" target="_blank" rel="noopener noreferrer">gov.cn</a></li>
+          <li><b>中共中央、国务院：《深化新时代教育评价改革总体方案》</b><span>2020 年印发。提出破除“五唯”，覆盖党委政府、学校、教师、学生、用人五类评价。政策原文可在中国政府网检索。</span></li>
+          <li><b>教育部：《普通高中学校办学质量评价指南》</b><span>2022 年印发。关注办学方向、课程教学、教师发展、学校管理与学生发展。政策原文可在教育部网站检索。</span></li>
+          <li><b>深圳市初中学生综合素质评价相关公开材料</b><span>写实记录、成长档案、五个评价维度等公开介绍，用于理解学校评价场景，不作为政策原文引用。</span><a href="https://www.baidu.com/s?wd=%E6%B7%B1%E5%9C%B3%E5%B8%82%E5%88%9D%E4%B8%AD%E5%AD%A6%E7%94%9F%E7%BB%BC%E5%90%88%E7%B4%A0%E8%B4%A8%E8%AF%84%E4%BB%B7%E6%96%B9%E6%A1%88" target="_blank" rel="noopener noreferrer">检索入口</a></li>
+        </ul>
+        <div class="callout note"><span class="label">下一步研究</span><p>建议在深圳与梅州各选 1 至 2 所学校做半结构化访谈：校长/教务、教研组长、班主任、学科教师、学生、家长各 2 至 3 人。重点验证：评语流程谁主笔谁审核、评教现在是否存在、学习状态最常看哪些信号、手机与网络条件、学校已有系统与导出格式。</p></div>
+      </section>
+    </article>
+    <footer class="doc-footer">
+      <b>小灯学习台 · 教师与学生模式重构方案 · v0.1</b><br>
+      公开资料研究稿。文中界面为设计示意，数据为演示；政策与地方事实以参考资料为准。正式产品化前需完成学校访谈、合规评估与试点验证。
+    </footer>
+  </main>
+
+  <aside class="notes" aria-label="研究边注">
+    <div class="note-card"><span class="label">关键数字</span><span class="big">7‰</span><p>深圳规划提出专职教研员占专职教师比例目标。教研不是少数人的工作，而是需要产品化的专业网络。</p></div>
+    <div class="note-card"><span class="label">梅州抓手</span><span class="big">100 / 124</span><p>第一批 100 个优秀学科教研组，第二批 124 名兼职教研员。跨校教研与兼职队伍需要低门槛工具。</p></div>
+    <div class="note-card"><span class="label">设计判断</span><b>老师需要的不是更多数据，而是下一步动作。</b><ul><li>先回答“谁需要关注”</li><li>再回答“为什么”</li><li>最后记录“做了什么”</li></ul></div>
+    <div class="note-card"><span class="label">边界</span><b>不排名，不贴标签，不自动发布。</b><p>三条边界同时适用于学生分析、学期评语与学生评教。</p></div>
+    <div class="note-card"><span class="label">首发建议</span><b>梅州轻量试点，深圳深度共创。</b><p>一个验证教师工作流，一个验证多校区与数据整合。</p></div>
+  </aside>
+</div>
+
+<button class="backtop" id="backtop" type="button" aria-label="回到顶部" title="回到顶部">
+  <svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg>
+</button>
+
+<script>
+(function () {
+  const root = document.documentElement;
+  const themeBtn = document.getElementById('themeBtn');
+  const themeIcon = document.getElementById('themeIcon');
+  const savedTheme = localStorage.getItem('et-doc-theme');
+  if (savedTheme === 'dark') root.setAttribute('data-theme', 'dark');
+  function syncThemeIcon() {
+    const dark = root.getAttribute('data-theme') === 'dark';
+    themeIcon.innerHTML = '<use href="' + (dark ? '#i-sun' : '#i-moon') + '"></use>';
+    themeBtn.setAttribute('aria-label', dark ? '切换到浅色主题' : '切换到深色主题');
+  }
+  syncThemeIcon();
+  themeBtn.addEventListener('click', function () {
+    const dark = root.getAttribute('data-theme') === 'dark';
+    root.setAttribute('data-theme', dark ? 'light' : 'dark');
+    localStorage.setItem('et-doc-theme', dark ? 'light' : 'dark');
+    syncThemeIcon();
+  });
+  document.getElementById('printBtn').addEventListener('click', function () { window.print(); });
+
+  const progress = document.getElementById('progressBar');
+  const backtop = document.getElementById('backtop');
+  function onScroll() {
+    const max = document.documentElement.scrollHeight - window.innerHeight;
+    const ratio = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
+    progress.style.transform = 'scaleX(' + ratio.toFixed(4) + ')';
+    backtop.classList.toggle('show', window.scrollY > 520);
+    setActiveFromScroll();
+  }
+  window.addEventListener('scroll', onScroll, { passive: true });
+  backtop.addEventListener('click', function () { window.scrollTo({ top: 0, behavior: 'smooth' }); });
+
+  const links = Array.from(document.querySelectorAll('.nav-link'));
+  const sections = links.map(function (link) {
+    return document.querySelector(link.getAttribute('href'));
+  }).filter(Boolean);
+  function setActiveFromScroll() {
+    let current = sections[0];
+    const anchor = window.scrollY + Math.min(320, window.innerHeight * 0.35);
+    sections.forEach(function (section) {
+      if (section.offsetTop <= anchor) current = section;
+    });
+    if (window.scrollY < 240) current = sections[0];
+    links.forEach(function (link) {
+      link.classList.toggle('active', current && link.getAttribute('href') === '#' + current.id);
+    });
+  }
+  setActiveFromScroll();
+  onScroll();
+
+  const stageButtons = Array.from(document.querySelectorAll('[data-stage]'));
+  stageButtons.forEach(function (button) {
+    button.addEventListener('click', function () {
+      const stage = button.getAttribute('data-stage');
+      stageButtons.forEach(function (other) {
+        const on = other === button;
+        other.setAttribute('aria-selected', on ? 'true' : 'false');
+        other.setAttribute('tabindex', on ? '0' : '-1');
+      });
+      document.querySelectorAll('[data-stage-panel]').forEach(function (panel) {
+        panel.hidden = panel.getAttribute('data-stage-panel') !== stage;
+      });
+    });
+  });
+
+  const roles = [
+    { id: 'platform', name: '平台运维', scope: '部署实例 / 基础设施', home: '系统健康、学校开通、版本升级、备份', can: ['维护服务与数据备份', '开通学校与配置模型', '处理系统级故障'], cannot: ['默认不读取教学内容', '不得越权查看学生记录', '不得代替学校做评价决定'], combo: '通常由部署方或区县信息中心承担，不与学校管理角色混用。' },
+    { id: 'school_admin', name: '学校管理员', scope: '本校全部', home: '学校运行、组织与权限、评价活动', can: ['创建学期与班级', '管理账号与任课', '发起评语与评教活动', '查看全校审计'], cannot: ['不直接改写教师评语原文', '不查看学生评教原始回答', '不公开学生排名'], combo: '校长、分管教学副校长或信息化负责人；可叠加学科教师。' },
+    { id: 'academic', name: '教务 / 年级主任', scope: '全校或本年级', home: '课表、任课、评价进度、年级质量', can: ['编排班级与课程', '查看本年级数据', '审核评语进度', '组织评教'], cannot: ['不跨年级查看未授权数据', '不直接公布教师排名'], combo: '教务主任可看全校；年级主任默认只看本年级。' },
+    { id: 'subject_leader', name: '教研组长 / 备课组长', scope: '本学科 / 本组', home: '集体备课、听评课、学科质量、资源库', can: ['发起集体备课', '组织听评课', '查看本组教学趋势', '审核学科评语样例'], cannot: ['不查看其他学科教师评价原文', '不直接把评教结果用于绩效'], combo: '常与学科教师叠加；跨校教研时增加共同体范围。' },
+    { id: 'homeroom', name: '班主任', scope: '本班', home: '班级状态、评语、家校沟通、学生成长', can: ['查看本班学生状态', '撰写班主任评语', '发起家校沟通', '查看本班评教汇总'], cannot: ['不查看其他班级数据', '不代替科任写学科评语', '不公开学生排名'], combo: '班主任通常同时是学科教师；两个角色权限合并但不扩大数据范围。' },
+    { id: 'teacher', name: '学科教师', scope: '任课教学班', home: '备课、作业、课堂、学生学习状态', can: ['备课与布置任务', '查看任课班数据', '写学科评语', '参与教研'], cannot: ['不查看未任课班级', '不查看学生评教原始回答', '不自动发布评语'], combo: '可叠加班主任或教研组长；教学班与行政班分开授权。' },
+    { id: 'student', name: '学生', scope: '本人', home: '今天、课程、练习、阅读、成长档案', can: ['学习与提问', '查看自己的报告', '提交匿名评教', '维护自评与目标'], cannot: ['不查看他人数据', '不查看教师评价原文', '不替他人提交反馈'], combo: '高中可增加选课与生涯角色；学生干部不自动获得数据权限。' },
+    { id: 'guardian', name: '家长 / 监护人', scope: '关联孩子', home: '孩子概览、评语、报告、沟通', can: ['查看自己孩子的报告与评语', '确认阅读', '与老师沟通'], cannot: ['不查看班级其他学生', '不进入教师工作台', '不修改学校评价'], combo: '家庭版中可兼任家庭管理员；学校版中不具备学校管理权限。' },
+    { id: 'researcher', name: '教研员', scope: '授权区域 / 学科', home: '区域趋势、课堂观察、教研项目、资源评审', can: ['查看脱敏区域趋势', '发起区域教研', '进入授权课堂观察', '评审资源'], cannot: ['默认不查看学生身份', '不直接干预学校评价', '不跨学科越权'], combo: '可来自市/县教师发展中心；跨校权限由教育行政部门授权。' },
+    { id: 'auditor', name: '督导 / 观察员', scope: '授权范围只读', home: '办学质量、课程实施、整改跟踪', can: ['查看授权报告', '记录督导意见', '跟踪整改'], cannot: ['不修改教学数据', '不参与教师评价打分', '不查看原始学生记录'], combo: '适合责任督学、集团教学督导；权限默认只读。' },
+    { id: 'content', name: '内容管理员', scope: '教材 / 资源库', home: '教材、课外书、专项、资源审核', can: ['导入与维护公共内容', '审核校本资源', '管理版本'], cannot: ['不查看学生个人数据', '不参与评语与评教', '不修改教师原创内容'], combo: '可由图书馆、信息中心或教研组指定人员承担。' }
+  ];
+  const roleList = document.getElementById('roleList');
+  const roleDetail = document.getElementById('roleDetail');
+  function renderRole(role) {
+    roleDetail.innerHTML = '<h3>' + role.name + '</h3><div class="scope">数据范围：' + role.scope + ' · 默认首页：' + role.home + '</div>' +
+      '<div class="role-grid"><div><h4>可以做</h4><ul>' + role.can.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul></div>' +
+      '<div><h4>不能做</h4><ul>' + role.cannot.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul></div></div>' +
+      '<div class="boundary">组合建议：' + role.combo + '</div>';
+  }
+  roles.forEach(function (role, index) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'role-btn';
+    button.setAttribute('aria-pressed', index === 0 ? 'true' : 'false');
+    button.innerHTML = '<span class="dot" aria-hidden="true"></span><span>' + role.name + '</span>';
+    button.addEventListener('click', function () {
+      Array.from(roleList.children).forEach(function (item) { item.setAttribute('aria-pressed', 'false'); });
+      button.setAttribute('aria-pressed', 'true');
+      renderRole(role);
+    });
+    roleList.appendChild(button);
+  });
+  if (roles.length) renderRole(roles[0]);
+})();
+</script>
+</body>
+</html>
