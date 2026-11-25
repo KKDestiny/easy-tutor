@@ -17,7 +17,7 @@ const parse = (l, withProfile = false) => {
     id: l.id, name: l.name, initial: l.initial, grade: l.grade, term: l.term,
     edition: l.edition, dailyLimit: l.daily_limit, usedMinutes: l.used_minutes,
     avatar: l.avatar || '', disabled: Boolean(l.disabled),
-    ...(withProfile ? { aiProfile: l.ai_profile || '' } : {}),
+    ...(withProfile ? { aiProfile: l.ai_profile || '', groupId: l.group_id || '' } : {}),
     hours: JSON.parse(l.hours || '[]'), flags: JSON.parse(l.flags || '{}'),
     subjects: JSON.parse(l.subjects || '[]'),
   };
@@ -48,14 +48,18 @@ r.get('/', requireParent, (req, res) => {
 r.post('/', requireParent, (req, res) => {
   const { name, grade, dailyLimit = 30 } = req.body || {};
   if (!name || !grade) return res.status(400).json({ error: 'name_and_grade_required' });
+  const groupId = String(req.body?.groupId || '').trim();
+  if (groupId && !db.prepare('SELECT 1 FROM learner_groups WHERE id=?').get(groupId)) {
+    return res.status(400).json({ error: 'bad_group', message: '班级不存在' });
+  }
   const term = req.body?.term === '下' || req.body?.term === '下学期' ? '下' : '上';
   const edition = String(req.body?.edition || '人教版').trim().slice(0, 20) || '人教版';
   const id = 'l' + uid().slice(0, 8);
   db.prepare(
-    `INSERT INTO learners(id,name,initial,grade,term,edition,daily_limit,used_minutes,hours,flags,subjects,created_at)
-     VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+    `INSERT INTO learners(id,group_id,name,initial,grade,term,edition,daily_limit,used_minutes,hours,flags,subjects,created_at)
+     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
   ).run(
-    id, String(name), String(name).slice(0, 1), String(grade), term, edition,
+    id, groupId, String(name), String(name).slice(0, 1), String(grade), term, edition,
     Number(dailyLimit) || 30, 0, JSON.stringify(['16:30', '21:00']),
     JSON.stringify({ search: false, approve: true, hours: true, im: false }),
     JSON.stringify([
@@ -64,7 +68,7 @@ r.post('/', requireParent, (req, res) => {
     ]),
     nowIso(),
   );
-  logEvent({ learnerId: id, actor: 'parent', type: 'learner.create', payload: { name, grade, term, edition } });
+  logEvent({ learnerId: id, actor: 'parent', type: 'learner.create', payload: { name, grade, term, edition, groupId } });
   res.status(201).json(parse(db.prepare('SELECT * FROM learners WHERE id = ?').get(id), true));
 });
 
@@ -97,10 +101,14 @@ r.post('/:id/heartbeat', (req, res) => {
 r.patch('/:id', requireParent, (req, res) => {
   const cur = db.prepare('SELECT * FROM learners WHERE id = ?').get(req.params.id);
   if (!cur) return res.status(404).json({ error: 'not_found' });
-  const { dailyLimit, hours, flags, subjects, term, edition, grade, disabled, avatar, aiProfile } = req.body || {};
+  const { dailyLimit, hours, flags, subjects, term, edition, grade, disabled, avatar, aiProfile, groupId } = req.body || {};
   if (term && !['上', '下'].includes(term)) return res.status(400).json({ error: 'bad_term' });
   if (grade && !GRADES.some((g) => g.key === grade)) return res.status(400).json({ error: 'bad_grade' });
   const nextDisabled = disabled == null ? cur.disabled : (disabled ? 1 : 0);
+  const nextGroupId = groupId == null ? (cur.group_id || '') : String(groupId).trim();
+  if (nextGroupId && !db.prepare('SELECT 1 FROM learner_groups WHERE id=?').get(nextGroupId)) {
+    return res.status(400).json({ error: 'bad_group', message: '班级不存在' });
+  }
   let nextAvatar = cur.avatar || '';
   if (avatar != null) {
     const value = String(avatar);
@@ -111,7 +119,7 @@ r.patch('/:id', requireParent, (req, res) => {
   }
   const nextProfile = aiProfile == null ? (cur.ai_profile || '') : String(aiProfile).slice(0, 4000);
   db.prepare(
-    'UPDATE learners SET daily_limit=?, hours=?, flags=?, subjects=?, term=?, edition=?, grade=?, disabled=?, avatar=?, ai_profile=? WHERE id=?',
+    'UPDATE learners SET daily_limit=?, hours=?, flags=?, subjects=?, term=?, edition=?, grade=?, disabled=?, avatar=?, ai_profile=?, group_id=? WHERE id=?',
   ).run(
     dailyLimit != null ? Number(dailyLimit) : cur.daily_limit,
     hours ? JSON.stringify(hours) : cur.hours,
@@ -123,6 +131,7 @@ r.patch('/:id', requireParent, (req, res) => {
     nextDisabled,
     nextAvatar,
     nextProfile,
+    nextGroupId,
     req.params.id,
   );
   if (nextDisabled) {

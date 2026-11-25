@@ -461,10 +461,40 @@ input[type="file"].i { padding: 6px 8px; font-size: .78rem; }
   display: flex; flex-direction: column; gap: 8px;
 }
 .learner-rail-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 7px 3px; }
-.learner-rail-head > div { display: flex; flex-direction: column; line-height: 1.3; }
+.learner-rail-head > div:first-child { display: flex; flex-direction: column; line-height: 1.3; }
 .learner-rail-head b { font-size: .82rem; }
 .learner-rail-head span { font-size: .66rem; color: var(--ink3); }
 .learner-list { display: flex; flex-direction: column; gap: 3px; max-width: 100%; }
+.learner-rail-actions { display: flex; align-items: center; gap: 3px; flex: none; }
+.learner-rail-actions .btn.mini { min-height: 29px; padding: 0 8px; font-size: .68rem; gap: 4px; }
+.learner-groups { display: flex; flex-direction: column; gap: 8px; min-width: 0; max-width: 100%; }
+.learner-group { min-width: 0; }
+.learner-group-head {
+  display: flex; align-items: center; gap: 6px; width: 100%;
+  padding: 3px 8px 4px; color: var(--ink3); font-size: .66rem; font-weight: 700;
+}
+.learner-group-head b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink2); font-size: .68rem; }
+.learner-group-head span { margin-left: auto; font-weight: 400; font-size: .62rem; white-space: nowrap; }
+.learner-group-head svg { flex: none; }
+.learner-group-pick { border: 1px solid transparent; border-radius: 8px; background: transparent; text-align: left; cursor: pointer; transition: background .15s ease, border-color .15s ease; }
+.learner-group-pick:hover { background: var(--paper-2); }
+.learner-group-pick.on { border-color: color-mix(in srgb, var(--pen) 22%, var(--rule)); background: var(--pen-tint); }
+.learner-group-pick.on b, .learner-group-pick.on svg { color: var(--pen-deep); }
+.learner-group .learner-list { gap: 2px; }
+.learner-group-empty { padding: 5px 9px; color: var(--ink3); font-size: .66rem; }
+.group-create { padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid var(--rule); }
+.group-create .field-pair { align-items: end; }
+.group-create label.f { margin-top: 0; }
+.group-create > .btn { margin-top: 8px; }
+.group-manage-list { display: flex; flex-direction: column; gap: 6px; max-height: 360px; overflow: auto; }
+.group-manage-row { display: flex; align-items: center; gap: 6px; padding: 8px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper); }
+.group-manage-row > .i { flex: 1 1 140px; min-width: 0; }
+.group-manage-row .select { width: 158px; }
+.group-manage-copy { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
+.group-manage-copy b { font-size: .8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.group-manage-copy span { color: var(--ink3); font-size: .66rem; }
+.report-class-table td.strong { font-weight: 600; }
+.report-class-table th:not(:first-child), .report-class-table td:not(:first-child) { text-align: right; }
 .learner-list-item {
   display: flex; align-items: center; gap: 9px; width: 100%;
   padding: 7px 8px; border: 1px solid transparent; border-radius: 10px;
@@ -1428,6 +1458,7 @@ html[data-theme='dark'] .toast div { background: var(--card-2); color: var(--ink
   .learner-rail { position: static; }
   .learner-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .learner-list-item { min-width: 0; }
+  .learner-groups .learner-list { display: flex; flex-direction: column; }
   .learner-add { width: auto; align-self: flex-start; }
   .ai-status { grid-template-columns: 1fr; }
   .ai-status-usage { border-left: none; border-top: 1px solid var(--rule); border-radius: 0 0 var(--radius) var(--radius); }
@@ -1559,6 +1590,8 @@ html[data-theme='dark'] .toast div { background: var(--card-2); color: var(--ink
   .pkg-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pkg-drop { padding: 22px 12px; }
   .pkg-file { flex-wrap: wrap; }
+  .group-manage-row { flex-wrap: wrap; }
+  .group-manage-row > .i, .group-manage-row .select { flex: 1 1 100%; width: 100%; }
   .wrap { padding-left: 12px; padding-right: 12px; }
   .admin-content { padding-left: 14px; padding-right: 14px; }
   .admin-top { padding-left: 14px; padding-right: 14px; }

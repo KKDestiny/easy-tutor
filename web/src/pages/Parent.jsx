@@ -41,6 +41,7 @@ export default function Parent() {
   const toast = useToast();
   const [section, setSection] = useState('dash');
   const [learners, setLearners] = useState([]);
+  const [groups, setGroups] = useState([]);
   const [lid, setLid] = useState(null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -48,8 +49,9 @@ export default function Parent() {
 
   const loadLearners = useCallback(async () => {
     try {
-      const list = await api.learners();
+      const [list, groupData] = await Promise.all([api.learners(), api.learnerGroups()]);
       setLearners(list);
+      setGroups(groupData?.groups || []);
       setLid((cur) => (list.some((l) => l.id === cur) ? cur : (list[0]?.id || null)));
     } catch (e) {
       if (e.status === 401) { auth.clear(); nav('/parent/login', { replace: true }); return; }
@@ -208,8 +210,8 @@ export default function Parent() {
               onOpenApps={() => setSection('aiapps')} onSwitchModel={switchModel} />
           )}
           {section === 'learners' && learner && (
-            <Learners learners={learners} learner={learner} lid={lid} setLid={setLid}
-              onSaved={loadLearners} onAdd={async (body) => {
+            <Learners learners={learners} groups={groups} learner={learner} lid={lid} setLid={setLid}
+              onSaved={loadLearners} onGroupsChanged={loadLearners} onAdd={async (body) => {
                 try { await api.createLearner(body); await loadLearners(); toast('学习者已创建'); }
                 catch (e) { toast(e.message); }
               }} />
@@ -220,7 +222,7 @@ export default function Parent() {
           {section === 'aiapps' && <AIApps />}
           {section === 'prep' && learner && <Prep learner={learner} learners={learners} lid={lid} setLid={setLid} />}
           {section === 'qa' && learner && <QA key={learner.id} learner={learner} learners={learners} lid={lid} setLid={setLid} />}
-          {section === 'reports' && learner && <Reports learner={learner} learners={learners} lid={lid} setLid={setLid} />}
+          {section === 'reports' && learner && <Reports learner={learner} learners={learners} groups={groups} lid={lid} setLid={setLid} />}
           {section === 'usage' && <Usage />}
           {section === 'settings' && <ModelSettings />}
           {section === 'audit' && <Audit />}
@@ -481,34 +483,230 @@ function Dash({ learners, ai, onPair, onImpersonate, onPick, onOpenUsage, onOpen
   );
 }
 
+function LearnerGroupList({ learners, groups, lid, setLid, activeGroupId = null, onPickGroup = null }) {
+  function renderLearner(l) {
+    const on = l.id === lid && !activeGroupId;
+    return (
+      <button
+        key={l.id}
+        type="button"
+        className={`learner-list-item${on ? ' on' : ''}`}
+        aria-current={on ? 'true' : undefined}
+        onClick={() => setLid(l.id)}
+      >
+        <LearnerAvatar learner={l} className="lg" />
+        <span className="learner-list-copy">
+          <b>{l.name}</b>
+          <small>{[l.grade, `${l.term}学期`].filter(Boolean).join(' · ')}</small>
+        </span>
+        {l.disabled ? <span className="pill warn">禁用</span> : <IconChevronRight size={15} />}
+      </button>
+    );
+  }
+
+  if (!groups.length) {
+    return <div className="learner-list">{learners.map(renderLearner)}</div>;
+  }
+
+  const groupIds = new Set(groups.map((g) => g.id));
+  const assigned = new Map(groups.map((g) => [g.id, []]));
+  const ungrouped = [];
+  for (const learner of learners) {
+    if (learner.groupId && groupIds.has(learner.groupId)) assigned.get(learner.groupId).push(learner);
+    else ungrouped.push(learner);
+  }
+
+  return (
+    <div className="learner-groups">
+      {groups.map((group) => {
+        const list = assigned.get(group.id) || [];
+        const on = activeGroupId === group.id;
+        return (
+          <section className="learner-group" key={group.id}>
+            {onPickGroup ? (
+              <button
+                type="button"
+                className={`learner-group-head learner-group-pick${on ? ' on' : ''}`}
+                aria-current={on ? 'true' : undefined}
+                onClick={() => onPickGroup(group.id)}
+              >
+                <b>{group.name}</b>
+                <span>{list.length} 人</span>
+                <IconChevronRight size={14} />
+              </button>
+            ) : (
+              <div className="learner-group-head"><b>{group.name}</b><span>{list.length} 人</span></div>
+            )}
+            <div className="learner-list">
+              {list.length ? list.map(renderLearner) : <div className="learner-group-empty">暂无学生</div>}
+            </div>
+          </section>
+        );
+      })}
+      {ungrouped.length ? (
+        <section className="learner-group">
+          <div className="learner-group-head"><b>未分组</b><span>{ungrouped.length} 人</span></div>
+          <div className="learner-list">{ungrouped.map(renderLearner)}</div>
+        </section>
+      ) : null}
+    </div>
+  );
+}
+
+function GroupManager({ groups, onClose, onChanged }) {
+  const toast = useToast();
+  const [name, setName] = useState('');
+  const [grade, setGrade] = useState('');
+  const [editing, setEditing] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const gradeOptions = [{ value: '', label: '不指定年级' }, ...GRADE_OPTIONS];
+
+  async function createGroup() {
+    if (!name.trim()) { toast('请填写班级名称'); return; }
+    setBusy(true);
+    try {
+      await api.createLearnerGroup({ name: name.trim(), grade });
+      setName('');
+      setGrade('');
+      await onChanged();
+      toast('班级已创建');
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveEdit() {
+    if (!editing?.name.trim()) { toast('请填写班级名称'); return; }
+    setBusy(true);
+    try {
+      await api.patchLearnerGroup(editing.id, { name: editing.name.trim(), grade: editing.grade });
+      setEditing(null);
+      await onChanged();
+      toast('班级已更新');
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function removeGroup() {
+    if (!deleteTarget) return;
+    setBusy(true);
+    try {
+      const out = await api.deleteLearnerGroup(deleteTarget.id);
+      setDeleteTarget(null);
+      await onChanged();
+      toast(out.ungroupedLearners ? `班级已删除，${out.ungroupedLearners} 位学习者已移到未分组` : '班级已删除');
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <Modal
+        title="管理班级"
+        onClose={() => { if (!busy) onClose(); }}
+        footer={<div className="modal-actions"><button className="btn ghost mini" onClick={onClose} disabled={busy}>关闭</button></div>}
+      >
+        <p className="hint">班级即用户分组。一个班级可以放多个学生，学习者可在「用户」设置里切换班级。</p>
+        <div className="group-create">
+          <div className="field-pair">
+            <label className="f"><span>班级名称</span>
+              <input className="i" value={name} onChange={(e) => setName(e.target.value)} placeholder="如：一年级 1 班" maxLength={40} />
+            </label>
+            <label className="f"><span>年级</span>
+              <Select value={grade} onChange={setGrade} options={gradeOptions} ariaLabel="班级年级" />
+            </label>
+          </div>
+          <button type="button" className="btn pri mini" onClick={createGroup} disabled={busy}>
+            <IconPlus size={14} />添加班级
+          </button>
+        </div>
+
+        <div className="group-manage-list">
+          {groups.map((group) => (
+            <div className="group-manage-row" key={group.id}>
+              {editing?.id === group.id ? (
+                <>
+                  <input className="i" value={editing.name} maxLength={40}
+                    onChange={(e) => setEditing({ ...editing, name: e.target.value })} />
+                  <Select value={editing.grade} onChange={(v) => setEditing({ ...editing, grade: v })}
+                    options={gradeOptions} ariaLabel="班级年级" />
+                  <button className="btn pri mini" onClick={saveEdit} disabled={busy}>保存</button>
+                  <button className="btn ghost mini" onClick={() => setEditing(null)} disabled={busy}>取消</button>
+                </>
+              ) : (
+                <>
+                  <div className="group-manage-copy">
+                    <b>{group.name}</b>
+                    <span>{group.grade || '不指定年级'} · {group.learnerCount || 0} 位学生</span>
+                  </div>
+                  <button className="btn ghost mini" onClick={() => setEditing({ id: group.id, name: group.name, grade: group.grade || '' })} disabled={busy}>编辑</button>
+                  <button className="btn ghost danger mini" onClick={() => setDeleteTarget(group)} disabled={busy}>
+                    <IconTrash size={13} />删除
+                  </button>
+                </>
+              )}
+            </div>
+          ))}
+          {!groups.length ? <p className="muted">还没有班级，先创建一个。</p> : null}
+        </div>
+      </Modal>
+
+      {deleteTarget ? (
+        <ConfirmDialog
+          title="删除班级"
+          message={`删除「${deleteTarget.name}」？班级里的 ${deleteTarget.learnerCount || 0} 位学生会移到未分组，学习记录不会删除。`}
+          confirmText="删除"
+          danger
+          busy={busy}
+          onCancel={() => { if (!busy) setDeleteTarget(null); }}
+          onConfirm={removeGroup}
+        />
+      ) : null}
+    </>
+  );
+}
+
 /* ---------------- 用户管理 ---------------- */
-function Learners({ learners, learner, lid, setLid, onSaved, onAdd }) {
+function Learners({ learners, groups, learner, lid, setLid, onSaved, onGroupsChanged, onAdd }) {
   const toast = useToast();
   const [limit, setLimit] = useState(learner.dailyLimit);
   const [subjects, setSubjects] = useState(learner.subjects);
   const [grade, setGrade] = useState(learner.grade);
   const [term, setTerm] = useState(learner.term);
   const [edition, setEdition] = useState(learner.edition);
+  const [groupId, setGroupId] = useState(learner.groupId || '');
   const [avatar, setAvatar] = useState(learner.avatar || '');
   const [aiProfile, setAiProfile] = useState(learner.aiProfile || '');
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [profileBusy, setProfileBusy] = useState(false);
   const avatarInputRef = useRef(null);
   const [showAdd, setShowAdd] = useState(false);
+  const [showGroups, setShowGroups] = useState(false);
   const [accountBusy, setAccountBusy] = useState(false);
   const [confirmAccount, setConfirmAccount] = useState(null);
-  const [form, setForm] = useState({ name: '', grade: '一年级', term: '上', edition: '人教版', dailyLimit: 30 });
+  const [form, setForm] = useState({ name: '', grade: '一年级', term: '上', edition: '人教版', dailyLimit: 30, groupId: '' });
+  const groupOptions = [{ value: '', label: '未分组' }, ...groups.map((g) => ({ value: g.id, label: g.grade ? `${g.grade} · ${g.name}` : g.name }))];
 
   useEffect(() => {
     setLimit(learner.dailyLimit); setSubjects(learner.subjects);
     setGrade(learner.grade); setTerm(learner.term); setEdition(learner.edition);
+    setGroupId(learner.groupId || '');
     setAvatar(learner.avatar || ''); setAiProfile(learner.aiProfile || '');
-  }, [learner.id, learner.dailyLimit, learner.subjects, learner.grade, learner.term, learner.edition, learner.avatar, learner.aiProfile]);
+  }, [learner.id, learner.dailyLimit, learner.subjects, learner.grade, learner.term, learner.edition, learner.groupId, learner.avatar, learner.aiProfile]);
 
   async function save() {
     try {
       await api.patchLearner(learner.id, {
-        dailyLimit: Number(limit), subjects, grade, term, edition,
+        dailyLimit: Number(limit), subjects, grade, term, edition, groupId,
       });
       toast('已保存(写入审计日志)');
       onSaved();
@@ -631,33 +829,17 @@ function Learners({ learners, learner, lid, setLid, onSaved, onAdd }) {
         <aside className="card learner-rail" aria-label="学习者列表">
           <div className="learner-rail-head">
             <div><b>学习者</b><span>{learners.length} 位</span></div>
-            <button type="button" className="iconbtn" title="添加学习者" aria-label="添加学习者"
-              onClick={() => setShowAdd(true)}>
-              <IconPlus size={16} />
-            </button>
+            <div className="learner-rail-actions">
+              <button type="button" className="btn ghost mini" onClick={() => setShowGroups(true)}>
+                <IconUsers size={14} />班级
+              </button>
+              <button type="button" className="iconbtn" title="添加学习者" aria-label="添加学习者"
+                onClick={() => setShowAdd(true)}>
+                <IconPlus size={16} />
+              </button>
+            </div>
           </div>
-          <div className="learner-list">
-            {learners.map((l) => {
-              const on = l.id === lid;
-              const enabled = (l.subjects || []).filter((s) => s.on !== false).length;
-              return (
-                <button
-                  key={l.id}
-                  type="button"
-                  className={`learner-list-item${on ? ' on' : ''}`}
-                  aria-current={on ? 'true' : undefined}
-                  onClick={() => setLid(l.id)}
-                >
-                  <LearnerAvatar learner={l} className="lg" />
-                  <span className="learner-list-copy">
-                    <b>{l.name}</b>
-                    <small>{[l.grade, `${l.term}学期`].filter(Boolean).join(' · ')}{l.disabled ? ' · 已禁用' : ` · ${enabled} 门课`}</small>
-                  </span>
-                  {l.disabled ? <span className="pill warn">禁用</span> : <IconChevronRight size={15} />}
-                </button>
-              );
-            })}
-          </div>
+          <LearnerGroupList learners={learners} groups={groups} lid={lid} setLid={setLid} />
           <button type="button" className="btn ghost learner-add" onClick={() => setShowAdd(true)}>
             <IconPlus size={15} />添加学习者
           </button>
@@ -673,7 +855,7 @@ function Learners({ learners, learner, lid, setLid, onSaved, onAdd }) {
                   {learner.disabled ? '账号已禁用' : '使用中'}
                 </span>
               </div>
-              <p>{[learner.grade, `${learner.term}学期`, learner.edition].filter(Boolean).join(' · ')}</p>
+              <p>{[learner.grade, `${learner.term}学期`, learner.edition, groups.find((g) => g.id === learner.groupId)?.name].filter(Boolean).join(' · ')}</p>
               <p className="hint">头像支持 PNG、JPG、WebP、GIF，自动裁成正方形，孩子端会同步更新。</p>
               <div className="action-row avatar-actions">
                 <button type="button" className="btn ghost mini" disabled={avatarBusy}
@@ -698,6 +880,10 @@ function Learners({ learners, learner, lid, setLid, onSaved, onAdd }) {
             <h3>学籍与使用时长</h3>
             <span className="muted">{learner.name}</span>
           </div>
+          <label className="f"><span>班级</span>
+            <Select value={groupId} onChange={setGroupId} options={groupOptions} ariaLabel="班级" />
+          </label>
+          {!groups.length ? <p className="hint">还没有班级。可点击左侧「班级」创建，然后在这里分配。</p> : null}
           <label className="f"><span>年级</span>
             <Select value={grade} onChange={setGrade} options={GRADE_OPTIONS} ariaLabel="年级" />
           </label>
@@ -834,6 +1020,10 @@ function Learners({ learners, learner, lid, setLid, onSaved, onAdd }) {
         />
       ) : null}
 
+      {showGroups ? (
+        <GroupManager groups={groups} onClose={() => setShowGroups(false)} onChanged={onGroupsChanged} />
+      ) : null}
+
       {showAdd && (
         <Modal title="添加学习者" onClose={() => setShowAdd(false)}
           footer={<div className="modal-actions">
@@ -851,6 +1041,9 @@ function Learners({ learners, learner, lid, setLid, onSaved, onAdd }) {
           </div>
           <label className="f"><span>教材版本</span>
             <Select value={form.edition} onChange={(v) => setForm({ ...form, edition: v })} options={EDITION_OPTIONS} ariaLabel="教材版本" />
+          </label>
+          <label className="f"><span>班级</span>
+            <Select value={form.groupId} onChange={(v) => setForm({ ...form, groupId: v })} options={groupOptions} ariaLabel="班级" />
           </label>
           <p className="hint">统编科目固定使用统编版；教材本身在「教材管理」的公共课本库中维护。</p>
           <label className="f"><span>每日使用限额</span>
@@ -1212,19 +1405,31 @@ function QA({ learner, learners, lid, setLid }) {
 }
 
 /* ---------------- 教学报告 ---------------- */
-function Reports({ learner, learners, lid, setLid }) {
+function Reports({ learner, learners, groups, lid, setLid }) {
   const [period, setPeriod] = useState('week');
+  const [groupTarget, setGroupTarget] = useState(null);
   const [data, setData] = useState(null);
   const [error, setError] = useState(false);
+  const selectedGroup = groups.find((g) => g.id === groupTarget) || null;
+
+  useEffect(() => {
+    if (groupTarget && !groups.some((g) => g.id === groupTarget)) setGroupTarget(null);
+  }, [groups, groupTarget]);
+
   useEffect(() => {
     let alive = true;
     setData(null);
     setError(false);
-    api.report(learner.id, period)
+    const request = groupTarget
+      ? api.groupReport(groupTarget, period)
+      : api.report(learner.id, period);
+    request
       .then((out) => { if (alive) setData(out); })
       .catch(() => { if (alive) setError(true); });
     return () => { alive = false; };
-  }, [learner.id, period]);
+  }, [learner.id, period, groupTarget]);
+
+  const metrics = data?.metrics;
   return (
     <>
       <PageHead
@@ -1238,37 +1443,32 @@ function Reports({ learner, learners, lid, setLid }) {
           <div className="learner-rail-head">
             <div><b>学习者</b><span>{learners.length} 位</span></div>
           </div>
-          <div className="learner-list">
-            {learners.map((l) => {
-              const on = l.id === lid;
-              return (
-                <button
-                  key={l.id}
-                  type="button"
-                  className={`learner-list-item${on ? ' on' : ''}`}
-                  aria-current={on ? 'true' : undefined}
-                  onClick={() => setLid(l.id)}
-                >
-                  <LearnerAvatar learner={l} className="lg" />
-                  <span className="learner-list-copy">
-                    <b>{l.name}</b>
-                    <small>{[l.grade, `${l.term}学期`].filter(Boolean).join(' · ')}</small>
-                  </span>
-                  {l.disabled ? <span className="pill warn">禁用</span> : <IconChevronRight size={15} />}
-                </button>
-              );
-            })}
-          </div>
+          <LearnerGroupList
+            learners={learners}
+            groups={groups}
+            lid={groupTarget ? null : lid}
+            setLid={(id) => { setGroupTarget(null); setLid(id); }}
+            activeGroupId={groupTarget}
+            onPickGroup={setGroupTarget}
+          />
         </aside>
 
         <div className="learner-main">
           <section className="card report-head">
             <div className="grow">
               <div className="learner-main-title">
-                <h3>{learner.name} 的教学报告</h3>
-                <span className="pill pen">{learner.grade}</span>
+                <h3>{selectedGroup ? `${selectedGroup.name} 的班级报告` : `${learner.name} 的教学报告`}</h3>
+                <span className="pill pen">
+                  {selectedGroup
+                    ? `${selectedGroup.learnerCount || learners.filter((l) => l.groupId === selectedGroup.id).length} 人`
+                    : learner.grade}
+                </span>
               </div>
-              <p>按天、周、月或学期汇总这个孩子的课时、练习、错题与课外阅读情况。</p>
+              <p>
+                {selectedGroup
+                  ? '汇总这个班级的课时、练习、错题与课外阅读情况，并列出每位学生的明细。'
+                  : '按天、周、月或学期汇总这个孩子的课时、练习、错题与课外阅读情况。'}
+              </p>
             </div>
             <div className="chips report-period">
               {[['day', '每天'], ['week', '每周'], ['month', '每月'], ['term', '近一学期']].map(([k, label]) => (
@@ -1279,37 +1479,80 @@ function Reports({ learner, learners, lid, setLid }) {
 
           {!data && !error && <div className="card muted">正在汇总报告…</div>}
           {error && <div className="card muted">报告读取失败，请稍后重试。</div>}
-          {data && (
+          {data && metrics ? (
             <>
               <div className="overview-strip report-stats">
-                <div className="stat"><span>完成课时</span><b>{data.metrics.lessonsDone}</b><span>按目录推进</span></div>
-                <div className="stat"><span>练习</span><b>{data.metrics.practiceTotal} 题</b><span>{data.metrics.accuracy == null ? '本期暂无数据' : `正确率 ${data.metrics.accuracy}%`}</span></div>
-                <div className="stat"><span>错题</span><b>{data.metrics.mistakesOpen}</b><span>累计待消化 · 本期新增 {data.metrics.wrongNew}</span></div>
-                <div className="stat"><span>课外阅读</span><b>{data.metrics.readingChapters} 章</b><span>提问 {data.metrics.questionsAsked} 次</span></div>
+                <div className="stat"><span>完成课时</span><b>{metrics.lessonsDone}</b><span>{selectedGroup ? '全班合计' : '按目录推进'}</span></div>
+                <div className="stat"><span>练习</span><b>{metrics.practiceTotal} 题</b><span>{metrics.accuracy == null ? '本期暂无数据' : `正确率 ${metrics.accuracy}%`}</span></div>
+                <div className="stat"><span>错题</span><b>{metrics.mistakesOpen}</b><span>累计待消化 · 本期新增 {metrics.wrongNew}</span></div>
+                <div className="stat"><span>课外阅读</span><b>{metrics.readingChapters} 章</b><span>提问 {metrics.questionsAsked} 次</span></div>
               </div>
 
-              <div className="profile-grid report-grid">
-                <section className="card">
-                  <div className="card-head"><h3>各科进度</h3></div>
-                  {data.books.map((b) => (
-                    <div className="row" key={b.subject}>
-                      <span style={{ width: 56 }}>{b.subject}</span>
-                      <Meter value={(b.done_lessons / Math.max(1, b.total_lessons)) * 100} tone="ok" />
-                      <span className="pill pen">{b.done_lessons}/{b.total_lessons}</span>
+              {selectedGroup ? (
+                <>
+                  <section className="card">
+                    <div className="card-head">
+                      <h3>学生明细</h3>
+                      <span className="muted">{data.memberCount} 人</span>
                     </div>
-                  ))}
-                </section>
-                <section className="card">
-                  <div className="card-head"><h3>自动汇总</h3></div>
-                  <p>{data.summary}</p>
-                  <p className="muted">{data.note}</p>
-                  <p className="muted" style={{ fontFamily: 'var(--mono)', fontSize: '.72rem' }}>
-                    {new Date(data.since).toLocaleString()} → {new Date(data.until).toLocaleString()}
-                  </p>
-                </section>
-              </div>
+                    <div style={{ overflowX: 'auto' }}>
+                      <table className="tb report-class-table">
+                        <thead>
+                          <tr><th>学生</th><th>完成课时</th><th>练习</th><th>正确率</th><th>错题</th><th>课外阅读</th><th>提问</th></tr>
+                        </thead>
+                        <tbody>
+                          {(data.students || []).map((student) => (
+                            <tr key={student.id}>
+                              <td className="strong">{student.name}{student.disabled ? <span className="pill warn" style={{ marginLeft: 6 }}>禁用</span> : null}</td>
+                              <td>{student.lessonsDone}</td>
+                              <td>{student.practiceTotal} 题</td>
+                              <td>{student.accuracy == null ? '暂无' : `${student.accuracy}%`}</td>
+                              <td>{student.mistakesOpen}</td>
+                              <td>{student.readingChapters} 章</td>
+                              <td>{student.questionsAsked} 次</td>
+                            </tr>
+                          ))}
+                          {!(data.students || []).length ? (
+                            <tr><td colSpan={7} className="muted">这个班级还没有学生。</td></tr>
+                          ) : null}
+                        </tbody>
+                      </table>
+                    </div>
+                  </section>
+
+                  <section className="card">
+                    <div className="card-head"><h3>班级汇总</h3></div>
+                    <p>{data.summary}</p>
+                    <p className="muted">{data.note}</p>
+                    <p className="muted" style={{ fontFamily: 'var(--mono)', fontSize: '.72rem' }}>
+                      {new Date(data.since).toLocaleString()} → {new Date(data.until).toLocaleString()}
+                    </p>
+                  </section>
+                </>
+              ) : (
+                <div className="profile-grid report-grid">
+                  <section className="card">
+                    <div className="card-head"><h3>各科进度</h3></div>
+                    {data.books.map((b) => (
+                      <div className="row" key={b.subject}>
+                        <span style={{ width: 56 }}>{b.subject}</span>
+                        <Meter value={(b.done_lessons / Math.max(1, b.total_lessons)) * 100} tone="ok" />
+                        <span className="pill pen">{b.done_lessons}/{b.total_lessons}</span>
+                      </div>
+                    ))}
+                  </section>
+                  <section className="card">
+                    <div className="card-head"><h3>自动汇总</h3></div>
+                    <p>{data.summary}</p>
+                    <p className="muted">{data.note}</p>
+                    <p className="muted" style={{ fontFamily: 'var(--mono)', fontSize: '.72rem' }}>
+                      {new Date(data.since).toLocaleString()} → {new Date(data.until).toLocaleString()}
+                    </p>
+                  </section>
+                </div>
+              )}
             </>
-          )}
+          ) : null}
         </div>
       </div>
     </>

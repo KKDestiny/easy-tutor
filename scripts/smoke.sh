@@ -24,6 +24,7 @@ check "管理员登录" test -n "$PT"
 LID=$(curl -sf "$B/api/learners" -H "Authorization: Bearer $PT" \
   | python3 -c 'import sys,json;d=json.load(sys.stdin);print(d[0]["id"] if d else "")')
 check "学习者列表" test -n "$LID"
+check "班级列表" curl -sf "$B/api/learner-groups" -H "Authorization: Bearer $PT"
 
 check "今日任务" curl -sf "$B/api/learners/$LID/today" -H "Authorization: Bearer $PT"
 check "AI应用列表" curl -sf "$B/api/ai-apps" -H "Authorization: Bearer $PT"

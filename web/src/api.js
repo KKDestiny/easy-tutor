@@ -79,6 +79,10 @@ export const api = {
   me: () => request('/auth/me'),
 
   learners: () => request('/learners'),
+  learnerGroups: () => request('/learner-groups'),
+  createLearnerGroup: (body) => request('/learner-groups', { method: 'POST', body }),
+  patchLearnerGroup: (id, body) => request(`/learner-groups/${id}`, { method: 'PATCH', body }),
+  deleteLearnerGroup: (id) => request(`/learner-groups/${id}`, { method: 'DELETE' }),
   createLearner: (body) => request('/learners', { method: 'POST', body }),
   patchLearner: (id, body) => request(`/learners/${id}`, { method: 'PATCH', body }),
   deleteLearner: (id) => request(`/learners/${id}`, { method: 'DELETE' }),
@@ -181,6 +185,7 @@ export const api = {
   prepNote: (id, lessonId, note) => request(`/learners/${id}/prep/${lessonId}/note`, { method: 'PUT', body: { note } }),
 
   report: (id, period = 'week') => request(`/learners/${id}/report?period=${period}`),
+  groupReport: (id, period = 'week') => request(`/learner-groups/${id}/report?period=${period}`),
 
   changeParentPassword: (currentPassword, newPassword) => request('/parent/password', { method: 'PUT', body: { currentPassword, newPassword } }),
   models: () => request('/parent/models'),

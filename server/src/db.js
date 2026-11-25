@@ -13,8 +13,17 @@ db.exec('PRAGMA journal_mode = WAL;');
 db.exec('PRAGMA foreign_keys = ON;');
 
 db.exec(`
+CREATE TABLE IF NOT EXISTS learner_groups (
+  id         TEXT PRIMARY KEY,
+  name       TEXT NOT NULL,
+  grade      TEXT NOT NULL DEFAULT '',
+  sort       INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS learners (
   id            TEXT PRIMARY KEY,
+  group_id      TEXT NOT NULL DEFAULT '',
   name          TEXT NOT NULL,
   initial       TEXT NOT NULL,
   grade         TEXT NOT NULL,
@@ -337,6 +346,7 @@ ensureColumn('learners', 'used_date', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('learners', 'disabled', 'INTEGER NOT NULL DEFAULT 0');
 ensureColumn('learners', 'avatar', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('learners', 'ai_profile', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('learners', 'group_id', "TEXT NOT NULL DEFAULT ''");
 
 // 旧版把 AI 应用消耗记在 system 下，归入 app 作用域后按应用单独统计
 db.prepare("UPDATE ai_usage_events SET scope='app' WHERE feature='app' AND scope='system'").run();

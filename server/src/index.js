@@ -8,6 +8,7 @@ import { modelStatus } from './llm.js';
 import authRoutes from './routes/auth.js';
 import setupRoutes from './routes/setup.js';
 import learnerRoutes from './routes/learners.js';
+import learnerGroupRoutes from './routes/learnerGroups.js';
 import learnRoutes from './routes/learn.js';
 import qaRoutes from './routes/qa.js';
 import prepRoutes from './routes/prep.js';
@@ -59,6 +60,7 @@ app.use('/api/auth', authRoutes);
 // AI 应用预览/孩子端托管把登录令牌放在路径里，必须早于带全局 auth 的 /api 路由
 app.use('/api/ai-apps', aiAppRoutes);
 app.use('/api/learners', learnerRoutes);
+app.use('/api/learner-groups', learnerGroupRoutes);
 app.use('/api', learnRoutes);
 app.use('/api', qaRoutes);
 app.use('/api', prepRoutes);

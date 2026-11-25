@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { db } from '../db.js';
-import { auth, canAccessLearner } from '../auth.js';
+import { auth, canAccessLearner, requireParent } from '../auth.js';
 import { enabledSubjects, editionFor, textbookVisibleTo } from '../subjects.js';
 
 const r = Router();
@@ -87,6 +87,101 @@ r.get('/learners/:id/report', (req, res) => {
     books,
     summary,
     note: '统计来自本机记录,供家长参考,不构成正式测评。',
+  });
+});
+
+
+/* ---------- 班级教学报告 ---------- */
+r.get('/learner-groups/:id/report', requireParent, (req, res) => {
+  const group = db.prepare('SELECT * FROM learner_groups WHERE id=?').get(req.params.id);
+  if (!group) return res.status(404).json({ error: 'not_found', message: '班级不存在' });
+  const period = ['day', 'week', 'month', 'term'].includes(String(req.query.period))
+    ? String(req.query.period) : 'week';
+  const { since, until, label } = rangeOf(period);
+  const learners = db.prepare('SELECT * FROM learners WHERE group_id=? ORDER BY name').all(group.id);
+
+  const checkinStmt = db.prepare(
+    "SELECT COUNT(*) AS c FROM events WHERE learner_id=? AND type='lesson.checkin' AND created_at>=? AND created_at<=?",
+  );
+  const readingStmt = db.prepare(
+    "SELECT COUNT(*) AS c FROM events WHERE learner_id=? AND type='reading.chapter' AND created_at>=? AND created_at<=?",
+  );
+  const askStmt = db.prepare(
+    'SELECT COUNT(*) AS c FROM qa WHERE learner_id=? AND created_at>=? AND created_at<=?',
+  );
+  const attemptStmt = db.prepare(
+    `SELECT COUNT(*) AS total, COALESCE(SUM(correct),0) AS right
+       FROM attempts WHERE learner_id=? AND created_at>=? AND created_at<=?`,
+  );
+  const wrongStmt = db.prepare(
+    `SELECT COUNT(DISTINCT question_id) AS c FROM attempts
+      WHERE learner_id=? AND correct=0 AND created_at>=? AND created_at<=?`,
+  );
+  const openStmt = db.prepare(
+    'SELECT COUNT(*) AS c FROM questions WHERE learner_id=? AND lapses>0',
+  );
+
+  const students = learners.map((learner) => {
+    const checkins = Number(checkinStmt.get(learner.id, since, until)?.c) || 0;
+    const reading = Number(readingStmt.get(learner.id, since, until)?.c) || 0;
+    const asks = Number(askStmt.get(learner.id, since, until)?.c) || 0;
+    const att = attemptStmt.get(learner.id, since, until) || {};
+    const total = Number(att.total) || 0;
+    const right = Number(att.right) || 0;
+    const wrongNew = Number(wrongStmt.get(learner.id, since, until)?.c) || 0;
+    const mistakesOpen = Number(openStmt.get(learner.id)?.c) || 0;
+    return {
+      id: learner.id,
+      name: learner.name,
+      initial: learner.initial,
+      disabled: Boolean(learner.disabled),
+      lessonsDone: checkins,
+      practiceTotal: total,
+      practiceCorrect: right,
+      accuracy: total ? Math.round((right / total) * 100) : null,
+      wrongNew,
+      mistakesOpen,
+      readingChapters: reading,
+      questionsAsked: asks,
+    };
+  });
+
+  const metrics = students.reduce((acc, student) => ({
+    lessonsDone: acc.lessonsDone + student.lessonsDone,
+    practiceTotal: acc.practiceTotal + student.practiceTotal,
+    practiceCorrect: acc.practiceCorrect + student.practiceCorrect,
+    wrongNew: acc.wrongNew + student.wrongNew,
+    mistakesOpen: acc.mistakesOpen + student.mistakesOpen,
+    readingChapters: acc.readingChapters + student.readingChapters,
+    questionsAsked: acc.questionsAsked + student.questionsAsked,
+  }), {
+    lessonsDone: 0, practiceTotal: 0, practiceCorrect: 0,
+    wrongNew: 0, mistakesOpen: 0, readingChapters: 0, questionsAsked: 0,
+  });
+  const accuracy = metrics.practiceTotal
+    ? Math.round((metrics.practiceCorrect / metrics.practiceTotal) * 100)
+    : null;
+  const summary = [
+    students.length ? `${students.length} 名学生` : '班级暂无学生',
+    metrics.lessonsDone ? `本周期完成 ${metrics.lessonsDone} 节课` : '本周期还没有完成课本课时',
+    metrics.practiceTotal ? `练习 ${metrics.practiceTotal} 题、正确率 ${accuracy}%` : '本周期没有练习记录',
+    metrics.wrongNew ? `新增 ${metrics.wrongNew} 道错题` : '没有新增错题',
+    metrics.readingChapters ? `读完 ${metrics.readingChapters} 章课外书` : '本周期没有阅读记录',
+    metrics.questionsAsked ? `向老师提问 ${metrics.questionsAsked} 次` : '',
+  ].filter(Boolean).join(';') + '。';
+
+  res.json({
+    groupId: group.id,
+    groupName: group.name,
+    groupGrade: group.grade || '',
+    period: label,
+    since,
+    until,
+    memberCount: students.length,
+    metrics: { ...metrics, accuracy },
+    students,
+    summary,
+    note: '班级统计来自本机学习记录，供家长和教师参考，不构成正式测评。',
   });
 });
 
