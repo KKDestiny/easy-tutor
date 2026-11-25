@@ -25,6 +25,9 @@ CREATE TABLE IF NOT EXISTS learners (
   hours         TEXT NOT NULL DEFAULT '["16:30","21:00"]',
   flags         TEXT NOT NULL DEFAULT '{}',
   subjects      TEXT NOT NULL DEFAULT '[]',
+  avatar        TEXT NOT NULL DEFAULT '',
+  ai_profile    TEXT NOT NULL DEFAULT '',
+  disabled      INTEGER NOT NULL DEFAULT 0,
   created_at    TEXT NOT NULL
 );
 
@@ -133,6 +136,75 @@ CREATE TABLE IF NOT EXISTS reading_progress (
   PRIMARY KEY (learner_id, book_id)
 );
 
+-- 专项训练:英语、奥数、写作、物理原理等主题模块
+CREATE TABLE IF NOT EXISTS special_modules (
+  id         TEXT PRIMARY KEY,
+  title      TEXT NOT NULL,
+  category   TEXT NOT NULL,
+  band       TEXT NOT NULL,
+  level      TEXT NOT NULL DEFAULT '基础',
+  summary    TEXT NOT NULL DEFAULT '',
+  goals      TEXT NOT NULL DEFAULT '[]',
+  content    TEXT NOT NULL DEFAULT '',
+  practice   TEXT NOT NULL DEFAULT '',
+  sort       INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS special_progress (
+  learner_id TEXT NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+  module_id  TEXT NOT NULL REFERENCES special_modules(id) ON DELETE CASCADE,
+  status     TEXT NOT NULL DEFAULT 'done',
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (learner_id, module_id)
+);
+
+-- AI 应用：管理员生成并开放给孩子使用的小应用
+CREATE TABLE IF NOT EXISTS ai_app_groups (
+  id         TEXT PRIMARY KEY,
+  name       TEXT NOT NULL,
+  sort       INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS ai_apps (
+  id                 TEXT PRIMARY KEY,
+  group_id           TEXT REFERENCES ai_app_groups(id) ON DELETE SET NULL,
+  name               TEXT NOT NULL,
+  slug               TEXT NOT NULL UNIQUE,
+  description        TEXT NOT NULL DEFAULT '',
+  status             TEXT NOT NULL DEFAULT 'draft',
+  learner_visible    INTEGER NOT NULL DEFAULT 0,
+  provider_id        TEXT NOT NULL DEFAULT '',
+  model              TEXT NOT NULL DEFAULT '',
+  current_version_id TEXT NOT NULL DEFAULT '',
+  created_at         TEXT NOT NULL,
+  updated_at         TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS ai_app_versions (
+  id         TEXT PRIMARY KEY,
+  app_id     TEXT NOT NULL REFERENCES ai_apps(id) ON DELETE CASCADE,
+  version_no INTEGER NOT NULL,
+  files      TEXT NOT NULL DEFAULT '[]',
+  reply      TEXT NOT NULL DEFAULT '',
+  model      TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  UNIQUE(app_id, version_no)
+);
+
+CREATE TABLE IF NOT EXISTS ai_app_messages (
+  id         TEXT PRIMARY KEY,
+  app_id     TEXT NOT NULL REFERENCES ai_apps(id) ON DELETE CASCADE,
+  role       TEXT NOT NULL,
+  content    TEXT NOT NULL DEFAULT '',
+  version_id TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_ai_app_messages ON ai_app_messages(app_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_ai_app_versions ON ai_app_versions(app_id, version_no);
+
 CREATE TABLE IF NOT EXISTS standards (
   id    TEXT PRIMARY KEY,
   ref   TEXT NOT NULL,
@@ -210,7 +282,7 @@ CREATE TABLE IF NOT EXISTS settings (
 
 CREATE TABLE IF NOT EXISTS ai_usage_events (
   id                TEXT PRIMARY KEY,
-  scope             TEXT NOT NULL,              -- learner / system
+  scope             TEXT NOT NULL,              -- learner / app / system
   feature           TEXT NOT NULL,              -- qa / prep / ...
   ref_id            TEXT NOT NULL,              -- 学习者 id(或 system)
   ref_title         TEXT NOT NULL DEFAULT '',
@@ -262,6 +334,12 @@ ensureColumn('reading_library', 'file_name', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('learners', 'edition', "TEXT NOT NULL DEFAULT '人教版'");
 ensureColumn('learners', 'term', "TEXT NOT NULL DEFAULT '上'");
 ensureColumn('learners', 'used_date', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('learners', 'disabled', 'INTEGER NOT NULL DEFAULT 0');
+ensureColumn('learners', 'avatar', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('learners', 'ai_profile', "TEXT NOT NULL DEFAULT ''");
+
+// 旧版把 AI 应用消耗记在 system 下，归入 app 作用域后按应用单独统计
+db.prepare("UPDATE ai_usage_events SET scope='app' WHERE feature='app' AND scope='system'").run();
 
 /** 旧版把课本绑在孩子身上(books + lessons.book_id)。这里一次性迁移到公共课本库。 */
 function migrateBooksToTextbooks() {

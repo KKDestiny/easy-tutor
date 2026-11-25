@@ -39,6 +39,13 @@ export function resolveSession(token) {
     db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
     return null;
   }
+  if (row.role === 'learner' && row.learner_id) {
+    const learner = db.prepare('SELECT disabled FROM learners WHERE id = ?').get(row.learner_id);
+    if (!learner || learner.disabled) {
+      db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
+      return null;
+    }
+  }
   return row;
 }
 

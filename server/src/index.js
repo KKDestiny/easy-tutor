@@ -3,7 +3,7 @@ import path from 'node:path';
 import express from 'express';
 
 import { paths } from './db.js';
-import { seedRecommended, seedStatic } from './seed.js';
+import { seedRecommended, seedSpecials, seedStatic } from './seed.js';
 import { modelStatus } from './llm.js';
 import authRoutes from './routes/auth.js';
 import setupRoutes from './routes/setup.js';
@@ -15,6 +15,11 @@ import reportRoutes from './routes/reports.js';
 import parentRoutes from './routes/parent.js';
 import usageRoutes from './routes/usage.js';
 import importRoutes from './routes/imports.js';
+import textbookPackageRoutes from './routes/textbookPackages.js';
+import readingPackageRoutes from './routes/readingPackages.js';
+import specialPackageRoutes from './routes/specialPackages.js';
+import specialRoutes from './routes/specials.js';
+import aiAppRoutes from './routes/aiApps.js';
 
 const PORT = Number(process.env.PORT) || 8080;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -23,6 +28,8 @@ const createdStd = seedStatic();
 if (createdStd) console.log(`[seed] 课标条目 ${createdStd} 条`);
 const rec = seedRecommended();
 if (rec) console.log(`[seed] 推荐书单 ${rec} 本`);
+const sp = seedSpecials();
+if (sp) console.log(`[seed] 专项训练 ${sp} 个`);
 
 const app = express();
 app.disable('x-powered-by');
@@ -49,6 +56,8 @@ app.get('/api/health', (req, res) => {
 
 app.use('/api/setup', setupRoutes);
 app.use('/api/auth', authRoutes);
+// AI 应用预览/孩子端托管把登录令牌放在路径里，必须早于带全局 auth 的 /api 路由
+app.use('/api/ai-apps', aiAppRoutes);
 app.use('/api/learners', learnerRoutes);
 app.use('/api', learnRoutes);
 app.use('/api', qaRoutes);
@@ -56,7 +65,11 @@ app.use('/api', prepRoutes);
 app.use('/api', reportRoutes);
 app.use('/api/parent', parentRoutes);
 app.use('/api/parent/usage', usageRoutes);
+app.use('/api', textbookPackageRoutes);
+app.use('/api', readingPackageRoutes);
+app.use('/api', specialPackageRoutes);
 app.use('/api', importRoutes);
+app.use('/api/specials', specialRoutes);
 
 app.use('/api', (req, res) => res.status(404).json({ error: 'not_found' }));
 
@@ -76,6 +89,9 @@ if (fs.existsSync(dist)) {
 // eslint-disable-next-line no-unused-vars
 app.use((err, req, res, next) => {
   console.error('[error]', err?.message || err);
+  if (err?.status) {
+    return res.status(err.status).json({ error: err.code || 'bad_request', message: err.message });
+  }
   if (err?.message?.startsWith('LLM')) {
     return res.status(502).json({ error: 'llm_failed', detail: err.message });
   }

@@ -127,9 +127,8 @@ export function usageOverview(q = {}) {
   return { total, byScope, byFeature, byModel };
 }
 
-/** 实体列表:一个孩子一行,附能力拆分 */
-export function usageEntities(q = {}) {
-  const { where, params } = rangeWhere(q);
+/** 按实体聚合:孩子或 AI 应用各一行,附能力拆分 */
+function groupedEntities(where, params) {
   const rows = db.prepare(
     `SELECT scope, ref_id AS refId, ref_title AS refTitle, ${SUM_COLS}
        FROM ai_usage_events ${where}
@@ -159,20 +158,26 @@ export function usageEntities(q = {}) {
     });
   }
 
-  return {
-    entities: rows.map((r) => {
-      const base = pick(r);
-      const features = (byEntity.get(`${r.scope}:${r.refId}`) || [])
-        .sort((a, b) => b.totalTokens - a.totalTokens);
-      return {
-        scope: r.scope,
-        refId: r.refId,
-        refTitle: r.refTitle || r.refId,
-        ...base,
-        features,
-      };
-    }),
-  };
+  return rows.map((r) => ({
+    scope: r.scope,
+    refId: r.refId,
+    refTitle: r.refTitle || r.refId,
+    ...pick(r),
+    features: (byEntity.get(`${r.scope}:${r.refId}`) || [])
+      .sort((a, b) => b.totalTokens - a.totalTokens),
+  }));
+}
+
+/** 孩子列表:只统计学习者自己的问答、练习等消耗 */
+export function usageEntities(q = {}) {
+  const { where, params } = rangeWhere({ ...q, scope: 'learner' });
+  return { entities: groupedEntities(where, params) };
+}
+
+/** AI 应用列表:按应用聚合生成与修改应用消耗的 Token */
+export function usageApps(q = {}) {
+  const { where, params } = rangeWhere({ ...q, scope: 'app' });
+  return { apps: groupedEntities(where, params) };
 }
 
 /** 筛选下拉用:历史上出现过的供应商/模型 */

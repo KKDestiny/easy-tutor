@@ -250,10 +250,12 @@ function parseText(protocol, data) {
  *
  * trace 用于 AI 用量统计:feature(qa/prep/...)、learnerId、learnerName、meta。
  */
-export async function chat({ system, user, temperature = 0.3, timeoutMs = 60000, trace = null }) {
+export async function chat({ system, user, temperature = 0.3, timeoutMs = 60000, trace = null, providerId = '', modelId = '' }) {
   const started = Date.now();
-  const p = activeProvider();
-  const model = modelOf(p);
+  const cfg = readConfig();
+  const enabled = cfg.providers.filter((x) => x.enabled !== false);
+  const p = enabled.find((x) => x.id === providerId) || pickActive(cfg);
+  const model = modelId && p?.models?.some((m) => m.id === modelId) ? modelId : modelOf(p);
   if (!p?.apiKey || !p.baseUrl || !model) return null;
 
   const base = normalizeBaseUrl(p.protocol, p.baseUrl);
@@ -313,8 +315,8 @@ export async function chat({ system, user, temperature = 0.3, timeoutMs = 60000,
   recordUsage({
     scope: trace?.scope || (trace?.learnerId ? 'learner' : 'system'),
     feature: trace?.feature || 'chat',
-    refId: trace?.learnerId || 'system',
-    refTitle: trace?.learnerName || '系统',
+    refId: trace?.refId || trace?.learnerId || 'system',
+    refTitle: trace?.refTitle || trace?.learnerName || '系统',
     providerId: p.id,
     providerName: p.name,
     model,

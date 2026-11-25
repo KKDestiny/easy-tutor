@@ -1,29 +1,40 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, auth } from '../api.js';
-import { ErrBox, Loading, Meter, Modal, PageHead, ThemeToggle, useToast } from '../components.jsx';
+import { ConfirmDialog, ErrBox, LearnerAvatar, Loading, Meter, Modal, PageHead, Select, ThemeToggle, useToast } from '../components.jsx';
+import ProviderLogo from '../ProviderLogo.jsx';
+import { fmtInt, shortTokens } from '../usageFormat.js';
 import {
-  IconArrowUpRight, IconAudit, IconBookMarked, IconChevronRight,
-  IconDashboard, IconLamp, IconLibrary, IconLogout, IconMessages, IconModel,
-  IconMonitor, IconNotebook, IconPlus, IconReport, IconTrash, IconUsage, IconUsers, SubjectIcon,
+  IconArrowRight, IconArrowUpRight, IconAudit, IconBookMarked, IconCalendar, IconCheck, IconChevronDown,
+  IconChevronRight, IconDashboard, IconEye, IconEyeOff, IconKey, IconLamp, IconLibrary, IconLogout, IconMessages, IconModel,
+  IconDownload, IconMonitor, IconNotebook, IconPlus, IconReport, IconSettings, IconSparkles, IconTarget, IconTrash, IconUpload, IconUsage, IconUsers, SubjectIcon,
 } from '../icons.jsx';
 import ModelSettings from './ModelSettings.jsx';
 import Usage from './Usage.jsx';
 import ReadingLib from './ReadingLib.jsx';
+import Specials from './Specials.jsx';
+import AIApps from './AIApps.jsx';
 
 const SECTIONS = [
-  { key: 'dash', label: '概览', icon: IconDashboard, group: '教学' },
-  { key: 'learners', label: '用户管理', icon: IconUsers, group: '教学' },
+  { key: 'dash', label: '概览', icon: IconDashboard },
+  { key: 'learners', label: '用户', icon: IconUsers },
   { key: 'prep', label: '备课', icon: IconNotebook, group: '教学' },
   { key: 'qa', label: '问答记录', icon: IconMessages, group: '教学' },
-  { key: 'reports', label: '周期报告', icon: IconReport, group: '教学' },
+  { key: 'reports', label: '教学报告', icon: IconReport, group: '教学' },
   { key: 'content', label: '教材管理', icon: IconBookMarked, group: '内容' },
   { key: 'readinglib', label: '课外书管理', icon: IconLibrary, group: '内容' },
-  { key: 'usage', label: 'AI 用量', icon: IconUsage, group: '内容' },
+  { key: 'specials', label: '专项训练', icon: IconTarget, group: '内容' },
+  { key: 'aiapps', label: 'AI 应用', icon: IconSparkles, group: '内容' },
   { key: 'settings', label: '大模型设置', icon: IconModel, group: '系统' },
+  { key: 'usage', label: 'AI 用量', icon: IconUsage, group: '系统' },
   { key: 'audit', label: '审计日志', icon: IconAudit, group: '系统' },
+  { key: 'system', label: '系统设置', icon: IconSettings, group: '系统' },
 ];
 const NAV_GROUPS = ['教学', '内容', '系统'];
+const GRADE_OPTIONS = ['一年级', '二年级', '三年级', '四年级', '五年级', '六年级', '初一', '初二', '初三', '高一', '高二', '高三']
+  .map((g) => ({ value: g, label: g }));
+const TERM_OPTIONS = [{ value: '上', label: '上学期' }, { value: '下', label: '下学期' }];
+const EDITION_OPTIONS = ['人教版', '北师大版', '苏教版'].map((v) => ({ value: v, label: v }));
 
 export default function Parent() {
   const nav = useNavigate();
@@ -33,12 +44,13 @@ export default function Parent() {
   const [lid, setLid] = useState(null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [aiDash, setAiDash] = useState({ loading: true, total: null, entities: [], models: null, apps: null });
 
   const loadLearners = useCallback(async () => {
     try {
       const list = await api.learners();
       setLearners(list);
-      setLid((cur) => cur || list[0]?.id || null);
+      setLid((cur) => (list.some((l) => l.id === cur) ? cur : (list[0]?.id || null)));
     } catch (e) {
       if (e.status === 401) { auth.clear(); nav('/parent/login', { replace: true }); return; }
       setError(e);
@@ -46,6 +58,28 @@ export default function Parent() {
   }, [nav]);
 
   useEffect(() => { loadLearners(); }, [loadLearners]);
+
+  useEffect(() => {
+    if (section !== 'dash') return undefined;
+    let alive = true;
+    setAiDash((cur) => ({ ...cur, loading: true }));
+    Promise.all([
+      api.usageOverview().catch(() => null),
+      api.usageEntities({ scope: 'learner' }).catch(() => null),
+      api.models().catch(() => null),
+      api.aiApps().catch(() => null),
+    ]).then(([usage, entityData, models, appData]) => {
+      if (!alive) return;
+      setAiDash({
+        loading: false,
+        total: usage?.total || null,
+        entities: entityData?.entities || [],
+        models,
+        apps: appData?.apps || null,
+      });
+    });
+    return () => { alive = false; };
+  }, [section]);
 
   function logout() { auth.clear(); nav('/parent/login', { replace: true }); }
 
@@ -57,10 +91,60 @@ export default function Parent() {
     } catch (e) { toast(e.message); }
   }
 
+  async function switchModel(providerId, modelId) {
+    const cfg = aiDash.models;
+    if (!cfg) return;
+    const body = {
+      currentId: providerId,
+      providers: (cfg.providers || []).map((p) => ({
+        id: p.id,
+        presetKey: p.presetKey || '',
+        name: p.name,
+        protocol: p.protocol,
+        baseUrl: p.baseUrl,
+        models: (p.models || []).map((m) => ({
+          id: m.id,
+          contextWindow: m.contextWindow ?? null,
+          maxTokens: m.maxTokens ?? null,
+        })),
+        currentModel: p.id === providerId ? modelId : (p.currentModel || p.models?.[0]?.id || ''),
+        headers: (p.headers || []).map((h) => ({ name: h.name, value: h.value || '' })),
+        enabled: p.enabled !== false,
+        lastTest: p.lastTest || '',
+      })),
+    };
+    try {
+      const saved = await api.saveModels(body);
+      setAiDash((cur) => ({ ...cur, models: saved }));
+      toast(saved?.active
+        ? `当前模型：${saved.active.providerName} · ${saved.active.model}`
+        : `当前模型：${modelId}`);
+    } catch (e) {
+      toast(e.message);
+      throw e;
+    }
+  }
+
   const learner = learners.find((l) => l.id === lid);
   const active = SECTIONS.find((s) => s.key === section) || SECTIONS[0];
 
   if (loading) return <div className="center"><Loading text="正在读取本机数据…" /></div>;
+
+  const renderSideButton = (s) => {
+    const Icon = s.icon;
+    return (
+      <button
+        key={s.key}
+        className={section === s.key ? 'on' : ''}
+        aria-current={section === s.key ? 'page' : undefined}
+        onClick={() => setSection(s.key)}
+        title={s.label}
+      >
+        <Icon size={17} />
+        <span>{s.label}</span>
+      </button>
+    );
+  };
 
   return (
     <div className="admin">
@@ -71,33 +155,17 @@ export default function Parent() {
         </div>
 
         <nav className="side-nav" aria-label="后台导航">
+          <div className="side-group side-group-top">
+            {SECTIONS.filter((s) => !s.group).map(renderSideButton)}
+          </div>
           {NAV_GROUPS.map((group) => (
             <div className="side-group" key={group}>
               <span className="side-group-label">{group}</span>
-              {SECTIONS.filter((s) => s.group === group).map((s) => {
-                const Icon = s.icon;
-                return (
-                  <button
-                    key={s.key}
-                    className={section === s.key ? 'on' : ''}
-                    aria-current={section === s.key ? 'page' : undefined}
-                    onClick={() => setSection(s.key)}
-                    title={s.label}
-                  >
-                    <Icon size={17} />
-                    <span>{s.label}</span>
-                  </button>
-                );
-              })}
+              {SECTIONS.filter((s) => s.group === group).map(renderSideButton)}
             </div>
           ))}
         </nav>
 
-        <div className="side-foot">
-          <span className="side-note">数据仅存本机</span>
-          <span className="side-rule" />
-          <span className="side-note">家庭私有部署</span>
-        </div>
       </aside>
 
       <div className="admin-main">
@@ -109,8 +177,11 @@ export default function Parent() {
           </div>
           <div className="spacer" />
           <button className="btn ghost mini kidlink" aria-label="进入孩子端" onClick={() => {
-            const id = lid || learners[0]?.id;
-            if (id) impersonate(id); else nav('/pair');
+            const target = learners.find((l) => l.id === lid) || learners.find((l) => !l.disabled);
+            if (target && !target.disabled) impersonate(target.id);
+            else if (target?.disabled) toast('当前学习者已禁用，请先在「用户」中启用');
+            else if (learners.length) toast('没有可用的学习者，请先在「用户」中启用账号');
+            else nav('/pair');
           }}>
             <IconMonitor size={15} />
             <span>孩子端</span>
@@ -130,9 +201,11 @@ export default function Parent() {
           {error ? <ErrBox error={error} onRetry={loadLearners} /> : null}
 
           {section === 'dash' && (
-            <Dash learners={learners} onPair={async (id) => {
+            <Dash learners={learners} ai={aiDash} onPair={async (id) => {
               try { const out = await api.pairCode(id); toast(`配对码 ${out.code}(10 分钟内有效)`); } catch (e) { toast(e.message); }
-            }} onImpersonate={impersonate} onPick={(id) => { setLid(id); setSection('prep'); }} />
+            }} onImpersonate={impersonate} onPick={(id) => { setLid(id); setSection('prep'); }}
+              onOpenUsage={() => setSection('usage')} onOpenSettings={() => setSection('settings')}
+              onOpenApps={() => setSection('aiapps')} onSwitchModel={switchModel} />
           )}
           {section === 'learners' && learner && (
             <Learners learners={learners} learner={learner} lid={lid} setLid={setLid}
@@ -143,12 +216,15 @@ export default function Parent() {
           )}
           {section === 'content' && learner && <Content learner={learner} learners={learners} lid={lid} setLid={setLid} />}
           {section === 'readinglib' && <ReadingLib />}
+          {section === 'specials' && <Specials />}
+          {section === 'aiapps' && <AIApps />}
           {section === 'prep' && learner && <Prep learner={learner} learners={learners} lid={lid} setLid={setLid} />}
-          {section === 'qa' && learner && <QA learner={learner} learners={learners} lid={lid} setLid={setLid} />}
+          {section === 'qa' && learner && <QA key={learner.id} learner={learner} learners={learners} lid={lid} setLid={setLid} />}
           {section === 'reports' && learner && <Reports learner={learner} learners={learners} lid={lid} setLid={setLid} />}
           {section === 'usage' && <Usage />}
           {section === 'settings' && <ModelSettings />}
           {section === 'audit' && <Audit />}
+          {section === 'system' && <SystemSettings />}
         </main>
       </div>
     </div>
@@ -160,11 +236,57 @@ function IconLampMark() {
 }
 
 /* ---------------- 概览 ---------------- */
-function Dash({ learners, onPair, onImpersonate, onPick }) {
+function Dash({ learners, ai, onPair, onImpersonate, onPick, onOpenUsage, onOpenSettings, onOpenApps, onSwitchModel }) {
+  const [modelMenuOpen, setModelMenuOpen] = useState(false);
+  const [switchingModel, setSwitchingModel] = useState(false);
+  const modelSwitchRef = useRef(null);
   const totalMinutes = learners.reduce((sum, l) => sum + (Number(l.dailyLimit) || 0), 0);
   const subjectCount = new Set(
     learners.flatMap((l) => (l.subjects || []).filter((s) => s.on !== false).map((s) => s.key)),
   ).size;
+  const total = ai?.total;
+  const model = ai?.models?.active;
+  const activeProvider = ai?.models?.providers?.find((p) => p.id === model?.providerId);
+  const switchProviders = (ai?.models?.providers || []).filter(
+    (p) => p.enabled !== false && p.hasKey && (p.models || []).length > 0,
+  );
+  const usageByLearner = new Map((ai?.entities || []).map((x) => [x.refId, x]));
+  const appCount = ai?.apps ? ai.apps.length : 0;
+  const onlineAppCount = ai?.apps ? ai.apps.filter((a) => a.status === 'online').length : 0;
+  const usageLoading = ai?.loading;
+  const usageUnavailable = !usageLoading && !total;
+  const metric = (value) => (usageLoading ? '读取中' : total ? `${fmtInt(value)} 次` : '暂无');
+
+  useEffect(() => {
+    if (!modelMenuOpen) return undefined;
+    const onPointerDown = (e) => {
+      if (modelSwitchRef.current && !modelSwitchRef.current.contains(e.target)) setModelMenuOpen(false);
+    };
+    const onKeyDown = (e) => { if (e.key === 'Escape') setModelMenuOpen(false); };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [modelMenuOpen]);
+
+  async function pickModel(providerId, modelId) {
+    if (switchingModel) return;
+    if (providerId === model?.providerId && modelId === model?.model) {
+      setModelMenuOpen(false);
+      return;
+    }
+    setSwitchingModel(true);
+    try {
+      await onSwitchModel(providerId, modelId);
+      setModelMenuOpen(false);
+    } catch {
+      // 错误提示由上层统一处理，菜单保留以便重试
+    } finally {
+      setSwitchingModel(false);
+    }
+  }
 
   return (
     <>
@@ -178,24 +300,157 @@ function Dash({ learners, onPair, onImpersonate, onPick }) {
         <div className="stat"><span>学习者</span><b>{learners.length}</b><span>本机账号</span></div>
         <div className="stat"><span>每日总时长</span><b>{totalMinutes} 分钟</b><span>所有孩子合计</span></div>
         <div className="stat"><span>已启用科目</span><b>{subjectCount}</b><span>跨年级去重</span></div>
+        <button type="button" className="stat stat-link" onClick={onOpenApps} title="打开 AI 应用">
+          <span>AI 应用</span>
+          <b>{ai?.loading ? '…' : ai?.apps ? appCount : '暂无'}</b>
+          <span>{ai?.loading ? '正在读取' : ai?.apps ? `${onlineAppCount} 个已上线 · 点击管理` : '点击进入管理'}</span>
+          <i className="stat-go" aria-hidden="true"><IconArrowRight size={14} /></i>
+        </button>
       </div>
+
+      <section className="ai-status" aria-label="AI 运行状态">
+        <div className="ai-status-model">
+          <button
+            type="button"
+            className="ai-model-main"
+            onClick={onOpenSettings}
+            title="打开大模型设置"
+            aria-label="打开大模型设置"
+          >
+            <ProviderLogo provider={activeProvider || { name: model?.providerName }} size={38} />
+            <span className="ai-status-copy">
+              <span className="ai-status-label">当前大模型</span>
+              <b title={model ? model.model : ''}>
+                {usageLoading
+                  ? '正在读取模型配置…'
+                  : model ? model.model : '尚未配置可用模型'}
+              </b>
+              <small>
+                {usageLoading
+                  ? '稍候会显示当前调用的供应商与模型'
+                  : model
+                    ? `${model.providerName}${model.usable ? '' : ' · 请检查 Key 与地址'}`
+                    : '完成配置后，问答与备课才会调用模型'}
+              </small>
+            </span>
+            {!usageLoading ? (
+              <span className={`pill ${model?.usable ? 'ok' : 'warn'}`}>
+                {model ? (model.usable ? '可用' : '待完善') : '未配置'}
+              </span>
+            ) : null}
+            <IconChevronRight size={14} className="ai-model-open" />
+          </button>
+
+          <div className="model-switch" ref={modelSwitchRef}>
+            <button
+              type="button"
+              className="btn ghost mini"
+              onClick={() => setModelMenuOpen((open) => !open)}
+              disabled={switchingModel}
+              aria-haspopup="menu"
+              aria-expanded={modelMenuOpen}
+              aria-label="切换使用的大模型"
+            >
+              {switchingModel ? '切换中…' : '切换模型'} <IconChevronDown size={13} className={modelMenuOpen ? 'rot' : ''} />
+            </button>
+            {modelMenuOpen ? (
+              <div className="model-menu" role="menu" aria-label="切换使用的大模型">
+                <div className="model-menu-head">切换使用的大模型</div>
+                {switchProviders.length === 0 ? (
+                  <div className="model-menu-empty">还没有可用模型，请先完成 API Key 与模型配置。</div>
+                ) : switchProviders.map((p) => (
+                  <div className="model-group" key={p.id} role="group" aria-label={p.name}>
+                    <div className="model-group-name">
+                      <ProviderLogo provider={p} size={16} />
+                      <span>{p.name}</span>
+                    </div>
+                    {p.models.map((m) => {
+                      const isCurrent = p.id === model?.providerId && m.id === model?.model;
+                      return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={isCurrent}
+                          className={`model-option${isCurrent ? ' on' : ''}`}
+                          disabled={switchingModel}
+                          onClick={() => pickModel(p.id, m.id)}
+                        >
+                          <span className="model-option-check">{isCurrent ? <IconCheck size={14} /> : null}</span>
+                          <span className="model-option-name">{m.id}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  className="model-menu-settings"
+                  onClick={() => { setModelMenuOpen(false); onOpenSettings(); }}
+                >
+                  <IconSettings size={14} />打开大模型设置
+                </button>
+              </div>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="ai-status-usage">
+          <div className="ai-metrics">
+            <div>
+              <span>累计 Token</span>
+              <b title={total ? `${fmtInt(total.totalTokens)} tokens` : ''}>
+                {usageLoading ? '读取中' : total ? shortTokens(total.totalTokens) : '暂无'}
+              </b>
+            </div>
+            <div><span>模型调用</span><b>{metric(total?.calls || 0)}</b></div>
+            <div><span>失败</span><b className={total?.errors ? 'bad' : ''}>{metric(total?.errors || 0)}</b></div>
+          </div>
+          <button className="btn ghost mini" onClick={onOpenUsage}>查看用量 <IconArrowRight size={13} /></button>
+        </div>
+      </section>
 
       <div className="learner-grid">
         {learners.map((l) => {
           const enabled = (l.subjects || []).filter((s) => s.on !== false);
+          const usage = usageByLearner.get(l.id);
           return (
             <article className="card learner-card" key={l.id}>
               <div className="learner-card-top">
-                <span className="avatar lg">{l.initial}</span>
+                <LearnerAvatar learner={l} className="lg" />
                 <div className="grow learner-id">
                   <h3>{l.name}</h3>
-                  <span>{[l.grade, `${l.term}册`, l.edition].filter(Boolean).join(' · ')}</span>
+                  <span>{[l.grade, `${l.term}学期`, l.edition].filter(Boolean).join(' · ')}</span>
                 </div>
-                <span className="pill pen">{enabled.length} 科</span>
+                <span className={`pill ${l.disabled ? 'warn' : 'pen'}`}>
+                  {l.disabled ? '已禁用' : `${enabled.length} 科`}
+                </span>
               </div>
               <div className="kvline">
                 <span>每日使用限额</span>
                 <b>{l.dailyLimit} 分钟</b>
+              </div>
+              <div className="learner-token">
+                <span className="learner-token-ic"><IconSparkles size={15} /></span>
+                <div className="learner-token-copy">
+                  <span>累计 Token</span>
+                  <small>
+                    {usageLoading
+                      ? '正在读取'
+                      : usageUnavailable
+                        ? '用量读取失败'
+                        : usage
+                          ? `${fmtInt(usage.calls)} 次调用${usage.errors ? `，${fmtInt(usage.errors)} 次失败` : ''}`
+                          : '还没有模型调用'}
+                  </small>
+                </div>
+                <b title={usage ? `${fmtInt(usage.totalTokens)} tokens` : ''}>
+                  {usageLoading
+                    ? '读取中'
+                    : usageUnavailable
+                      ? '暂无'
+                      : shortTokens(usage?.totalTokens || 0)}
+                </b>
               </div>
               <div className="subject-dots" aria-label="已启用科目">
                 {enabled.slice(0, 6).map((s) => (
@@ -207,8 +462,8 @@ function Dash({ learners, onPair, onImpersonate, onPick }) {
               </div>
               <div className="action-row">
                 <button className="btn pri mini" onClick={() => onPick(l.id)}>查看备课</button>
-                <button className="btn ghost mini" onClick={() => onImpersonate(l.id)}>孩子视角</button>
-                <button className="btn ghost mini" onClick={() => onPair(l.id)}>生成配对码</button>
+                <button className="btn ghost mini" disabled={l.disabled} title={l.disabled ? '账号已禁用' : ''} onClick={() => onImpersonate(l.id)}>孩子视角</button>
+                <button className="btn ghost mini" disabled={l.disabled} title={l.disabled ? '账号已禁用' : ''} onClick={() => onPair(l.id)}>生成配对码</button>
               </div>
             </article>
           );
@@ -219,7 +474,7 @@ function Dash({ learners, onPair, onImpersonate, onPick }) {
         <div className="card empty-state">
           <span className="empty-icon"><IconUsers size={22} /></span>
           <b>还没有学习者</b>
-          <p className="muted">先到「用户管理」添加一个孩子，再为这个年级导入教材。</p>
+          <p className="muted">先到「用户」添加一个孩子，再为这个年级导入教材。</p>
         </div>
       ) : null}
     </>
@@ -234,13 +489,21 @@ function Learners({ learners, learner, lid, setLid, onSaved, onAdd }) {
   const [grade, setGrade] = useState(learner.grade);
   const [term, setTerm] = useState(learner.term);
   const [edition, setEdition] = useState(learner.edition);
+  const [avatar, setAvatar] = useState(learner.avatar || '');
+  const [aiProfile, setAiProfile] = useState(learner.aiProfile || '');
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const [profileBusy, setProfileBusy] = useState(false);
+  const avatarInputRef = useRef(null);
   const [showAdd, setShowAdd] = useState(false);
+  const [accountBusy, setAccountBusy] = useState(false);
+  const [confirmAccount, setConfirmAccount] = useState(null);
   const [form, setForm] = useState({ name: '', grade: '一年级', term: '上', edition: '人教版', dailyLimit: 30 });
 
   useEffect(() => {
     setLimit(learner.dailyLimit); setSubjects(learner.subjects);
     setGrade(learner.grade); setTerm(learner.term); setEdition(learner.edition);
-  }, [learner.id, learner.dailyLimit, learner.subjects, learner.grade, learner.term, learner.edition]);
+    setAvatar(learner.avatar || ''); setAiProfile(learner.aiProfile || '');
+  }, [learner.id, learner.dailyLimit, learner.subjects, learner.grade, learner.term, learner.edition, learner.avatar, learner.aiProfile]);
 
   async function save() {
     try {
@@ -252,54 +515,198 @@ function Learners({ learners, learner, lid, setLid, onSaved, onAdd }) {
     } catch (e) { toast(e.message); }
   }
 
+  async function pickAvatar(file) {
+    if (!file) return;
+    if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type)) {
+      toast('请选择 PNG、JPG、WebP 或 GIF 图片');
+      return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      toast('图片不能超过 8 MB');
+      return;
+    }
+    setAvatarBusy(true);
+    try {
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+      const img = await new Promise((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = reject;
+        el.src = dataUrl;
+      });
+      const side = Math.min(360, Math.max(img.width, img.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = side; canvas.height = side;
+      const ctx = canvas.getContext('2d');
+      const sx = (img.width - side) / 2; const sy = (img.height - side) / 2;
+      ctx.drawImage(img, sx, sy, side, side, 0, 0, side, side);
+      const compressed = canvas.toDataURL('image/webp', 0.86);
+      setAvatar(compressed);
+      await api.patchLearner(learner.id, { avatar: compressed });
+      await onSaved();
+      toast('头像已更新');
+    } catch (e) {
+      toast(e.message || '头像处理失败');
+    } finally {
+      setAvatarBusy(false);
+      if (avatarInputRef.current) avatarInputRef.current.value = '';
+    }
+  }
+
+  async function removeAvatar() {
+    setAvatarBusy(true);
+    try {
+      setAvatar('');
+      await api.patchLearner(learner.id, { avatar: '' });
+      await onSaved();
+      toast('已恢复为姓名首字头像');
+    } catch (e) { toast(e.message); }
+    finally { setAvatarBusy(false); }
+  }
+
+  async function saveProfile() {
+    setProfileBusy(true);
+    try {
+      await api.patchLearner(learner.id, { aiProfile });
+      await onSaved();
+      toast('辅导提示词已保存');
+    } catch (e) { toast(e.message); }
+    finally { setProfileBusy(false); }
+  }
+
+  async function applyDisabled(next) {
+    setAccountBusy(true);
+    try {
+      await api.patchLearner(learner.id, { disabled: next });
+      setConfirmAccount(null);
+      await onSaved();
+      toast(next ? '孩子端账号已禁用' : '孩子端账号已启用');
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      setAccountBusy(false);
+    }
+  }
+
+  function toggleDisabled() {
+    if (learner.disabled) applyDisabled(false);
+    else setConfirmAccount('disable');
+  }
+
+  async function removeLearner() {
+    if (learners.length <= 1) {
+      setConfirmAccount(null);
+      toast('至少保留一个学习者');
+      return;
+    }
+    setAccountBusy(true);
+    try {
+      await api.deleteLearner(learner.id);
+      setConfirmAccount(null);
+      const next = learners.find((l) => l.id !== learner.id);
+      if (next) setLid(next.id);
+      await onSaved();
+      toast('学习者已删除');
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      setAccountBusy(false);
+    }
+  }
+
   return (
     <>
       <PageHead
         icon={IconUsers}
-        title="用户管理"
+        title="用户"
         desc="按孩子设置年级、学期、教材版本、每日使用时长与科目开关。改动即时生效并写入审计日志。"
-      >
-        <button className="btn pri mini" onClick={() => setShowAdd(true)}>
-          <IconPlus size={15} /> 添加学习者
-        </button>
-      </PageHead>
+      />
 
-      <div className="learner-tabs" role="tablist" aria-label="选择学习者">
-        {learners.map((l) => (
-          <button
-            key={l.id}
-            role="tab"
-            aria-selected={l.id === lid}
-            className={l.id === lid ? 'on' : ''}
-            onClick={() => setLid(l.id)}
-          >
-            <span className="avatar xs">{l.initial}</span>
-            <span><b>{l.name}</b><small>{l.grade}</small></span>
+      <div className="learner-workspace">
+        <aside className="card learner-rail" aria-label="学习者列表">
+          <div className="learner-rail-head">
+            <div><b>学习者</b><span>{learners.length} 位</span></div>
+            <button type="button" className="iconbtn" title="添加学习者" aria-label="添加学习者"
+              onClick={() => setShowAdd(true)}>
+              <IconPlus size={16} />
+            </button>
+          </div>
+          <div className="learner-list">
+            {learners.map((l) => {
+              const on = l.id === lid;
+              const enabled = (l.subjects || []).filter((s) => s.on !== false).length;
+              return (
+                <button
+                  key={l.id}
+                  type="button"
+                  className={`learner-list-item${on ? ' on' : ''}`}
+                  aria-current={on ? 'true' : undefined}
+                  onClick={() => setLid(l.id)}
+                >
+                  <LearnerAvatar learner={l} className="lg" />
+                  <span className="learner-list-copy">
+                    <b>{l.name}</b>
+                    <small>{[l.grade, `${l.term}学期`].filter(Boolean).join(' · ')}{l.disabled ? ' · 已禁用' : ` · ${enabled} 门课`}</small>
+                  </span>
+                  {l.disabled ? <span className="pill warn">禁用</span> : <IconChevronRight size={15} />}
+                </button>
+              );
+            })}
+          </div>
+          <button type="button" className="btn ghost learner-add" onClick={() => setShowAdd(true)}>
+            <IconPlus size={15} />添加学习者
           </button>
-        ))}
-      </div>
+        </aside>
 
-      <div className="profile-grid">
+        <div className="learner-main">
+          <section className="card learner-main-head">
+            <LearnerAvatar learner={{ ...learner, avatar }} className="xl" />
+            <div className="grow learner-main-copy">
+              <div className="learner-main-title">
+                <h3>{learner.name}</h3>
+                <span className={`pill ${learner.disabled ? 'warn' : 'ok'}`}>
+                  {learner.disabled ? '账号已禁用' : '使用中'}
+                </span>
+              </div>
+              <p>{[learner.grade, `${learner.term}学期`, learner.edition].filter(Boolean).join(' · ')}</p>
+              <p className="hint">头像支持 PNG、JPG、WebP、GIF，自动裁成正方形，孩子端会同步更新。</p>
+              <div className="action-row avatar-actions">
+                <button type="button" className="btn ghost mini" disabled={avatarBusy}
+                  onClick={() => avatarInputRef.current?.click()}>
+                  <IconUpload size={14} />{avatarBusy ? '处理中…' : avatar ? '更换头像' : '上传头像'}
+                </button>
+                {avatar ? (
+                  <button type="button" className="btn ghost danger mini" disabled={avatarBusy} onClick={removeAvatar}>
+                    <IconTrash size={14} />移除
+                  </button>
+                ) : null}
+                <input ref={avatarInputRef} type="file" hidden
+                  accept="image/png,image/jpeg,image/webp,image/gif"
+                  onChange={(e) => pickAvatar(e.target.files?.[0])} />
+              </div>
+            </div>
+          </section>
+
+          <div className="profile-grid">
         <section className="card">
           <div className="card-head">
             <h3>学籍与使用时长</h3>
             <span className="muted">{learner.name}</span>
           </div>
           <label className="f"><span>年级</span>
-            <select className="i" value={grade} onChange={(e) => setGrade(e.target.value)}>
-              {['一年级', '二年级', '三年级', '四年级', '五年级', '六年级', '初一', '初二', '初三', '高一', '高二', '高三'].map((g) => <option key={g}>{g}</option>)}
-            </select>
+            <Select value={grade} onChange={setGrade} options={GRADE_OPTIONS} ariaLabel="年级" />
           </label>
           <div className="field-pair">
             <label className="f"><span>学期</span>
-              <select className="i" value={term} onChange={(e) => setTerm(e.target.value)}>
-                <option value="上">上册</option><option value="下">下册</option>
-              </select>
+              <Select value={term} onChange={setTerm} options={TERM_OPTIONS} ariaLabel="学期" />
             </label>
             <label className="f"><span>教材版本</span>
-              <select className="i" value={edition} onChange={(e) => setEdition(e.target.value)}>
-                {['人教版', '北师大版', '苏教版'].map((v) => <option key={v}>{v}</option>)}
-              </select>
+              <Select value={edition} onChange={setEdition} options={EDITION_OPTIONS} ariaLabel="教材版本" />
             </label>
           </div>
           <p className="hint">统编科目（语文、道德与法治、思想政治、历史）固定使用统编版；教材本身在「教材管理」的公共课本库中维护。</p>
@@ -347,6 +754,86 @@ function Learners({ learners, learner, lid, setLid, onSaved, onAdd }) {
         </section>
       </div>
 
+      <section className="card tutor-profile-card">
+        <div className="card-head">
+          <h3>AI 辅导提示词</h3>
+          <span className="muted">{aiProfile.length} / 4000</span>
+        </div>
+        <p className="hint">写下孩子的情况、学习习惯、薄弱点或希望老师采用的讲解方式。孩子每次提问时，这段内容会作为背景一起告诉大模型，让回答更有针对性。</p>
+        <textarea
+          className="i profile-textarea"
+          rows={6}
+          maxLength={4000}
+          value={aiProfile}
+          onChange={(e) => setAiProfile(e.target.value)}
+          placeholder="例如：孩子读三年级，做应用题时容易漏看条件，请多用画图和生活例子引导；计算比较粗心，可以先让他复述题意。性格慢热，答错时先肯定愿意尝试的部分。"
+        />
+        <div className="privacy-note">
+          <b>仅家长可见</b>
+          <span>这段提示词不会显示在孩子端，也不会被孩子的问题覆盖。它只作背景参考，不改变“先反问、不直接给答案”等教学规则。</span>
+        </div>
+        <div className="form-actions">
+          <button className="btn pri" disabled={profileBusy} onClick={saveProfile}>
+            {profileBusy ? '保存中…' : '保存提示词'}
+          </button>
+        </div>
+      </section>
+
+      <section className="card account-card">
+        <div className="account-card-main">
+          <div className="grow">
+            <div className="account-title">
+              <h3>孩子端账号</h3>
+              <span className={`pill ${learner.disabled ? 'warn' : 'ok'}`}>
+                {learner.disabled ? '已禁用' : '使用中'}
+              </span>
+            </div>
+            <p className="hint">
+              {learner.disabled
+                ? '孩子端账号已停用，无法配对或登录。学习记录仍然保留，可随时重新启用。'
+                : '禁用后孩子端会立即退出，已有配对码失效。删除会同时移除这个孩子的学习记录。'}
+            </p>
+          </div>
+          <div className="account-actions">
+            <span className="muted">{learner.disabled ? '启用账号' : '禁用账号'}</span>
+            <button
+              type="button"
+              className={`switch${learner.disabled ? '' : ' on'}`}
+              role="switch"
+              aria-checked={!learner.disabled}
+              aria-label={learner.disabled ? '启用孩子端账号' : '禁用孩子端账号'}
+              disabled={accountBusy}
+              onClick={toggleDisabled}
+            ><span /></button>
+            <button
+              type="button"
+              className="btn ghost danger mini"
+              disabled={accountBusy || learners.length <= 1}
+              title={learners.length <= 1 ? '至少保留一个学习者' : '删除学习者'}
+              onClick={() => setConfirmAccount('delete')}
+            >
+              <IconTrash size={14} />删除
+            </button>
+          </div>
+        </div>
+      </section>
+        </div>
+      </div>
+
+      {confirmAccount ? (
+        <ConfirmDialog
+          title={confirmAccount === 'delete' ? '删除学习者' : '禁用孩子端账号'}
+          message={confirmAccount === 'delete'
+            ? `删除「${learner.name}」？学习记录、练习、问答与阅读进度会一并删除，且无法恢复。`
+            : `禁用「${learner.name}」后，孩子端会立即退出并且无法再用配对码登录。学习记录会保留。`}
+          confirmText={confirmAccount === 'delete' ? '删除' : '禁用'}
+          danger
+          busy={accountBusy}
+          onCancel={() => { if (!accountBusy) setConfirmAccount(null); }}
+          onConfirm={confirmAccount === 'delete' ? removeLearner : () => applyDisabled(true)}
+        />
+      ) : null}
+
       {showAdd && (
         <Modal title="添加学习者" onClose={() => setShowAdd(false)}
           footer={<div className="modal-actions">
@@ -356,20 +843,14 @@ function Learners({ learners, learner, lid, setLid, onSaved, onAdd }) {
           <label className="f"><span>姓名</span><input className="i" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="孩子的名字或昵称" /></label>
           <div className="field-pair">
             <label className="f"><span>年级</span>
-              <select className="i" value={form.grade} onChange={(e) => setForm({ ...form, grade: e.target.value })}>
-                {['一年级', '二年级', '三年级', '四年级', '五年级', '六年级', '初一', '初二', '初三', '高一', '高二', '高三'].map((g) => <option key={g}>{g}</option>)}
-              </select>
+              <Select value={form.grade} onChange={(v) => setForm({ ...form, grade: v })} options={GRADE_OPTIONS} ariaLabel="年级" />
             </label>
             <label className="f"><span>学期</span>
-              <select className="i" value={form.term} onChange={(e) => setForm({ ...form, term: e.target.value })}>
-                <option value="上">上册</option><option value="下">下册</option>
-              </select>
+              <Select value={form.term} onChange={(v) => setForm({ ...form, term: v })} options={TERM_OPTIONS} ariaLabel="学期" />
             </label>
           </div>
           <label className="f"><span>教材版本</span>
-            <select className="i" value={form.edition} onChange={(e) => setForm({ ...form, edition: e.target.value })}>
-              {['人教版', '北师大版', '苏教版'].map((v) => <option key={v}>{v}</option>)}
-            </select>
+            <Select value={form.edition} onChange={(v) => setForm({ ...form, edition: v })} options={EDITION_OPTIONS} ariaLabel="教材版本" />
           </label>
           <p className="hint">统编科目固定使用统编版；教材本身在「教材管理」的公共课本库中维护。</p>
           <label className="f"><span>每日使用限额</span>
@@ -564,55 +1045,173 @@ function Prep({ learner, learners, lid, setLid }) {
 }
 
 /* ---------------- 问答记录 ---------------- */
+function dayKey(date = new Date()) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function plainAnswer(html) {
+  return String(html || '')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function dayOptionLabel(value, count, today) {
+  const d = new Date(`${value}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return value;
+  const yesterday = dayKey(new Date(Date.now() - 86400000));
+  const base = value === today ? '今天' : value === yesterday ? '昨天' : d.toLocaleDateString('zh-CN', {
+    ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }),
+    month: 'long',
+    day: 'numeric',
+  });
+  return count ? `${base} · ${count} 条` : base;
+}
+
 function QA({ learner, learners, lid, setLid }) {
   const [rows, setRows] = useState([]);
+  const [dates, setDates] = useState([]);
+  const [date, setDate] = useState(dayKey());
   const [subject, setSubject] = useState('');
+  const [detail, setDetail] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [tick, setTick] = useState(0);
+  const today = dayKey();
+
   useEffect(() => {
-    api.qaList(learner.id).then(setRows).catch(() => setRows([]));
-  }, [learner.id]);
-  const shown = rows.filter((r) => !subject || r.subject === subject);
+    let alive = true;
+    setLoading(true);
+    setError(null);
+    api.qaList(learner.id, date)
+      .then((out) => {
+        if (!alive) return;
+        setRows(out.items || []);
+        setDates(out.dates || []);
+      })
+      .catch((e) => {
+        if (!alive) return;
+        setRows([]);
+        setDates([]);
+        setError(e);
+      })
+      .finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
+  }, [learner.id, date, tick]);
+
+  const dateOptions = [];
+  if (!dates.some((d) => d.date === today)) dateOptions.push({ value: today, label: '今天' });
+  for (const d of dates) dateOptions.push({ value: d.date, label: dayOptionLabel(d.date, d.count, today) });
+  dateOptions.push({ value: '', label: '全部日期' });
+
+  const subjects = [...new Set(rows.map((r) => r.subject).filter(Boolean))];
+  const shown = subject ? rows.filter((r) => r.subject === subject) : rows;
+  const emptyTitle = date === ''
+    ? '还没有提问记录'
+    : date === today
+      ? '今天还没有提问'
+      : '这一天没有提问记录';
+
   return (
     <>
       <PageHead
         icon={IconMessages}
         title="问答记录"
-        desc="查看孩子问过的问题和老师的答复。记录只保存在这台设备上。"
+        desc="默认查看今天，可按日期筛选。点击任意记录查看孩子的问题与老师的完整答复。"
       />
+
       <div className="chips" style={{ marginBottom: 8 }}>
         {learners.map((l) => <button key={l.id} className={l.id === lid ? 'on' : ''} onClick={() => setLid(l.id)}>{l.name}</button>)}
-        <span style={{ width: 12 }} />
-        <button className={!subject ? 'on' : ''} onClick={() => setSubject('')}>全部科目</button>
-        {[...new Set(rows.map((r) => r.subject).filter(Boolean))].map((s) => (
-          <button key={s} className={subject === s ? 'on' : ''} onClick={() => setSubject(s)}>{s}</button>
-        ))}
       </div>
-      {shown.length === 0 && (
+
+      <div className="qa-filterbar">
+        <div className="qa-date-field">
+          <span className="qa-filter-label"><IconCalendar size={14} />日期</span>
+          <Select
+            className="qa-date-select"
+            value={date}
+            onChange={(v) => { setDate(v); setSubject(''); }}
+            options={dateOptions}
+            ariaLabel="筛选日期"
+            menuWidth={250}
+          />
+        </div>
+        <div className="chips">
+          <button className={!subject ? 'on' : ''} onClick={() => setSubject('')}>全部科目</button>
+          {subjects.map((s) => (
+            <button key={s} className={subject === s ? 'on' : ''} onClick={() => setSubject(s)}>{s}</button>
+          ))}
+        </div>
+        <span className="spacer" />
+        <span className="pill pen">{shown.length} 条</span>
+      </div>
+
+      {error ? <ErrBox error={error} onRetry={() => setTick((x) => x + 1)} /> : null}
+      {loading ? <Loading text="正在读取问答记录…" /> : null}
+
+      {!loading && !error && shown.length === 0 ? (
         <div className="card empty-state">
           <span className="empty-icon"><IconMessages size={22} /></span>
-          <b>还没有提问记录</b>
-          <p className="muted">孩子在「问老师」里提问后，问题与答复会出现在这里。</p>
+          <b>{emptyTitle}</b>
+          <p className="muted">可以切换日期，或等孩子在「问老师」里提问后再查看。</p>
         </div>
-      )}
-      {shown.map((q) => (
-        <div className="card" key={q.id}>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
-            <b>{learner.name} 问:</b><span>{q.question}</span>
-            {q.subject ? <span className="pill pen">{q.subject}</span> : null}
-          </div>
-          <div className="ai" style={{ marginTop: 8 }}>
-            <b>老师:</b> <span dangerouslySetInnerHTML={{ __html: q.answer.html }} />
-            {q.answer.cite ? <span className="cite">引用:{q.answer.cite}</span> : null}
-          </div>
-          <div className="muted" style={{ fontFamily: 'var(--mono)', fontSize: '.72rem' }}>
-            {new Date(q.createdAt).toLocaleString()} · {q.lessonTitle ? `课时 · ${q.lessonTitle}` : '自由提问'}
-          </div>
+      ) : null}
+
+      {!loading && !error && shown.length > 0 ? (
+        <div className="qa-list">
+          {shown.map((q) => (
+            <button type="button" className="qa-card" key={q.id} onClick={() => setDetail(q)}>
+              <span className="qa-card-body">
+                <span className="qa-card-question">
+                  <span className="qa-qmark">问</span>
+                  <b>{q.question}</b>
+                </span>
+                <span className="qa-card-preview">{plainAnswer(q.answer?.html)}</span>
+                <span className="qa-card-meta">
+                  {q.subject ? <span className="pill pen">{q.subject}</span> : null}
+                  <span>{new Date(q.createdAt).toLocaleString('zh-CN', { hour12: false })}</span>
+                  <span>{q.lessonTitle ? `课时 · ${q.lessonTitle}` : '自由提问'}</span>
+                </span>
+              </span>
+              <IconChevronRight size={16} className="qa-card-arrow" />
+            </button>
+          ))}
         </div>
-      ))}
+      ) : null}
+
+      {detail ? (
+        <Modal
+          title="问答详情"
+          onClose={() => setDetail(null)}
+          wide
+          footer={<div className="modal-actions"><button className="btn ghost mini" onClick={() => setDetail(null)}>关闭</button></div>}
+        >
+          <div className="qa-detail-meta">
+            <span className="pill pen">{learner.name}</span>
+            {detail.subject ? <span className="pill">{detail.subject}</span> : null}
+            <span className="muted">{detail.lessonTitle ? `课时 · ${detail.lessonTitle}` : '自由提问'}</span>
+            <span className="muted">{new Date(detail.createdAt).toLocaleString('zh-CN', { hour12: false })}</span>
+          </div>
+          <div className="qa-turn question">
+            <div className="qa-turn-head"><span className="qa-role">孩子问</span></div>
+            <p className="qa-question-full">{detail.question}</p>
+          </div>
+          <div className="qa-turn answer">
+            <div className="qa-turn-head"><span className="qa-role">老师答</span></div>
+            <div className="qa-answer-body" dangerouslySetInnerHTML={{ __html: detail.answer?.html || '' }} />
+            {detail.answer?.cite ? <span className="cite">引用：{detail.answer.cite}</span> : null}
+          </div>
+        </Modal>
+      ) : null}
     </>
   );
 }
 
-/* ---------------- 周期报告 ---------------- */
+/* ---------------- 教学报告 ---------------- */
 function Reports({ learner, learners, lid, setLid }) {
   const [period, setPeriod] = useState('week');
   const [data, setData] = useState(null);
@@ -623,7 +1222,7 @@ function Reports({ learner, learners, lid, setLid }) {
     <>
       <PageHead
         icon={IconReport}
-        title="周期报告"
+        title="教学报告"
         desc="按天、周、月或学期汇总课时、练习、错题与课外阅读情况。"
       />
       <div className="chips" style={{ marginBottom: 10 }}>
@@ -696,6 +1295,121 @@ function Audit() {
   );
 }
 
+/* ---------------- 系统设置 ---------------- */
+function SystemSettings() {
+  const toast = useToast();
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [show, setShow] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function save(e) {
+    e.preventDefault();
+    setError('');
+    if (!current) { setError('请输入当前密码'); return; }
+    if (next.length < 6) { setError('新密码至少需要 6 位'); return; }
+    if (next.length > 128) { setError('新密码不能超过 128 位'); return; }
+    if (next === current) { setError('新密码不能与当前密码相同'); return; }
+    if (next !== confirm) { setError('两次输入的新密码不一致'); return; }
+    setBusy(true);
+    try {
+      const out = await api.changeParentPassword(current, next);
+      setCurrent(''); setNext(''); setConfirm(''); setShow(false);
+      toast(out.revokedSessions
+        ? `管理员密码已更新，其他 ${out.revokedSessions} 个登录会话已退出`
+        : '管理员密码已更新');
+    } catch (e2) {
+      setError(e2.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <PageHead
+        icon={IconSettings}
+        title="系统设置"
+        desc="管理家长管理员的登录凭证。密码只保存为本机哈希，不会以明文写入数据库。"
+      />
+
+      <div className="system-grid">
+        <section className="card">
+          <div className="card-head">
+            <h3>修改管理员密码</h3>
+            <button
+              type="button"
+              className="btn ghost mini"
+              aria-pressed={show}
+              onClick={() => setShow((v) => !v)}
+            >
+              {show ? <IconEyeOff size={14} /> : <IconEye size={14} />}
+              {show ? '隐藏密码' : '显示密码'}
+            </button>
+          </div>
+
+          <form className="password-form" onSubmit={save}>
+            <label className="f">
+              <span>当前密码</span>
+              <input
+                className="i"
+                type={show ? 'text' : 'password'}
+                value={current}
+                autoComplete="current-password"
+                onChange={(e) => setCurrent(e.target.value)}
+              />
+            </label>
+            <label className="f">
+              <span>新密码</span>
+              <input
+                className="i"
+                type={show ? 'text' : 'password'}
+                value={next}
+                autoComplete="new-password"
+                minLength={6}
+                maxLength={128}
+                onChange={(e) => setNext(e.target.value)}
+              />
+            </label>
+            <label className="f">
+              <span>确认新密码</span>
+              <input
+                className="i"
+                type={show ? 'text' : 'password'}
+                value={confirm}
+                autoComplete="new-password"
+                minLength={6}
+                maxLength={128}
+                onChange={(e) => setConfirm(e.target.value)}
+              />
+            </label>
+            <p className="hint">新密码至少 6 位。修改后其他家长登录会话会退出，当前设备保持登录。</p>
+            {error ? <div className="err" role="alert">{error}</div> : null}
+            <div className="form-actions">
+              <button className="btn pri" type="submit" disabled={busy}>
+                {busy ? '更新中…' : '更新密码'}
+              </button>
+            </div>
+          </form>
+        </section>
+
+        <aside className="card security-note">
+          <span className="security-note-icon"><IconKey size={20} /></span>
+          <b>密码安全</b>
+          <p className="muted">管理员密码用于进入后台，也保护孩子身份切换。建议使用只有家长知道的独立密码。</p>
+          <ul className="security-list">
+            <li><IconCheck size={14} /><span>只保存 scrypt 哈希，不保存明文。</span></li>
+            <li><IconCheck size={14} /><span>修改后其他家长会话退出，当前设备保持登录。</span></li>
+            <li><IconCheck size={14} /><span>孩子端配对码、学习记录与阅读进度不受影响。</span></li>
+          </ul>
+        </aside>
+      </div>
+    </>
+  );
+}
+
 /* ---------------- 教材管理(公共课本库) ---------------- */
 const LIB_VERSIONS = ['人教版', '统编版', '北师大版', '苏教版'];
 const VERSION_SUBJECTS = {
@@ -717,7 +1431,11 @@ function Content() {
   const [renaming, setRenaming] = useState(false);
   const [nameDraft, setNameDraft] = useState('');
   const [savingName, setSavingName] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const [imp, setImp] = useState(null);         // 导入预填 {grade,term,subject,edition}
+  const [exportOpen, setExportOpen] = useState(false);
+  const [bulkOpen, setBulkOpen] = useState(false);
 
   const load = useCallback(() => {
     api.library(edition).then(setLib).catch((e) => toast(e.message));
@@ -753,11 +1471,18 @@ function Content() {
 
   async function removeBook() {
     if (!detail) return;
-    if (!window.confirm(`删除「${detail.title}」?课时与孩子进度会一并删除。`)) return;
+    setRemoving(true);
     try {
       await api.deleteTextbook(detail.id);
-      setDetail(null); load(); toast('已从课本库删除');
-    } catch (e) { toast(e.message); }
+      setConfirmRemove(false);
+      setDetail(null);
+      load();
+      toast('已从课本库删除');
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      setRemoving(false);
+    }
   }
 
   if (!lib) return <Loading text="正在读取课本库…" />;
@@ -768,7 +1493,14 @@ function Content() {
         icon={IconBookMarked}
         title="教材管理"
         desc="课本按年级、科目、版本和册次存放在公共库，不属于某个孩子。全一册在上下两个学期都可见。"
-      />
+      >
+        <button className="btn ghost mini" onClick={() => setExportOpen(true)}>
+          <IconDownload size={15} />导出教材
+        </button>
+        <button className="btn pri mini" onClick={() => setBulkOpen(true)}>
+          <IconUpload size={15} />批量导入
+        </button>
+      </PageHead>
 
       <div className="mxbar">
         <div className="seg">
@@ -843,6 +1575,17 @@ function Content() {
         规则:已有“全”则只显示全;已有上或下则不再显示全;两者不可并存。统编科目(语文/道法/思政/历史)固定使用统编版。
       </p>
 
+      {exportOpen ? (
+        <ExportTextbooks edition={edition} onClose={() => setExportOpen(false)} />
+      ) : null}
+
+      {bulkOpen ? (
+        <BulkImportTextbooks
+          onClose={() => setBulkOpen(false)}
+          onDone={() => { load(); }}
+        />
+      ) : null}
+
       {imp && (
         <ImportBook
           prefill={imp}
@@ -858,7 +1601,7 @@ function Content() {
               阅读教材 <IconArrowUpRight size={14} />
             </a>
             <span className="grow" />
-            <button className="btn ghost mini danger" onClick={removeBook}><IconTrash size={14} /> 删除这本</button>
+            <button className="btn ghost mini danger" onClick={() => setConfirmRemove(true)}><IconTrash size={14} /> 删除这本</button>
             <button className="btn ghost mini" onClick={() => setDetail(null)}>关闭</button>
           </div>}>
           <div className="muted" style={{ fontFamily: 'var(--mono)', fontSize: '.74rem' }}>{detail.edition} · {detail.grade}{detail.term}册 · {detail.subject}</div>
@@ -930,7 +1673,318 @@ function Content() {
           </div>
         </Modal>
       )}
+
+      {confirmRemove && detail ? (
+        <ConfirmDialog
+          title="删除教材"
+          message={`删除「${detail.title}」？课时与孩子进度会一并删除，且无法恢复。`}
+          confirmText="删除"
+          danger
+          busy={removing}
+          onCancel={() => { if (!removing) setConfirmRemove(false); }}
+          onConfirm={removeBook}
+        />
+      ) : null}
     </>
+  );
+}
+
+function saveBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename || 'easy-tutor-textbooks.zip';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function packageBookLine(book) {
+  return [
+    `${book.grade}${book.term}册`,
+    book.subject,
+    book.edition,
+    book.totalLessons ? `${book.totalLessons} 课` : '',
+    book.hasPdf ? '含 PDF' : '',
+  ].filter(Boolean).join(' · ');
+}
+
+function PackageBookRow({ book, changes = [], note = '' }) {
+  return (
+    <div className="pkg-row">
+      <div className="pkg-row-main">
+        <b title={book.title}>{book.title}</b>
+        <small>{packageBookLine(book)}</small>
+      </div>
+      {(changes.length || note) ? (
+        <div className="pkg-tags">
+          {changes.map((change) => <span className="pkg-tag" key={change}>{change}</span>)}
+          {note ? <span className="pkg-tag warn">{note}</span> : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function PackageGroup({ title, items, renderNote }) {
+  if (!items.length) return null;
+  return (
+    <div className="pkg-group">
+      <div className="pkg-group-head">{title}<span>{items.length} 本</span></div>
+      <div className="pkg-list">
+        {items.map((item) => (
+          <PackageBookRow
+            key={item.key || item.id || `${item.grade}|${item.term}|${item.subject}|${item.edition}`}
+            book={item.book || item}
+            changes={item.changes || []}
+            note={renderNote ? renderNote(item) : ''}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ExportTextbooks({ edition, onClose }) {
+  const toast = useToast();
+  const [scope, setScope] = useState('current');
+  const [busy, setBusy] = useState(false);
+
+  async function run() {
+    setBusy(true);
+    try {
+      const out = await api.exportTextbooks(scope === 'all' ? 'all' : edition);
+      saveBlob(out.blob, out.filename);
+      toast('教材包已开始下载');
+      onClose();
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal
+      title="导出教材包"
+      onClose={() => { if (!busy) onClose(); }}
+      footer={(
+        <div className="modal-actions">
+          <button className="btn ghost mini" onClick={onClose} disabled={busy}>取消</button>
+          <button className="btn pri mini" onClick={run} disabled={busy}>
+            {busy ? '正在打包…' : '导出 ZIP'}
+          </button>
+        </div>
+      )}
+    >
+      <p className="hint">导出内容包含教材目录、页面文本和已保存的原始 PDF，可在另一套 EasyTutor 中通过「批量导入」直接使用。学习者、问答、学习进度不会包含在教材包中。</p>
+      <div className="pkg-modes">
+        <button type="button" className={`pkg-mode${scope === 'current' ? ' on' : ''}`} onClick={() => setScope('current')}>
+          <b>当前版本</b>
+          <span>导出「{edition}」视图中的教材，包含统编科目。</span>
+        </button>
+        <button type="button" className={`pkg-mode${scope === 'all' ? ' on' : ''}`} onClick={() => setScope('all')}>
+          <b>全部版本</b>
+          <span>导出当前课本库中的全部教材，适合完整迁移到另一套系统。</span>
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+function BulkImportTextbooks({ onClose, onDone }) {
+  const toast = useToast();
+  const inputRef = useRef(null);
+  const [pkg, setPkg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [mode, setMode] = useState('merge');
+  const [removeMissing, setRemoveMissing] = useState(false);
+  const [error, setError] = useState('');
+  const [result, setResult] = useState(null);
+
+  async function inspect(file) {
+    if (!file) return;
+    if (!/\.zip$/i.test(file.name)) {
+      setError('请选择 .zip 教材包');
+      return;
+    }
+    if (file.size > 300 * 1024 * 1024) {
+      setError('教材包不能超过 300 MB');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    setPkg(null);
+    setResult(null);
+    setMode('merge');
+    setRemoveMissing(false);
+    try {
+      const out = await api.inspectTextbookPackage(file);
+      setPkg(out);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+      if (inputRef.current) inputRef.current.value = '';
+    }
+  }
+
+  async function commit() {
+    if (!pkg) return;
+    setBusy(true);
+    setError('');
+    try {
+      const out = await api.commitTextbookPackage({
+        packageId: pkg.packageId,
+        mode,
+        removeMissing: mode === 'overwrite' && removeMissing,
+      });
+      setResult(out);
+      await onDone();
+      const parts = [
+        out.created ? `新增 ${out.created} 本` : '',
+        out.updated ? `覆盖 ${out.updated} 本` : '',
+        out.resolved ? `解决冲突 ${out.resolved} 本` : '',
+        out.deleted ? `删除 ${out.deleted} 本` : '',
+      ].filter(Boolean);
+      toast(parts.length ? `教材包导入完成：${parts.join('，')}` : '教材包已检查，没有需要变更的内容');
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const applyCount = pkg ? (mode === 'merge'
+    ? pkg.summary.new
+    : pkg.summary.new + pkg.summary.update + pkg.summary.conflict) : 0;
+  const deleteCount = pkg && mode === 'overwrite' && removeMissing ? pkg.summary.currentOnly : 0;
+  const canApply = Boolean(pkg) && (applyCount > 0 || deleteCount > 0);
+  const commitLabel = mode === 'merge'
+    ? `导入 ${applyCount} 本新教材`
+    : `覆盖导入 ${applyCount} 本${deleteCount ? `并删除 ${deleteCount} 本` : ''}`;
+
+  let footer = (
+    <div className="modal-actions">
+      <button className="btn ghost mini" onClick={onClose} disabled={busy}>取消</button>
+    </div>
+  );
+  if (result) {
+    footer = <div className="modal-actions"><button className="btn pri mini" onClick={onClose}>完成</button></div>;
+  } else if (pkg) {
+    footer = (
+      <div className="modal-actions">
+        <button className="btn ghost mini" onClick={() => inputRef.current?.click()} disabled={busy}>重新选择</button>
+        <span className="grow" />
+        <button className="btn ghost mini" onClick={onClose} disabled={busy}>取消</button>
+        <button className="btn pri mini" onClick={commit} disabled={busy || !canApply}>
+          {busy ? '导入中…' : canApply ? commitLabel : '没有需要变更的内容'}
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <Modal wide title="批量导入教材" onClose={() => { if (!busy) onClose(); }} footer={footer}>
+      <input ref={inputRef} type="file" accept=".zip,application/zip" hidden onChange={(e) => inspect(e.target.files?.[0])} />
+
+      {result ? (
+        <div className="pkg-result">
+          <span className="empty-icon ok"><IconCheck size={22} /></span>
+          <b>教材包导入完成</b>
+          <p>
+            新增 {result.created} 本，覆盖 {result.updated} 本，解决册次冲突 {result.resolved} 本，
+            删除 {result.deleted} 本，跳过 {result.skipped} 本，完全一致 {result.unchanged} 本。
+          </p>
+          {result.warnings?.length ? (
+            <p className="pkg-error">{result.warnings.join('；')}</p>
+          ) : null}
+        </div>
+      ) : !pkg ? (
+        <>
+          <div className="pkg-drop"
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => { e.preventDefault(); inspect(e.dataTransfer.files?.[0]); }}>
+            <span className="pkg-drop-icon"><IconUpload size={24} /></span>
+            <b>{busy ? '正在解析教材包…' : '选择或拖入教材包'}</b>
+            <p>支持另一套 EasyTutor 导出的 .zip 教材包。导入前会先列出与当前课本库的差异，不会直接写入。</p>
+            <button className="btn pri mini" onClick={() => inputRef.current?.click()} disabled={busy}>
+              <IconUpload size={15} />{busy ? '正在比对…' : '选择 ZIP 文件'}
+            </button>
+          </div>
+          {error ? <p className="pkg-error">{error}</p> : null}
+        </>
+      ) : (
+        <>
+          <div className="pkg-file">
+            <span className="pkg-drop-icon"><IconBookMarked size={20} /></span>
+            <div className="pkg-file-main">
+              <b title={pkg.filename}>{pkg.filename}</b>
+              <span>共 {pkg.summary.total} 本 · {pkg.exportedAt ? `导出于 ${new Date(pkg.exportedAt).toLocaleString('zh-CN', { hour12: false })}` : '导出时间未知'}</span>
+            </div>
+            <button className="btn ghost mini" onClick={() => inputRef.current?.click()} disabled={busy}>重新选择</button>
+          </div>
+
+          <div className="pkg-summary">
+            <div className="new"><span>新增</span><b>{pkg.summary.new}</b></div>
+            <div className="upd"><span>有差异</span><b>{pkg.summary.update}</b></div>
+            <div className="conflict"><span>册次冲突</span><b>{pkg.summary.conflict}</b></div>
+            <div><span>当前库多出</span><b>{pkg.summary.currentOnly}</b></div>
+            <div><span>完全一致</span><b>{pkg.summary.same}</b></div>
+          </div>
+
+          <PackageGroup title="新增教材" items={pkg.items?.new || []} />
+          <PackageGroup title="需要覆盖的教材" items={pkg.items?.update || []} />
+          <PackageGroup
+            title="册次冲突"
+            items={pkg.items?.conflict || []}
+            renderNote={(item) => item.conflictReason || '与当前册次冲突'}
+          />
+          <PackageGroup title="当前库有、教材包没有" items={pkg.currentOnly || []} />
+          {!pkg.items?.new?.length && !pkg.items?.update?.length && !pkg.items?.conflict?.length && !pkg.currentOnly?.length ? (
+            <p className="pkg-empty">教材包与当前课本库完全一致，没有需要导入的变化。</p>
+          ) : null}
+
+          <div className="pkg-modes">
+            <button type="button" className={`pkg-mode${mode === 'merge' ? ' on' : ''}`}
+              onClick={() => { setMode('merge'); setRemoveMissing(false); }}>
+              <b>增量导入</b>
+              <span>只导入包内新增的教材；已有教材、冲突教材和包外教材都保持不动。</span>
+            </button>
+            <button type="button" className={`pkg-mode${mode === 'overwrite' ? ' on' : ''}`}
+              onClick={() => setMode('overwrite')}>
+              <b>全量覆盖</b>
+              <span>新增缺失教材，替换有差异的教材；册次冲突时用包内版本替换当前版本。</span>
+            </button>
+          </div>
+
+          {mode === 'overwrite' && pkg.summary.currentOnly > 0 ? (
+            <div className="pkg-option">
+              <div>
+                <b>同时删除包外教材</b>
+                <span>当前库里有 {pkg.summary.currentOnly} 本不在包内，开启后会一并删除。</span>
+              </div>
+              <button
+                type="button"
+                className={`switch${removeMissing ? ' on' : ''}`}
+                role="switch"
+                aria-checked={removeMissing}
+                aria-label="同时删除包外教材"
+                onClick={() => setRemoveMissing((value) => !value)}
+              ><span /></button>
+            </div>
+          ) : null}
+
+          {mode === 'overwrite' ? (
+            <div className="pkg-warning">
+              覆盖会按包内目录重建课时；序号相同的课时会保留原学习进度。删除教材会同时移除对应课时与学习进度，且无法恢复。
+            </div>
+          ) : null}
+          {error ? <p className="pkg-error">{error}</p> : null}
+        </>
+      )}
+    </Modal>
   );
 }
 

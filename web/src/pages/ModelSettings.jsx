@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
-import { Modal, PageHead, useToast } from '../components.jsx';
+import { ConfirmDialog, Modal, PageHead, Select, useToast } from '../components.jsx';
 import ProviderLogo from '../ProviderLogo.jsx';
-import { IconArrowUpRight, IconCheck, IconClose, IconModel, IconPlus } from '../icons.jsx';
+import { IconArrowUpRight, IconCheck, IconClose, IconGrip, IconModel, IconPlus } from '../icons.jsx';
 import {
   HEADER_VARS_HINT, PROTOCOL_OPTIONS, PROVIDER_GROUPS, PROVIDER_PRESETS,
   fmtCtx, getPreset,
@@ -157,6 +157,12 @@ export default function ModelSettings() {
   const [modelDialog, setModelDialog] = useState(null); // { index: number|null }
   const [testing, setTesting] = useState(null);
   const [testResult, setTestResult] = useState(null);
+  const [confirmProvider, setConfirmProvider] = useState(null);
+  const [removingProvider, setRemovingProvider] = useState(false);
+  const [dragProvider, setDragProvider] = useState(null);
+  const [dropProvider, setDropProvider] = useState(null);
+  const [dragModel, setDragModel] = useState(null);
+  const [dropModel, setDropModel] = useState(null);
 
   function commit(next) {
     cfgRef.current = next;
@@ -233,8 +239,10 @@ export default function ModelSettings() {
     persist(next);
   }
 
-  function removeProvider(p) {
-    if (!window.confirm(`删除供应商「${p.name}」?已保存的 API Key 也会一起删除。`)) return;
+  async function removeProvider() {
+    if (!confirmProvider) return;
+    const p = confirmProvider;
+    setRemovingProvider(true);
     const cur = cfgRef.current;
     const providers = cur.providers.filter((x) => x.id !== p.id);
     const currentId = cur.currentId === p.id
@@ -243,6 +251,41 @@ export default function ModelSettings() {
     const next = { ...cur, currentId, providers };
     commit(next);
     setSelId((id) => (id === p.id ? currentId || providers[0]?.id || null : id));
+    await persist(next);
+    setRemovingProvider(false);
+    setConfirmProvider(null);
+  }
+
+  function moveProvider(fromId, toId, after) {
+    if (!fromId || !toId || fromId === toId) return;
+    const cur = cfgRef.current;
+    const from = cur.providers.findIndex((p) => p.id === fromId);
+    if (from < 0) return;
+    const providers = [...cur.providers];
+    const [item] = providers.splice(from, 1);
+    const at = providers.findIndex((p) => p.id === toId);
+    if (at < 0) return;
+    providers.splice(after ? at + 1 : at, 0, item);
+    const next = { ...cur, providers };
+    commit(next);
+    persist(next);
+  }
+
+  function moveModel(from, to, after) {
+    if (!selected || from === to) return;
+    const cur = cfgRef.current;
+    const next = {
+      ...cur,
+      providers: cur.providers.map((p) => {
+        if (p.id !== selected.id) return p;
+        const models = [...p.models];
+        const [moved] = models.splice(from, 1);
+        const at = to > from ? to - 1 : to;
+        models.splice(after ? at + 1 : at, 0, moved);
+        return { ...p, models };
+      }),
+    };
+    commit(next);
     persist(next);
   }
 
@@ -414,8 +457,40 @@ export default function ModelSettings() {
                 <button
                   key={p.id}
                   type="button"
-                  className={`mp-item${p.id === selId ? ' on' : ''}`}
-                  onClick={() => { setSelId(p.id); setTestResult(null); }}
+                  draggable={cfg.providers.length > 1}
+                  title={cfg.providers.length > 1 ? '拖动调整顺序，松手自动保存' : undefined}
+                  className={`mp-item${p.id === selId ? ' on' : ''}`
+                    + `${dragProvider === p.id ? ' is-dragging' : ''}`
+                    + `${dropProvider?.id === p.id && dragProvider !== p.id ? (dropProvider.after ? ' drop-after' : ' drop-before') : ''}`}
+                  onClick={() => {
+                    setSelId(p.id);
+                    setTestResult(null);
+                    setDragModel(null);
+                    setDropModel(null);
+                  }}
+                  onDragStart={(e) => {
+                    setDragProvider(p.id);
+                    e.dataTransfer.effectAllowed = 'move';
+                    e.dataTransfer.setData('text/plain', p.id);
+                  }}
+                  onDragOver={(e) => {
+                    if (!dragProvider || dragProvider === p.id) return;
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = 'move';
+                    const r = e.currentTarget.getBoundingClientRect();
+                    setDropProvider({ id: p.id, after: e.clientY > r.top + r.height / 2 });
+                  }}
+                  onDragLeave={() => setDropProvider((cur) => (cur?.id === p.id ? null : cur))}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    if (dragProvider && dropProvider) moveProvider(dragProvider, p.id, dropProvider.after);
+                    setDragProvider(null);
+                    setDropProvider(null);
+                  }}
+                  onDragEnd={() => {
+                    setDragProvider(null);
+                    setDropProvider(null);
+                  }}
                 >
                   <Logo provider={p} />
                   <span className="mp-item-main">
@@ -434,6 +509,7 @@ export default function ModelSettings() {
                           ? '最近一次连接测试失败'
                           : '还没有连接测试过'}
                   />
+                  {cfg.providers.length > 1 ? <IconGrip size={14} className="mp-drag-handle" /> : null}
                 </button>
               );
             })}
@@ -460,7 +536,7 @@ export default function ModelSettings() {
                   <button className="btn ghost mini" onClick={() => toggleEnabled(selected)}>
                     {selected.enabled ? '禁用' : '启用'}
                   </button>
-                  <button className="btn ghost mini danger" onClick={() => removeProvider(selected)}>删除</button>
+                  <button className="btn ghost mini danger" onClick={() => setConfirmProvider(selected)}>删除</button>
                 </div>
 
                 <div className="mp-sec">基础配置</div>
@@ -490,20 +566,20 @@ export default function ModelSettings() {
                 </label>
                 <label className="mp-field">
                   <span>API 格式</span>
-                  <select
-                    className="i"
+                  <Select
                     value={selected.protocol}
-                    onChange={(e) => {
+                    onChange={(v) => {
                       const next = {
                         ...cfgRef.current,
-                        providers: cfgRef.current.providers.map((p) => (p.id === selected.id ? { ...p, protocol: e.target.value } : p)),
+                        providers: cfgRef.current.providers.map((p) => (p.id === selected.id ? { ...p, protocol: v } : p)),
                       };
                       commit(next);
                       persist(next);
                     }}
-                  >
-                    {PROTOCOL_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                  </select>
+                    options={PROTOCOL_OPTIONS}
+                    ariaLabel="API 格式"
+                    menuWidth={380}
+                  />
                 </label>
                 <label className="mp-field">
                   <span>
@@ -581,14 +657,45 @@ export default function ModelSettings() {
 
                 <div className="mp-sec">
                   模型列表
-                  <span className="mp-sec-hint">点「设为默认」决定实际调用的大模型</span>
+                  <span className="mp-sec-hint">拖动排序，松手自动保存；点「设为默认」决定实际调用的大模型</span>
                 </div>
                 <div className="mp-models">
                   {selected.models.map((m, i) => {
                     const isDefault = m.id === defaultModelId;
                     const isGlobal = isDefault && selected.id === cfg.currentId;
                     return (
-                      <div className={`mp-model-row${isGlobal ? ' is-default' : ''}`} key={`${m.id}-${i}`}>
+                      <div
+                        className={`mp-model-row${isGlobal ? ' is-default' : ''}`
+                          + `${dragModel === i ? ' is-dragging' : ''}`
+                          + `${dropModel?.index === i && dragModel !== i ? (dropModel.after ? ' drop-after' : ' drop-before') : ''}`}
+                        key={`${m.id}-${i}`}
+                        draggable={selected.models.length > 1}
+                        title={selected.models.length > 1 ? '拖动调整顺序，松手自动保存' : undefined}
+                        onDragStart={(e) => {
+                          setDragModel(i);
+                          e.dataTransfer.effectAllowed = 'move';
+                          e.dataTransfer.setData('text/plain', m.id);
+                        }}
+                        onDragOver={(e) => {
+                          if (dragModel === null || dragModel === i) return;
+                          e.preventDefault();
+                          e.dataTransfer.dropEffect = 'move';
+                          const r = e.currentTarget.getBoundingClientRect();
+                          setDropModel({ index: i, after: e.clientY > r.top + r.height / 2 });
+                        }}
+                        onDragLeave={() => setDropModel((cur) => (cur?.index === i ? null : cur))}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          if (dragModel !== null && dropModel) moveModel(dragModel, dropModel.index, dropModel.after);
+                          setDragModel(null);
+                          setDropModel(null);
+                        }}
+                        onDragEnd={() => {
+                          setDragModel(null);
+                          setDropModel(null);
+                        }}
+                      >
+                        {selected.models.length > 1 ? <IconGrip size={14} className="mp-drag-handle" /> : null}
                         <code className="mp-model-id">{m.id}</code>
                         {m.contextWindow ? <span className="mp-badge">{fmtCtx(m.contextWindow)} 上下文</span> : null}
                         {m.maxTokens ? <span className="mp-badge">{fmtCtx(m.maxTokens)} 输出</span> : null}
@@ -702,6 +809,18 @@ export default function ModelSettings() {
           existingIds={selected.models.map((m) => m.id)}
           onSave={saveModel}
           onClose={() => setModelDialog(null)}
+        />
+      ) : null}
+
+      {confirmProvider ? (
+        <ConfirmDialog
+          title="删除供应商"
+          message={`删除供应商「${confirmProvider.name}」？已保存的 API Key、模型与请求头会一起删除。`}
+          confirmText="删除"
+          danger
+          busy={removingProvider}
+          onCancel={() => { if (!removingProvider) setConfirmProvider(null); }}
+          onConfirm={removeProvider}
         />
       ) : null}
     </>

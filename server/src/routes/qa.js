@@ -3,6 +3,7 @@ import { db, logEvent, nowIso, uid } from '../db.js';
 import { auth, canAccessLearner } from '../auth.js';
 import { chat, modelStatus } from '../llm.js';
 import { getLessonContext } from '../prep.js';
+import { qaSystemPrompt } from '../qaPrompt.js';
 
 const r = Router();
 r.use(auth);
@@ -44,7 +45,7 @@ r.post('/learners/:id/ask', async (req, res, next) => {
   if (modelStatus().usable) {
     try {
       const out = await chat({
-        system: '你是一位耐心的小学老师。规则:先反问、再给提示,不直接给出作业题或小测的最终答案;只用给出的课本内容回答,并标出依据的页码;语言随年级调整。回答控制在 120 字以内,用中文。',
+        system: qaSystemPrompt(learner),
         user: `学生:${learner?.name || ''}(${learner?.grade || ''})\n课本内容:\n${context || '(无)'}\n\n学生问:${text}`,
         trace: {
           feature: 'qa',
@@ -73,18 +74,34 @@ r.post('/learners/:id/ask', async (req, res, next) => {
 
 r.get('/learners/:id/qa', (req, res) => {
   if (!canAccessLearner(req, req.params.id)) return res.status(403).json({ error: 'forbidden' });
+  const date = req.query.date ? String(req.query.date) : '';
+  if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    return res.status(400).json({ error: 'bad_date', message: '日期格式不正确' });
+  }
   const subject = req.query.subject ? String(req.query.subject) : '';
+  const clauses = ['qa.learner_id=?'];
+  const params = [req.params.id];
+  if (date) { clauses.push("date(qa.created_at,'localtime')=?"); params.push(date); }
+  if (subject) { clauses.push('qa.subject=?'); params.push(subject); }
   const rows = db.prepare(
     `SELECT qa.*, l.title AS lesson_title FROM qa
        LEFT JOIN lessons l ON l.id = qa.context
-      WHERE qa.learner_id=? ${subject ? 'AND qa.subject=?' : ''}
+      WHERE ${clauses.join(' AND ')}
       ORDER BY qa.created_at DESC LIMIT 100`,
-  ).all(...(subject ? [req.params.id, subject] : [req.params.id]));
-  res.json(rows.map((q) => ({
-    id: q.id, subject: q.subject, context: q.context, lessonTitle: q.lesson_title || '',
-    question: q.question, answer: JSON.parse(q.answer), citations: JSON.parse(q.citations),
-    createdAt: q.created_at,
-  })));
+  ).all(...params);
+  const dates = db.prepare(
+    `SELECT date(created_at,'localtime') AS date, COUNT(*) AS count
+       FROM qa WHERE learner_id=?
+      GROUP BY date ORDER BY date DESC LIMIT 180`,
+  ).all(req.params.id).map((d) => ({ date: d.date, count: Number(d.count) || 0 }));
+  res.json({
+    items: rows.map((q) => ({
+      id: q.id, subject: q.subject, context: q.context, lessonTitle: q.lesson_title || '',
+      question: q.question, answer: JSON.parse(q.answer), citations: JSON.parse(q.citations),
+      createdAt: q.created_at,
+    })),
+    dates,
+  });
 });
 
 export default r;

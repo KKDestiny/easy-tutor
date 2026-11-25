@@ -26,9 +26,11 @@ LID=$(curl -sf "$B/api/learners" -H "Authorization: Bearer $PT" \
 check "学习者列表" test -n "$LID"
 
 check "今日任务" curl -sf "$B/api/learners/$LID/today" -H "Authorization: Bearer $PT"
+check "AI应用列表" curl -sf "$B/api/ai-apps" -H "Authorization: Bearer $PT"
 check "备课目录" curl -sf "$B/api/learners/$LID/prep" -H "Authorization: Bearer $PT"
 check "周期报告" curl -sf "$B/api/learners/$LID/report?period=week" -H "Authorization: Bearer $PT"
 check "AI用量总览" curl -sf "$B/api/parent/usage/overview" -H "Authorization: Bearer $PT"
+check "按应用用量" curl -sf "$B/api/parent/usage/apps" -H "Authorization: Bearer $PT"
 check "推荐书单" curl -sf "$B/api/recommended" -H "Authorization: Bearer $PT"
 check "课本库矩阵" curl -sf "$B/api/library?edition=%E4%BA%BA%E6%95%99%E7%89%88" -H "Authorization: Bearer $PT"
 

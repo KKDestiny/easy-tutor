@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, auth } from '../api.js';
-import { ErrBox, Loading, Meter, ThemeToggle, useToast } from '../components.jsx';
+import { ErrBox, LearnerAvatar, Loading, Meter, Modal, ThemeToggle, useToast } from '../components.jsx';
 import {
   IconArrowRight, IconArrowUpRight, IconAlert, IconAsk, IconBookOpen, IconBooks, IconCheck,
   IconCheckCircle, IconClock, IconClose, IconHome, IconKey, IconLamp, IconLogout,
-  IconMedal, IconPencil, IconSend, IconTeacher, TaskIcon, SubjectIcon,
+  IconMedal, IconPencil, IconSend, IconTarget, IconTeacher, IconSparkles, TaskIcon, SubjectIcon, SpecialIcon,
 } from '../icons.jsx';
 
 const TABS = [
@@ -13,6 +13,8 @@ const TABS = [
   { key: 'book', icon: IconBookOpen, label: '我的课本' },
   { key: 'shelf', icon: IconBooks, label: '书架' },
   { key: 'practice', icon: IconPencil, label: '练习' },
+  { key: 'special', icon: IconTarget, label: '专项' },
+  { key: 'apps', icon: IconSparkles, label: '应用' },
   { key: 'me', icon: IconMedal, label: '我的' },
 ];
 
@@ -34,13 +36,18 @@ function lessonHint(lesson) {
 export default function Kid() {
   const nav = useNavigate();
   const toast = useToast();
-  const learner = auth.learner;
+  const [learner, setLearner] = useState(() => auth.learner);
   const [usedMinutes, setUsedMinutes] = useState(learner?.usedMinutes || 0);
   const warnedRef = useRef(false);
   const [view, setView] = useState('today');
   const [today, setToday] = useState(null);
   const [curriculum, setCurriculum] = useState([]);
   const [reading, setReading] = useState([]);
+  const [specials, setSpecials] = useState([]);
+  const [aiApps, setAiApps] = useState([]);
+  const [specialCategory, setSpecialCategory] = useState('');
+  const [activeSpecial, setActiveSpecial] = useState(null);
+  const [completingSpecial, setCompletingSpecial] = useState(false);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -67,10 +74,15 @@ export default function Kid() {
     if (!learner?.id) return;
     setError(null);
     try {
-      const [t, c, r] = await Promise.all([
+      const [t, c, r, sp, apps] = await Promise.all([
         api.today(learner.id), api.curriculum(learner.id), api.reading(learner.id),
+        api.learnerSpecials(learner.id), api.learnerAiApps(learner.id),
       ]);
-      setToday(t); setCurriculum(c); setReading(r);
+      setToday(t); setCurriculum(c); setReading(r); setSpecials(sp); setAiApps(apps);
+      if (t.learner) {
+        setLearner(t.learner);
+        auth.set({ learner: t.learner });
+      }
       const firstBook = c.find((b) => b.lessons?.length);
       if (!subject && firstBook) setSubject(firstBook.id);
       if (!lessonId && firstBook) {
@@ -203,6 +215,21 @@ export default function Kid() {
     }
   }
 
+  async function finishSpecial() {
+    if (!activeSpecial || activeSpecial.done || completingSpecial) return;
+    setCompletingSpecial(true);
+    try {
+      await api.completeSpecial(learner.id, activeSpecial.id);
+      setSpecials((list) => list.map((s) => (s.id === activeSpecial.id ? { ...s, done: true } : s)));
+      setActiveSpecial((cur) => (cur ? { ...cur, done: true } : cur));
+      toast('这个专项已完成');
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      setCompletingSpecial(false);
+    }
+  }
+
   function exit() {
     auth.clear();
     nav('/pair', { replace: true });
@@ -215,6 +242,9 @@ export default function Kid() {
   const currentLesson = currentBook?.lessons.find((l) => l.id === lessonId) || currentBook?.lessons[0];
   const currentReading = reading.find((b) => b.id === bookId);
   const remain = Math.max(0, learner.dailyLimit - usedMinutes);
+  const specialCategories = [...new Set(specials.map((s) => s.category))].filter(Boolean);
+  const shownSpecials = specialCategory ? specials.filter((s) => s.category === specialCategory) : specials;
+  const specialsDone = specials.filter((s) => s.done).length;
 
   return (
     <div className="wrap kid-wrap">
@@ -223,12 +253,12 @@ export default function Kid() {
           <span className="brandmark"><IconLamp size={19} /></span>
           小灯学习台
         </div>
-        <span className="grade"><IconTeacher size={14} />{learner.grade} · {learner.term}</span>
+        <span className="grade"><IconTeacher size={14} />{learner.grade} · {learner.term}学期</span>
         <div className="spacer" />
         <span className={`limit${remain <= 5 ? ' low' : ''}`}><IconClock size={14} />剩 {remain} 分钟</span>
         <Link to="/parent/login" className="parent-link" aria-label="家长入口"><IconKey size={14} /><span>家长入口</span></Link>
         <ThemeToggle />
-        <span className="avatar" title={learner.name}>{learner.initial}</span>
+        <LearnerAvatar learner={learner} />
       </header>
 
       <nav className="nav" aria-label="学习台导航">
@@ -250,7 +280,7 @@ export default function Kid() {
             <div className="kid-hero-copy">
               <span className="kid-date">{new Date().toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' })}</span>
               <h1>你好，{learner.name}</h1>
-              <p>{learner.grade}{learner.term} · 完成今天的任务就打卡</p>
+              <p>{learner.grade}{learner.term}学期 · 完成今天的任务就打卡</p>
             </div>
             <div
               className="progress-ring"
@@ -352,7 +382,7 @@ export default function Kid() {
             {curriculum.map((b) => {
               const dup = curriculum.filter((x) => x.subject === b.subject).length > 1;
               const label = dup
-                ? `${b.subject}·${b.term === '全' ? '全' : b.term}`
+                ? `${b.subject}·${b.term === '全' ? '全一册' : `${b.term}册`}`
                 : (b.term === '全' ? `${b.subject}（全）` : b.subject);
               return (
                 <button key={b.id} className={b.id === subject ? 'on' : ''} onClick={() => {
@@ -560,6 +590,85 @@ export default function Kid() {
         </>
       )}
 
+      {view === 'special' && (
+        <>
+          <div className="section-head">
+            <div>
+              <h2>专项训练</h2>
+              <p>按学段准备的英语、奥数、写作、物理原理等专项方法课。读完讲解，完成练习任务即可打卡。</p>
+            </div>
+            <span className="pill pen">{specialsDone} / {specials.length} 完成</span>
+          </div>
+
+          <div className="chips" style={{ marginBottom: 12 }}>
+            <button className={!specialCategory ? 'on' : ''} onClick={() => setSpecialCategory('')}>全部</button>
+            {specialCategories.map((c) => (
+              <button key={c} className={specialCategory === c ? 'on' : ''} onClick={() => setSpecialCategory(c)}>{c}</button>
+            ))}
+          </div>
+
+          {shownSpecials.length ? (
+            <div className="special-kid-grid">
+              {shownSpecials.map((s) => (
+                <button
+                  key={s.id}
+                  className={`special-tile${s.done ? ' done' : ''}`}
+                  onClick={() => setActiveSpecial(s)}
+                >
+                  <span className="special-icon"><SpecialIcon category={s.category} size={20} /></span>
+                  <span className="special-tile-copy">
+                    <span className="special-tile-top">
+                      <b>{s.title}</b>
+                      {s.done ? <IconCheckCircle size={17} /> : <IconArrowRight size={15} />}
+                    </span>
+                    <small>{s.category} · {s.band} · {s.level}</small>
+                    <span className="special-tile-summary">{s.summary}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="card empty-state">
+              <span className="empty-icon"><IconTarget size={22} /></span>
+              <b>这个学段还没有专项</b>
+              <p className="muted">请家长在后台「专项训练」中添加。</p>
+            </div>
+          )}
+        </>
+      )}
+
+      {view === 'apps' && (
+        <>
+          <div className="section-head">
+            <div>
+              <h2>AI 应用</h2>
+              <p>家长为你开放的小应用。点开后在新的标签页使用。</p>
+            </div>
+            <span className="pill pen">{aiApps.length} 个</span>
+          </div>
+          {aiApps.length ? (
+            <div className="kid-app-grid">
+              {aiApps.map((a) => (
+                <button key={a.id} className="kid-app-card" onClick={() => window.open(api.aiAppHostUrl(a.id), '_blank', 'noopener')}>
+                  <span className="kid-app-ic"><IconSparkles size={20} /></span>
+                  <span className="kid-app-copy">
+                    <b>{a.name}</b>
+                    <span>{a.description || '家长为你准备的小应用'}</span>
+                  </span>
+                  <IconArrowUpRight size={16} />
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="card empty-state">
+              <span className="empty-icon"><IconSparkles size={22} /></span>
+              <b>还没有开放的 AI 应用</b>
+              <p className="muted">等家长在后台生成并部署应用后，这里就会出现。</p>
+            </div>
+          )}
+        </>
+      )}
+
       {view === 'me' && (
         <>
           <div className="section-head">
@@ -567,10 +676,10 @@ export default function Kid() {
           </div>
 
           <section className="me-card">
-            <span className="avatar xl">{learner.initial}</span>
+            <LearnerAvatar learner={learner} className="xl" />
             <div className="grow">
               <b>{learner.name}</b>
-              <span>{[learner.grade, `${learner.term}册`, learner.edition].filter(Boolean).join(' · ')}</span>
+              <span>{[learner.grade, `${learner.term}学期`, learner.edition].filter(Boolean).join(' · ')}</span>
             </div>
             <span className="pill pen">{learner.subjects.filter((s) => s.on !== false).length} 门课</span>
           </section>
@@ -615,6 +724,60 @@ export default function Kid() {
           );
         })}
       </div>
+
+      {activeSpecial ? (
+        <Modal
+          title={activeSpecial.title}
+          onClose={() => setActiveSpecial(null)}
+          wide
+          footer={(
+            <div className="modal-actions">
+              <button className="btn ghost mini" onClick={() => setActiveSpecial(null)}>关闭</button>
+              <button
+                type="button"
+                className={`btn ${activeSpecial.done ? 'ok' : 'pri'} mini`}
+                onClick={finishSpecial}
+                disabled={activeSpecial.done || completingSpecial}
+              >
+                {activeSpecial.done
+                  ? <><IconCheckCircle size={14} />已完成</>
+                  : (completingSpecial ? '记录中…' : '完成这个专项')}
+              </button>
+            </div>
+          )}
+        >
+          <div className="special-detail-meta">
+            <span className="pill pen">{activeSpecial.category}</span>
+            <span className="pill">{activeSpecial.band}</span>
+            <span className="pill">{activeSpecial.level}</span>
+            {activeSpecial.done ? <span className="pill ok"><IconCheckCircle size={13} />已完成</span> : null}
+          </div>
+          <p className="special-detail-summary">{activeSpecial.summary}</p>
+
+          {activeSpecial.goals.length ? (
+            <section className="special-section">
+              <h4>学完能做到</h4>
+              <ul className="special-goals">
+                {activeSpecial.goals.map((g, i) => (
+                  <li key={i}><IconCheck size={14} /><span>{g}</span></li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
+          <section className="special-section">
+            <h4>专项讲解</h4>
+            <div className="special-content">{activeSpecial.content}</div>
+          </section>
+
+          {activeSpecial.practice ? (
+            <div className="ai special-practice">
+              <b>试一试</b>
+              <p>{activeSpecial.practice}</p>
+            </div>
+          ) : null}
+        </Modal>
+      ) : null}
 
       {askOpen && (
         <div className="sheet-mask ask-mask" onMouseDown={(e) => { if (e.target === e.currentTarget) setAskOpen(false); }}>

@@ -1,5 +1,8 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { IconClose, IconMoon, IconSun } from './icons.jsx';
+import React, {
+  createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState,
+} from 'react';
+import { createPortal } from 'react-dom';
+import { IconCheck, IconChevronDown, IconClose, IconMoon, IconSun } from './icons.jsx';
 
 /* ---------- 主题 ---------- */
 export function applyTheme(theme) {
@@ -41,6 +44,19 @@ export function ToastProvider({ children }) {
 }
 export const useToast = () => useContext(ToastCtx);
 
+/* ---------- 学习者头像 ---------- */
+export function LearnerAvatar({ learner, className = '', title }) {
+  const cls = `avatar${className ? ` ${className}` : ''}`;
+  if (!learner) return <span className={cls} aria-hidden="true" />;
+  return (
+    <span className={cls} title={title ?? learner.name}>
+      {learner.avatar
+        ? <img src={learner.avatar} alt="" />
+        : learner.initial}
+    </span>
+  );
+}
+
 /* ---------- 弹窗 ---------- */
 export function Modal({ title, onClose, children, footer, wide = false }) {
   return (
@@ -58,6 +74,34 @@ export function Modal({ title, onClose, children, footer, wide = false }) {
   );
 }
 
+export function ConfirmDialog({
+  title = '请确认', message, children, confirmText = '确认', cancelText = '取消',
+  danger = false, busy = false, onConfirm, onCancel,
+}) {
+  return (
+    <Modal
+      title={title}
+      onClose={() => { if (!busy) onCancel?.(); }}
+      footer={(
+        <div className="modal-actions">
+          <button type="button" className="btn ghost mini" onClick={onCancel} disabled={busy}>{cancelText}</button>
+          <button
+            type="button"
+            className={`btn ${danger ? 'danger' : 'pri'} mini`}
+            onClick={onConfirm}
+            disabled={busy}
+          >
+            {busy ? '处理中…' : confirmText}
+          </button>
+        </div>
+      )}
+    >
+      <p className="confirm-message">{message}</p>
+      {children}
+    </Modal>
+  );
+}
+
 export function Loading({ text = '加载中…' }) {
   return <div className="card muted">{text}</div>;
 }
@@ -72,6 +116,202 @@ export function PageHead({ icon: Icon, title, desc, children }) {
         {desc ? <p>{desc}</p> : null}
       </div>
       {children ? <div className="pagehead-actions">{children}</div> : null}
+    </div>
+  );
+}
+
+
+/* ---------- 自定义下拉选择 ---------- */
+export function Select({
+  value, onChange, options = [], ariaLabel, placeholder = '请选择',
+  disabled = false, className = '', menuWidth, emptyText = '暂无可选项',
+}) {
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(-1);
+  const [pos, setPos] = useState(null);
+  const rootRef = useRef(null);
+  const buttonRef = useRef(null);
+  const menuRef = useRef(null);
+  const optionRefs = useRef([]);
+  const rawId = useId();
+  const listId = `${rawId.replace(/:/g, '')}-list`;
+
+  const selectedIndex = options.findIndex((o) => String(o.value) === String(value));
+  const selected = selectedIndex >= 0 ? options[selectedIndex] : null;
+
+  const close = useCallback((focusButton = false) => {
+    setOpen(false);
+    setActive(-1);
+    setPos(null);
+    if (focusButton) requestAnimationFrame(() => buttonRef.current?.focus());
+  }, []);
+
+  function placeMenu() {
+    const rect = buttonRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const width = Math.min(Math.max(menuWidth || rect.width, 180), window.innerWidth - 16, 480);
+    const left = Math.min(Math.max(8, rect.left), window.innerWidth - width - 8);
+    const roomBelow = window.innerHeight - rect.bottom - 12;
+    const roomAbove = rect.top - 12;
+    const up = roomBelow < 200 && roomAbove > roomBelow;
+    setPos(up
+      ? { left, width, bottom: window.innerHeight - rect.top + 6, maxHeight: Math.min(300, roomAbove) }
+      : { left, width, top: rect.bottom + 6, maxHeight: Math.min(300, roomBelow) });
+  }
+
+  const openMenu = useCallback(() => {
+    if (disabled) return;
+    placeMenu();
+    const chosen = options.findIndex((o, i) => i === selectedIndex && !o.disabled);
+    const first = options.findIndex((o) => !o.disabled);
+    setActive(chosen >= 0 ? chosen : first);
+    setOpen(true);
+  }, [disabled, menuWidth, options, selectedIndex]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onPointerDown = (e) => {
+      if (rootRef.current?.contains(e.target) || menuRef.current?.contains(e.target)) return;
+      close();
+    };
+    const onResize = () => close();
+    const onScroll = () => placeMenu();
+    document.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('resize', onResize);
+    document.addEventListener('scroll', onScroll, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('resize', onResize);
+      document.removeEventListener('scroll', onScroll, true);
+    };
+  }, [open, close]);
+
+  useLayoutEffect(() => {
+    if (!open) return undefined;
+    const focusMenu = () => menuRef.current?.focus({ preventScroll: true });
+    focusMenu();
+    const raf = requestAnimationFrame(focusMenu);
+    return () => cancelAnimationFrame(raf);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open || active < 0) return;
+    optionRefs.current[active]?.scrollIntoView({ block: 'nearest' });
+  }, [open, active]);
+
+  function enabledIndexes() {
+    return options.map((o, i) => (o.disabled ? -1 : i)).filter((i) => i >= 0);
+  }
+
+  function moveActive(delta) {
+    const usable = enabledIndexes();
+    if (!usable.length) return;
+    const at = usable.indexOf(active);
+    const next = at < 0
+      ? usable[delta > 0 ? 0 : usable.length - 1]
+      : usable[(at + delta + usable.length) % usable.length];
+    setActive(next);
+  }
+
+  function choose(index) {
+    const option = options[index];
+    if (!option || option.disabled) return;
+    onChange?.(option.value, option);
+    close(true);
+  }
+
+  function onTriggerKeyDown(e) {
+    if (disabled) return;
+    if (!open) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        openMenu();
+      }
+      return;
+    }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      moveActive(e.key === 'ArrowDown' ? 1 : -1);
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      choose(active);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      close(true);
+    } else if (e.key === 'Tab') {
+      close();
+    }
+  }
+
+  function onMenuKeyDown(e) {
+    if (e.key === 'ArrowDown') { e.preventDefault(); moveActive(1); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); moveActive(-1); }
+    else if (e.key === 'Home') { e.preventDefault(); const usable = enabledIndexes(); if (usable.length) setActive(usable[0]); }
+    else if (e.key === 'End') { e.preventDefault(); const usable = enabledIndexes(); if (usable.length) setActive(usable[usable.length - 1]); }
+    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(active); }
+    else if (e.key === 'Escape') { e.preventDefault(); close(true); }
+    else if (e.key === 'Tab') { close(); }
+  }
+
+  return (
+    <div className={`select ${className}`.trim()} ref={rootRef}>
+      <button
+        ref={buttonRef}
+        type="button"
+        className="select-trigger"
+        disabled={disabled}
+        aria-label={ariaLabel}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={open ? listId : undefined}
+        onClick={() => (open ? close() : openMenu())}
+        onKeyDown={onTriggerKeyDown}
+      >
+        <span className={`select-value${selected ? '' : ' placeholder'}`}>
+          {selected ? selected.label : placeholder}
+        </span>
+        <IconChevronDown size={15} className="select-caret" />
+      </button>
+
+      {open && pos ? createPortal(
+        <div
+          ref={menuRef}
+          id={listId}
+          role="listbox"
+          tabIndex={-1}
+          aria-label={ariaLabel}
+          aria-activedescendant={active >= 0 ? `${listId}-${active}` : undefined}
+          className="select-menu"
+          style={pos}
+          onKeyDown={onMenuKeyDown}
+        >
+          {options.length === 0 ? <div className="select-empty">{emptyText}</div> : options.map((opt, i) => {
+            const isSelected = i === selectedIndex;
+            return (
+              <div
+                key={`${String(opt.value)}-${i}`}
+                ref={(el) => { optionRefs.current[i] = el; }}
+                id={`${listId}-${i}`}
+                role="option"
+                aria-selected={isSelected}
+                aria-disabled={opt.disabled || undefined}
+                className={[
+                  'select-option',
+                  i === active ? 'active' : '',
+                  isSelected ? 'selected' : '',
+                  opt.disabled ? 'disabled' : '',
+                ].filter(Boolean).join(' ')}
+                onMouseEnter={() => { if (!opt.disabled) setActive(i); }}
+                onClick={() => choose(i)}
+              >
+                <span>{opt.label}</span>
+                {isSelected ? <IconCheck size={14} /> : null}
+              </div>
+            );
+          })}
+        </div>,
+        document.body,
+      ) : null}
     </div>
   );
 }

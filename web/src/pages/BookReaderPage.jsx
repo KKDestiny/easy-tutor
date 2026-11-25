@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useParams } from 'react-router-dom';
 import { api, auth } from '../api.js';
+import { Select } from '../components.jsx';
 
 const EBOOK_TYPES = new Set(['epub', 'mobi', 'azw', 'azw3']);
 
@@ -185,9 +186,14 @@ export default function BookReaderPage() {
         <>
           <div className="br-toolbar">
             <button className="btn ghost mini" disabled={chapterIdx <= 0} onClick={() => loadChapter(chapterIdx - 1)}>← 上一章</button>
-            <select className="tr-jump" value={chapterIdx} onChange={(e) => loadChapter(Number(e.target.value))}>
-              {chapterOptions.map((c, i) => <option key={c.id} value={i}>{c.label}</option>)}
-            </select>
+            <Select
+              className="tr-jump"
+              ariaLabel="选择章节"
+              value={chapterIdx}
+              onChange={(v) => loadChapter(Number(v))}
+              options={chapterOptions.map((c, i) => ({ value: String(i), label: c.label }))}
+              menuWidth={300}
+            />
             <span className="tr-counter">{chapterIdx + 1} / {Math.max(1, spine.length)}</span>
             <button className="btn ghost mini" disabled={chapterIdx >= spine.length - 1} onClick={() => loadChapter(chapterIdx + 1)}>下一章 →</button>
             <span className="grow" />

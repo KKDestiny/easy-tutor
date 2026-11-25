@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { auth, requireParent } from '../auth.js';
 import {
-  usageDaily, usageEntities, usageEntityDetail, usageOptions, usageOverview,
+  usageApps, usageDaily, usageEntities, usageEntityDetail, usageOptions, usageOverview,
 } from '../usage.js';
 
 const r = Router();
@@ -22,6 +22,7 @@ function filters(req) {
 
 r.get('/overview', (req, res) => res.json(usageOverview(filters(req))));
 r.get('/entities', (req, res) => res.json(usageEntities(filters(req))));
+r.get('/apps', (req, res) => res.json(usageApps(filters(req))));
 r.get('/options', (req, res) => res.json(usageOptions()));
 r.get('/daily', (req, res) => res.json(usageDaily(req.query.days)));
 

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
-import { Modal, PageHead } from '../components.jsx';
+import { Modal, PageHead, Select } from '../components.jsx';
 import { featureLabel, fmtDuration, fmtInt, shortTokens } from '../usageFormat.js';
 import { IconUsage } from '../icons.jsx';
 
@@ -15,6 +15,7 @@ const FEATURES = [
   { value: '', label: '全部能力' },
   { value: 'qa', label: '问答' },
   { value: 'prep', label: '备课' },
+  { value: 'app', label: 'AI 应用' },
 ];
 
 const isoOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -272,6 +273,7 @@ export default function Usage() {
   const [modelFilter, setModelFilter] = useState(null);
   const [overview, setOverview] = useState(null);
   const [entities, setEntities] = useState([]);
+  const [apps, setApps] = useState([]);
   const [options, setOptions] = useState([]);
   const [daily, setDaily] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -281,17 +283,19 @@ export default function Usage() {
   const [tick, setTick] = useState(0);
   const [modelSort, setModelSort] = useState({ key: 'totalTokens', dir: 'desc' });
   const [entitySort, setEntitySort] = useState({ key: 'totalTokens', dir: 'desc' });
+  const [appSort, setAppSort] = useState({ key: 'totalTokens', dir: 'desc' });
 
   useEffect(() => {
     let alive = true;
     setLoading(true);
     setError('');
     const q = rangeQuery(range, feature, modelFilter);
-    Promise.all([api.usageOverview(q), api.usageEntities(q)])
-      .then(([ov, es]) => {
+    Promise.all([api.usageOverview(q), api.usageEntities(q), api.usageApps(q)])
+      .then(([ov, es, as]) => {
         if (!alive) return;
         setOverview(ov);
         setEntities(es?.entities || []);
+        setApps(as?.apps || []);
       })
       .catch((e) => { if (alive) setError(e.message || '读取失败'); })
       .finally(() => { if (alive) setLoading(false); });
@@ -333,12 +337,28 @@ export default function Usage() {
     calls: (r) => r.calls,
     last: (r) => (r.lastAt ? new Date(r.lastAt).getTime() : 0),
   }), [entities, entitySort]);
+  const sortedApps = useMemo(() => sortRows(apps, appSort, {
+    name: (r) => r.refTitle,
+    promptTokens: (r) => r.promptTokens,
+    completionTokens: (r) => r.completionTokens,
+    totalTokens: (r) => r.totalTokens,
+    calls: (r) => r.calls,
+    errors: (r) => r.errors,
+    last: (r) => (r.lastAt ? new Date(r.lastAt).getTime() : 0),
+  }), [apps, appSort]);
 
   const toggleSort = (setter) => (field) => setter((cur) => (
     cur.key === field ? { key: field, dir: cur.dir === 'desc' ? 'asc' : 'desc' } : { key: field, dir: 'desc' }
   ));
 
   const selectedModelKey = modelFilter ? `${modelFilter.providerId}|${modelFilter.model}` : '';
+  const modelSelectOptions = useMemo(() => [
+    { value: '', label: '全部供应商 / 模型' },
+    ...options.map((m) => ({
+      value: `${m.providerId}|${m.model}`,
+      label: `${m.providerName} / ${m.model}`,
+    })),
+  ], [options]);
 
   return (
     <>
@@ -360,26 +380,26 @@ export default function Usage() {
             </button>
           ))}
         </div>
-        <select className="i ug-select" aria-label="能力筛选" value={feature} onChange={(e) => setFeature(e.target.value)}>
-          {FEATURES.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
-        </select>
-        <select
-          className="i ug-select"
-          aria-label="供应商 / 模型筛选"
+        <Select
+          className="ug-select"
+          ariaLabel="能力筛选"
+          value={feature}
+          onChange={setFeature}
+          options={FEATURES}
+          menuWidth={200}
+        />
+        <Select
+          className="ug-select"
+          ariaLabel="供应商 / 模型筛选"
           value={selectedModelKey}
           disabled={!options.length}
-          onChange={(e) => {
-            const hit = options.find((m) => `${m.providerId}|${m.model}` === e.target.value);
+          onChange={(v) => {
+            const hit = options.find((m) => `${m.providerId}|${m.model}` === v);
             setModelFilter(hit ? { providerId: hit.providerId, model: hit.model } : null);
           }}
-        >
-          <option value="">全部供应商 / 模型</option>
-          {options.map((m) => (
-            <option key={`${m.providerId}|${m.model}`} value={`${m.providerId}|${m.model}`}>
-              {m.providerName} / {m.model}
-            </option>
-          ))}
-        </select>
+          options={modelSelectOptions}
+          menuWidth={420}
+        />
         <span className="ug-loading">{loading ? '读取中…' : ''}</span>
       </div>
 
@@ -406,6 +426,11 @@ export default function Usage() {
         <div className="ug-card">
           <i>有消耗的孩子</i>
           <b>{fmtInt(entities.length)}</b>
+          <em>当前筛选范围内</em>
+        </div>
+        <div className="ug-card">
+          <i>有消耗的 AI 应用</i>
+          <b>{fmtInt(apps.length)}</b>
           <em>当前筛选范围内</em>
         </div>
       </div>
@@ -475,6 +500,40 @@ export default function Usage() {
               </tr>
             )) : (
               <tr><td colSpan={6} className="ug-empty">{loading ? '读取中…' : '这个范围里还没有消耗。'}</td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      <h3 className="ug-sub">按 AI 应用</h3>
+      <div className="ug-table-wrap">
+        <table className="ug-table">
+          <thead>
+            <tr>
+              <SortTh label="应用" field="name" sort={appSort} onSort={toggleSort(setAppSort)} plain />
+              <SortTh label="输入" field="promptTokens" sort={appSort} onSort={toggleSort(setAppSort)} />
+              <SortTh label="输出" field="completionTokens" sort={appSort} onSort={toggleSort(setAppSort)} />
+              <SortTh label="合计" field="totalTokens" sort={appSort} onSort={toggleSort(setAppSort)} />
+              <SortTh label="调用" field="calls" sort={appSort} onSort={toggleSort(setAppSort)} />
+              <SortTh label="失败" field="errors" sort={appSort} onSort={toggleSort(setAppSort)} />
+              <SortTh label="最近使用" field="last" sort={appSort} onSort={toggleSort(setAppSort)} plain />
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {sortedApps.length ? sortedApps.map((e) => (
+              <tr key={`${e.scope}:${e.refId}`}>
+                <td className="strong">{e.refTitle}</td>
+                <td className="num" title={fmtInt(e.promptTokens)}>{shortTokens(e.promptTokens)}</td>
+                <td className="num" title={fmtInt(e.completionTokens)}>{shortTokens(e.completionTokens)}</td>
+                <td className="num strong" title={fmtInt(e.totalTokens)}>{shortTokens(e.totalTokens)}</td>
+                <td className="num">{fmtInt(e.calls)}</td>
+                <td className={`num${e.errors ? ' bad' : ''}`}>{fmtInt(e.errors)}</td>
+                <td>{e.lastAt ? new Date(e.lastAt).toLocaleDateString('zh-CN') : '暂无'}</td>
+                <td className="num"><button className="btn ghost mini" onClick={() => setDetail(e)}>详情</button></td>
+              </tr>
+            )) : (
+              <tr><td colSpan={8} className="ug-empty">{loading ? '读取中…' : '这个范围里还没有 AI 应用消耗。生成或修改应用后，这里会自动出现数据。'}</td></tr>
             )}
           </tbody>
         </table>

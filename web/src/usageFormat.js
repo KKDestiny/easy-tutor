@@ -4,10 +4,12 @@ export const FEATURE_LABELS = {
   qa: '问答',
   prep: '备课',
   chat: '其他对话',
+  app: 'AI 应用',
 };
 
 export const SCOPE_LABELS = {
   learner: '孩子',
+  app: 'AI 应用',
   system: '系统',
 };
 

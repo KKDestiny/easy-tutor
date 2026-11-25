@@ -13,6 +13,7 @@
     "seed": "node --experimental-sqlite src/seed.js"
   },
   "dependencies": {
+    "adm-zip": "^0.5.18",
     "express": "^4.21.2",
     "mammoth": "^1.13.0",
     "multer": "^2.5.0",

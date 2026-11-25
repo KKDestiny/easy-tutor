@@ -1,11 +1,11 @@
 import React from 'react';
 import {
   Activity, AlertCircle, ArrowRight, ArrowUpRight, Atom, BarChart3, BookMarked, BookOpen,
-  BookText, Bot, Calculator, CalendarDays, Check, CheckCircle2, ChevronLeft, ChevronRight,
-  ClipboardList, Clock3, Dna, FileText, FlaskConical, Gauge, Globe2, GraduationCap, Hourglass,
+  BookText, Bot, Calculator, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight,
+  ClipboardList, Clock3, Code2, Dna, Download, Eye, EyeOff, FileText, FlaskConical, Gauge, Globe2, GraduationCap, GripVertical, Hourglass, Rocket,
   House, KeyRound, Lamp, Landmark, Languages, Library, LibraryBig, Link2, ListTree, LogOut,
   Medal, MessageCircle, MessagesSquare, Monitor, Moon, Music, NotebookPen, Palette, PencilLine,
-  Plus, Scale, ScrollText, Send, Settings2, SlidersHorizontal, Sparkles, Sun, Trash2, Upload,
+  Plus, Scale, ScrollText, Send, Settings2, SlidersHorizontal, Sparkles, Sun, Target, Trash2, Upload,
   Users, X,
 } from 'lucide-react';
 
@@ -31,6 +31,7 @@ export const IconBookOpen = wrap(BookOpen);
 export const IconBooks = wrap(LibraryBig);
 export const IconPencil = wrap(PencilLine);
 export const IconMedal = wrap(Medal);
+export const IconTarget = wrap(Target);
 
 export const IconSun = wrap(Sun);
 export const IconMoon = wrap(Moon);
@@ -49,13 +50,20 @@ export const IconSend = wrap(Send);
 export const IconAsk = wrap(MessageCircle);
 export const IconSparkles = wrap(Sparkles);
 export const IconUpload = wrap(Upload);
+export const IconDownload = wrap(Download);
 export const IconLink = wrap(Link2);
 export const IconFile = wrap(FileText);
+export const IconChevronDown = wrap(ChevronDown);
 export const IconChevronLeft = wrap(ChevronLeft);
 export const IconChevronRight = wrap(ChevronRight);
 export const IconCalendar = wrap(CalendarDays);
 export const IconToc = wrap(ListTree);
 export const IconSettings = wrap(Settings2);
+export const IconEye = wrap(Eye);
+export const IconEyeOff = wrap(EyeOff);
+export const IconGrip = wrap(GripVertical);
+export const IconCode = wrap(Code2);
+export const IconRocket = wrap(Rocket);
 export const IconSliders = wrap(SlidersHorizontal);
 export const IconKey = wrap(KeyRound);
 export const IconMonitor = wrap(Monitor);
@@ -91,4 +99,12 @@ export function SubjectIcon({ name, size = 18, ...rest }) {
 export function TaskIcon({ type, size = 20, ...rest }) {
   const Glyph = type === 'practice' ? IconPencil : type === 'reading' ? IconBooks : IconBookOpen;
   return <Glyph size={size} {...rest} />;
+}
+
+export function SpecialIcon({ category, size = 18, ...rest }) {
+  const label = String(category || '');
+  if (/写作|作文/.test(label)) return <IconPencil size={size} {...rest} />;
+  if (/综合|其他/.test(label)) return <IconSparkles size={size} {...rest} />;
+  if (/奥数|数学/.test(label)) return <SubjectIcon name="数学" size={size} {...rest} />;
+  return <SubjectIcon name={label} size={size} {...rest} />;
 }

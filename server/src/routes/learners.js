@@ -5,15 +5,19 @@ import {
   GRADES, SUBJECTS, applies, editionFor, enabledSubjects, learnerSubjects, textbookVisibleTo,
 } from '../subjects.js';
 import { readingBooksForLearner } from '../reading.js';
+import { specialForLearner, specialsForLearner } from '../specials.js';
+import { aiAppsForLearner } from '../aiApps.js';
 
 const r = Router();
 r.use(auth);
 
-const parse = (l) => {
+const parse = (l, withProfile = false) => {
   if (!l) return null;
   return {
     id: l.id, name: l.name, initial: l.initial, grade: l.grade, term: l.term,
     edition: l.edition, dailyLimit: l.daily_limit, usedMinutes: l.used_minutes,
+    avatar: l.avatar || '', disabled: Boolean(l.disabled),
+    ...(withProfile ? { aiProfile: l.ai_profile || '' } : {}),
     hours: JSON.parse(l.hours || '[]'), flags: JSON.parse(l.flags || '{}'),
     subjects: JSON.parse(l.subjects || '[]'),
   };
@@ -38,7 +42,7 @@ function textbooksFor(learner, { onlyEnabled = true } = {}) {
 
 r.get('/', requireParent, (req, res) => {
   const rows = db.prepare('SELECT * FROM learners ORDER BY created_at').all();
-  res.json(rows.map(parse));
+  res.json(rows.map((l) => parse(l, true)));
 });
 
 r.post('/', requireParent, (req, res) => {
@@ -61,14 +65,14 @@ r.post('/', requireParent, (req, res) => {
     nowIso(),
   );
   logEvent({ learnerId: id, actor: 'parent', type: 'learner.create', payload: { name, grade, term, edition } });
-  res.status(201).json(parse(db.prepare('SELECT * FROM learners WHERE id = ?').get(id)));
+  res.status(201).json(parse(db.prepare('SELECT * FROM learners WHERE id = ?').get(id), true));
 });
 
 r.get('/:id', (req, res) => {
   if (!canAccessLearner(req, req.params.id)) return res.status(403).json({ error: 'forbidden' });
   const learner = db.prepare('SELECT * FROM learners WHERE id = ?').get(req.params.id);
   if (!learner) return res.status(404).json({ error: 'not_found' });
-  res.json(parse(learner));
+  res.json(parse(learner, req.session.role === 'parent'));
 });
 
 /** 孩子端每分钟心跳:按分钟累计当天使用时长,跨天自动归零。 */
@@ -93,11 +97,21 @@ r.post('/:id/heartbeat', (req, res) => {
 r.patch('/:id', requireParent, (req, res) => {
   const cur = db.prepare('SELECT * FROM learners WHERE id = ?').get(req.params.id);
   if (!cur) return res.status(404).json({ error: 'not_found' });
-  const { dailyLimit, hours, flags, subjects, term, edition, grade } = req.body || {};
+  const { dailyLimit, hours, flags, subjects, term, edition, grade, disabled, avatar, aiProfile } = req.body || {};
   if (term && !['上', '下'].includes(term)) return res.status(400).json({ error: 'bad_term' });
   if (grade && !GRADES.some((g) => g.key === grade)) return res.status(400).json({ error: 'bad_grade' });
+  const nextDisabled = disabled == null ? cur.disabled : (disabled ? 1 : 0);
+  let nextAvatar = cur.avatar || '';
+  if (avatar != null) {
+    const value = String(avatar);
+    if (value && (!/^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(value) || value.length > 2_400_000)) {
+      return res.status(400).json({ error: 'bad_request', message: '头像格式不正确或文件过大' });
+    }
+    nextAvatar = value;
+  }
+  const nextProfile = aiProfile == null ? (cur.ai_profile || '') : String(aiProfile).slice(0, 4000);
   db.prepare(
-    'UPDATE learners SET daily_limit=?, hours=?, flags=?, subjects=?, term=?, edition=?, grade=? WHERE id=?',
+    'UPDATE learners SET daily_limit=?, hours=?, flags=?, subjects=?, term=?, edition=?, grade=?, disabled=?, avatar=?, ai_profile=? WHERE id=?',
   ).run(
     dailyLimit != null ? Number(dailyLimit) : cur.daily_limit,
     hours ? JSON.stringify(hours) : cur.hours,
@@ -106,10 +120,44 @@ r.patch('/:id', requireParent, (req, res) => {
     term || cur.term,
     edition || cur.edition,
     grade || cur.grade,
+    nextDisabled,
+    nextAvatar,
+    nextProfile,
     req.params.id,
   );
-  logEvent({ learnerId: req.params.id, actor: 'parent', type: 'learner.update', payload: req.body });
-  res.json(parse(db.prepare('SELECT * FROM learners WHERE id = ?').get(req.params.id)));
+  if (nextDisabled) {
+    db.prepare("DELETE FROM sessions WHERE role='learner' AND learner_id=?").run(req.params.id);
+    db.prepare('DELETE FROM pair_codes WHERE learner_id=?').run(req.params.id);
+  }
+  const { avatar: changedAvatar, aiProfile: changedProfile, ...safeBody } = req.body || {};
+  logEvent({
+    learnerId: req.params.id,
+    actor: 'parent',
+    type: 'learner.update',
+    payload: {
+      ...safeBody,
+      ...(changedAvatar !== undefined ? { avatarChanged: Boolean(nextAvatar) } : {}),
+      ...(changedProfile !== undefined ? { aiProfileChars: nextProfile.length } : {}),
+    },
+  });
+  res.json(parse(db.prepare('SELECT * FROM learners WHERE id = ?').get(req.params.id), true));
+});
+
+r.delete('/:id', requireParent, (req, res) => {
+  const learner = db.prepare('SELECT * FROM learners WHERE id = ?').get(req.params.id);
+  if (!learner) return res.status(404).json({ error: 'not_found' });
+  const count = db.prepare('SELECT COUNT(*) AS c FROM learners').get().c;
+  if (Number(count) <= 1) {
+    return res.status(409).json({ error: 'last_learner', message: '至少保留一个学习者，可以先禁用账号' });
+  }
+  db.prepare("DELETE FROM sessions WHERE role='learner' AND learner_id=?").run(req.params.id);
+  db.prepare('DELETE FROM learners WHERE id=?').run(req.params.id);
+  logEvent({
+    actor: 'parent',
+    type: 'learner.delete',
+    payload: { id: learner.id, name: learner.name },
+  });
+  res.json({ ok: true });
 });
 
 r.get('/:id/curriculum', (req, res) => {
@@ -234,9 +282,35 @@ r.get('/:id/today', (req, res) => {
   });
 });
 
+r.get('/:id/ai-apps', (req, res) => {
+  if (!canAccessLearner(req, req.params.id)) return res.status(403).json({ error: 'forbidden' });
+  res.json(aiAppsForLearner());
+});
+
+r.get('/:id/specials', (req, res) => {
+  if (!canAccessLearner(req, req.params.id)) return res.status(403).json({ error: 'forbidden' });
+  res.json(specialsForLearner(req.params.id));
+});
+
+r.post('/:id/specials/:moduleId/complete', (req, res) => {
+  if (!canAccessLearner(req, req.params.id)) return res.status(403).json({ error: 'forbidden' });
+  const module = specialForLearner(req.params.id, req.params.moduleId);
+  if (!module) return res.status(404).json({ error: 'not_found', message: '这个专项不在孩子当前学段' });
+  db.prepare(
+    `INSERT INTO special_progress(learner_id,module_id,status,updated_at)
+     VALUES(?,?,?,?)
+     ON CONFLICT(learner_id,module_id) DO UPDATE SET status=excluded.status, updated_at=excluded.updated_at`,
+  ).run(req.params.id, module.id, 'done', nowIso());
+  logEvent({ learnerId: req.params.id, actor: req.session.role, type: 'special.complete', payload: { moduleId: module.id, title: module.title } });
+  res.json({ ok: true, module: specialForLearner(req.params.id, module.id) });
+});
+
 r.post('/:id/pair-code', requireParent, (req, res) => {
-  const learner = db.prepare('SELECT id FROM learners WHERE id = ?').get(req.params.id);
+  const learner = db.prepare('SELECT id, disabled FROM learners WHERE id = ?').get(req.params.id);
   if (!learner) return res.status(404).json({ error: 'not_found' });
+  if (learner.disabled) {
+    return res.status(409).json({ error: 'learner_disabled', message: '学习者已禁用，请先在用户管理中启用' });
+  }
   const out = issuePairCode(req.params.id, 10);
   logEvent({ learnerId: req.params.id, actor: 'parent', type: 'pair.issue', payload: { expires: out.expires } });
   res.json(out);

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api, auth } from '../api.js';
+import { Select } from '../components.jsx';
 
 function pageNum(p) {
   const m = String(p || '').match(/\d+/);
@@ -140,14 +141,14 @@ export default function TextbookReader({ book, onClose }) {
                   </button>
                 ) : null}
                 {pages.length ? (
-                  <select
+                  <Select
                     className="tr-jump"
-                    aria-label="跳到页面"
+                    ariaLabel="跳到页面"
                     value={idx}
-                    onChange={(e) => setIdx(Number(e.target.value))}
-                  >
-                    {pages.map((p, i) => <option key={p.page} value={i}>{p.page}</option>)}
-                  </select>
+                    onChange={(v) => setIdx(Number(v))}
+                    options={pages.map((p, i) => ({ value: String(i), label: p.page }))}
+                    menuWidth={180}
+                  />
                 ) : null}
                 {currentLesson ? <span className="tr-current">{currentLesson.unit} · {currentLesson.lesson.no} {currentLesson.lesson.t}</span> : null}
               </div>

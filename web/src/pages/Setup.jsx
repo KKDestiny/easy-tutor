@@ -1,9 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { api, auth } from '../api.js';
-import { ThemeToggle } from '../components.jsx';
+import { Select, ThemeToggle } from '../components.jsx';
 import { IconLamp } from '../icons.jsx';
 
 const EDITIONS = ['人教版', '北师大版', '苏教版', '沪教版'];
+const EDITION_OPTIONS = EDITIONS.map((v) => ({ value: v, label: v }));
+const TERM_OPTIONS = [{ value: '上', label: '上学期' }, { value: '下', label: '下学期' }];
 
 export default function Setup({ status, onRetryStatus }) {
   const grades = status?.grades?.length ? status.grades : ['一年级'];
@@ -171,22 +173,33 @@ export default function Setup({ status, onRetryStatus }) {
             </label>
             <label className="mp-field">
               <span>年级</span>
-              <select className="i" value={form.grade} disabled={busy} onChange={(e) => set({ grade: e.target.value })}>
-                {grades.map((g) => <option key={g} value={g}>{g}</option>)}
-              </select>
+              <Select
+                value={form.grade}
+                disabled={busy}
+                onChange={(v) => set({ grade: v })}
+                options={grades.map((g) => ({ value: g, label: g }))}
+                ariaLabel="年级"
+              />
             </label>
             <label className="mp-field">
               <span>学期</span>
-              <select className="i" value={form.term} disabled={busy} onChange={(e) => set({ term: e.target.value })}>
-                <option value="上">上册</option>
-                <option value="下">下册</option>
-              </select>
+              <Select
+                value={form.term}
+                disabled={busy}
+                onChange={(v) => set({ term: v })}
+                options={TERM_OPTIONS}
+                ariaLabel="学期"
+              />
             </label>
             <label className="mp-field">
               <span>教材版本</span>
-              <select className="i" value={form.edition} disabled={busy} onChange={(e) => set({ edition: e.target.value })}>
-                {EDITIONS.map((v) => <option key={v} value={v}>{v}</option>)}
-              </select>
+              <Select
+                value={form.edition}
+                disabled={busy}
+                onChange={(v) => set({ edition: v })}
+                options={EDITION_OPTIONS}
+                ariaLabel="教材版本"
+              />
             </label>
 
             {canImportMath ? (

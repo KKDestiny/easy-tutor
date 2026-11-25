@@ -20,6 +20,8 @@ function publicLearner(l) {
     grade: l.grade,
     term: l.term,
     edition: l.edition,
+    avatar: l.avatar || '',
+    disabled: Boolean(l.disabled),
     dailyLimit: l.daily_limit,
     usedMinutes: l.used_minutes,
     hours: JSON.parse(l.hours || '[]'),
