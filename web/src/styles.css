@@ -491,6 +491,11 @@ input[type="file"].i { padding: 6px 8px; font-size: .78rem; }
 .learner-main-copy > p { margin: 0; font-size: .76rem; color: var(--ink2); }
 .learner-main-copy .hint { margin: 4px 0 0; }
 .learner-main-copy .avatar-actions { margin-top: 9px; }
+.report-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+.report-head > .grow { min-width: 0; }
+.report-head p { margin: 3px 0 0; max-width: 66ch; color: var(--ink2); font-size: .76rem; line-height: 1.65; }
+.report-period { margin: 0; }
+.report-grid > .card { margin: 0; }
 .profile-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
 .profile-grid > .card { margin: 0; }
 .tutor-profile-card { margin-top: 14px; }

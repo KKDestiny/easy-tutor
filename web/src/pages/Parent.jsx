@@ -1215,8 +1215,15 @@ function QA({ learner, learners, lid, setLid }) {
 function Reports({ learner, learners, lid, setLid }) {
   const [period, setPeriod] = useState('week');
   const [data, setData] = useState(null);
+  const [error, setError] = useState(false);
   useEffect(() => {
-    api.report(learner.id, period).then(setData).catch(() => setData(null));
+    let alive = true;
+    setData(null);
+    setError(false);
+    api.report(learner.id, period)
+      .then((out) => { if (alive) setData(out); })
+      .catch(() => { if (alive) setError(true); });
+    return () => { alive = false; };
   }, [learner.id, period]);
   return (
     <>
@@ -1225,42 +1232,86 @@ function Reports({ learner, learners, lid, setLid }) {
         title="教学报告"
         desc="按天、周、月或学期汇总课时、练习、错题与课外阅读情况。"
       />
-      <div className="chips" style={{ marginBottom: 10 }}>
-        {learners.map((l) => <button key={l.id} className={l.id === lid ? 'on' : ''} onClick={() => setLid(l.id)}>{l.name}</button>)}
-        <span style={{ width: 12 }} />
-        {[['day', '每天'], ['week', '每周'], ['month', '每月'], ['term', '近一学期']].map(([k, label]) => (
-          <button key={k} className={period === k ? 'on' : ''} onClick={() => setPeriod(k)}>{label}</button>
-        ))}
-      </div>
-      {!data && <div className="card muted">生成中…</div>}
-      {data && (
-        <>
-          <div className="overview-strip report-stats">
-            <div className="stat"><span>完成课时</span><b>{data.metrics.lessonsDone}</b><span>按目录推进</span></div>
-            <div className="stat"><span>练习</span><b>{data.metrics.practiceTotal} 题</b><span>{data.metrics.accuracy == null ? '本期暂无数据' : `正确率 ${data.metrics.accuracy}%`}</span></div>
-            <div className="stat"><span>错题</span><b>{data.metrics.mistakesOpen}</b><span>累计待消化 · 本期新增 {data.metrics.wrongNew}</span></div>
-            <div className="stat"><span>课外阅读</span><b>{data.metrics.readingChapters} 章</b><span>提问 {data.metrics.questionsAsked} 次</span></div>
+
+      <div className="learner-workspace">
+        <aside className="card learner-rail" aria-label="学习者列表">
+          <div className="learner-rail-head">
+            <div><b>学习者</b><span>{learners.length} 位</span></div>
           </div>
-          <div className="card">
-            <div className="card-head"><h3>各科进度</h3></div>
-            {data.books.map((b) => (
-              <div className="row" key={b.subject}>
-                <span style={{ width: 56 }}>{b.subject}</span>
-                <Meter value={(b.done_lessons / Math.max(1, b.total_lessons)) * 100} tone="ok" />
-                <span className="pill pen">{b.done_lessons}/{b.total_lessons}</span>
+          <div className="learner-list">
+            {learners.map((l) => {
+              const on = l.id === lid;
+              return (
+                <button
+                  key={l.id}
+                  type="button"
+                  className={`learner-list-item${on ? ' on' : ''}`}
+                  aria-current={on ? 'true' : undefined}
+                  onClick={() => setLid(l.id)}
+                >
+                  <LearnerAvatar learner={l} className="lg" />
+                  <span className="learner-list-copy">
+                    <b>{l.name}</b>
+                    <small>{[l.grade, `${l.term}学期`].filter(Boolean).join(' · ')}</small>
+                  </span>
+                  {l.disabled ? <span className="pill warn">禁用</span> : <IconChevronRight size={15} />}
+                </button>
+              );
+            })}
+          </div>
+        </aside>
+
+        <div className="learner-main">
+          <section className="card report-head">
+            <div className="grow">
+              <div className="learner-main-title">
+                <h3>{learner.name} 的教学报告</h3>
+                <span className="pill pen">{learner.grade}</span>
               </div>
-            ))}
-          </div>
-          <div className="card">
-            <b>自动汇总</b>
-            <p>{data.summary}</p>
-            <p className="muted">{data.note}</p>
-            <p className="muted" style={{ fontFamily: 'var(--mono)', fontSize: '.72rem' }}>
-              {new Date(data.since).toLocaleString()} → {new Date(data.until).toLocaleString()}
-            </p>
-          </div>
-        </>
-      )}
+              <p>按天、周、月或学期汇总这个孩子的课时、练习、错题与课外阅读情况。</p>
+            </div>
+            <div className="chips report-period">
+              {[['day', '每天'], ['week', '每周'], ['month', '每月'], ['term', '近一学期']].map(([k, label]) => (
+                <button key={k} className={period === k ? 'on' : ''} onClick={() => setPeriod(k)}>{label}</button>
+              ))}
+            </div>
+          </section>
+
+          {!data && !error && <div className="card muted">正在汇总报告…</div>}
+          {error && <div className="card muted">报告读取失败，请稍后重试。</div>}
+          {data && (
+            <>
+              <div className="overview-strip report-stats">
+                <div className="stat"><span>完成课时</span><b>{data.metrics.lessonsDone}</b><span>按目录推进</span></div>
+                <div className="stat"><span>练习</span><b>{data.metrics.practiceTotal} 题</b><span>{data.metrics.accuracy == null ? '本期暂无数据' : `正确率 ${data.metrics.accuracy}%`}</span></div>
+                <div className="stat"><span>错题</span><b>{data.metrics.mistakesOpen}</b><span>累计待消化 · 本期新增 {data.metrics.wrongNew}</span></div>
+                <div className="stat"><span>课外阅读</span><b>{data.metrics.readingChapters} 章</b><span>提问 {data.metrics.questionsAsked} 次</span></div>
+              </div>
+
+              <div className="profile-grid report-grid">
+                <section className="card">
+                  <div className="card-head"><h3>各科进度</h3></div>
+                  {data.books.map((b) => (
+                    <div className="row" key={b.subject}>
+                      <span style={{ width: 56 }}>{b.subject}</span>
+                      <Meter value={(b.done_lessons / Math.max(1, b.total_lessons)) * 100} tone="ok" />
+                      <span className="pill pen">{b.done_lessons}/{b.total_lessons}</span>
+                    </div>
+                  ))}
+                </section>
+                <section className="card">
+                  <div className="card-head"><h3>自动汇总</h3></div>
+                  <p>{data.summary}</p>
+                  <p className="muted">{data.note}</p>
+                  <p className="muted" style={{ fontFamily: 'var(--mono)', fontSize: '.72rem' }}>
+                    {new Date(data.since).toLocaleString()} → {new Date(data.until).toLocaleString()}
+                  </p>
+                </section>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
     </>
   );
 }
