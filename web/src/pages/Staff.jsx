@@ -21,6 +21,7 @@ export default function Staff() {
   const toast = useToast();
   const [staff, setStaff] = useState([]);
   const [groups, setGroups] = useState([]);
+  const [schools, setSchools] = useState([]);
   const [assignments, setAssignments] = useState([]);
   const [term, setTerm] = useState(null);
   const [selectedId, setSelectedId] = useState('');
@@ -29,8 +30,8 @@ export default function Staff() {
   const [editOpen, setEditOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [form, setForm] = useState({ username: '', name: '', password: '', role: 'teacher' });
-  const [edit, setEdit] = useState({ name: '', role: 'teacher', disabled: false, password: '' });
+  const [form, setForm] = useState({ username: '', name: '', password: '', role: 'teacher', schoolIds: [] });
+  const [edit, setEdit] = useState({ name: '', role: 'teacher', disabled: false, password: '', schoolIds: [] });
   const [assign, setAssign] = useState({ groupId: '', role: 'subject', subject: '语文' });
 
   const load = useCallback(async () => {
@@ -39,6 +40,7 @@ export default function Staff() {
       const [staffOut, groupsOut, info] = await Promise.all([api.staff(), api.learnerGroups(), api.school()]);
       setStaff(staffOut.staff || []);
       setGroups(groupsOut.groups || []);
+      setSchools(info.schools || []);
       setTerm(info.currentTerm || null);
       const first = (staffOut.staff || [])[0];
       setSelectedId((cur) => (cur && staffOut.staff.some((s) => s.id === cur) ? cur : (first?.id || '')));
@@ -57,8 +59,11 @@ export default function Staff() {
 
   useEffect(() => {
     if (!selected) return;
-    setEdit({ name: selected.name, role: selected.role, disabled: selected.disabled, password: '' });
-  }, [selectedId, selected?.name, selected?.role, selected?.disabled]);
+    setEdit({
+      name: selected.name, role: selected.role, disabled: selected.disabled, password: '',
+      schoolIds: selected.schoolIds || [],
+    });
+  }, [selectedId, selected?.name, selected?.role, selected?.disabled, selected?.schoolIds]);
 
   async function createStaff() {
     if (!form.username.trim() || !form.name.trim() || form.password.length < 6) {
@@ -70,7 +75,7 @@ export default function Staff() {
       const out = await api.createStaff(form);
       toast('教师账号已创建');
       setAddOpen(false);
-      setForm({ username: '', name: '', password: '', role: 'teacher' });
+      setForm({ username: '', name: '', password: '', role: 'teacher', schoolIds: [] });
       await load();
       setSelectedId(out.id);
     } catch (e) { toast(e.message); }
@@ -83,6 +88,7 @@ export default function Staff() {
     try {
       await api.patchStaff(selected.id, {
         name: edit.name, role: edit.role, disabled: edit.disabled,
+        ...(['researcher', 'auditor'].includes(edit.role) ? { schoolIds: edit.schoolIds } : {}),
         ...(edit.password ? { password: edit.password } : {}),
       });
       toast('教师信息已更新');
@@ -227,8 +233,24 @@ export default function Staff() {
           <label className="f"><span>姓名</span><input className="i" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="教师姓名" maxLength={40} /></label>
           <label className="f"><span>登录账号</span><input className="i" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} placeholder="字母、数字、点、下划线" maxLength={40} /></label>
           <label className="f"><span>初始密码</span><input className="i" type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder="至少 6 位" /></label>
-          <label className="f"><span>角色</span><Select value={form.role} onChange={(v) => setForm({ ...form, role: v })} options={ROLE_OPTIONS} ariaLabel="角色" /></label>
-          <p className="hint">教师账号用于教师工作台；管理员仍使用家长密码登录。教研员和督导登录后进入区域只读视图。</p>
+          <label className="f"><span>角色</span><Select value={form.role} onChange={(v) => setForm({ ...form, role: v, schoolIds: v === 'teacher' ? [] : (form.schoolIds.length ? form.schoolIds : schools.filter((s) => s.isCurrent).map((s) => s.id)) })} options={ROLE_OPTIONS} ariaLabel="角色" /></label>
+          {['researcher', 'auditor'].includes(form.role) ? (
+            <div className="f">
+              <span>授权学校</span>
+              <div className="check-list">
+                {schools.map((s) => {
+                  const on = form.schoolIds.includes(s.id);
+                  return (
+                    <button key={s.id} type="button" className={`check-chip${on ? ' on' : ''}`}
+                      onClick={() => setForm({ ...form, schoolIds: on ? form.schoolIds.filter((id) => id !== s.id) : [...form.schoolIds, s.id] })}>
+                      {s.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+          <p className="hint">教师账号用于教师工作台；管理员仍使用家长密码登录。教研员和督导登录后进入区域只读视图，只能看到勾选学校。</p>
         </Modal>
       ) : null}
 
@@ -236,7 +258,23 @@ export default function Staff() {
         <Modal title="编辑教师账号" onClose={() => setEditOpen(false)}
           footer={<div className="modal-actions"><button className="btn ghost mini" onClick={() => setEditOpen(false)}>取消</button><button className="btn pri mini" onClick={saveStaff} disabled={busy}>{busy ? '保存中…' : '保存'}</button></div>}>
           <label className="f"><span>姓名</span><input className="i" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></label>
-          <label className="f"><span>角色</span><Select value={edit.role} onChange={(v) => setEdit({ ...edit, role: v })} options={ROLE_OPTIONS} ariaLabel="角色" /></label>
+          <label className="f"><span>角色</span><Select value={edit.role} onChange={(v) => setEdit({ ...edit, role: v, schoolIds: v === 'teacher' ? [] : (edit.schoolIds.length ? edit.schoolIds : schools.filter((s) => s.isCurrent).map((s) => s.id)) })} options={ROLE_OPTIONS} ariaLabel="角色" /></label>
+          {['researcher', 'auditor'].includes(edit.role) ? (
+            <div className="f">
+              <span>授权学校</span>
+              <div className="check-list">
+                {schools.map((s) => {
+                  const on = edit.schoolIds.includes(s.id);
+                  return (
+                    <button key={s.id} type="button" className={`check-chip${on ? ' on' : ''}`}
+                      onClick={() => setEdit({ ...edit, schoolIds: on ? edit.schoolIds.filter((id) => id !== s.id) : [...edit.schoolIds, s.id] })}>
+                      {s.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
           <label className="f"><span>新密码</span><input className="i" type="password" value={edit.password} onChange={(e) => setEdit({ ...edit, password: e.target.value })} placeholder="留空则不修改" /></label>
           <div className="pkg-option" style={{ marginTop: 10 }}>
             <div><b>停用账号</b><span>停用后教师立即退出，任课安排保留。</span></div>

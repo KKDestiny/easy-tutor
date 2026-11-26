@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { db } from '../db.js';
 import { auth, canAccessLearner, requireParent } from '../auth.js';
+import { currentSchool } from '../school.js';
 import { enabledSubjects, editionFor, textbookVisibleTo } from '../subjects.js';
 
 const r = Router();
@@ -94,7 +95,9 @@ r.get('/learners/:id/report', (req, res) => {
 /* ---------- 班级教学报告 ---------- */
 r.get('/learner-groups/:id/report', requireParent, (req, res) => {
   const group = db.prepare('SELECT * FROM learner_groups WHERE id=?').get(req.params.id);
-  if (!group) return res.status(404).json({ error: 'not_found', message: '班级不存在' });
+  if (!group || (group.school_id || 'school_default') !== currentSchool().id) {
+    return res.status(404).json({ error: 'not_found', message: '班级不存在' });
+  }
   const period = ['day', 'week', 'month', 'term'].includes(String(req.query.period))
     ? String(req.query.period) : 'week';
   const { since, until, label } = rangeOf(period);

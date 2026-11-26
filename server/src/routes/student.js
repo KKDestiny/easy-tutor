@@ -8,7 +8,9 @@ const r = Router();
 r.use(auth, requireLearner);
 
 r.get('/comments', (req, res) => {
-  const t = currentTerm();
+  const learner = db.prepare('SELECT school_id FROM learners WHERE id=?').get(req.session.learner_id);
+  if (!learner) return res.status(404).json({ error: 'not_found' });
+  const t = currentTerm(learner.school_id);
   const rows = db.prepare(
     `SELECT c.*, s.name AS author_name
        FROM semester_comments c LEFT JOIN staff_users s ON s.id=c.author_id
@@ -30,17 +32,17 @@ r.get('/comments', (req, res) => {
 });
 
 r.get('/feedback', (req, res) => {
-  const t = currentTerm();
-  const learner = db.prepare('SELECT group_id FROM learners WHERE id=?').get(req.session.learner_id);
+  const learner = db.prepare('SELECT group_id, school_id FROM learners WHERE id=?').get(req.session.learner_id);
   if (!learner?.group_id) return res.json({ campaigns: [] });
+  const t = currentTerm(learner.school_id);
   const rows = db.prepare(
     `SELECT c.*, s.name AS teacher_name, g.name AS group_name
        FROM feedback_campaigns c
        LEFT JOIN staff_users s ON s.id=c.teacher_id
        LEFT JOIN learner_groups g ON g.id=c.group_id
-      WHERE c.group_id=? AND c.term_id=? AND c.status='open'
+      WHERE c.group_id=? AND c.term_id=? AND c.school_id=? AND c.status='open'
       ORDER BY c.created_at DESC`,
-  ).all(learner.group_id, t.id);
+  ).all(learner.group_id, t.id, learner.school_id);
   const campaigns = rows.map((c) => {
     const hash = respondentHash(c.id, req.session.learner_id);
     const submitted = Boolean(db.prepare(
@@ -57,9 +59,9 @@ r.get('/feedback', (req, res) => {
 });
 
 r.post('/feedback/:id', (req, res) => {
-  const learner = db.prepare('SELECT id, group_id, disabled FROM learners WHERE id=?').get(req.session.learner_id);
+  const learner = db.prepare('SELECT id, group_id, school_id, disabled FROM learners WHERE id=?').get(req.session.learner_id);
   if (!learner || learner.disabled) return res.status(403).json({ error: 'learner_disabled' });
-  const campaign = db.prepare('SELECT * FROM feedback_campaigns WHERE id=?').get(req.params.id);
+  const campaign = db.prepare('SELECT * FROM feedback_campaigns WHERE id=? AND school_id=?').get(req.params.id, learner.school_id);
   if (!campaign) return res.status(404).json({ error: 'not_found' });
   if (campaign.status !== 'open') return res.status(409).json({ error: 'closed', message: '评教已结束' });
   if (campaign.group_id !== learner.group_id) return res.status(403).json({ error: 'forbidden' });

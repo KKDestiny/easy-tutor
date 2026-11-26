@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { db, logEvent, nowIso, uid } from '../db.js';
 import { auth, canAccessLearner, issuePairCode, requireParent } from '../auth.js';
+import { currentSchool } from '../school.js';
 import {
   GRADES, SUBJECTS, applies, editionFor, enabledSubjects, learnerSubjects, textbookVisibleTo,
 } from '../subjects.js';
@@ -41,7 +42,7 @@ function textbooksFor(learner, { onlyEnabled = true } = {}) {
 }
 
 r.get('/', requireParent, (req, res) => {
-  const rows = db.prepare('SELECT * FROM learners ORDER BY created_at').all();
+  const rows = db.prepare('SELECT * FROM learners WHERE school_id=? ORDER BY created_at').all(currentSchool().id);
   res.json(rows.map((l) => parse(l, true)));
 });
 
@@ -49,15 +50,15 @@ r.post('/', requireParent, (req, res) => {
   const { name, grade, dailyLimit = 30 } = req.body || {};
   if (!name || !grade) return res.status(400).json({ error: 'name_and_grade_required' });
   const groupId = String(req.body?.groupId || '').trim();
-  if (groupId && !db.prepare('SELECT 1 FROM learner_groups WHERE id=?').get(groupId)) {
+  if (groupId && !db.prepare('SELECT 1 FROM learner_groups WHERE id=? AND school_id=?').get(groupId, currentSchool().id)) {
     return res.status(400).json({ error: 'bad_group', message: '班级不存在' });
   }
   const term = req.body?.term === '下' || req.body?.term === '下学期' ? '下' : '上';
   const edition = String(req.body?.edition || '人教版').trim().slice(0, 20) || '人教版';
   const id = 'l' + uid().slice(0, 8);
   db.prepare(
-    `INSERT INTO learners(id,group_id,name,initial,grade,term,edition,daily_limit,used_minutes,hours,flags,subjects,created_at)
-     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    `INSERT INTO learners(id,group_id,name,initial,grade,term,edition,daily_limit,used_minutes,hours,flags,subjects,school_id,created_at)
+     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
   ).run(
     id, groupId, String(name), String(name).slice(0, 1), String(grade), term, edition,
     Number(dailyLimit) || 30, 0, JSON.stringify(['16:30', '21:00']),
@@ -66,6 +67,7 @@ r.post('/', requireParent, (req, res) => {
       { key: '语文', label: '语文', icon: '', on: true },
       { key: '数学', label: '数学', icon: '', on: true },
     ]),
+    currentSchool().id,
     nowIso(),
   );
   logEvent({ learnerId: id, actor: 'parent', type: 'learner.create', payload: { name, grade, term, edition, groupId } });
@@ -100,13 +102,15 @@ r.post('/:id/heartbeat', (req, res) => {
 
 r.patch('/:id', requireParent, (req, res) => {
   const cur = db.prepare('SELECT * FROM learners WHERE id = ?').get(req.params.id);
-  if (!cur) return res.status(404).json({ error: 'not_found' });
+  if (!cur || (cur.school_id || 'school_default') !== currentSchool().id) {
+    return res.status(404).json({ error: 'not_found' });
+  }
   const { dailyLimit, hours, flags, subjects, term, edition, grade, disabled, avatar, aiProfile, groupId } = req.body || {};
   if (term && !['上', '下'].includes(term)) return res.status(400).json({ error: 'bad_term' });
   if (grade && !GRADES.some((g) => g.key === grade)) return res.status(400).json({ error: 'bad_grade' });
   const nextDisabled = disabled == null ? cur.disabled : (disabled ? 1 : 0);
   const nextGroupId = groupId == null ? (cur.group_id || '') : String(groupId).trim();
-  if (nextGroupId && !db.prepare('SELECT 1 FROM learner_groups WHERE id=?').get(nextGroupId)) {
+  if (nextGroupId && !db.prepare('SELECT 1 FROM learner_groups WHERE id=? AND school_id=?').get(nextGroupId, currentSchool().id)) {
     return res.status(400).json({ error: 'bad_group', message: '班级不存在' });
   }
   let nextAvatar = cur.avatar || '';
@@ -154,7 +158,9 @@ r.patch('/:id', requireParent, (req, res) => {
 
 r.delete('/:id', requireParent, (req, res) => {
   const learner = db.prepare('SELECT * FROM learners WHERE id = ?').get(req.params.id);
-  if (!learner) return res.status(404).json({ error: 'not_found' });
+  if (!learner || (learner.school_id || 'school_default') !== currentSchool().id) {
+    return res.status(404).json({ error: 'not_found' });
+  }
   const count = db.prepare('SELECT COUNT(*) AS c FROM learners').get().c;
   if (Number(count) <= 1) {
     return res.status(409).json({ error: 'last_learner', message: '至少保留一个学习者，可以先禁用账号' });
@@ -315,8 +321,10 @@ r.post('/:id/specials/:moduleId/complete', (req, res) => {
 });
 
 r.post('/:id/pair-code', requireParent, (req, res) => {
-  const learner = db.prepare('SELECT id, disabled FROM learners WHERE id = ?').get(req.params.id);
-  if (!learner) return res.status(404).json({ error: 'not_found' });
+  const learner = db.prepare('SELECT id, disabled, school_id FROM learners WHERE id = ?').get(req.params.id);
+  if (!learner || (learner.school_id || 'school_default') !== currentSchool().id) {
+    return res.status(404).json({ error: 'not_found' });
+  }
   if (learner.disabled) {
     return res.status(409).json({ error: 'learner_disabled', message: '学习者已禁用，请先在用户管理中启用' });
   }

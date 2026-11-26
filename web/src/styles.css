@@ -1768,6 +1768,32 @@ html[data-theme='dark'] .toast div { background: var(--card-2); color: var(--ink
   .staff-assign-form .btn { grid-column: 1 / -1; }
 }
 
+/* 员工授权学校 */
+.check-list { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 6px; }
+.check-chip {
+  border: 1px solid var(--rule); border-radius: 999px; background: var(--card);
+  color: var(--ink2); padding: 6px 11px; font: inherit; font-size: .72rem; cursor: pointer;
+}
+.check-chip:hover { border-color: var(--pen); color: var(--pen-deep); }
+.check-chip.on { border-color: var(--pen); background: var(--pen-tint); color: var(--pen-deep); font-weight: 700; }
+
+/* 多学校切换 */
+.school-list { display: flex; flex-direction: column; gap: 8px; }
+.school-row {
+  display: flex; align-items: center; gap: 10px; padding: 10px 12px;
+  border: 1px solid var(--rule); border-radius: var(--radius-sm); background: var(--paper);
+}
+.school-row.on { border-color: var(--pen); background: var(--pen-tint); }
+.school-row .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.school-row b { font-size: .82rem; }
+.school-row small { color: var(--ink2); font-size: .68rem; line-height: 1.5; }
+.school-row .pill { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+@media (max-width: 520px) {
+  .school-row { align-items: flex-start; flex-wrap: wrap; }
+  .school-row .grow { flex-basis: calc(100% - 44px); }
+  .school-row .btn, .school-row .pill { margin-left: 36px; }
+}
+
 /* 家长查看页 */
 .guardian-wrap { max-width: 980px; }
 .guardian-hero { margin: 6px 0 14px; flex-wrap: wrap; align-items: flex-start; }

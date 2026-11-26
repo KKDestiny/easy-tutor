@@ -4,6 +4,7 @@ import {
   auth, checkParentPassword, checkStaffLogin, consumePairCode, createSession, requireParent,
 } from '../auth.js';
 import { needsSetup } from '../setup.js';
+import { currentSchool } from '../school.js';
 
 const r = Router();
 
@@ -61,7 +62,9 @@ r.post('/parent', (req, res) => {
 
 r.post('/switch', auth, requireParent, (req, res) => {
   const learner = db.prepare('SELECT * FROM learners WHERE id = ?').get(String(req.body?.learnerId || ''));
-  if (!learner) return res.status(404).json({ error: 'learner_not_found' });
+  if (!learner || (learner.school_id || 'school_default') !== currentSchool().id) {
+    return res.status(404).json({ error: 'learner_not_found' });
+  }
   if (learner.disabled) {
     return res.status(409).json({ error: 'learner_disabled', message: '学习者已禁用，请先在用户管理中启用' });
   }

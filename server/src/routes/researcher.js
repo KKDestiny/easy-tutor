@@ -1,12 +1,17 @@
 import { Router } from 'express';
 import { db } from '../db.js';
 import { auth, requireResearcher } from '../auth.js';
+import { schoolById, staffSchoolIds } from '../school.js';
 
 const r = Router();
 r.use(auth, requireResearcher);
 
 r.get('/overview', (req, res) => {
-  const schools = db.prepare('SELECT * FROM schools ORDER BY created_at').all().map((school) => {
+  const allowed = staffSchoolIds(req.staff);
+  const rows = allowed.length
+    ? db.prepare(`SELECT * FROM schools WHERE id IN (${allowed.map(() => '?').join(',')}) ORDER BY created_at`).all(...allowed)
+    : [];
+  const schools = rows.map((school) => {
     const studentCount = Number(db.prepare('SELECT COUNT(*) AS c FROM learners WHERE school_id=?').get(school.id)?.c) || 0;
     const teacherCount = Number(db.prepare("SELECT COUNT(*) AS c FROM staff_users WHERE school_id=? AND role='teacher' AND disabled=0").get(school.id)?.c) || 0;
     const classCount = Number(db.prepare('SELECT COUNT(*) AS c FROM learner_groups WHERE school_id=?').get(school.id)?.c) || 0;
@@ -39,8 +44,9 @@ r.get('/overview', (req, res) => {
 });
 
 r.get('/schools/:id', (req, res) => {
-  const school = db.prepare('SELECT * FROM schools WHERE id=?').get(req.params.id);
-  if (!school) return res.status(404).json({ error: 'not_found' });
+  const allowed = staffSchoolIds(req.staff);
+  const school = schoolById(req.params.id);
+  if (!school || !allowed.includes(school.id)) return res.status(404).json({ error: 'not_found' });
   const classes = db.prepare(
     `SELECT g.id, g.name, g.grade,
             (SELECT COUNT(*) FROM learners l WHERE l.group_id=g.id) AS student_count

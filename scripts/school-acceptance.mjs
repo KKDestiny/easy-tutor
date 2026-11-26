@@ -219,6 +219,130 @@ const studentForbidden = await request('/teacher/overview', { token: studentToke
 ok(teacherForbidden.status === 403, '教师不能访问学校管理接口');
 ok(studentForbidden.status === 403, '学生不能访问教师工作台接口');
 
+/* ---------- 多学校隔离与授权 ---------- */
+const schoolAId = school.school.id;
+const schoolATermId = school.currentTerm.id;
+const schoolB = (await request('/school', {
+  method: 'POST', token: adminToken,
+  body: { name: `验收分校${SUFFIX}`, code: `B_${SUFFIX}`, termName: '2026-2027 学年第一学期' },
+  expect: 201,
+})).data;
+const schoolBId = schoolB.school.id;
+const schoolBTermId = schoolB.currentTerm.id;
+ok(schoolBId !== schoolAId && schoolBTermId !== schoolATermId, '创建第二所学校并生成独立学期');
+
+const learnerB = (await request('/learners', {
+  method: 'POST', token: adminToken,
+  body: { name: '验收学生丙', grade: '五年级', term: '上', edition: '人教版' },
+  expect: 201,
+})).data;
+const groupB = (await request('/learner-groups', {
+  method: 'POST', token: adminToken,
+  body: { name: `验收分校班级${SUFFIX}`, grade: '五年级' },
+  expect: 201,
+})).data;
+await request(`/learners/${learnerB.id}`, { method: 'PATCH', token: adminToken, body: { groupId: groupB.id } });
+const learnersB = (await request('/learners', { token: adminToken })).data;
+ok(learnersB.length === 1 && learnersB[0].id === learnerB.id, '分校用户列表只含本校学生');
+const groupsB = (await request('/learner-groups', { token: adminToken })).data;
+ok(groupsB.groups.length === 1 && groupsB.groups[0].id === groupB.id, '分校班级列表只含本校班级');
+
+const teacherBUsername = `teacher_b_${SUFFIX}`;
+const teacherB = (await request('/school/staff', {
+  method: 'POST', token: adminToken,
+  body: { username: teacherBUsername, name: '分校验收教师', password: 'teacher123', role: 'teacher' },
+  expect: 201,
+})).data;
+await request('/school/assignments', {
+  method: 'POST', token: adminToken,
+  body: { teacherId: teacherB.id, groupId: groupB.id, role: 'homeroom', termId: schoolBTermId },
+  expect: 201,
+});
+await request('/school/assignments', {
+  method: 'POST', token: adminToken,
+  body: { teacherId: teacherB.id, groupId: groupB.id, role: 'subject', subject: '数学', termId: schoolBTermId },
+  expect: 201,
+});
+const teacherBLogin = (await request('/auth/staff', {
+  method: 'POST', body: { username: teacherBUsername, password: 'teacher123' },
+})).data;
+const teacherBToken = teacherBLogin.token;
+const overviewB = (await request('/teacher/overview', { token: teacherBToken })).data;
+ok(overviewB.school?.id === schoolBId && overviewB.term?.id === schoolBTermId, '分校教师绑定本校与本校学期');
+ok(overviewB.classes?.length === 1 && overviewB.classes[0].id === groupB.id, '分校教师只看到本校班级');
+
+const commentB = (await request('/teacher/comments', {
+  method: 'POST', token: teacherBToken,
+  body: { learnerId: learnerB.id, type: 'homeroom', content: '分校学生的学期评语。' },
+  expect: 201,
+})).data;
+await request(`/teacher/comments/${commentB.id}/submit`, { method: 'POST', token: teacherBToken, body: {} });
+const campaignB = (await request('/teacher/feedback', {
+  method: 'POST', token: teacherBToken,
+  body: { groupId: groupB.id, subject: '数学', title: `分校评教${SUFFIX}`, minResponses: 2 },
+  expect: 201,
+})).data;
+const projectB = (await request('/teacher/research/projects', {
+  method: 'POST', token: teacherBToken,
+  body: { title: `分校教研${SUFFIX}`, subject: '数学', description: '分校独立教研项目。' },
+  expect: 201,
+})).data;
+
+const commentsB = (await request('/admin/comments?status=submitted', { token: adminToken })).data;
+ok(commentsB.comments.some((c) => c.id === commentB.id) && !commentsB.comments.some((c) => c.id === comment.id), '分校评价中心只显示本校评语');
+const feedbackB = (await request('/admin/feedback', { token: adminToken })).data;
+ok(feedbackB.campaigns.some((c) => c.id === campaignB.id) && !feedbackB.campaigns.some((c) => c.id === campaign.id), '分校评教列表按学校隔离');
+const researchB = (await request('/admin/research', { token: adminToken })).data;
+ok(researchB.projects.some((p) => p.id === projectB.id) && !researchB.projects.some((p) => p.id === project.id), '分校教研项目按学校隔离');
+
+const researcherBUsername = `researcher_b_${SUFFIX}`;
+const researcherB = (await request('/school/staff', {
+  method: 'POST', token: adminToken,
+  body: { username: researcherBUsername, name: '分校教研员', password: 'research123', role: 'researcher', schoolIds: [schoolBId] },
+  expect: 201,
+})).data;
+const researcherBLogin = (await request('/auth/staff', {
+  method: 'POST', body: { username: researcherBUsername, password: 'research123' },
+})).data;
+const researcherBOverview = (await request('/researcher/overview', { token: researcherBLogin.token })).data;
+ok(researcherBOverview.schools?.length === 1 && researcherBOverview.schools[0].id === schoolBId, '分校教研员只看到授权学校');
+const researcherBDetailA = await request(`/researcher/schools/${schoolAId}`, { token: researcherBLogin.token, expect: null });
+ok(researcherBDetailA.status === 404, '教研员不能查看未授权学校详情');
+
+const teacherAForbiddenB = await request(`/teacher/classes/${groupB.id}/students`, { token: teacherToken, expect: null });
+const teacherBForbiddenA = await request(`/teacher/classes/${group.id}/students`, { token: teacherBToken, expect: null });
+ok(teacherAForbiddenB.status === 403 && teacherBForbiddenA.status === 403, '教师不能跨校访问班级');
+
+const researcherAOverview = (await request('/researcher/overview', { token: researcherLogin.token })).data;
+ok(researcherAOverview.schools?.length === 1 && researcherAOverview.schools[0].id === schoolAId, '已有教研员未被自动授权新学校');
+const researcherADetailB = await request(`/researcher/schools/${schoolBId}`, { token: researcherLogin.token, expect: null });
+ok(researcherADetailB.status === 404, '已有教研员不能查看新学校详情');
+
+await request('/school/switch', { method: 'POST', token: adminToken, body: { schoolId: schoolAId } });
+const learnersA = (await request('/learners', { token: adminToken })).data;
+ok(learnersA.every((l) => l.id !== learnerB.id) && learnersA.length >= 2, '切回本校后用户列表不含分校学生');
+const groupsA = (await request('/learner-groups', { token: adminToken })).data;
+ok(groupsA.groups.every((g) => g.id !== groupB.id), '切回本校后班级列表不含分校班级');
+const commentsA = (await request('/admin/comments?status=submitted', { token: adminToken })).data;
+ok(commentsA.comments.every((c) => c.id !== commentB.id), '切回本校后评语列表不含分校评语');
+const feedbackA = (await request('/admin/feedback', { token: adminToken })).data;
+ok(feedbackA.campaigns.every((c) => c.id !== campaignB.id), '切回本校后评教列表不含分校活动');
+const researchA = (await request('/admin/research', { token: adminToken })).data;
+ok(researchA.projects.every((p) => p.id !== projectB.id), '切回本校后教研列表不含分校项目');
+const crossReview = await request(`/admin/comments/${commentB.id}`, {
+  method: 'PATCH', token: adminToken, body: { status: 'approved' }, expect: null,
+});
+ok(crossReview.status === 404, '管理员不能跨校审核评语');
+
+const grantOut = (await request(`/school/staff/${researcher.id}`, {
+  method: 'PATCH', token: adminToken, body: { schoolIds: [schoolAId, schoolBId] },
+})).data;
+ok(grantOut.schoolIds?.includes(schoolBId), '管理员可追加教研员授权学校');
+const researcherAGranted = (await request('/researcher/overview', { token: researcherLogin.token })).data;
+ok(researcherAGranted.schools?.length === 2, '追加授权后教研员看到两所学校');
+const researcherBGranted = (await request('/researcher/overview', { token: researcherBLogin.token })).data;
+ok(researcherBGranted.schools?.length === 1 && researcherBGranted.schools[0].id === schoolBId, '分校教研员仍只看到授权学校');
+
 const aiUsage = (await request('/parent/usage/overview', { token: adminToken })).data;
 ok(Boolean(aiUsage.total), '原有 AI 用量接口仍可用');
 

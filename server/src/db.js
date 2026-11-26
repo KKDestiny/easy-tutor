@@ -306,6 +306,15 @@ CREATE TABLE IF NOT EXISTS terms (
   is_current INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL
 );
+CREATE INDEX IF NOT EXISTS idx_terms_school ON terms(school_id, is_current);
+
+-- 教研员/督导的学校授权。教师只看自己的学校，不依赖这张表。
+CREATE TABLE IF NOT EXISTS staff_school_access (
+  staff_id   TEXT NOT NULL,
+  school_id  TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY(staff_id, school_id)
+);
 
 CREATE TABLE IF NOT EXISTS staff_users (
   id            TEXT PRIMARY KEY,
@@ -504,6 +513,11 @@ db.prepare(
 );
 db.prepare("UPDATE learners SET school_id='school_default' WHERE school_id=''").run();
 db.prepare("UPDATE learner_groups SET school_id='school_default' WHERE school_id=''").run();
+// 旧库已有的教研员/督导默认授权到自己的学校，之后可在教师页追加其他学校。
+db.prepare(
+  `INSERT OR IGNORE INTO staff_school_access(staff_id,school_id,created_at)
+   SELECT id, school_id, created_at FROM staff_users WHERE role IN ('researcher','auditor')`,
+).run();
 
 // 旧版把 AI 应用消耗记在 system 下，归入 app 作用域后按应用单独统计
 db.prepare("UPDATE ai_usage_events SET scope='app' WHERE feature='app' AND scope='system'").run();

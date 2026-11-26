@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { db, logEvent, nowIso, uid } from '../db.js';
 import { auth, requireParent } from '../auth.js';
+import { currentSchool } from '../school.js';
 import { GRADES } from '../subjects.js';
 
 const r = Router();
@@ -18,8 +19,8 @@ function normalized(body = {}, existing = {}) {
 
 function duplicate(name, grade, excludeId = '') {
   return db.prepare(
-    'SELECT id FROM learner_groups WHERE name=? AND grade=? AND id<>?',
-  ).get(name, grade, excludeId);
+    'SELECT id FROM learner_groups WHERE name=? AND grade=? AND school_id=? AND id<>?',
+  ).get(name, grade, currentSchool().id, excludeId);
 }
 
 r.get('/', (req, res) => {
@@ -27,8 +28,9 @@ r.get('/', (req, res) => {
     `SELECT g.*,
             (SELECT COUNT(*) FROM learners l WHERE l.group_id=g.id) AS learner_count
        FROM learner_groups g
+      WHERE g.school_id=?
       ORDER BY g.sort, g.created_at`,
-  ).all().map((g) => ({
+  ).all(currentSchool().id).map((g) => ({
     id: g.id,
     name: g.name,
     grade: g.grade || '',
@@ -46,10 +48,11 @@ r.post('/', (req, res, next) => {
       return res.status(409).json({ error: 'duplicate_group', message: '同年级下已有同名班级' });
     }
     const id = uid('lg_');
-    const sort = Number(db.prepare('SELECT COALESCE(MAX(sort),0) AS s FROM learner_groups').get().s || 0) + 1;
-    db.prepare('INSERT INTO learner_groups(id,name,grade,sort,created_at) VALUES(?,?,?,?,?)')
-      .run(id, data.name, data.grade, sort, nowIso());
-    logEvent({ actor: 'parent', type: 'learner_group.create', payload: { groupId: id, name: data.name, grade: data.grade } });
+    const school = currentSchool();
+    const sort = Number(db.prepare('SELECT COALESCE(MAX(sort),0) AS s FROM learner_groups WHERE school_id=?').get(school.id).s || 0) + 1;
+    db.prepare('INSERT INTO learner_groups(id,name,grade,sort,school_id,created_at) VALUES(?,?,?,?,?,?)')
+      .run(id, data.name, data.grade, sort, school.id, nowIso());
+    logEvent({ actor: 'parent', type: 'learner_group.create', payload: { groupId: id, name: data.name, grade: data.grade, schoolId: school.id } });
     res.status(201).json({ id, name: data.name, grade: data.grade, sort, learnerCount: 0 });
   } catch (e) { next(e); }
 });
@@ -57,7 +60,9 @@ r.post('/', (req, res, next) => {
 r.patch('/:id', (req, res, next) => {
   try {
     const cur = db.prepare('SELECT * FROM learner_groups WHERE id=?').get(req.params.id);
-    if (!cur) return res.status(404).json({ error: 'not_found', message: '班级不存在' });
+    if (!cur || (cur.school_id || 'school_default') !== currentSchool().id) {
+      return res.status(404).json({ error: 'not_found', message: '班级不存在' });
+    }
     const data = normalized(req.body || {}, cur);
     if (duplicate(data.name, data.grade, cur.id)) {
       return res.status(409).json({ error: 'duplicate_group', message: '同年级下已有同名班级' });
@@ -77,7 +82,9 @@ r.patch('/:id', (req, res, next) => {
 
 r.delete('/:id', (req, res) => {
   const cur = db.prepare('SELECT * FROM learner_groups WHERE id=?').get(req.params.id);
-  if (!cur) return res.status(404).json({ error: 'not_found', message: '班级不存在' });
+  if (!cur || (cur.school_id || 'school_default') !== currentSchool().id) {
+    return res.status(404).json({ error: 'not_found', message: '班级不存在' });
+  }
   const count = Number(db.prepare('SELECT COUNT(*) AS c FROM learners WHERE group_id=?').get(cur.id)?.c || 0);
   db.exec('BEGIN');
   try {

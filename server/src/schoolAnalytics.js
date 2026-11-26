@@ -68,9 +68,9 @@ export function flagsFor(metrics) {
   return flags;
 }
 
-export function classStudents(groupId) {
+export function classStudents(groupId, term = currentTerm()) {
   return db.prepare('SELECT * FROM learners WHERE group_id=? ORDER BY name').all(groupId).map((l) => {
-    const metrics = metricsForLearner(l.id);
+    const metrics = metricsForLearner(l.id, term);
     return {
       id: l.id,
       name: l.name,
@@ -85,8 +85,8 @@ export function classStudents(groupId) {
   });
 }
 
-export function classAnalytics(groupId) {
-  const students = classStudents(groupId);
+export function classAnalytics(groupId, term = currentTerm()) {
+  const students = classStudents(groupId, term);
   const totals = students.reduce((acc, s) => ({
     lessonsDone: acc.lessonsDone + s.lessonsDone,
     practiceTotal: acc.practiceTotal + s.practiceTotal,

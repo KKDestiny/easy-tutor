@@ -234,7 +234,7 @@ export default function Parent() {
           {section === 'usage' && <Usage />}
           {section === 'settings' && <ModelSettings />}
           {section === 'audit' && <Audit />}
-          {section === 'school' && <SchoolSettings />}
+          {section === 'school' && <SchoolSettings onSchoolChanged={loadLearners} />}
           {section === 'system' && <SystemSettings />}
         </main>
       </div>

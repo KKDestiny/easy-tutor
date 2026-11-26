@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { db, getSetting, nowIso, uid } from './db.js';
 import { verifyPassword } from './passwords.js';
+import { currentSchool } from './school.js';
 
 const TTL_MS = 24 * 3600 * 1000;
 
@@ -114,9 +115,12 @@ export function requireResearcher(req, res, next) {
   next();
 }
 
-/** 学习者本人或家长都可以读；家长可以读任何孩子。 */
+/** 学习者本人或当前学校的管理员可以读；管理员不能跨学校读取孩子。 */
 export function canAccessLearner(req, learnerId) {
-  if (req.session?.role === 'parent') return true;
+  if (req.session?.role === 'parent') {
+    const learner = db.prepare('SELECT school_id FROM learners WHERE id=?').get(String(learnerId || ''));
+    return Boolean(learner && (learner.school_id || 'school_default') === currentSchool().id);
+  }
   return req.session?.role === 'learner' && req.session.learner_id === learnerId;
 }
 

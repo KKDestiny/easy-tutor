@@ -1,14 +1,69 @@
 import { db, getSetting, setSetting } from './db.js';
 
-export function currentSchool() {
-  return db.prepare('SELECT * FROM schools ORDER BY created_at LIMIT 1').get()
-    || { id: 'school_default', name: '本校' };
+const CURRENT_SCHOOL_KEY = 'current_school_id';
+
+export function schoolById(id) {
+  return db.prepare('SELECT * FROM schools WHERE id=?').get(String(id || '')) || null;
 }
 
-export function currentTerm() {
-  return db.prepare('SELECT * FROM terms WHERE is_current=1 ORDER BY created_at DESC LIMIT 1').get()
-    || db.prepare('SELECT * FROM terms ORDER BY created_at DESC LIMIT 1').get()
-    || { id: 'term_current', name: '当前学期', school_id: 'school_default', start_date: '', end_date: '' };
+/**
+ * 管理员当前正在维护的学校。教师、学生、家长查看不走这个设置：
+ * 他们始终从自己的 staff_users.school_id / learners.school_id 取学校。
+ */
+export function currentSchool() {
+  const saved = schoolById(getSetting(CURRENT_SCHOOL_KEY, ''));
+  if (saved) return saved;
+  return db.prepare('SELECT * FROM schools ORDER BY created_at LIMIT 1').get()
+    || { id: 'school_default', name: '本校', code: '' };
+}
+
+export function setCurrentSchool(schoolId) {
+  const school = schoolById(schoolId);
+  if (!school) return null;
+  setSetting(CURRENT_SCHOOL_KEY, school.id);
+  return school;
+}
+
+/** 每个学校有自己的当前学期，避免切换学校后教师与学生落到别的学期。 */
+export function currentTerm(schoolId = currentSchool().id) {
+  const id = String(schoolId || currentSchool().id);
+  return db.prepare('SELECT * FROM terms WHERE school_id=? AND is_current=1 ORDER BY created_at DESC LIMIT 1').get(id)
+    || db.prepare('SELECT * FROM terms WHERE school_id=? ORDER BY created_at DESC LIMIT 1').get(id)
+    || { id: 'term_current', name: '当前学期', school_id: id, start_date: '', end_date: '' };
+}
+
+export function schoolOfStaff(staff) {
+  return schoolById(staff?.school_id) || currentSchool();
+}
+
+export function schoolOfLearner(learner) {
+  return schoolById(learner?.school_id) || currentSchool();
+}
+
+/** 教研员/督导被授权的学校；未配置时退回账号所属学校。 */
+export function staffSchoolIds(staff) {
+  if (!staff?.id) return [];
+  const rows = db.prepare('SELECT school_id FROM staff_school_access WHERE staff_id=? ORDER BY created_at').all(staff.id);
+  if (rows.length) return rows.map((x) => x.school_id);
+  return staff.school_id ? [staff.school_id] : [];
+}
+
+export function setStaffSchoolAccess(staffId, schoolIds = []) {
+  const ids = Array.from(new Set((Array.isArray(schoolIds) ? schoolIds : [])
+    .map((id) => String(id || '').trim())
+    .filter((id) => Boolean(schoolById(id)))));
+  db.exec('BEGIN');
+  try {
+    db.prepare('DELETE FROM staff_school_access WHERE staff_id=?').run(staffId);
+    const insert = db.prepare('INSERT OR IGNORE INTO staff_school_access(staff_id,school_id,created_at) VALUES(?,?,?)');
+    const now = new Date().toISOString();
+    for (const id of ids) insert.run(staffId, id, now);
+    db.exec('COMMIT');
+  } catch (e) {
+    try { db.exec('ROLLBACK'); } catch { /* ignore */ }
+    throw e;
+  }
+  return ids;
 }
 
 export function publicStaff(row) {
@@ -21,6 +76,7 @@ export function publicStaff(row) {
     role: row.role,
     disabled: Boolean(row.disabled),
     createdAt: row.created_at,
+    ...(['researcher', 'auditor'].includes(row.role) ? { schoolIds: staffSchoolIds(row) } : {}),
   };
 }
 
@@ -29,7 +85,7 @@ export function teacherAssignments(teacherId, termId = currentTerm().id) {
     `SELECT ta.*, g.name AS group_name, g.grade AS group_grade
        FROM teacher_assignments ta
        JOIN learner_groups g ON g.id = ta.group_id
-      WHERE ta.teacher_id = ? AND ta.term_id = ?
+      WHERE ta.teacher_id = ? AND ta.term_id = ? AND ta.school_id = g.school_id
       ORDER BY g.name, ta.subject, ta.role`,
   ).all(teacherId, termId);
 }
@@ -57,27 +113,44 @@ export function teacherGroups(teacherId, termId = currentTerm().id) {
 
 export function teacherCanAccessGroup(teacherId, groupId, termId = currentTerm().id) {
   return Boolean(db.prepare(
-    'SELECT 1 FROM teacher_assignments WHERE teacher_id=? AND group_id=? AND term_id=? LIMIT 1',
+    `SELECT 1 FROM teacher_assignments ta
+       JOIN learner_groups g ON g.id=ta.group_id
+      WHERE ta.teacher_id=? AND ta.group_id=? AND ta.term_id=? AND ta.school_id=g.school_id LIMIT 1`,
   ).get(teacherId, groupId, termId));
 }
 
 export function teacherCanAccessLearner(teacherId, learnerId, termId = currentTerm().id) {
-  const learner = db.prepare('SELECT group_id FROM learners WHERE id=?').get(learnerId);
+  const learner = db.prepare('SELECT group_id, school_id FROM learners WHERE id=?').get(learnerId);
   if (!learner?.group_id) return false;
-  return teacherCanAccessGroup(teacherId, learner.group_id, termId);
+  return teacherAssignedInSchool(teacherId, learner.group_id, termId, learner.school_id);
+}
+
+function teacherAssignedInSchool(teacherId, groupId, termId, schoolId) {
+  return Boolean(db.prepare(
+    `SELECT 1 FROM teacher_assignments ta
+       JOIN learner_groups g ON g.id=ta.group_id
+      WHERE ta.teacher_id=? AND ta.group_id=? AND ta.term_id=?
+        AND ta.school_id=g.school_id AND g.school_id=? LIMIT 1`,
+  ).get(teacherId, groupId, termId, schoolId));
 }
 
 export function teacherCanWriteComment(teacherId, learner, type, subject, termId = currentTerm().id) {
   if (!teacherId || !learner?.group_id) return false;
   if (type === 'homeroom' || type === 'comprehensive') {
     return Boolean(db.prepare(
-      "SELECT 1 FROM teacher_assignments WHERE teacher_id=? AND group_id=? AND term_id=? AND role='homeroom' LIMIT 1",
-    ).get(teacherId, learner.group_id, termId));
+      `SELECT 1 FROM teacher_assignments ta
+         JOIN learner_groups g ON g.id=ta.group_id
+        WHERE ta.teacher_id=? AND ta.group_id=? AND ta.term_id=? AND ta.role='homeroom'
+          AND ta.school_id=g.school_id AND g.school_id=? LIMIT 1`,
+    ).get(teacherId, learner.group_id, termId, learner.school_id));
   }
   if (type === 'subject') {
     return Boolean(db.prepare(
-      "SELECT 1 FROM teacher_assignments WHERE teacher_id=? AND group_id=? AND term_id=? AND role='subject' AND subject=? LIMIT 1",
-    ).get(teacherId, learner.group_id, termId, String(subject || '')));
+      `SELECT 1 FROM teacher_assignments ta
+         JOIN learner_groups g ON g.id=ta.group_id
+        WHERE ta.teacher_id=? AND ta.group_id=? AND ta.term_id=? AND ta.role='subject' AND ta.subject=?
+          AND ta.school_id=g.school_id AND g.school_id=? LIMIT 1`,
+    ).get(teacherId, learner.group_id, termId, String(subject || ''), learner.school_id));
   }
   return false;
 }

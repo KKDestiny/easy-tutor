@@ -21,9 +21,10 @@ function commentRow(row) {
 }
 
 r.get('/comments', (req, res) => {
-  const t = currentTerm();
-  const clauses = ['c.term_id=?'];
-  const params = [t.id];
+  const school = currentSchool();
+  const t = currentTerm(school.id);
+  const clauses = ['c.term_id=?', 'c.school_id=?'];
+  const params = [t.id, school.id];
   if (req.query.status) { clauses.push('c.status=?'); params.push(String(req.query.status)); }
   const rows = db.prepare(
     `SELECT c.*, l.name AS learner_name, g.name AS group_name, s.name AS author_name
@@ -36,15 +37,15 @@ r.get('/comments', (req, res) => {
   res.json({
     term: { id: t.id, name: t.name },
     counts: Object.fromEntries(db.prepare(
-      'SELECT status, COUNT(*) AS c FROM semester_comments WHERE term_id=? GROUP BY status',
-    ).all(t.id).map((x) => [x.status, Number(x.c)])),
+      'SELECT status, COUNT(*) AS c FROM semester_comments WHERE term_id=? AND school_id=? GROUP BY status',
+    ).all(t.id, school.id).map((x) => [x.status, Number(x.c)])),
     comments: rows.map(commentRow),
   });
 });
 
 r.patch('/comments/:id', (req, res) => {
   const row = db.prepare('SELECT * FROM semester_comments WHERE id=?').get(req.params.id);
-  if (!row) return res.status(404).json({ error: 'not_found' });
+  if (!row || row.school_id !== currentSchool().id) return res.status(404).json({ error: 'not_found' });
   const status = String(req.body?.status || '');
   if (!['approved', 'published', 'returned'].includes(status)) {
     return res.status(400).json({ error: 'bad_status', message: '不支持的审核状态' });
@@ -79,15 +80,16 @@ function feedbackAdminRow(row) {
 }
 
 r.get('/feedback', (req, res) => {
-  const t = currentTerm();
+  const school = currentSchool();
+  const t = currentTerm(school.id);
   const rows = db.prepare(
     `SELECT c.*, s.name AS teacher_name, g.name AS group_name,
             (SELECT COUNT(*) FROM feedback_responses r WHERE r.campaign_id=c.id) AS response_count
        FROM feedback_campaigns c
        LEFT JOIN staff_users s ON s.id=c.teacher_id
        LEFT JOIN learner_groups g ON g.id=c.group_id
-      WHERE c.term_id=? ORDER BY c.created_at DESC`,
-  ).all(t.id);
+      WHERE c.term_id=? AND c.school_id=? ORDER BY c.created_at DESC`,
+  ).all(t.id, school.id);
   res.json({ term: { id: t.id, name: t.name }, campaigns: rows.map(feedbackAdminRow) });
 });
 
@@ -100,7 +102,7 @@ r.get('/feedback/:id/results', (req, res) => {
        LEFT JOIN learner_groups g ON g.id=c.group_id
       WHERE c.id=?`,
   ).get(req.params.id);
-  if (!row) return res.status(404).json({ error: 'not_found' });
+  if (!row || row.school_id !== currentSchool().id) return res.status(404).json({ error: 'not_found' });
   const campaign = feedbackAdminRow(row);
   const responses = db.prepare('SELECT * FROM feedback_responses WHERE campaign_id=?').all(row.id);
   if (responses.length < campaign.minResponses) {

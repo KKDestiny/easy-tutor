@@ -207,6 +207,8 @@ export const api = {
   usageEntity: (q = {}) => request(`/parent/usage/entity?${new URLSearchParams(q)}`),
   audit: () => request('/parent/audit?limit=50'),
   school: () => request('/school'),
+  createSchool: (body) => request('/school', { method: 'POST', body }),
+  switchSchool: (schoolId) => request('/school/switch', { method: 'POST', body: { schoolId } }),
   updateSchool: (body) => request('/school', { method: 'PATCH', body }),
   schoolTerms: () => request('/school/terms'),
   createSchoolTerm: (body) => request('/school/terms', { method: 'POST', body }),
