@@ -135,13 +135,14 @@ r.get('/feedback/:id/results', (req, res) => {
 r.get('/research', (req, res) => {
   const projects = db.prepare(
     `SELECT p.*, s.name AS lead_name,
-            (SELECT COUNT(*) FROM research_activities a WHERE a.project_id=p.id) AS activity_count
+            (SELECT COUNT(*) FROM research_activities a WHERE a.project_id=p.id) AS activity_count,
+            (SELECT COUNT(*) FROM research_resources r WHERE r.project_id=p.id) AS resource_count
        FROM research_projects p LEFT JOIN staff_users s ON s.id=p.lead_id
       WHERE p.school_id=? ORDER BY p.created_at DESC`,
   ).all(currentSchool().id).map((p) => ({
     id: p.id, title: p.title, subject: p.subject || '', leadName: p.lead_name || '',
     status: p.status, description: p.description || '', activityCount: Number(p.activity_count) || 0,
-    createdAt: p.created_at,
+    resourceCount: Number(p.resource_count) || 0, createdAt: p.created_at,
   }));
   res.json({ projects });
 });

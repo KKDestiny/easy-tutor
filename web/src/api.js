@@ -239,6 +239,9 @@ export const api = {
   teacherResearchProject: (id) => request(`/teacher/research/projects/${id}`),
   teacherCreateResearchActivity: (id, body) => request(`/teacher/research/projects/${id}/activities`, { method: 'POST', body }),
   teacherDeleteResearchActivity: (id) => request(`/teacher/research/activities/${id}`, { method: 'DELETE' }),
+  teacherCreateResearchResource: (id, form) => request(`/teacher/research/projects/${id}/resources`, { method: 'POST', form }),
+  teacherResearchResourceFile: (id) => requestBlob(`/teacher/research/resources/${id}/file`),
+  teacherDeleteResearchResource: (id) => request(`/teacher/research/resources/${id}`, { method: 'DELETE' }),
 
   adminComments: (q = {}) => request(`/admin/comments?${new URLSearchParams(q)}`),
   adminReviewComment: (id, status) => request(`/admin/comments/${id}`, { method: 'PATCH', body: { status } }),

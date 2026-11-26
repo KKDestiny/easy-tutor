@@ -35,6 +35,31 @@ async function request(path, { method = 'GET', body, token, expect = 200 } = {})
   return { status: res.status, data };
 }
 
+async function requestForm(path, { method = 'POST', token, form, expect = 200 } = {}) {
+  const res = await fetch(`${BASE}/api${path}`, {
+    method,
+    headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: form,
+  });
+  const text = await res.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch { data = { raw: text }; }
+  if (expect !== null && res.status !== expect) {
+    throw Object.assign(new Error(`${method} ${path} -> ${res.status} ${text.slice(0, 240)}`), {
+      status: res.status, data,
+    });
+  }
+  return { status: res.status, data };
+}
+
+async function requestBinary(path, { token } = {}) {
+  const res = await fetch(`${BASE}/api${path}`, {
+    headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+  });
+  const buffer = Buffer.from(await res.arrayBuffer());
+  return { status: res.status, bytes: buffer.length, type: res.headers.get('content-type') || '' };
+}
+
 async function loginParent() {
   const out = await request('/auth/parent', { method: 'POST', body: { password: ADMIN_PW }, expect: 200 });
   return out.data.token;
@@ -182,14 +207,49 @@ const project = (await request('/teacher/research/projects', {
   body: { title: `验收教研${SUFFIX}`, subject: '数学', description: '从班级错题出发，验证教研闭环。' },
   expect: 201,
 })).data;
+const prepActivity = (await request(`/teacher/research/projects/${project.id}/activities`, {
+  method: 'POST',
+  token: teacherToken,
+  body: { type: 'prep', title: '验收集体备课', scheduledAt: new Date().toISOString(), notes: '共备应用题条件提取的教学顺序。' },
+  expect: 201,
+})).data;
 const activity = (await request(`/teacher/research/projects/${project.id}/activities`, {
   method: 'POST',
   token: teacherToken,
   body: { type: 'observation', title: '验收听评课', scheduledAt: new Date().toISOString(), notes: '观察学生是否先复述题意。' },
   expect: 201,
 })).data;
+const seminarActivity = (await request(`/teacher/research/projects/${project.id}/activities`, {
+  method: 'POST',
+  token: teacherToken,
+  body: { type: 'seminar', title: '验收课后复盘', scheduledAt: new Date().toISOString(), notes: '复盘共备目标是否在课堂落地。' },
+  expect: 201,
+})).data;
+
+const linkForm = new FormData();
+linkForm.append('kind', 'link');
+linkForm.append('title', '共备参考资料');
+linkForm.append('url', 'https://basic.smartedu.cn/');
+linkForm.append('note', '课程标准和教材页面。');
+const linkResource = (await requestForm(`/teacher/research/projects/${project.id}/resources`, {
+  token: teacherToken, form: linkForm, expect: 201,
+})).data;
+const fileForm = new FormData();
+fileForm.append('kind', 'file');
+fileForm.append('title', '验收复盘记录');
+fileForm.append('note', '共备、观课与复盘的会议纪要。');
+fileForm.append('file', new Blob(['验收教研复盘记录\n共备、观课、复盘、沉淀。'], { type: 'text/plain' }), '复盘记录.txt');
+const fileResource = (await requestForm(`/teacher/research/projects/${project.id}/resources`, {
+  token: teacherToken, form: fileForm, expect: 201,
+})).data;
+const detailAfter = (await request(`/teacher/research/projects/${project.id}`, { token: teacherToken })).data;
+const activityTypes = new Set(detailAfter.activities.map((a) => a.type));
+ok(prepActivity.id && activity.id && seminarActivity.id && ['prep', 'observation', 'seminar'].every((t) => activityTypes.has(t)), '完成共备、观课、复盘完整周期');
+ok(detailAfter.resources?.some((r) => r.id === linkResource.id) && detailAfter.resources?.some((r) => r.id === fileResource.id), '教研资源库包含链接与文件');
+const fileDownload = await requestBinary(`/teacher/research/resources/${fileResource.id}/file`, { token: teacherToken });
+ok(fileDownload.status === 200 && fileDownload.bytes > 0, '教研资源文件可下载');
 const research = (await request('/admin/research', { token: adminToken })).data;
-ok(Boolean(activity.id) && research.projects.some((p) => p.id === project.id), '教研项目与活动进入学校视图');
+ok(Boolean(activity.id) && research.projects.some((p) => p.id === project.id && p.resourceCount >= 2), '教研项目与资源进入学校视图');
 
 const guardianCode = (await request(`/learners/${learner.id}/pair-code`, {
   method: 'POST', token: adminToken, body: { kind: 'guardian' },

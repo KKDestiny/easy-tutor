@@ -6,8 +6,8 @@ import {
 } from '../components.jsx';
 import {
   IconArrowRight, IconBookOpen, IconCalendar, IconCheckCircle, IconChevronRight, IconClock,
-  IconDashboard, IconLamp, IconLogout, IconMessages, IconPlus, IconSparkles, IconTarget,
-  IconTeacher, IconTrash, IconUsers,
+  IconDashboard, IconDownload, IconFile, IconLamp, IconLink, IconLogout, IconMessages,
+  IconPlus, IconSparkles, IconTarget, IconTeacher, IconTrash, IconUsers,
 } from '../icons.jsx';
 
 const SECTIONS = [
@@ -713,6 +713,54 @@ function ActivityCreate({ project, onClose, onCreated }) {
   );
 }
 
+const RESOURCE_KINDS = [
+  { value: 'link', label: '外部链接' },
+  { value: 'file', label: '上传文件' },
+  { value: 'note', label: '文字记录' },
+];
+
+function ResourceCreate({ project, onClose, onCreated }) {
+  const toast = useToast();
+  const [kind, setKind] = useState('link');
+  const [title, setTitle] = useState('');
+  const [url, setUrl] = useState('');
+  const [note, setNote] = useState('');
+  const [file, setFile] = useState(null);
+  const [busy, setBusy] = useState(false);
+  async function create() {
+    if (kind === 'link' && !/^https?:\/\//i.test(url.trim())) { toast('请填写 http 或 https 链接'); return; }
+    if (kind === 'file' && !file) { toast('请选择资源文件'); return; }
+    if (kind === 'note' && !note.trim()) { toast('请填写资源说明'); return; }
+    setBusy(true);
+    try {
+      const form = new FormData();
+      form.append('kind', kind);
+      form.append('title', title.trim());
+      form.append('url', url.trim());
+      form.append('note', note.trim());
+      if (file) form.append('file', file);
+      await api.teacherCreateResearchResource(project.id, form);
+      toast('资源已加入教研库'); onCreated(); onClose();
+    } catch (e) { toast(e.message); }
+    finally { setBusy(false); }
+  }
+  return (
+    <Modal title="沉淀教研资源" onClose={onClose}
+      footer={<div className="modal-actions"><button className="btn ghost mini" onClick={onClose}>取消</button><button className="btn pri mini" onClick={create} disabled={busy}>{busy ? '保存中…' : '加入资源库'}</button></div>}>
+      <label className="f"><span>资源类型</span><Select value={kind} onChange={setKind} options={RESOURCE_KINDS} ariaLabel="资源类型" /></label>
+      <label className="f"><span>资源标题</span><input className="i" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="例如：应用题条件提取共备教案" maxLength={120} /></label>
+      {kind === 'link' ? (
+        <label className="f"><span>资源链接</span><input className="i" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://..." maxLength={1000} /></label>
+      ) : null}
+      {kind === 'file' ? (
+        <label className="f"><span>资源文件</span><input className="i" type="file" onChange={(e) => setFile(e.target.files?.[0] || null)} /></label>
+      ) : null}
+      <label className="f"><span>{kind === 'note' ? '资源内容' : '补充说明'}</span><textarea className="i" value={note} onChange={(e) => setNote(e.target.value)} placeholder={kind === 'note' ? '记录共备结论、观课发现或复盘要点' : '选填'} /></label>
+      <p className="hint">文件上限 25MB。资源只对当前学校的教师可见。</p>
+    </Modal>
+  );
+}
+
 function TeacherResearch() {
   const toast = useToast();
   const [projects, setProjects] = useState([]);
@@ -722,6 +770,7 @@ function TeacherResearch() {
   const [error, setError] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
   const [activityOpen, setActivityOpen] = useState(false);
+  const [resourceOpen, setResourceOpen] = useState(false);
 
   const load = useCallback(() => {
     setLoading(true); setError('');
@@ -736,6 +785,17 @@ function TeacherResearch() {
   }, [selectedId]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { loadDetail(); }, [loadDetail]);
+
+  async function downloadResource(r) {
+    try {
+      const { blob, filename } = await api.teacherResearchResourceFile(r.id);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = filename || r.fileName || '教研资源';
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) { toast(e.message); }
+  }
 
   return (
     <>
@@ -752,7 +812,7 @@ function TeacherResearch() {
               {projects.map((p) => (
                 <button key={p.id} type="button" className={`learner-list-item${p.id === selectedId ? ' on' : ''}`} onClick={() => setSelectedId(p.id)}>
                   <span className="teacher-class-icon sm"><IconTarget size={17} /></span>
-                  <span className="learner-list-copy"><b>{p.title}</b><small>{p.subject || '综合'} · {p.activityCount} 个活动</small></span>
+                  <span className="learner-list-copy"><b>{p.title}</b><small>{p.subject || '综合'} · {p.activityCount} 个活动 · {p.resourceCount || 0} 项资源</small></span>
                   <IconChevronRight size={14} />
                 </button>
               ))}
@@ -792,6 +852,31 @@ function TeacherResearch() {
                     {!detail.activities.length ? <p className="muted">还没有教研活动，从一次集体备课或听评课开始。</p> : null}
                   </div>
                 </section>
+                <section className="card">
+                  <div className="card-head">
+                    <h3>教研资源库</h3>
+                    <button className="btn ghost mini" onClick={() => setResourceOpen(true)}><IconPlus size={13} />沉淀资源</button>
+                  </div>
+                  <div className="teacher-activity-list">
+                    {(detail.resources || []).map((r) => (
+                      <div className="teacher-activity" key={r.id}>
+                        <span className="subject-ic">{r.kind === 'file' ? <IconFile size={15} /> : r.kind === 'link' ? <IconLink size={15} /> : <IconBookOpen size={15} />}</span>
+                        <div className="grow">
+                          <b>{r.title}</b>
+                          <p>{r.note || (r.kind === 'file' ? `${r.fileName || '资源文件'} · ${Math.max(1, Math.round((r.fileSize || 0) / 1024))} KB` : '暂无补充说明')}</p>
+                          <span className="muted">{r.kind === 'file' ? '文件' : r.kind === 'link' ? '外部链接' : '文字记录'} · {r.creatorName || '教师'} · {fmtDay(r.createdAt)}</span>
+                        </div>
+                        {r.kind === 'link' ? <a className="btn ghost mini" href={r.url} target="_blank" rel="noreferrer">打开</a> : null}
+                        {r.kind === 'file' ? <button className="btn ghost mini" onClick={() => downloadResource(r)}><IconDownload size={13} />下载</button> : null}
+                        <button className="iconbtn" title="删除资源" onClick={async () => {
+                          try { await api.teacherDeleteResearchResource(r.id); toast('资源已删除'); loadDetail(); load(); }
+                          catch (e) { toast(e.message); }
+                        }}><IconTrash size={15} /></button>
+                      </div>
+                    ))}
+                    {!(detail.resources || []).length ? <p className="muted">还没有资源，把共备教案、观课记录或复盘结论沉淀下来。</p> : null}
+                  </div>
+                </section>
               </>
             ) : (
               <div className="card empty-state"><span className="empty-icon"><IconTarget size={22} /></span><b>还没有教研项目</b><p className="muted">新建一个主题，把备课、观课与复盘串起来。</p></div>
@@ -801,6 +886,7 @@ function TeacherResearch() {
       ) : null}
       {createOpen ? <ResearchCreate onClose={() => setCreateOpen(false)} onCreated={load} /> : null}
       {activityOpen && detail ? <ActivityCreate project={detail.project} onClose={() => setActivityOpen(false)} onCreated={() => { loadDetail(); load(); }} /> : null}
+      {resourceOpen && detail ? <ResourceCreate project={detail.project} onClose={() => setResourceOpen(false)} onCreated={() => { loadDetail(); load(); }} /> : null}
     </>
   );
 }

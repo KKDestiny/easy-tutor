@@ -429,6 +429,24 @@ CREATE TABLE IF NOT EXISTS research_activities (
   created_at   TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS research_resources (
+  id         TEXT PRIMARY KEY,
+  school_id  TEXT NOT NULL DEFAULT 'school_default',
+  project_id TEXT NOT NULL,
+  title      TEXT NOT NULL,
+  kind       TEXT NOT NULL DEFAULT 'link',   -- file / link / note
+  url        TEXT NOT NULL DEFAULT '',
+  note       TEXT NOT NULL DEFAULT '',
+  file_path  TEXT NOT NULL DEFAULT '',
+  file_name  TEXT NOT NULL DEFAULT '',
+  file_type  TEXT NOT NULL DEFAULT '',
+  file_size  INTEGER NOT NULL DEFAULT 0,
+  created_by TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_research_resource_project
+  ON research_resources(project_id, created_at);
+
 CREATE TABLE IF NOT EXISTS guardian_codes (
   code       TEXT PRIMARY KEY,
   learner_id TEXT NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
@@ -747,4 +765,5 @@ export const paths = {
   BOOKS_DIR: path.join(DATA_DIR, 'books'),
   READING_DIR: path.join(DATA_DIR, 'reading'),
   IMPORTS_DIR: path.join(DATA_DIR, 'imports'),
+  RESEARCH_DIR: path.join(DATA_DIR, 'research'),
 };

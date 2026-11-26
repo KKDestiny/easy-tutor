@@ -188,7 +188,7 @@ export default function Evaluation() {
         <div className="card">
           <div className="table-wrap">
             <table className="tb">
-              <thead><tr><th>教研主题</th><th>学科</th><th>负责人</th><th>活动</th><th>状态</th><th>创建时间</th></tr></thead>
+              <thead><tr><th>教研主题</th><th>学科</th><th>负责人</th><th>活动</th><th>资源</th><th>状态</th><th>创建时间</th></tr></thead>
               <tbody>
                 {research.map((p) => (
                   <tr key={p.id}>
@@ -196,11 +196,12 @@ export default function Evaluation() {
                     <td>{p.subject || '综合'}</td>
                     <td>{p.leadName || '教师'}</td>
                     <td>{p.activityCount}</td>
+                    <td>{p.resourceCount || 0}</td>
                     <td><span className={`pill ${p.status === 'active' ? 'ok' : ''}`}>{p.status === 'active' ? '进行中' : p.status}</span></td>
                     <td>{fmt(p.createdAt)}</td>
                   </tr>
                 ))}
-                {!research.length ? <tr><td colSpan={6} className="muted">还没有教研项目。</td></tr> : null}
+                {!research.length ? <tr><td colSpan={7} className="muted">还没有教研项目。</td></tr> : null}
               </tbody>
             </table>
           </div>

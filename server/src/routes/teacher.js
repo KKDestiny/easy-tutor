@@ -1,5 +1,8 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { Router } from 'express';
-import { db, logEvent, nowIso, uid } from '../db.js';
+import multer from 'multer';
+import { db, logEvent, nowIso, paths, uid } from '../db.js';
 import { auth, requireTeacher } from '../auth.js';
 import { currentTerm, schoolOfStaff, teacherAssignments, teacherGroups, teacherCanAccessGroup, teacherCanAccessLearner, teacherCanWriteComment } from '../school.js';
 import { classAnalytics, classStudents, commentSuggestion, flagsFor, metricsForLearner, studentTimeline } from '../schoolAnalytics.js';
@@ -15,6 +18,31 @@ const STATUS_LABELS = {
 
 function teacherId(req) { return req.staff.id; }
 function school(req) { return schoolOfStaff(req.staff); }
+
+const resourceUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 25 * 1024 * 1024, files: 1 },
+});
+
+function uploadResourceFile(req, res, next) {
+  resourceUpload.single('file')(req, res, (err) => {
+    if (err) {
+      const message = err.code === 'LIMIT_FILE_SIZE' ? '资源文件不能超过 25MB' : '资源文件上传失败';
+      return res.status(400).json({ error: 'upload_failed', message });
+    }
+    next();
+  });
+}
+
+function resourceRow(row) {
+  if (!row) return null;
+  return {
+    id: row.id, projectId: row.project_id, title: row.title, kind: row.kind,
+    url: row.url || '', note: row.note || '', fileName: row.file_name || '',
+    fileType: row.file_type || '', fileSize: Number(row.file_size) || 0,
+    createdBy: row.created_by, creatorName: row.creator_name || '', createdAt: row.created_at,
+  };
+}
 
 function learnerOr404(id) {
   return db.prepare('SELECT * FROM learners WHERE id=?').get(String(id || ''));
@@ -355,13 +383,15 @@ r.get('/feedback/:id/results', (req, res) => {
 r.get('/research', (req, res) => {
   const projects = db.prepare(
     `SELECT p.*, s.name AS lead_name,
-            (SELECT COUNT(*) FROM research_activities a WHERE a.project_id=p.id) AS activity_count
+            (SELECT COUNT(*) FROM research_activities a WHERE a.project_id=p.id) AS activity_count,
+            (SELECT COUNT(*) FROM research_resources r WHERE r.project_id=p.id) AS resource_count
        FROM research_projects p LEFT JOIN staff_users s ON s.id=p.lead_id
       WHERE p.school_id=? ORDER BY p.created_at DESC`,
   ).all(school(req).id).map((p) => ({
     id: p.id, title: p.title, subject: p.subject || '', leadId: p.lead_id,
     leadName: p.lead_name || '', status: p.status, description: p.description || '',
-    activityCount: Number(p.activity_count) || 0, createdAt: p.created_at,
+    activityCount: Number(p.activity_count) || 0, resourceCount: Number(p.resource_count) || 0,
+    createdAt: p.created_at,
   }));
   res.json({ projects });
 });
@@ -384,6 +414,11 @@ r.post('/research/projects', (req, res) => {
 r.get('/research/projects/:id', (req, res) => {
   const project = db.prepare('SELECT * FROM research_projects WHERE id=? AND school_id=?').get(req.params.id, school(req).id);
   if (!project) return res.status(404).json({ error: 'not_found' });
+  const resources = db.prepare(
+    `SELECT r.*, s.name AS creator_name
+       FROM research_resources r LEFT JOIN staff_users s ON s.id=r.created_by
+      WHERE r.project_id=? AND r.school_id=? ORDER BY r.created_at DESC`,
+  ).all(project.id, project.school_id).map(resourceRow);
   const activities = db.prepare(
     `SELECT a.*, s.name AS creator_name
        FROM research_activities a LEFT JOIN staff_users s ON s.id=a.created_by
@@ -404,6 +439,7 @@ r.get('/research/projects/:id', (req, res) => {
       createdAt: project.created_at,
     },
     activities,
+    resources,
   });
 });
 
@@ -433,6 +469,68 @@ r.delete('/research/activities/:id', (req, res) => {
     return res.status(403).json({ error: 'forbidden' });
   }
   db.prepare('DELETE FROM research_activities WHERE id=?').run(row.id);
+  res.json({ ok: true });
+});
+
+/* ---------- 教研资源库 ---------- */
+r.post('/research/projects/:id/resources', uploadResourceFile, (req, res) => {
+  const project = db.prepare('SELECT * FROM research_projects WHERE id=? AND school_id=?').get(req.params.id, school(req).id);
+  if (!project) return res.status(404).json({ error: 'not_found' });
+  const kind = ['file', 'link', 'note'].includes(req.body?.kind) ? req.body.kind : 'link';
+  const note = String(req.body?.note || '').slice(0, 3000);
+  const url = String(req.body?.url || '').trim().slice(0, 1000);
+  if (kind === 'file' && !req.file) return res.status(400).json({ error: 'file_required', message: '请选择资源文件' });
+  if (kind === 'link' && !/^https?:\/\//i.test(url)) {
+    return res.status(400).json({ error: 'bad_url', message: '请填写 http 或 https 链接' });
+  }
+  if (kind === 'note' && !note.trim()) {
+    return res.status(400).json({ error: 'note_required', message: '请填写资源说明' });
+  }
+  const title = String(req.body?.title || '').trim().slice(0, 120)
+    || (req.file?.originalname || '').replace(/\.[^.]+$/, '').slice(0, 120)
+    || (kind === 'link' ? '外部资源' : '教研记录');
+  const id = uid('rr_');
+  let filePath = '';
+  let fileName = '';
+  let fileType = '';
+  let fileSize = 0;
+  if (kind === 'file' && req.file) {
+    fs.mkdirSync(paths.RESEARCH_DIR, { recursive: true });
+    fileName = String(req.file.originalname || 'resource').slice(0, 160);
+    fileType = String(req.file.mimetype || '').slice(0, 100);
+    fileSize = Number(req.file.size) || 0;
+    const ext = path.extname(fileName).toLowerCase().replace(/[^.a-z0-9]/g, '').slice(0, 12);
+    filePath = path.join(paths.RESEARCH_DIR, `${id}${ext}`);
+    fs.writeFileSync(filePath, req.file.buffer);
+  }
+  db.prepare(
+    `INSERT INTO research_resources(id,school_id,project_id,title,kind,url,note,file_path,file_name,file_type,file_size,created_by,created_at)
+     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+  ).run(id, project.school_id, project.id, title, kind, url, note, filePath, fileName, fileType, fileSize, teacherId(req), nowIso());
+  logEvent({ actor: 'teacher', type: 'research.resource.create', payload: { projectId: project.id, resourceId: id, kind } });
+  res.status(201).json(resourceRow(db.prepare(
+    `SELECT r.*, s.name AS creator_name FROM research_resources r
+       LEFT JOIN staff_users s ON s.id=r.created_by WHERE r.id=?`,
+  ).get(id)));
+});
+
+r.get('/research/resources/:id/file', (req, res) => {
+  const row = db.prepare('SELECT * FROM research_resources WHERE id=? AND school_id=?').get(req.params.id, school(req).id);
+  if (!row || !row.file_path || !fs.existsSync(row.file_path)) return res.status(404).json({ error: 'not_found' });
+  res.download(row.file_path, row.file_name || path.basename(row.file_path));
+});
+
+r.delete('/research/resources/:id', (req, res) => {
+  const row = db.prepare('SELECT * FROM research_resources WHERE id=? AND school_id=?').get(req.params.id, school(req).id);
+  if (!row) return res.status(404).json({ error: 'not_found' });
+  const project = db.prepare('SELECT * FROM research_projects WHERE id=? AND school_id=?').get(row.project_id, school(req).id);
+  if (!project) return res.status(404).json({ error: 'not_found' });
+  if (row.created_by !== teacherId(req) && project.lead_id !== teacherId(req)) {
+    return res.status(403).json({ error: 'forbidden' });
+  }
+  if (row.file_path) { try { fs.unlinkSync(row.file_path); } catch { /* ignore */ } }
+  db.prepare('DELETE FROM research_resources WHERE id=?').run(row.id);
+  logEvent({ actor: 'teacher', type: 'research.resource.delete', payload: { projectId: project.id, resourceId: row.id } });
   res.json({ ok: true });
 });
 
