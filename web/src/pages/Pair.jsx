@@ -30,7 +30,7 @@ export default function Pair() {
       <form className="gatecard" onSubmit={submit}>
         <div className="logo" style={{ justifyContent: 'center' }}><span className="brandmark"><IconLamp size={18} /></span>小灯学习台</div>
         <h1>连接你的学习台</h1>
-        <p>输入爸爸妈妈给你的 6 位配对码</p>
+        <p>输入管理员或家长给你的 6 位配对码</p>
         <input
           className="code" value={code} inputMode="numeric" maxLength={6}
           placeholder="• • • • • •" autoFocus
@@ -41,7 +41,7 @@ export default function Pair() {
           {busy ? '连接中…' : '连接 →'}
         </button>
         <p style={{ marginTop: 12, fontSize: '.76rem' }}>
-          配对码由管理员在后台「概览」为孩子生成，10 分钟内有效；
+          配对码由管理员或家长在后台「概览」生成，10 分钟内有效；
           每个孩子可以绑定多台设备。
         </p>
         <p style={{ marginTop: 6, fontSize: '.76rem' }}>

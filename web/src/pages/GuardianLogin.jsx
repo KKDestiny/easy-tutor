@@ -31,7 +31,7 @@ export default function GuardianLogin() {
       <form className="gatecard" onSubmit={submit}>
         <div className="logo" style={{ justifyContent: 'center' }}><span className="brandmark"><IconLamp size={18} /></span>小灯学习台</div>
         <h1>家长查看</h1>
-        <p>输入老师提供的 6 位家长查看码</p>
+        <p>输入管理员或老师提供的 6 位家长查看码</p>
         <input className="code" value={code} inputMode="numeric" maxLength={6}
           placeholder="• • • • • •" autoFocus
           onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} />
