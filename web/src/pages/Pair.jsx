@@ -45,7 +45,12 @@ export default function Pair() {
           每个孩子可以绑定多台设备。
         </p>
         <p style={{ marginTop: 6, fontSize: '.76rem' }}>
-          家长?<a href="/parent/login"> 进入管理后台</a>
+          家长查看?<a href="/guardian/login"> 输入家长查看码</a>
+        </p>
+        <p style={{ marginTop: 6, fontSize: '.76rem' }}>
+          教师?<a href="/teacher/login"> 进入教师工作台</a>
+          <span style={{ margin: '0 6px', color: 'var(--ink3)' }}>·</span>
+          <a href="/parent/login">管理员入口</a>
         </p>
       </form>
     </div>

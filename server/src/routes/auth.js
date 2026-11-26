@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { db } from '../db.js';
 import {
-  auth, checkParentPassword, consumePairCode, createSession, requireParent,
+  auth, checkParentPassword, checkStaffLogin, consumePairCode, createSession, requireParent,
 } from '../auth.js';
 import { needsSetup } from '../setup.js';
 
@@ -16,15 +16,36 @@ const publicLearner = (l) => ({
 });
 
 r.post('/pair', (req, res) => {
-  const learnerId = consumePairCode(req.body?.code);
-  if (!learnerId) return res.status(400).json({ error: 'invalid_code' });
-  const learner = db.prepare('SELECT * FROM learners WHERE id = ?').get(learnerId);
+  const pair = consumePairCode(req.body?.code, 'learner');
+  if (!pair) return res.status(400).json({ error: 'invalid_code' });
+  const learner = db.prepare('SELECT * FROM learners WHERE id = ?').get(pair.learner_id);
   if (!learner) return res.status(400).json({ error: 'invalid_code' });
   if (learner.disabled) {
     return res.status(409).json({ error: 'learner_disabled', message: '学习者已禁用，请联系家长' });
   }
-  const token = createSession('learner', learnerId);
+  const token = createSession('learner', learner.id);
   res.json({ token, role: 'learner', learner: publicLearner(learner) });
+});
+
+r.post('/guardian', (req, res) => {
+  const pair = consumePairCode(req.body?.code, 'guardian');
+  if (!pair) return res.status(400).json({ error: 'invalid_code' });
+  const learner = db.prepare('SELECT * FROM learners WHERE id = ?').get(pair.learner_id);
+  if (!learner) return res.status(400).json({ error: 'invalid_code' });
+  if (learner.disabled) return res.status(409).json({ error: 'learner_disabled', message: '学生账号已停用' });
+  const token = createSession('guardian', learner.id);
+  res.json({ token, role: 'guardian', learner: publicLearner(learner) });
+});
+
+r.post('/staff', (req, res) => {
+  const staff = checkStaffLogin(req.body?.username, req.body?.password);
+  if (!staff) return res.status(401).json({ error: 'wrong_credentials', message: '账号或密码不正确' });
+  const token = createSession(staff.role, null, staff.id);
+  res.json({
+    token,
+    role: staff.role,
+    staff: { id: staff.id, name: staff.name, username: staff.username, role: staff.role, schoolId: staff.school_id },
+  });
 });
 
 r.post('/parent', (req, res) => {
@@ -50,9 +71,19 @@ r.post('/switch', auth, requireParent, (req, res) => {
 
 r.get('/me', auth, (req, res) => {
   if (req.session.role === 'parent') return res.json({ role: 'parent' });
+  if (['teacher', 'researcher', 'auditor'].includes(req.session.role)) {
+    if (!req.staff) return res.status(401).json({ error: 'staff_not_found' });
+    return res.json({
+      role: req.session.role,
+      staff: {
+        id: req.staff.id, name: req.staff.name, username: req.staff.username,
+        role: req.staff.role, schoolId: req.staff.school_id,
+      },
+    });
+  }
   const learner = db.prepare('SELECT * FROM learners WHERE id = ?').get(req.session.learner_id);
   if (!learner) return res.status(401).json({ error: 'learner_not_found' });
-  res.json({ role: 'learner', learner: publicLearner(learner) });
+  res.json({ role: req.session.role === 'guardian' ? 'guardian' : 'learner', learner: publicLearner(learner) });
 });
 
 r.post('/logout', auth, (req, res) => {

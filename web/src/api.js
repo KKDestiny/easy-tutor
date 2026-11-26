@@ -1,6 +1,7 @@
 const TOKEN_KEY = 'et_token';
 const ROLE_KEY = 'et_role';
 const LEARNER_KEY = 'et_learner';
+const STAFF_KEY = 'et_staff';
 
 export const auth = {
   get token() { return localStorage.getItem(TOKEN_KEY) || ''; },
@@ -8,15 +9,20 @@ export const auth = {
   get learner() {
     try { return JSON.parse(localStorage.getItem(LEARNER_KEY) || 'null'); } catch { return null; }
   },
-  set({ token, role, learner }) {
+  get staff() {
+    try { return JSON.parse(localStorage.getItem(STAFF_KEY) || 'null'); } catch { return null; }
+  },
+  set({ token, role, learner, staff }) {
     if (token) localStorage.setItem(TOKEN_KEY, token);
     if (role) localStorage.setItem(ROLE_KEY, role);
     if (learner !== undefined) localStorage.setItem(LEARNER_KEY, JSON.stringify(learner));
+    if (staff !== undefined) localStorage.setItem(STAFF_KEY, JSON.stringify(staff));
   },
   clear() {
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(ROLE_KEY);
     localStorage.removeItem(LEARNER_KEY);
+    localStorage.removeItem(STAFF_KEY);
   },
 };
 
@@ -75,6 +81,8 @@ export const api = {
   setupMath: () => request('/setup/math', { method: 'POST', body: {} }),
   pair: (code) => request('/auth/pair', { method: 'POST', body: { code } }),
   parentLogin: (password) => request('/auth/parent', { method: 'POST', body: { password } }),
+  staffLogin: (username, password) => request('/auth/staff', { method: 'POST', body: { username, password } }),
+  guardianLogin: (code) => request('/auth/guardian', { method: 'POST', body: { code } }),
   switchLearner: (learnerId) => request('/auth/switch', { method: 'POST', body: { learnerId } }),
   me: () => request('/auth/me'),
 
@@ -86,7 +94,7 @@ export const api = {
   createLearner: (body) => request('/learners', { method: 'POST', body }),
   patchLearner: (id, body) => request(`/learners/${id}`, { method: 'PATCH', body }),
   deleteLearner: (id) => request(`/learners/${id}`, { method: 'DELETE' }),
-  pairCode: (id) => request(`/learners/${id}/pair-code`, { method: 'POST' }),
+  pairCode: (id, kind = 'learner') => request(`/learners/${id}/pair-code`, { method: 'POST', body: { kind } }),
   today: (id) => request(`/learners/${id}/today`),
   heartbeat: (id) => request(`/learners/${id}/heartbeat`, { method: 'POST', body: {} }),
   curriculum: (id) => request(`/learners/${id}/curriculum`),
@@ -198,4 +206,49 @@ export const api = {
   usageDaily: (days = 365) => request(`/parent/usage/daily?days=${days}`),
   usageEntity: (q = {}) => request(`/parent/usage/entity?${new URLSearchParams(q)}`),
   audit: () => request('/parent/audit?limit=50'),
+  school: () => request('/school'),
+  updateSchool: (body) => request('/school', { method: 'PATCH', body }),
+  schoolTerms: () => request('/school/terms'),
+  createSchoolTerm: (body) => request('/school/terms', { method: 'POST', body }),
+  setCurrentTerm: (id) => request(`/school/terms/${id}/current`, { method: 'PATCH', body: {} }),
+  staff: () => request('/school/staff'),
+  createStaff: (body) => request('/school/staff', { method: 'POST', body }),
+  patchStaff: (id, body) => request(`/school/staff/${id}`, { method: 'PATCH', body }),
+  deleteStaff: (id) => request(`/school/staff/${id}`, { method: 'DELETE' }),
+  assignments: (termId) => request(`/school/assignments${termId ? `?termId=${encodeURIComponent(termId)}` : ''}`),
+  createAssignment: (body) => request('/school/assignments', { method: 'POST', body }),
+  deleteAssignment: (id) => request(`/school/assignments/${id}`, { method: 'DELETE' }),
+
+  teacherOverview: () => request('/teacher/overview'),
+  teacherClasses: () => request('/teacher/classes'),
+  teacherClassStudents: (groupId) => request(`/teacher/classes/${groupId}/students`),
+  teacherStudent: (learnerId) => request(`/teacher/students/${learnerId}`),
+  teacherCreateIntervention: (body) => request('/teacher/interventions', { method: 'POST', body }),
+  teacherComments: (q = {}) => request(`/teacher/comments?${new URLSearchParams(q)}`),
+  teacherSaveComment: (body) => request('/teacher/comments', { method: 'POST', body }),
+  teacherPatchComment: (id, body) => request(`/teacher/comments/${id}`, { method: 'PATCH', body }),
+  teacherSubmitComment: (id) => request(`/teacher/comments/${id}/submit`, { method: 'POST', body: {} }),
+  teacherFeedback: () => request('/teacher/feedback'),
+  teacherCreateFeedback: (body) => request('/teacher/feedback', { method: 'POST', body }),
+  teacherPatchFeedback: (id, body) => request(`/teacher/feedback/${id}`, { method: 'PATCH', body }),
+  teacherFeedbackResults: (id) => request(`/teacher/feedback/${id}/results`),
+  teacherResearch: () => request('/teacher/research'),
+  teacherCreateResearchProject: (body) => request('/teacher/research/projects', { method: 'POST', body }),
+  teacherResearchProject: (id) => request(`/teacher/research/projects/${id}`),
+  teacherCreateResearchActivity: (id, body) => request(`/teacher/research/projects/${id}/activities`, { method: 'POST', body }),
+  teacherDeleteResearchActivity: (id) => request(`/teacher/research/activities/${id}`, { method: 'DELETE' }),
+
+  adminComments: (q = {}) => request(`/admin/comments?${new URLSearchParams(q)}`),
+  adminReviewComment: (id, status) => request(`/admin/comments/${id}`, { method: 'PATCH', body: { status } }),
+  adminFeedback: () => request('/admin/feedback'),
+  adminFeedbackResults: (id) => request(`/admin/feedback/${id}/results`),
+  adminResearch: () => request('/admin/research'),
+
+  studentComments: () => request('/student/comments'),
+  studentFeedback: () => request('/student/feedback'),
+  studentSubmitFeedback: (id, body) => request(`/student/feedback/${id}`, { method: 'POST', body }),
+
+  guardianOverview: () => request('/guardian/overview'),
+  researcherOverview: () => request('/researcher/overview'),
+  researcherSchool: (id) => request(`/researcher/schools/${id}`),
 };

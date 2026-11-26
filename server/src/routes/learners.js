@@ -320,8 +320,9 @@ r.post('/:id/pair-code', requireParent, (req, res) => {
   if (learner.disabled) {
     return res.status(409).json({ error: 'learner_disabled', message: '学习者已禁用，请先在用户管理中启用' });
   }
-  const out = issuePairCode(req.params.id, 10);
-  logEvent({ learnerId: req.params.id, actor: 'parent', type: 'pair.issue', payload: { expires: out.expires } });
+  const kind = req.body?.kind === 'guardian' ? 'guardian' : 'learner';
+  const out = issuePairCode(req.params.id, 10, kind);
+  logEvent({ learnerId: req.params.id, actor: 'parent', type: 'pair.issue', payload: { expires: out.expires, kind } });
   res.json(out);
 });
 

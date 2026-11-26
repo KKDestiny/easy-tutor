@@ -5,7 +5,7 @@ import { ErrBox, LearnerAvatar, Loading, Meter, Modal, ThemeToggle, useToast } f
 import {
   IconArrowRight, IconArrowUpRight, IconAlert, IconAsk, IconBookOpen, IconBooks, IconCheck,
   IconCheckCircle, IconClock, IconClose, IconHome, IconKey, IconLamp, IconLogout,
-  IconMedal, IconPencil, IconSend, IconTarget, IconTeacher, IconSparkles, TaskIcon, SubjectIcon, SpecialIcon,
+  IconMedal, IconMessages, IconPencil, IconSend, IconTarget, IconTeacher, IconSparkles, TaskIcon, SubjectIcon, SpecialIcon,
 } from '../icons.jsx';
 
 const TABS = [
@@ -45,6 +45,12 @@ export default function Kid() {
   const [reading, setReading] = useState([]);
   const [specials, setSpecials] = useState([]);
   const [aiApps, setAiApps] = useState([]);
+  const [studentComments, setStudentComments] = useState([]);
+  const [feedbackCampaigns, setFeedbackCampaigns] = useState([]);
+  const [feedbackTarget, setFeedbackTarget] = useState(null);
+  const [feedbackAnswers, setFeedbackAnswers] = useState({});
+  const [feedbackComment, setFeedbackComment] = useState('');
+  const [feedbackBusy, setFeedbackBusy] = useState(false);
   const [specialCategory, setSpecialCategory] = useState('');
   const [activeSpecial, setActiveSpecial] = useState(null);
   const [completingSpecial, setCompletingSpecial] = useState(false);
@@ -102,6 +108,17 @@ export default function Kid() {
   }, [learner?.id, subject, lessonId, bookId, nav]);
 
   useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (view !== 'me') return undefined;
+    let alive = true;
+    Promise.all([api.studentComments(), api.studentFeedback()]).then(([c, f]) => {
+      if (!alive) return;
+      setStudentComments(c.comments || []);
+      setFeedbackCampaigns(f.campaigns || []);
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, [view]);
 
   // 每分钟上报一次心跳,累计当天实际使用分钟数
   useEffect(() => {
@@ -711,6 +728,29 @@ export default function Kid() {
               </div>
             </section>
           </div>
+
+          <div className="grid2 me-grid">
+            <section className="card">
+              <div className="card-head"><h3>老师评语</h3><span className="muted">{studentComments.length} 条</span></div>
+              {studentComments.length ? studentComments.map((c) => (
+                <div className="teacher-note" key={c.id}>
+                  <div className="pill-row"><span className="pill pen">{c.type === 'subject' ? c.subject : '班主任评语'}</span><span className="muted">{c.authorName} · {new Date(c.publishedAt).toLocaleDateString('zh-CN')}</span></div>
+                  <p>{c.content}</p>
+                </div>
+              )) : <p className="muted">本学期还没有已发布的评语。</p>}
+            </section>
+            <section className="card">
+              <div className="card-head"><h3>评价老师</h3><span className="muted">匿名</span></div>
+              <p className="hint" style={{ marginTop: 0 }}>你的反馈不会显示名字，老师只看到汇总。请描述具体做法，不评价老师本人。</p>
+              {feedbackCampaigns.length ? feedbackCampaigns.map((c) => (
+                <div className="row" key={c.id}>
+                  <span className="subject-ic"><IconMessages size={16} /></span>
+                  <div className="grow"><b>{c.subject || '课程'} · {c.teacherName}</b><span className="muted">{c.title}</span></div>
+                  {c.submitted ? <span className="pill ok">已提交</span> : <button className="btn pri mini" onClick={() => { setFeedbackTarget(c); setFeedbackAnswers({}); setFeedbackComment(''); }}>填写</button>}
+                </div>
+              )) : <p className="muted">目前没有开放的评教活动。</p>}
+            </section>
+          </div>
         </>
       )}
 
@@ -724,6 +764,46 @@ export default function Kid() {
           );
         })}
       </div>
+
+      {feedbackTarget ? (
+        <Modal
+          title={`评价老师 · ${feedbackTarget.subject || '课程'}`}
+          onClose={() => { if (!feedbackBusy) setFeedbackTarget(null); }}
+          footer={(
+            <div className="modal-actions">
+              <button className="btn ghost mini" onClick={() => setFeedbackTarget(null)} disabled={feedbackBusy}>取消</button>
+              <button className="btn pri mini" disabled={feedbackBusy} onClick={async () => {
+                const answers = (feedbackTarget.questions || []).map((q) => ({ key: q.key, value: feedbackAnswers[q.key] }));
+                if (answers.some((a) => !a.value)) { toast('请完成所有评分题'); return; }
+                setFeedbackBusy(true);
+                try {
+                  await api.studentSubmitFeedback(feedbackTarget.id, { answers, comment: feedbackComment });
+                  setFeedbackCampaigns((list) => list.map((c) => (c.id === feedbackTarget.id ? { ...c, submitted: true } : c)));
+                  setFeedbackTarget(null);
+                  toast('反馈已匿名提交，谢谢你的认真填写');
+                } catch (e) { toast(e.message); }
+                finally { setFeedbackBusy(false); }
+              }}>{feedbackBusy ? '提交中…' : '匿名提交'}</button>
+            </div>
+          )}
+        >
+          <p className="hint" style={{ marginTop: 0 }}>反馈在活动结束后统一汇总，老师看不到你的名字。请按本学期真实感受选择。</p>
+          {(feedbackTarget.questions || []).map((q) => (
+            <div className="feedback-q" key={q.key}>
+              <b>{q.text}</b>
+              <div className="feedback-scale">
+                {Array.from({ length: q.max - q.min + 1 }, (_, i) => q.min + i).map((v) => (
+                  <button key={v} type="button" className={feedbackAnswers[q.key] === v ? 'on' : ''}
+                    onClick={() => setFeedbackAnswers((cur) => ({ ...cur, [q.key]: v }))}>{v}</button>
+                ))}
+              </div>
+            </div>
+          ))}
+          <label className="f"><span>想对老师说的话（选填）</span>
+            <textarea className="i" value={feedbackComment} maxLength={1000} onChange={(e) => setFeedbackComment(e.target.value)} placeholder="例如：希望老师讲新知识时多给一个例子。" />
+          </label>
+        </Modal>
+      ) : null}
 
       {activeSpecial ? (
         <Modal

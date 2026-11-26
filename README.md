@@ -1,6 +1,6 @@
 # EasyTutor · 小灯学习台
 
-家庭私有化 AI 家教。孩子用平板/电脑/手机浏览器打开,按课本目录学习、提问、练习、读课外书;家长在后台管理学习者、教材、备课、问答记录与教学报告。全部数据存放在家中一台电脑上。
+家庭私有化 AI 家教，同时支持学校“老师-学生”模式。孩子用平板/电脑/手机浏览器打开，按课本目录学习、提问、练习、读课外书；家长在后台管理学习者、教材、备课、问答记录与教学报告；学校可配置学期、班级、教师任课、学期评语、学生评教与教研协作。全部数据存放在家中或学校的一台电脑上。
 
 - 前端:React + Vite(单页应用)
 - 后端:Node.js + Express
@@ -19,19 +19,24 @@ easy-tutor/
 │   │   ├── db.js           建表、连接、设置/事件
 │   │   ├── seed.js         静态资料(课标条目/推荐书单),不生成演示孩子
 │   │   ├── setup.js        首次初始化(管理员密码/唯一孩子/真实数学教材)
-│   │   ├── auth.js         配对码、会话、管理员密码校验
+│   │   ├── auth.js         配对码、会话、管理员/教师密码校验
 │   │   ├── passwords.js    管理员密码 scrypt 哈希
+│   │   ├── school.js       学校、学期、任课关系与数据范围
+│   │   ├── schoolAnalytics.js 学生学习指标、班级聚合、时间线与评语建议
+│   │   ├── feedback.js     评教题目、匿名回答与最小样本
 │   │   ├── llm.js          多供应商/多模型调用与用量记录
 │   │   ├── usage.js        AI Token 用量记录与聚合
 │   │   ├── citations.js    备课卡结构与引用校验
 │   │   ├── prep.js         备课:取料/生成/校验/缓存
-│   │   └── routes/         setup / auth / learners / learn / qa / prep / reports / parent / usage / imports
+│   │   └── routes/         setup / auth / learners / learnerGroups / learn / qa / prep / reports / parent / usage / imports / school / teacher / student / guardian / researcher / evaluation
 │   └── data/               本地开发时的数据库(已忽略)
 ├── web/                    React + Vite
-│   └── src/pages/          Setup / Pair / Kid / ParentLogin / Parent / Usage / ModelSettings
+│   └── src/pages/          Setup / Pair / Kid / ParentLogin / Parent / Teacher / Guardian / Researcher / Usage / ModelSettings
+├── scripts/
+│   └── school-acceptance.mjs 学校模式端到端 API 验收
 ├── docs/
 │   ├── DEPLOY-Windows.md   Windows 部署手册
-│   └── proposals/          调研、方案、规格书、原型、备课能力草案
+│   └── proposals/          调研、方案、规格书、原型、备课能力草案、教师学生模式重构方案
 ├── Dockerfile
 ├── docker-compose.yml
 └── .env.example
@@ -72,6 +77,48 @@ npm run dev
 
 旧库升级会保持原样，继续兼容 `.env` 的 `PARENT_PASSWORD`；不会重新弹出初始化页。
 
+### 学校“老师-学生”模式
+
+家庭版不需要额外配置即可继续使用。学校模式在同一个后台里增加四类入口：
+
+| 入口 | 路径 | 能做什么 |
+| --- | --- | --- |
+| 管理员 | `/parent/login` | 维护学校、学期、班级、教师账号与任课关系；审核并发布学期评语；查看评教汇总与教研项目 |
+| 教师 | `/teacher/login` | 查看自己的班级和学生学习状态；记录干预；起草并提交评语；发起学生评教；参与教研项目 |
+| 学生 | `/pair` | 用配对码进入原有学习台；在「我的」查看已发布评语、匿名评价老师 |
+| 家长查看 | `/guardian/login` | 用 6 位家长查看码只读查看自己孩子的指标、评语与学习记录 |
+| 教研员/督导 | `/teacher/login` | 登录后进入区域视图，只看授权学校的班级、学科和聚合数量，不含学生姓名与评教原文 |
+
+推荐启用顺序：
+
+1. 「学校设置」确认学校名称和当前学期；
+2. 「用户」创建班级并把学生分班；
+3. 「教师」创建教师账号，分配班主任或学科任课；
+4. 教师登录工作台，在「学期评语」起草并提交，管理员在「评价中心」审核发布；
+5. 教师在「学生评教」发起活动，学生在学习台匿名填写，达到最小样本后教师与管理员查看汇总；
+6. 家长用管理员生成的家长查看码登录，只读查看自己孩子。
+
+数据权限在接口层校验：教师只能访问自己任课的班级和学生；家长只能访问关联孩子；学生只能看到自己的已发布评语和开放中的评教；教研员只拿聚合数据。
+
+### 学校模式验收
+
+先启动一个隔离数据库的临时服务：
+
+```bash
+mkdir -p /tmp/easy-accept
+cd server
+DATA_DIR=/tmp/easy-accept DB_PATH=/tmp/easy-accept/easy-tutor.db PORT=8098 HOST=127.0.0.1 \
+  node --experimental-sqlite src/index.js
+```
+
+另开终端运行：
+
+```bash
+node scripts/school-acceptance.mjs http://127.0.0.1:8098 accept123
+```
+
+脚本会从空库初始化，创建第二个学生、班级、教师、任课关系、评语、评教、教研项目，再验证学生、家长、教研员与越权访问，预期最后输出 `通过 33 项，失败 0 项`。脚本只操作隔离库，不会写入 `data/` 下的正式数据库。
+
 ## Docker
 
 ```bash
@@ -93,7 +140,38 @@ docker compose up -d --build
 | POST | `/api/setup/math` | 初始化时导入真实人教版一年级数学上册(家长) |
 | POST | `/api/auth/pair` | 配对码换学习者 token |
 | POST | `/api/auth/parent` | 管理员密码换 token |
+| POST | `/api/auth/staff` | 教师/教研员/督导账号密码换 token |
+| POST | `/api/auth/guardian` | 家长查看码换只读 token |
 | POST | `/api/auth/switch` | 家长切换到某位学习者 |
+| GET/PATCH | `/api/school` | 学校信息与当前学期(家长) |
+| GET/POST | `/api/school/terms` | 学期列表 / 新建学期(家长) |
+| PATCH | `/api/school/terms/:id/current` | 设为当前学期(家长) |
+| GET/POST | `/api/school/staff` | 教师、教研员、督导账号列表 / 新建(家长) |
+| PATCH/DELETE | `/api/school/staff/:id` | 编辑 / 停用 / 删除员工账号(家长) |
+| GET/POST | `/api/school/assignments` | 任课关系列表 / 新增(家长) |
+| DELETE | `/api/school/assignments/:id` | 移除任课关系(家长) |
+| GET | `/api/teacher/overview` | 教师总览:班级、待关注学生、评语与评教数量 |
+| GET | `/api/teacher/classes` | 教师任课班级 |
+| GET | `/api/teacher/classes/:groupId/students` | 班级学生与学习指标 |
+| GET | `/api/teacher/students/:learnerId` | 单个学生详情、时间线与评语建议 |
+| POST | `/api/teacher/interventions` | 记录教师干预 |
+| GET/POST | `/api/teacher/comments` | 评语列表 / 起草评语 |
+| PATCH | `/api/teacher/comments/:id` | 修改草稿或被退回的评语 |
+| POST | `/api/teacher/comments/:id/submit` | 提交评语审核 |
+| GET/POST | `/api/teacher/feedback` | 评教活动列表 / 发起评教 |
+| PATCH | `/api/teacher/feedback/:id` | 开启或结束评教 |
+| GET | `/api/teacher/feedback/:id/results` | 评教汇总(达到最小样本才展示) |
+| GET/POST | `/api/teacher/research/projects` | 教研项目列表 / 新建 |
+| GET | `/api/teacher/research/projects/:id` | 教研项目与活动 |
+| POST/DELETE | `/api/teacher/research/projects/:id/activities`、`/api/teacher/research/activities/:id` | 新增 / 删除教研活动 |
+| GET | `/api/student/comments` | 学生查看自己的已发布评语 |
+| GET/POST | `/api/student/feedback` | 学生查看开放评教 / 匿名提交 |
+| GET | `/api/guardian/overview` | 家长查看码对应的孩子概览(只读) |
+| GET | `/api/researcher/overview` | 教研员区域聚合 |
+| GET | `/api/researcher/schools/:id` | 教研员查看学校班级与学科结构 |
+| GET/PATCH | `/api/admin/comments`、`/api/admin/comments/:id` | 管理员审核、退回、发布评语 |
+| GET | `/api/admin/feedback`、`/api/admin/feedback/:id/results` | 管理员查看评教活动与汇总 |
+| GET | `/api/admin/research` | 管理员查看教研项目 |
 | GET | `/api/learners` | 学习者列表(家长) |
 | PATCH | `/api/learners/:id` | 班级、年级/学期/版本、每日使用限额、科目开关、头像、AI 辅导提示词、禁用状态(家长) |
 | DELETE | `/api/learners/:id` | 删除学习者(至少保留一个,相关学习记录级联删除) |
@@ -167,6 +245,9 @@ docker compose up -d --build
 ## 当前范围与已知边界
 
 - 已实现:首次初始化与管理员密码、单孩子起步/可继续添加、配对码、教材/课时/打卡、练习与间隔复习、阅读进度、提问、备课卡生成与引用核对、教学报告、模型配置、AI 用量统计、审计日志、系统设置与管理员密码修改、学习者头像与家长辅导提示词、班级分组与班级报告、学习者禁用与删除、AI 应用生成与孩子端使用。
+- **学校“老师-学生”模式**:在家庭版之上增加学校、学期、员工账号、教师任课、教师工作台、学生学习分析、干预记录、学期评语工作流、匿名学生评教、家长查看码、教研项目与区域聚合视图。家庭版原有入口、教材、练习与 AI 能力保持不变；“班级”继续作为教学班使用，学生可在用户管理中分班。
+- **评语与评教闭环**:评语按“草稿 → 待审核 → 已通过 → 已发布”流转，退回后教师可修改再提交；学生与家长只能看到已发布内容。评教按班级与学科发起，学生匿名提交，达到教师设置的最小样本后才展示汇总，教师与管理员都看不到学生身份。
+- **区域与多校边界**:数据表已带 `school_id`，教研员/督导区域视图按学校聚合，不返回学生姓名、评语正文与评教原始回答。当前发布版的后台仍以单所学校为默认工作区，多所学校同时独立管理的切换界面与集团层级留到下一阶段；跨校教研资源库与教务/考试系统对接也未实现。
 - **公共课本库**:教材按「年级 × 册次 × 科目 × 版本」存放,不属于任何孩子;矩阵页一眼看出缺口。**每格有上/下/全**:导入“全”后只显示全(上下学期都可见),导入上或下后不再显示全,二者不可并存。
 - **内容导入**:教材可在[国家中小学智慧教育平台](https://basic.smartedu.cn/tchMaterial)按「学段 → 年级 → 学科 → 版本」查找。**直接粘贴平台教材详情页链接,系统会自动解析出真实 PDF 并下载解析**(平台详情接口公开、无需登录);原有的本地文件上传与 PDF 直链方式保留。每本教材会保存**用户提供的原始链接**和**实际 PDF 地址**,在课本详情里可直接打开。
 - **课外书与专项包批量迁移**:课外书管理和专项训练同样支持导出 ZIP、上传比对差异、增量导入和全量覆盖。课外书包包含书目、讲法、章节文本与电子书原文件;专项包包含类别、学段、难度、目标、讲解和练习。导入前分别列出新增、有差异、冲突、包外和完全一致,确认后才写入;阅读进度、专项完成记录不会进入内容包。

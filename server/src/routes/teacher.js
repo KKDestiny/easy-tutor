@@ -1,0 +1,433 @@
+import { Router } from 'express';
+import { db, logEvent, nowIso, uid } from '../db.js';
+import { auth, requireTeacher } from '../auth.js';
+import { currentSchool, currentTerm, teacherAssignments, teacherGroups, teacherCanAccessGroup, teacherCanAccessLearner, teacherCanWriteComment } from '../school.js';
+import { classAnalytics, classStudents, commentSuggestion, flagsFor, metricsForLearner, studentTimeline } from '../schoolAnalytics.js';
+import { DEFAULT_FEEDBACK_QUESTIONS, parseAnswers, publicQuestions } from '../feedback.js';
+
+const r = Router();
+r.use(auth, requireTeacher);
+
+const COMMENT_TYPES = ['homeroom', 'subject', 'comprehensive'];
+const STATUS_LABELS = {
+  draft: '草稿', submitted: '待审核', approved: '已通过', published: '已发布', returned: '已退回',
+};
+
+function teacherId(req) { return req.staff.id; }
+function term(req) { return req.body?.termId ? db.prepare('SELECT * FROM terms WHERE id=?').get(String(req.body.termId)) || currentTerm() : currentTerm(); }
+
+function learnerOr404(id) {
+  return db.prepare('SELECT * FROM learners WHERE id=?').get(String(id || ''));
+}
+
+function commentRow(row) {
+  if (!row) return null;
+  let evidence = [];
+  try { evidence = JSON.parse(row.evidence || '[]'); } catch { evidence = []; }
+  return {
+    id: row.id, termId: row.term_id, learnerId: row.learner_id, groupId: row.group_id,
+    type: row.type, subject: row.subject || '', authorId: row.author_id,
+    reviewerId: row.reviewer_id || '', status: row.status, statusLabel: STATUS_LABELS[row.status] || row.status,
+    content: row.content || '', evidence: Array.isArray(evidence) ? evidence : [],
+    publishedAt: row.published_at || '', createdAt: row.created_at, updatedAt: row.updated_at,
+    learnerName: row.learner_name || '', groupName: row.group_name || '',
+  };
+}
+
+function feedbackRow(row) {
+  if (!row) return null;
+  return {
+    id: row.id, title: row.title, teacherId: row.teacher_id, groupId: row.group_id,
+    groupName: row.group_name || '', subject: row.subject || '', status: row.status,
+    questions: publicQuestions(row.questions), minResponses: Number(row.min_responses) || 5,
+    startsAt: row.starts_at || '', endsAt: row.ends_at || '', createdAt: row.created_at,
+    responseCount: Number(row.response_count) || 0,
+  };
+}
+
+/* ---------- 教师总览 ---------- */
+r.get('/overview', (req, res) => {
+  const t = currentTerm();
+  const groups = teacherGroups(teacherId(req), t.id);
+  const classCards = groups.map((g) => {
+    const analytics = classAnalytics(g.id);
+    return {
+      ...g,
+      studentCount: analytics.students.length,
+      lessonsDone: analytics.metrics.lessonsDone,
+      accuracy: analytics.metrics.accuracy,
+      needsAttention: analytics.needsAttention.length,
+      students: analytics.students,
+    };
+  });
+  const uniqueStudents = new Map();
+  for (const g of classCards) for (const s of g.students) uniqueStudents.set(s.id, s);
+  const alerts = [];
+  for (const g of classCards) {
+    for (const s of g.students) {
+      if (s.flags.length) alerts.push({ classId: g.id, className: g.name, studentId: s.id, studentName: s.name, flags: s.flags });
+    }
+  }
+  const commentCounts = db.prepare(
+    'SELECT status, COUNT(*) AS c FROM semester_comments WHERE author_id=? AND term_id=? GROUP BY status',
+  ).all(teacherId(req), t.id);
+  const feedbackCount = Number(db.prepare(
+    'SELECT COUNT(*) AS c FROM feedback_campaigns WHERE teacher_id=? AND term_id=?',
+  ).get(teacherId(req), t.id)?.c) || 0;
+  const researchCount = Number(db.prepare(
+    'SELECT COUNT(*) AS c FROM research_activities ra JOIN research_projects rp ON rp.id=ra.project_id WHERE rp.school_id=?',
+  ).get(currentSchool().id)?.c) || 0;
+  const metrics = Array.from(uniqueStudents.values()).reduce((acc, s) => ({
+    students: acc.students + 1,
+    lessonsDone: acc.lessonsDone + s.lessonsDone,
+    practiceTotal: acc.practiceTotal + s.practiceTotal,
+    practiceCorrect: acc.practiceCorrect + s.practiceCorrect,
+    readingChapters: acc.readingChapters + s.readingChapters,
+    questionsAsked: acc.questionsAsked + s.questionsAsked,
+    mistakesOpen: acc.mistakesOpen + s.mistakesOpen,
+  }), { students: 0, lessonsDone: 0, practiceTotal: 0, practiceCorrect: 0, readingChapters: 0, questionsAsked: 0, mistakesOpen: 0 });
+  res.json({
+    school: { id: currentSchool().id, name: currentSchool().name },
+    term: { id: t.id, name: t.name, startDate: t.start_date, endDate: t.end_date },
+    teacher: { id: req.staff.id, name: req.staff.name, username: req.staff.username },
+    classes: classCards.map(({ students, ...g }) => g),
+    alerts: alerts.slice(0, 20),
+    metrics: {
+      ...metrics,
+      accuracy: metrics.practiceTotal ? Math.round((metrics.practiceCorrect / metrics.practiceTotal) * 100) : null,
+    },
+    comments: Object.fromEntries(commentCounts.map((x) => [x.status, Number(x.c)])),
+    feedbackCount,
+    researchActivityCount: researchCount,
+  });
+});
+
+/* ---------- 班级 ---------- */
+r.get('/classes', (req, res) => {
+  const t = currentTerm();
+  res.json({ term: { id: t.id, name: t.name }, classes: teacherGroups(teacherId(req), t.id) });
+});
+
+r.get('/classes/:groupId/students', (req, res) => {
+  if (!teacherCanAccessGroup(teacherId(req), req.params.groupId)) {
+    return res.status(403).json({ error: 'forbidden', message: '没有这个班级的访问权限' });
+  }
+  const group = db.prepare('SELECT * FROM learner_groups WHERE id=?').get(req.params.groupId);
+  if (!group) return res.status(404).json({ error: 'not_found' });
+  const assignments = teacherAssignments(teacherId(req)).filter((a) => a.group_id === group.id);
+  const analytics = classAnalytics(group.id);
+  res.json({
+    group: { id: group.id, name: group.name, grade: group.grade },
+    assignments: assignments.map((a) => ({ subject: a.subject, role: a.role, id: a.id })),
+    ...analytics,
+  });
+});
+
+r.get('/students/:learnerId', (req, res) => {
+  const learner = learnerOr404(req.params.learnerId);
+  if (!learner) return res.status(404).json({ error: 'not_found' });
+  if (!teacherCanAccessLearner(teacherId(req), learner.id)) {
+    return res.status(403).json({ error: 'forbidden', message: '没有这个学生的访问权限' });
+  }
+  const metrics = metricsForLearner(learner.id);
+  const group = learner.group_id ? db.prepare('SELECT id,name,grade FROM learner_groups WHERE id=?').get(learner.group_id) : null;
+  const published = db.prepare(
+    `SELECT c.*, l.name AS learner_name, g.name AS group_name
+       FROM semester_comments c JOIN learners l ON l.id=c.learner_id
+       LEFT JOIN learner_groups g ON g.id=c.group_id
+      WHERE c.learner_id=? AND c.status='published' ORDER BY c.published_at DESC`,
+  ).all(learner.id).map(commentRow);
+  const mine = db.prepare(
+    `SELECT c.*, l.name AS learner_name, g.name AS group_name
+       FROM semester_comments c JOIN learners l ON l.id=c.learner_id
+       LEFT JOIN learner_groups g ON g.id=c.group_id
+      WHERE c.learner_id=? AND c.author_id=? ORDER BY c.updated_at DESC`,
+  ).all(learner.id, teacherId(req)).map(commentRow);
+  res.json({
+    learner: {
+      id: learner.id, name: learner.name, initial: learner.initial, avatar: learner.avatar || '',
+      grade: learner.grade, term: learner.term, disabled: Boolean(learner.disabled),
+      groupId: learner.group_id || '', groupName: group?.name || '', groupGrade: group?.grade || '',
+    },
+    metrics, flags: flagsFor(metrics), timeline: studentTimeline(learner.id),
+    comments: { published, mine },
+    suggestion: commentSuggestion(learner, metrics, published),
+  });
+});
+
+r.post('/interventions', (req, res) => {
+  const learner = learnerOr404(req.body?.learnerId);
+  if (!learner) return res.status(404).json({ error: 'not_found' });
+  if (!teacherCanAccessLearner(teacherId(req), learner.id)) return res.status(403).json({ error: 'forbidden' });
+  const title = String(req.body?.title || '').trim().slice(0, 80);
+  const note = String(req.body?.note || '').trim().slice(0, 1000);
+  if (!title) return res.status(400).json({ error: 'bad_request', message: '请填写干预标题' });
+  const id = uid('int_');
+  const t = currentTerm();
+  db.prepare(
+    'INSERT INTO interventions(id,school_id,learner_id,teacher_id,term_id,title,note,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)',
+  ).run(id, currentSchool().id, learner.id, teacherId(req), t.id, title, note, 'open', nowIso(), nowIso());
+  logEvent({ learnerId: learner.id, actor: 'teacher', type: 'intervention.create', payload: { interventionId: id, title } });
+  res.status(201).json({ id, title, note, status: 'open', createdAt: nowIso() });
+});
+
+/* ---------- 学期评语 ---------- */
+r.get('/comments', (req, res) => {
+  const t = currentTerm();
+  const clauses = ['c.term_id=?', 'c.author_id=?'];
+  const params = [t.id, teacherId(req)];
+  if (req.query.status) { clauses.push('c.status=?'); params.push(String(req.query.status)); }
+  if (req.query.classId) { clauses.push('c.group_id=?'); params.push(String(req.query.classId)); }
+  const rows = db.prepare(
+    `SELECT c.*, l.name AS learner_name, g.name AS group_name
+       FROM semester_comments c JOIN learners l ON l.id=c.learner_id
+       LEFT JOIN learner_groups g ON g.id=c.group_id
+      WHERE ${clauses.join(' AND ')} ORDER BY c.updated_at DESC LIMIT 300`,
+  ).all(...params);
+  res.json({ term: { id: t.id, name: t.name }, comments: rows.map(commentRow) });
+});
+
+r.post('/comments', (req, res) => {
+  const learner = learnerOr404(req.body?.learnerId);
+  if (!learner) return res.status(404).json({ error: 'not_found' });
+  const type = String(req.body?.type || 'homeroom');
+  const subject = String(req.body?.subject || '').trim().slice(0, 30);
+  if (!COMMENT_TYPES.includes(type)) return res.status(400).json({ error: 'bad_type' });
+  if (type === 'subject' && !subject) return res.status(400).json({ error: 'subject_required', message: '请选择学科' });
+  if (!teacherCanWriteComment(teacherId(req), learner, type, subject)) {
+    return res.status(403).json({ error: 'forbidden', message: '没有撰写这类评语的权限' });
+  }
+  const content = String(req.body?.content || '').slice(0, 5000);
+  const evidence = JSON.stringify(Array.isArray(req.body?.evidence) ? req.body.evidence.slice(0, 30) : []);
+  const t = currentTerm();
+  const existing = db.prepare(
+    'SELECT * FROM semester_comments WHERE term_id=? AND learner_id=? AND type=? AND subject=?',
+  ).get(t.id, learner.id, type, subject);
+  if (existing?.status === 'published') {
+    return res.status(409).json({ error: 'published', message: '已发布的评语不能直接修改' });
+  }
+  if (existing) {
+    db.prepare(
+      'UPDATE semester_comments SET content=?, evidence=?, status=?, updated_at=? WHERE id=?',
+    ).run(content, evidence, existing.status === 'approved' ? 'draft' : existing.status, nowIso(), existing.id);
+    return res.json(commentRow(db.prepare(
+      'SELECT c.*, l.name AS learner_name, g.name AS group_name FROM semester_comments c JOIN learners l ON l.id=c.learner_id LEFT JOIN learner_groups g ON g.id=c.group_id WHERE c.id=?',
+    ).get(existing.id)));
+  }
+  const id = uid('cm_');
+  db.prepare(
+    `INSERT INTO semester_comments(id,school_id,term_id,learner_id,group_id,type,subject,author_id,status,content,evidence,created_at,updated_at)
+     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+  ).run(id, currentSchool().id, t.id, learner.id, learner.group_id || '', type, subject, teacherId(req), 'draft', content, evidence, nowIso(), nowIso());
+  logEvent({ learnerId: learner.id, actor: 'teacher', type: 'comment.create', payload: { commentId: id, type, subject } });
+  res.status(201).json(commentRow(db.prepare(
+    'SELECT c.*, l.name AS learner_name, g.name AS group_name FROM semester_comments c JOIN learners l ON l.id=c.learner_id LEFT JOIN learner_groups g ON g.id=c.group_id WHERE c.id=?',
+  ).get(id)));
+});
+
+r.patch('/comments/:id', (req, res) => {
+  const row = db.prepare('SELECT * FROM semester_comments WHERE id=? AND author_id=?').get(req.params.id, teacherId(req));
+  if (!row) return res.status(404).json({ error: 'not_found' });
+  if (row.status === 'published') return res.status(409).json({ error: 'published' });
+  const content = req.body?.content == null ? row.content : String(req.body.content).slice(0, 5000);
+  const evidence = req.body?.evidence == null ? row.evidence : JSON.stringify(Array.isArray(req.body.evidence) ? req.body.evidence.slice(0, 30) : []);
+  db.prepare(
+    'UPDATE semester_comments SET content=?, evidence=?, status=?, updated_at=? WHERE id=?',
+  ).run(content, evidence, row.status === 'approved' ? 'draft' : row.status, nowIso(), row.id);
+  res.json(commentRow(db.prepare(
+    'SELECT c.*, l.name AS learner_name, g.name AS group_name FROM semester_comments c JOIN learners l ON l.id=c.learner_id LEFT JOIN learner_groups g ON g.id=c.group_id WHERE c.id=?',
+  ).get(row.id)));
+});
+
+r.post('/comments/:id/submit', (req, res) => {
+  const row = db.prepare('SELECT * FROM semester_comments WHERE id=? AND author_id=?').get(req.params.id, teacherId(req));
+  if (!row) return res.status(404).json({ error: 'not_found' });
+  if (!row.content.trim()) return res.status(400).json({ error: 'empty', message: '评语不能为空' });
+  if (!['draft', 'returned'].includes(row.status)) {
+    return res.status(409).json({ error: 'bad_status', message: '当前状态不能提交' });
+  }
+  db.prepare("UPDATE semester_comments SET status='submitted', updated_at=? WHERE id=?").run(nowIso(), row.id);
+  logEvent({ learnerId: row.learner_id, actor: 'teacher', type: 'comment.submit', payload: { commentId: row.id } });
+  res.json({ ok: true, status: 'submitted' });
+});
+
+/* ---------- 学生评教 ---------- */
+function campaignWithCount(id) {
+  const row = db.prepare(
+    `SELECT c.*, g.name AS group_name,
+            (SELECT COUNT(*) FROM feedback_responses r WHERE r.campaign_id=c.id) AS response_count
+       FROM feedback_campaigns c JOIN learner_groups g ON g.id=c.group_id
+      WHERE c.id=?`,
+  ).get(id);
+  return feedbackRow(row);
+}
+
+r.get('/feedback', (req, res) => {
+  const t = currentTerm();
+  const rows = db.prepare(
+    `SELECT c.*, g.name AS group_name,
+            (SELECT COUNT(*) FROM feedback_responses r WHERE r.campaign_id=c.id) AS response_count
+       FROM feedback_campaigns c JOIN learner_groups g ON g.id=c.group_id
+      WHERE c.teacher_id=? AND c.term_id=? ORDER BY c.created_at DESC`,
+  ).all(teacherId(req), t.id);
+  res.json({ term: { id: t.id, name: t.name }, campaigns: rows.map(feedbackRow) });
+});
+
+r.post('/feedback', (req, res) => {
+  const t = currentTerm();
+  const groupId = String(req.body?.groupId || '');
+  const subject = String(req.body?.subject || '').trim().slice(0, 30);
+  const title = String(req.body?.title || '').trim().slice(0, 80) || `${subject || '课程'}教学反馈`;
+  if (!subject) return res.status(400).json({ error: 'subject_required', message: '请选择课程学科' });
+  const assignment = db.prepare(
+    "SELECT 1 FROM teacher_assignments WHERE teacher_id=? AND group_id=? AND subject=? AND term_id=? AND role='subject'",
+  ).get(teacherId(req), groupId, subject, t.id);
+  if (!assignment) return res.status(403).json({ error: 'forbidden', message: '没有这个班级课程的任课权限' });
+  if (db.prepare(
+    "SELECT 1 FROM feedback_campaigns WHERE teacher_id=? AND group_id=? AND subject=? AND term_id=? AND status='open'",
+  ).get(teacherId(req), groupId, subject, t.id)) {
+    return res.status(409).json({ error: 'open_exists', message: '这个班级课程已有进行中的评教' });
+  }
+  const questions = publicQuestions(JSON.stringify(Array.isArray(req.body?.questions) && req.body.questions.length
+    ? req.body.questions : DEFAULT_FEEDBACK_QUESTIONS));
+  const minResponses = Math.max(1, Math.min(100, Number(req.body?.minResponses) || 5));
+  const id = uid('fb_');
+  const startsAt = String(req.body?.startsAt || nowIso()).slice(0, 40);
+  const endsAt = String(req.body?.endsAt || '').slice(0, 40);
+  db.prepare(
+    `INSERT INTO feedback_campaigns(id,school_id,term_id,title,teacher_id,group_id,subject,questions,status,min_responses,starts_at,ends_at,created_by,created_at)
+     VALUES(?,?,?,?,?,?,?,?, 'open', ?,?,?,?,?)`,
+  ).run(id, currentSchool().id, t.id, title, teacherId(req), groupId, subject, JSON.stringify(questions), minResponses, startsAt, endsAt, teacherId(req), nowIso());
+  logEvent({ actor: 'teacher', type: 'feedback.create', payload: { campaignId: id, groupId, subject } });
+  res.status(201).json(campaignWithCount(id));
+});
+
+r.patch('/feedback/:id', (req, res) => {
+  const row = db.prepare('SELECT * FROM feedback_campaigns WHERE id=? AND teacher_id=?').get(req.params.id, teacherId(req));
+  if (!row) return res.status(404).json({ error: 'not_found' });
+  const status = ['open', 'closed'].includes(req.body?.status) ? req.body.status : row.status;
+  db.prepare('UPDATE feedback_campaigns SET status=?, ends_at=? WHERE id=?')
+    .run(status, status === 'closed' ? nowIso() : row.ends_at, row.id);
+  logEvent({ actor: 'teacher', type: 'feedback.status', payload: { campaignId: row.id, status } });
+  res.json(campaignWithCount(row.id));
+});
+
+r.get('/feedback/:id/results', (req, res) => {
+  const row = db.prepare('SELECT * FROM feedback_campaigns WHERE id=? AND teacher_id=?').get(req.params.id, teacherId(req));
+  if (!row) return res.status(404).json({ error: 'not_found' });
+  const campaign = campaignWithCount(row.id);
+  const responses = db.prepare('SELECT * FROM feedback_responses WHERE campaign_id=? ORDER BY created_at').all(row.id);
+  if (responses.length < campaign.minResponses) {
+    return res.json({
+      campaign, insufficient: true, responseCount: responses.length,
+      message: `至少需要 ${campaign.minResponses} 份反馈才展示汇总，当前 ${responses.length} 份。`,
+    });
+  }
+  const byKey = {};
+  for (const response of responses) {
+    for (const answer of parseAnswers(response.answers)) {
+      if (!answer?.key) continue;
+      if (!byKey[answer.key]) byKey[answer.key] = { key: answer.key, sum: 0, count: 0 };
+      const value = Number(answer.value);
+      if (Number.isFinite(value)) { byKey[answer.key].sum += value; byKey[answer.key].count += 1; }
+    }
+  }
+  const summary = campaign.questions.map((q) => {
+    const stat = byKey[q.key];
+    return {
+      key: q.key, text: q.text,
+      average: stat?.count ? Math.round((stat.sum / stat.count) * 10) / 10 : null,
+      count: stat?.count || 0,
+    };
+  });
+  res.json({
+    campaign, insufficient: false, responseCount: responses.length,
+    summary,
+    comments: responses.map((x) => x.comment).filter(Boolean).slice(0, 50),
+  });
+});
+
+/* ---------- 教研协作 ---------- */
+r.get('/research', (req, res) => {
+  const projects = db.prepare(
+    `SELECT p.*, s.name AS lead_name,
+            (SELECT COUNT(*) FROM research_activities a WHERE a.project_id=p.id) AS activity_count
+       FROM research_projects p LEFT JOIN staff_users s ON s.id=p.lead_id
+      WHERE p.school_id=? ORDER BY p.created_at DESC`,
+  ).all(currentSchool().id).map((p) => ({
+    id: p.id, title: p.title, subject: p.subject || '', leadId: p.lead_id,
+    leadName: p.lead_name || '', status: p.status, description: p.description || '',
+    activityCount: Number(p.activity_count) || 0, createdAt: p.created_at,
+  }));
+  res.json({ projects });
+});
+
+r.post('/research/projects', (req, res) => {
+  const title = String(req.body?.title || '').trim().slice(0, 100);
+  const subject = String(req.body?.subject || '').trim().slice(0, 30);
+  const description = String(req.body?.description || '').trim().slice(0, 1000);
+  if (!title) return res.status(400).json({ error: 'bad_request', message: '请填写教研主题' });
+  const id = uid('rp_');
+  const t = currentTerm();
+  db.prepare(
+    'INSERT INTO research_projects(id,school_id,term_id,title,subject,lead_id,status,description,created_at) VALUES(?,?,?,?,?,?,?,?,?)',
+  ).run(id, currentSchool().id, t.id, title, subject, teacherId(req), 'active', description, nowIso());
+  logEvent({ actor: 'teacher', type: 'research.project.create', payload: { projectId: id, title, subject } });
+  res.status(201).json({ id, title, subject, description, leadId: teacherId(req), leadName: req.staff.name, status: 'active', activityCount: 0, createdAt: nowIso() });
+});
+
+r.get('/research/projects/:id', (req, res) => {
+  const project = db.prepare('SELECT * FROM research_projects WHERE id=? AND school_id=?').get(req.params.id, currentSchool().id);
+  if (!project) return res.status(404).json({ error: 'not_found' });
+  const activities = db.prepare(
+    `SELECT a.*, s.name AS creator_name
+       FROM research_activities a LEFT JOIN staff_users s ON s.id=a.created_by
+      WHERE a.project_id=? ORDER BY a.created_at DESC`,
+  ).all(project.id).map((a) => {
+    let data = {};
+    try { data = JSON.parse(a.data || '{}'); } catch { data = {}; }
+    return {
+      id: a.id, projectId: a.project_id, type: a.type, title: a.title,
+      scheduledAt: a.scheduled_at || '', notes: a.notes || '', data,
+      createdBy: a.created_by, creatorName: a.creator_name || '', createdAt: a.created_at,
+    };
+  });
+  res.json({
+    project: {
+      id: project.id, title: project.title, subject: project.subject || '',
+      leadId: project.lead_id, status: project.status, description: project.description || '',
+      createdAt: project.created_at,
+    },
+    activities,
+  });
+});
+
+r.post('/research/projects/:id/activities', (req, res) => {
+  const project = db.prepare('SELECT * FROM research_projects WHERE id=? AND school_id=?').get(req.params.id, currentSchool().id);
+  if (!project) return res.status(404).json({ error: 'not_found' });
+  const type = ['prep', 'observation', 'seminar', 'resource'].includes(req.body?.type) ? req.body.type : 'prep';
+  const title = String(req.body?.title || '').trim().slice(0, 100);
+  if (!title) return res.status(400).json({ error: 'bad_request', message: '请填写活动标题' });
+  const scheduledAt = String(req.body?.scheduledAt || '').slice(0, 40);
+  const notes = String(req.body?.notes || '').slice(0, 3000);
+  const data = JSON.stringify(req.body?.data && typeof req.body.data === 'object' ? req.body.data : {});
+  const id = uid('ra_');
+  db.prepare(
+    'INSERT INTO research_activities(id,project_id,type,title,scheduled_at,notes,data,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?)',
+  ).run(id, project.id, type, title, scheduledAt, notes, data, teacherId(req), nowIso());
+  logEvent({ actor: 'teacher', type: 'research.activity.create', payload: { projectId: project.id, activityId: id, type } });
+  res.status(201).json({ id, projectId: project.id, type, title, scheduledAt, notes, data: JSON.parse(data), createdBy: teacherId(req), createdAt: nowIso() });
+});
+
+r.delete('/research/activities/:id', (req, res) => {
+  const row = db.prepare('SELECT * FROM research_activities WHERE id=?').get(req.params.id);
+  if (!row) return res.status(404).json({ error: 'not_found' });
+  const project = db.prepare('SELECT * FROM research_projects WHERE id=?').get(row.project_id);
+  if (row.created_by !== teacherId(req) && project?.lead_id !== teacherId(req)) {
+    return res.status(403).json({ error: 'forbidden' });
+  }
+  db.prepare('DELETE FROM research_activities WHERE id=?').run(row.id);
+  res.json({ ok: true });
+});
+
+export default r;

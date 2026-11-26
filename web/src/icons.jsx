@@ -3,7 +3,7 @@ import {
   Activity, AlertCircle, ArrowRight, ArrowUpRight, Atom, BarChart3, BookMarked, BookOpen,
   BookText, Bot, Calculator, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight,
   ClipboardList, Clock3, Code2, Dna, Download, Eye, EyeOff, FileText, FlaskConical, Gauge, Globe2, GraduationCap, GripVertical, Hourglass, Rocket,
-  House, KeyRound, Lamp, Landmark, Languages, Library, LibraryBig, Link2, ListTree, LogOut,
+  House, KeyRound, Lamp, Landmark, Languages, Library, LibraryBig, Link2, ListTree, LogOut, School,
   Medal, MessageCircle, MessagesSquare, Monitor, Moon, Music, NotebookPen, Palette, PencilLine,
   Plus, Scale, ScrollText, Send, Settings2, SlidersHorizontal, Sparkles, Sun, Target, Trash2, Upload,
   Users, X,
@@ -15,6 +15,7 @@ const wrap = (Glyph) => function Icon({ size = 18, strokeWidth = 1.8, ...rest })
 };
 
 export const IconLamp = wrap(Lamp);
+export const IconSchool = wrap(School);
 export const IconDashboard = wrap(BarChart3);
 export const IconUsers = wrap(Users);
 export const IconBookMarked = wrap(BookMarked);

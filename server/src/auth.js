@@ -22,13 +22,19 @@ export function checkParentPassword(input) {
   return safeEqual(input || '', fallbackParentPassword());
 }
 
-export function createSession(role, learnerId = null) {
+export function createSession(role, learnerId = null, userId = '') {
   const token = crypto.randomBytes(24).toString('hex');
   const now = Date.now();
   db.prepare(
-    'INSERT INTO sessions(token, role, learner_id, created_at, expires_at) VALUES(?,?,?,?,?)',
-  ).run(token, role, learnerId, new Date(now).toISOString(), new Date(now + TTL_MS).toISOString());
+    'INSERT INTO sessions(token, role, learner_id, user_id, created_at, expires_at) VALUES(?,?,?,?,?,?)',
+  ).run(token, role, learnerId, userId || '', new Date(now).toISOString(), new Date(now + TTL_MS).toISOString());
   return token;
+}
+
+export function checkStaffLogin(username, password) {
+  const row = db.prepare('SELECT * FROM staff_users WHERE username=?').get(String(username || '').trim());
+  if (!row || row.disabled) return null;
+  return verifyPassword(password || '', row.password_hash) ? row : null;
 }
 
 export function resolveSession(token) {
@@ -42,6 +48,13 @@ export function resolveSession(token) {
   if (row.role === 'learner' && row.learner_id) {
     const learner = db.prepare('SELECT disabled FROM learners WHERE id = ?').get(row.learner_id);
     if (!learner || learner.disabled) {
+      db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
+      return null;
+    }
+  }
+  if (['teacher', 'researcher', 'auditor'].includes(row.role) && row.user_id) {
+    const staff = db.prepare('SELECT disabled FROM staff_users WHERE id = ?').get(row.user_id);
+    if (!staff || staff.disabled) {
       db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
       return null;
     }
@@ -63,11 +76,41 @@ export function auth(req, res, next) {
   const session = resolveSession(bearer(req));
   if (!session) return res.status(401).json({ error: 'unauthorized' });
   req.session = session;
+  if (session.user_id) {
+    req.staff = db.prepare('SELECT * FROM staff_users WHERE id=?').get(session.user_id) || null;
+  }
   next();
 }
 
 export function requireParent(req, res, next) {
   if (req.session?.role !== 'parent') return res.status(403).json({ error: 'parent_only' });
+  next();
+}
+
+export function requireLearner(req, res, next) {
+  if (req.session?.role !== 'learner' || !req.session.learner_id) {
+    return res.status(403).json({ error: 'learner_only' });
+  }
+  next();
+}
+
+export function requireTeacher(req, res, next) {
+  if (req.session?.role !== 'teacher') return res.status(403).json({ error: 'teacher_only' });
+  if (!req.staff) return res.status(403).json({ error: 'teacher_only' });
+  next();
+}
+
+export function requireGuardian(req, res, next) {
+  if (req.session?.role !== 'guardian' || !req.session.learner_id) {
+    return res.status(403).json({ error: 'guardian_only' });
+  }
+  next();
+}
+
+export function requireResearcher(req, res, next) {
+  if (!['researcher', 'auditor'].includes(req.session?.role)) {
+    return res.status(403).json({ error: 'researcher_only' });
+  }
   next();
 }
 
@@ -77,20 +120,21 @@ export function canAccessLearner(req, learnerId) {
   return req.session?.role === 'learner' && req.session.learner_id === learnerId;
 }
 
-export function issuePairCode(learnerId, ttlMinutes = 10) {
+export function issuePairCode(learnerId, ttlMinutes = 10, kind = 'learner') {
   const code = String(Math.floor(100000 + Math.random() * 900000));
   const expires = new Date(Date.now() + ttlMinutes * 60_000).toISOString();
-  db.prepare('INSERT INTO pair_codes(code, learner_id, expires_at) VALUES(?,?,?)').run(
-    code, learnerId, expires,
+  db.prepare('INSERT INTO pair_codes(code, learner_id, kind, expires_at) VALUES(?,?,?,?)').run(
+    code, learnerId, kind === 'guardian' ? 'guardian' : 'learner', expires,
   );
-  return { code, expires, learnerId };
+  return { code, expires, learnerId, kind: kind === 'guardian' ? 'guardian' : 'learner' };
 }
 
-export function consumePairCode(code) {
+export function consumePairCode(code, kind = 'learner') {
   const row = db.prepare('SELECT * FROM pair_codes WHERE code = ?').get(String(code || ''));
   if (!row) return null;
   if (new Date(row.expires_at).getTime() < Date.now()) return null;
-  return row.learner_id;
+  if ((row.kind || 'learner') !== kind) return null;
+  return row;
 }
 
 export const sessionTtl = TTL_MS;

@@ -289,6 +289,143 @@ CREATE TABLE IF NOT EXISTS settings (
   value TEXT NOT NULL
 );
 
+-- 学校版：学校、学期、教师与教学关系
+CREATE TABLE IF NOT EXISTS schools (
+  id         TEXT PRIMARY KEY,
+  name       TEXT NOT NULL,
+  code       TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS terms (
+  id         TEXT PRIMARY KEY,
+  school_id  TEXT NOT NULL DEFAULT 'school_default',
+  name       TEXT NOT NULL,
+  start_date TEXT NOT NULL DEFAULT '',
+  end_date   TEXT NOT NULL DEFAULT '',
+  is_current INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS staff_users (
+  id            TEXT PRIMARY KEY,
+  school_id     TEXT NOT NULL DEFAULT 'school_default',
+  username      TEXT NOT NULL UNIQUE,
+  name          TEXT NOT NULL,
+  password_hash TEXT NOT NULL,
+  role          TEXT NOT NULL DEFAULT 'teacher',
+  disabled      INTEGER NOT NULL DEFAULT 0,
+  created_at    TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS teacher_assignments (
+  id         TEXT PRIMARY KEY,
+  school_id  TEXT NOT NULL DEFAULT 'school_default',
+  term_id    TEXT NOT NULL,
+  teacher_id TEXT NOT NULL,
+  group_id   TEXT NOT NULL,
+  subject    TEXT NOT NULL DEFAULT '',
+  role       TEXT NOT NULL DEFAULT 'subject',
+  created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_teacher_assignment_unique
+  ON teacher_assignments(term_id, teacher_id, group_id, subject, role);
+CREATE INDEX IF NOT EXISTS idx_teacher_assignment_teacher
+  ON teacher_assignments(teacher_id, term_id);
+
+CREATE TABLE IF NOT EXISTS semester_comments (
+  id          TEXT PRIMARY KEY,
+  school_id   TEXT NOT NULL DEFAULT 'school_default',
+  term_id     TEXT NOT NULL,
+  learner_id  TEXT NOT NULL,
+  group_id    TEXT NOT NULL DEFAULT '',
+  type        TEXT NOT NULL DEFAULT 'homeroom',
+  subject     TEXT NOT NULL DEFAULT '',
+  author_id   TEXT NOT NULL,
+  reviewer_id TEXT NOT NULL DEFAULT '',
+  status      TEXT NOT NULL DEFAULT 'draft',
+  content     TEXT NOT NULL DEFAULT '',
+  evidence    TEXT NOT NULL DEFAULT '[]',
+  published_at TEXT NOT NULL DEFAULT '',
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_semester_comment_unique
+  ON semester_comments(term_id, learner_id, type, subject);
+
+CREATE TABLE IF NOT EXISTS feedback_campaigns (
+  id            TEXT PRIMARY KEY,
+  school_id     TEXT NOT NULL DEFAULT 'school_default',
+  term_id       TEXT NOT NULL,
+  title         TEXT NOT NULL,
+  teacher_id    TEXT NOT NULL,
+  group_id      TEXT NOT NULL,
+  subject       TEXT NOT NULL DEFAULT '',
+  questions     TEXT NOT NULL DEFAULT '[]',
+  status        TEXT NOT NULL DEFAULT 'draft',
+  min_responses INTEGER NOT NULL DEFAULT 5,
+  starts_at     TEXT NOT NULL DEFAULT '',
+  ends_at       TEXT NOT NULL DEFAULT '',
+  created_by    TEXT NOT NULL,
+  created_at    TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_feedback_campaign_teacher
+  ON feedback_campaigns(teacher_id, term_id, status);
+
+CREATE TABLE IF NOT EXISTS feedback_responses (
+  id              TEXT PRIMARY KEY,
+  campaign_id     TEXT NOT NULL,
+  answers         TEXT NOT NULL DEFAULT '[]',
+  comment         TEXT NOT NULL DEFAULT '',
+  respondent_hash TEXT NOT NULL,
+  created_at      TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_feedback_response_unique
+  ON feedback_responses(campaign_id, respondent_hash);
+
+CREATE TABLE IF NOT EXISTS interventions (
+  id         TEXT PRIMARY KEY,
+  school_id  TEXT NOT NULL DEFAULT 'school_default',
+  learner_id TEXT NOT NULL,
+  teacher_id TEXT NOT NULL,
+  term_id    TEXT NOT NULL,
+  title      TEXT NOT NULL,
+  note       TEXT NOT NULL DEFAULT '',
+  status     TEXT NOT NULL DEFAULT 'open',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS research_projects (
+  id          TEXT PRIMARY KEY,
+  school_id   TEXT NOT NULL DEFAULT 'school_default',
+  term_id     TEXT NOT NULL,
+  title       TEXT NOT NULL,
+  subject     TEXT NOT NULL DEFAULT '',
+  lead_id     TEXT NOT NULL,
+  status      TEXT NOT NULL DEFAULT 'active',
+  description TEXT NOT NULL DEFAULT '',
+  created_at  TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS research_activities (
+  id           TEXT PRIMARY KEY,
+  project_id   TEXT NOT NULL,
+  type         TEXT NOT NULL DEFAULT 'prep',
+  title        TEXT NOT NULL,
+  scheduled_at TEXT NOT NULL DEFAULT '',
+  notes        TEXT NOT NULL DEFAULT '',
+  data         TEXT NOT NULL DEFAULT '{}',
+  created_by   TEXT NOT NULL,
+  created_at   TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS guardian_codes (
+  code       TEXT PRIMARY KEY,
+  learner_id TEXT NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+  expires_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS ai_usage_events (
   id                TEXT PRIMARY KEY,
   scope             TEXT NOT NULL,              -- learner / app / system
@@ -347,6 +484,26 @@ ensureColumn('learners', 'disabled', 'INTEGER NOT NULL DEFAULT 0');
 ensureColumn('learners', 'avatar', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('learners', 'ai_profile', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('learners', 'group_id', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('learners', 'school_id', "TEXT NOT NULL DEFAULT 'school_default'");
+ensureColumn('learner_groups', 'school_id', "TEXT NOT NULL DEFAULT 'school_default'");
+ensureColumn('sessions', 'user_id', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('pair_codes', 'kind', "TEXT NOT NULL DEFAULT 'learner'");
+
+// 学校版默认学校与当前学期。旧数据自动归入默认学校，家庭版不受影响。
+const defaultNow = new Date();
+const defaultSchoolYear = defaultNow.getMonth() + 1 >= 9 ? defaultNow.getFullYear() : defaultNow.getFullYear() - 1;
+db.prepare("INSERT OR IGNORE INTO schools(id,name,code,created_at) VALUES('school_default','本校','',?)").run(defaultNow.toISOString());
+db.prepare(
+  `INSERT OR IGNORE INTO terms(id,school_id,name,start_date,end_date,is_current,created_at)
+   VALUES('term_current','school_default',?,?,?,1,?)`,
+).run(
+  `${defaultSchoolYear}-${defaultSchoolYear + 1} 学年第一学期`,
+  `${defaultSchoolYear}-09-01`,
+  `${defaultSchoolYear + 1}-01-31`,
+  defaultNow.toISOString(),
+);
+db.prepare("UPDATE learners SET school_id='school_default' WHERE school_id=''").run();
+db.prepare("UPDATE learner_groups SET school_id='school_default' WHERE school_id=''").run();
 
 // 旧版把 AI 应用消耗记在 system 下，归入 app 作用域后按应用单独统计
 db.prepare("UPDATE ai_usage_events SET scope='app' WHERE feature='app' AND scope='system'").run();

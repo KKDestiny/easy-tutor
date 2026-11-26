@@ -5,22 +5,27 @@ import { ConfirmDialog, ErrBox, LearnerAvatar, Loading, Meter, Modal, PageHead, 
 import ProviderLogo from '../ProviderLogo.jsx';
 import { fmtInt, shortTokens } from '../usageFormat.js';
 import {
-  IconArrowRight, IconArrowUpRight, IconAudit, IconBookMarked, IconCalendar, IconCheck, IconChevronDown,
+  IconArrowRight, IconArrowUpRight, IconAudit, IconBookMarked, IconCalendar, IconCheck, IconCheckCircle, IconChevronDown,
   IconChevronRight, IconDashboard, IconEye, IconEyeOff, IconKey, IconLamp, IconLibrary, IconLogout, IconMessages, IconModel,
-  IconDownload, IconMonitor, IconNotebook, IconPlus, IconReport, IconSettings, IconSparkles, IconTarget, IconTrash, IconUpload, IconUsage, IconUsers, SubjectIcon,
+  IconDownload, IconMonitor, IconNotebook, IconPlus, IconReport, IconSchool, IconSettings, IconSparkles, IconTarget, IconTeacher, IconTrash, IconUpload, IconUsage, IconUsers, SubjectIcon,
 } from '../icons.jsx';
 import ModelSettings from './ModelSettings.jsx';
 import Usage from './Usage.jsx';
 import ReadingLib from './ReadingLib.jsx';
 import Specials from './Specials.jsx';
 import AIApps from './AIApps.jsx';
+import Staff from './Staff.jsx';
+import Evaluation from './Evaluation.jsx';
+import SchoolSettings from './SchoolSettings.jsx';
 
 const SECTIONS = [
   { key: 'dash', label: '概览', icon: IconDashboard },
   { key: 'learners', label: '用户', icon: IconUsers },
+  { key: 'staff', label: '教师', icon: IconTeacher, group: '教学' },
   { key: 'prep', label: '备课', icon: IconNotebook, group: '教学' },
   { key: 'qa', label: '问答记录', icon: IconMessages, group: '教学' },
   { key: 'reports', label: '教学报告', icon: IconReport, group: '教学' },
+  { key: 'evaluation', label: '评价中心', icon: IconCheckCircle, group: '教学' },
   { key: 'content', label: '教材管理', icon: IconBookMarked, group: '内容' },
   { key: 'readinglib', label: '课外书管理', icon: IconLibrary, group: '内容' },
   { key: 'specials', label: '专项训练', icon: IconTarget, group: '内容' },
@@ -28,6 +33,7 @@ const SECTIONS = [
   { key: 'settings', label: '大模型设置', icon: IconModel, group: '系统' },
   { key: 'usage', label: 'AI 用量', icon: IconUsage, group: '系统' },
   { key: 'audit', label: '审计日志', icon: IconAudit, group: '系统' },
+  { key: 'school', label: '学校设置', icon: IconSchool, group: '系统' },
   { key: 'system', label: '系统设置', icon: IconSettings, group: '系统' },
 ];
 const NAV_GROUPS = ['教学', '内容', '系统'];
@@ -223,9 +229,12 @@ export default function Parent() {
           {section === 'prep' && learner && <Prep learner={learner} learners={learners} lid={lid} setLid={setLid} />}
           {section === 'qa' && learner && <QA key={learner.id} learner={learner} learners={learners} lid={lid} setLid={setLid} />}
           {section === 'reports' && learner && <Reports learner={learner} learners={learners} groups={groups} lid={lid} setLid={setLid} />}
+          {section === 'staff' && <Staff />}
+          {section === 'evaluation' && <Evaluation />}
           {section === 'usage' && <Usage />}
           {section === 'settings' && <ModelSettings />}
           {section === 'audit' && <Audit />}
+          {section === 'school' && <SchoolSettings />}
           {section === 'system' && <SystemSettings />}
         </main>
       </div>
@@ -981,6 +990,18 @@ function Learners({ learners, groups, learner, lid, setLid, onSaved, onGroupsCha
             </p>
           </div>
           <div className="account-actions">
+            <button
+              type="button"
+              className="btn ghost mini"
+              onClick={async () => {
+                try {
+                  const out = await api.pairCode(learner.id, 'guardian');
+                  toast(`家长查看码 ${out.code}（10 分钟内有效）`);
+                } catch (e) { toast(e.message); }
+              }}
+            >
+              家长码
+            </button>
             <span className="muted">{learner.disabled ? '启用账号' : '禁用账号'}</span>
             <button
               type="button"
