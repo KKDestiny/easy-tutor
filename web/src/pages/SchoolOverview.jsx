@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
-import { ErrBox, Loading, PageHead, useToast } from '../components.jsx';
+import { ErrBox, Loading, PageHead, Select, useToast } from '../components.jsx';
 import {
   IconCheckCircle, IconMessages, IconSchool, IconTeacher,
 } from '../icons.jsx';
@@ -9,15 +9,17 @@ const pct = (v) => (v == null ? '暂无' : `${v}%`);
 
 export default function SchoolOverview({ onOpenEvaluation, onOpenStaff }) {
   const toast = useToast();
+  const [schools, setSchools] = useState([]);
+  const [schoolId, setSchoolId] = useState('');
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (id) => {
     setLoading(true);
     setError('');
     try {
-      setData(await api.adminOverview());
+      setData(await api.adminOverview(id ? { schoolId: id } : {}));
     } catch (e) {
       setError(e.message);
     } finally {
@@ -25,7 +27,18 @@ export default function SchoolOverview({ onOpenEvaluation, onOpenStaff }) {
     }
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    let alive = true;
+    api.school().then((out) => {
+      if (!alive) return;
+      const list = out.schools || [];
+      setSchools(list);
+      setSchoolId((cur) => (cur && list.some((s) => s.id === cur) ? cur : (list[0]?.id || '')));
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
+
+  useEffect(() => { load(schoolId); }, [schoolId, load]);
 
   if (loading && !data) return <Loading text="正在读取学校数据…" />;
 
@@ -36,8 +49,14 @@ export default function SchoolOverview({ onOpenEvaluation, onOpenStaff }) {
 
   return (
     <>
-      <PageHead icon={IconSchool} title="学校概览" desc={`${data?.school?.name || '当前学校'} · ${data?.term?.name || '当前学期'}。这里只汇总当前学校的班级、教师与评价教研状态。`}>
-        <button className="btn ghost mini" onClick={load} disabled={loading}>刷新</button>
+      <PageHead icon={IconSchool} title="学校概览" desc={`${data?.school?.name || '当前学校'} · ${data?.term?.name || '当前学期'}。这里只汇总所选学校的班级、教师与评价教研状态。`}>
+        {schools.length > 1 ? (
+          <Select
+            value={schoolId} onChange={setSchoolId} ariaLabel="选择学校"
+            options={schools.map((s) => ({ value: s.id, label: s.name }))}
+          />
+        ) : null}
+        <button className="btn ghost mini" onClick={() => load(schoolId)} disabled={loading}>刷新</button>
       </PageHead>
 
       {error ? <ErrBox error={error} onRetry={load} /> : null}
@@ -45,7 +64,7 @@ export default function SchoolOverview({ onOpenEvaluation, onOpenStaff }) {
       {data ? (
         <>
           <div className="overview-strip">
-            <div className="stat"><span>班级</span><b>{data.counts.classes}</b><span>当前学校</span></div>
+            <div className="stat"><span>班级</span><b>{data.counts.classes}</b><span>所选学校</span></div>
             <div className="stat"><span>学生</span><b>{data.counts.students}</b><span>在校人数</span></div>
             <div className="stat"><span>教师</span><b>{data.counts.teachers}</b><span>在职账号</span></div>
             <div className="stat"><span>待审核评语</span><b>{comments.submitted || 0}</b><span>需要管理员处理</span></div>

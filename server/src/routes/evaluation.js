@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { db, logEvent, nowIso } from '../db.js';
 import { auth, requireParent } from '../auth.js';
-import { belongsToCurrentSchool, currentSchool, currentTerm, schoolCounts } from '../school.js';
+import { currentSchool, currentTerm, schoolById, schoolCounts, visibleToAdmin } from '../school.js';
 import { metricsForLearner } from '../schoolAnalytics.js';
 import { publicQuestions, summarizeFeedback } from '../feedback.js';
 import { commentAdminView as commentRow } from '../commentView.js';
@@ -9,9 +9,15 @@ import { commentAdminView as commentRow } from '../commentView.js';
 const r = Router();
 r.use(auth, requireParent);
 
-/* 学校模式总览：只统计当前学校的班级、学生、教师与评价/教研状态 */
+/** 学校部署支持 ?schoolId= 指定学校；家庭部署固定上下文学校。 */
+function targetSchool(req) {
+  const explicit = schoolById(req.query?.schoolId);
+  return explicit || currentSchool();
+}
+
+/* 学校模式总览：统计指定学校的班级、学生、教师与评价/教研状态 */
 r.get('/overview', (req, res) => {
-  const school = currentSchool();
+  const school = targetSchool(req);
   const t = currentTerm(school.id);
   const one = (sql, ...args) => Number(db.prepare(sql).get(...args)?.c) || 0;
   const counts = schoolCounts(school.id);
@@ -72,7 +78,7 @@ r.get('/overview', (req, res) => {
 });
 
 r.get('/comments', (req, res) => {
-  const school = currentSchool();
+  const school = targetSchool(req);
   const t = currentTerm(school.id);
   const clauses = ['c.term_id=?', 'c.school_id=?'];
   const params = [t.id, school.id];
@@ -86,6 +92,7 @@ r.get('/comments', (req, res) => {
       WHERE ${clauses.join(' AND ')} ORDER BY c.updated_at DESC LIMIT 500`,
   ).all(...params);
   res.json({
+    school: { id: school.id, name: school.name },
     term: { id: t.id, name: t.name },
     counts: Object.fromEntries(db.prepare(
       'SELECT status, COUNT(*) AS c FROM semester_comments WHERE term_id=? AND school_id=? GROUP BY status',
@@ -96,7 +103,7 @@ r.get('/comments', (req, res) => {
 
 r.patch('/comments/:id', (req, res) => {
   const row = db.prepare('SELECT * FROM semester_comments WHERE id=?').get(req.params.id);
-  if (!belongsToCurrentSchool(row)) return res.status(404).json({ error: 'not_found' });
+  if (!visibleToAdmin(row)) return res.status(404).json({ error: 'not_found' });
   const status = String(req.body?.status || '');
   if (!['approved', 'published', 'returned'].includes(status)) {
     return res.status(400).json({ error: 'bad_status', message: '不支持的审核状态' });
@@ -124,6 +131,7 @@ function feedbackAdminRow(row) {
   return {
     id: row.id, title: row.title, teacherId: row.teacher_id, teacherName: row.teacher_name || '',
     groupId: row.group_id, groupName: row.group_name || '', subject: row.subject || '',
+    schoolId: row.school_id || 'school_default',
     status: row.status, minResponses: Number(row.min_responses) || 5,
     responseCount: Number(row.response_count) || 0, createdAt: row.created_at,
     startsAt: row.starts_at || '', endsAt: row.ends_at || '',
@@ -131,7 +139,7 @@ function feedbackAdminRow(row) {
 }
 
 r.get('/feedback', (req, res) => {
-  const school = currentSchool();
+  const school = targetSchool(req);
   const t = currentTerm(school.id);
   const rows = db.prepare(
     `SELECT c.*, s.name AS teacher_name, g.name AS group_name,
@@ -141,7 +149,11 @@ r.get('/feedback', (req, res) => {
        LEFT JOIN learner_groups g ON g.id=c.group_id
       WHERE c.term_id=? AND c.school_id=? ORDER BY c.created_at DESC`,
   ).all(t.id, school.id);
-  res.json({ term: { id: t.id, name: t.name }, campaigns: rows.map(feedbackAdminRow) });
+  res.json({
+    school: { id: school.id, name: school.name },
+    term: { id: t.id, name: t.name },
+    campaigns: rows.map(feedbackAdminRow),
+  });
 });
 
 r.get('/feedback/:id/results', (req, res) => {
@@ -153,7 +165,7 @@ r.get('/feedback/:id/results', (req, res) => {
        LEFT JOIN learner_groups g ON g.id=c.group_id
       WHERE c.id=?`,
   ).get(req.params.id);
-  if (!belongsToCurrentSchool(row)) return res.status(404).json({ error: 'not_found' });
+  if (!visibleToAdmin(row)) return res.status(404).json({ error: 'not_found' });
   const campaign = feedbackAdminRow(row);
   const responses = db.prepare('SELECT * FROM feedback_responses WHERE campaign_id=?').all(row.id);
   if (responses.length < campaign.minResponses) {
@@ -170,18 +182,19 @@ r.get('/feedback/:id/results', (req, res) => {
 });
 
 r.get('/research', (req, res) => {
+  const school = targetSchool(req);
   const projects = db.prepare(
     `SELECT p.*, s.name AS lead_name,
             (SELECT COUNT(*) FROM research_activities a WHERE a.project_id=p.id) AS activity_count,
             (SELECT COUNT(*) FROM research_resources r WHERE r.project_id=p.id) AS resource_count
        FROM research_projects p LEFT JOIN staff_users s ON s.id=p.lead_id
       WHERE p.school_id=? ORDER BY p.created_at DESC`,
-  ).all(currentSchool().id).map((p) => ({
+  ).all(school.id).map((p) => ({
     id: p.id, title: p.title, subject: p.subject || '', leadName: p.lead_name || '',
     status: p.status, description: p.description || '', activityCount: Number(p.activity_count) || 0,
     resourceCount: Number(p.resource_count) || 0, createdAt: p.created_at,
   }));
-  res.json({ projects });
+  res.json({ school: { id: school.id, name: school.name }, projects });
 });
 
 export default r;

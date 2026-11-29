@@ -635,16 +635,22 @@ function GroupManager({ groups, onClose, onChanged }) {
   const toast = useToast();
   const [name, setName] = useState('');
   const [grade, setGrade] = useState('');
+  const [schoolId, setSchoolId] = useState('');
+  const [schools, setSchools] = useState([]);
   const [editing, setEditing] = useState(null);
   const [busy, setBusy] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const gradeOptions = [{ value: '', label: '不指定年级' }, ...GRADE_OPTIONS];
 
+  useEffect(() => {
+    api.school().then((out) => setSchools(out.schools || [])).catch(() => {});
+  }, []);
+
   async function createGroup() {
     if (!name.trim()) { toast('请填写班级名称'); return; }
     setBusy(true);
     try {
-      await api.createLearnerGroup({ name: name.trim(), grade });
+      await api.createLearnerGroup({ name: name.trim(), grade, schoolId: schoolId || undefined });
       setName('');
       setGrade('');
       await onChanged();
@@ -695,6 +701,12 @@ function GroupManager({ groups, onClose, onChanged }) {
       >
         <p className="hint">班级即用户分组。一个班级可以放多个学生，学习者可在「用户」设置里切换班级。</p>
         <div className="group-create">
+          {schools.length > 1 ? (
+            <label className="f" style={{ marginBottom: 8 }}><span>所属学校</span>
+              <Select value={schoolId} onChange={setSchoolId} ariaLabel="班级所属学校"
+                options={[{ value: '', label: '选择学校' }, ...schools.map((s) => ({ value: s.id, label: s.name }))]} />
+            </label>
+          ) : null}
           <div className="field-pair">
             <label className="f"><span>班级名称</span>
               <input className="i" value={name} onChange={(e) => setName(e.target.value)} placeholder="如：一年级 1 班" maxLength={40} />
@@ -724,7 +736,7 @@ function GroupManager({ groups, onClose, onChanged }) {
                 <>
                   <div className="group-manage-copy">
                     <b>{group.name}</b>
-                    <span>{group.grade || '不指定年级'} · {group.learnerCount || 0} 位学生</span>
+                    <span>{group.schoolName ? `${group.schoolName} · ` : ''}{group.grade || '不指定年级'} · {group.learnerCount || 0} 位学生</span>
                   </div>
                   <button className="btn ghost mini" onClick={() => setEditing({ id: group.id, name: group.name, grade: group.grade || '' })} disabled={busy}>编辑</button>
                   <button className="btn ghost danger mini" onClick={() => setDeleteTarget(group)} disabled={busy}>
@@ -757,11 +769,14 @@ function GroupManager({ groups, onClose, onChanged }) {
 function Learners({ learners, groups, learner, lid, setLid, onSaved, onGroupsChanged, onAdd, mode = 'family' }) {
   const toast = useToast();
   const isFamily = mode !== 'school';
+  const [schools, setSchools] = useState([]);
+  const [schoolFilter, setSchoolFilter] = useState('');
   const [limit, setLimit] = useState(learner.dailyLimit);
   const [subjects, setSubjects] = useState(learner.subjects);
   const [grade, setGrade] = useState(learner.grade);
   const [term, setTerm] = useState(learner.term);
   const [edition, setEdition] = useState(learner.edition);
+  const [schoolId, setSchoolId] = useState(learner.schoolId || '');
   const [groupId, setGroupId] = useState(learner.groupId || '');
   const [avatar, setAvatar] = useState(learner.avatar || '');
   const [aiProfile, setAiProfile] = useState(learner.aiProfile || '');
@@ -772,21 +787,45 @@ function Learners({ learners, groups, learner, lid, setLid, onSaved, onGroupsCha
   const [showGroups, setShowGroups] = useState(false);
   const [accountBusy, setAccountBusy] = useState(false);
   const [confirmAccount, setConfirmAccount] = useState(null);
-  const [form, setForm] = useState({ name: '', grade: '一年级', term: '上', edition: '人教版', dailyLimit: 30, groupId: '' });
+  const [form, setForm] = useState({ name: '', grade: '一年级', term: '上', edition: '人教版', dailyLimit: 30, groupId: '', schoolId: '' });
+
+  useEffect(() => {
+    if (isFamily) return;
+    api.school().then((out) => setSchools(out.schools || [])).catch(() => {});
+  }, [isFamily]);
+
+  const shownSchools = isFamily ? [] : schools;
   const shownGroups = isFamily ? [] : groups;
-  const groupOptions = [{ value: '', label: '未分组' }, ...shownGroups.map((g) => ({ value: g.id, label: g.grade ? `${g.grade} · ${g.name}` : g.name }))];
+  const visibleLearners = (!isFamily && schoolFilter)
+    ? learners.filter((l) => l.schoolId === schoolFilter)
+    : learners;
+  const visibleGroups = (!isFamily && schoolFilter)
+    ? shownGroups.filter((g) => g.schoolId === schoolFilter)
+    : shownGroups;
+  const groupOptions = [
+    { value: '', label: '未分组' },
+    ...visibleGroups
+      .filter((g) => !schoolId || g.schoolId === schoolId)
+      .map((g) => ({ value: g.id, label: g.grade ? `${g.grade} · ${g.name}` : g.name })),
+  ];
+  const schoolOptions = [
+    { value: '', label: isFamily ? '' : '选择学校' },
+    ...shownSchools.map((s) => ({ value: s.id, label: s.name })),
+  ];
 
   useEffect(() => {
     setLimit(learner.dailyLimit); setSubjects(learner.subjects);
     setGrade(learner.grade); setTerm(learner.term); setEdition(learner.edition);
+    setSchoolId(learner.schoolId || '');
     setGroupId(learner.groupId || '');
     setAvatar(learner.avatar || ''); setAiProfile(learner.aiProfile || '');
-  }, [learner.id, learner.dailyLimit, learner.subjects, learner.grade, learner.term, learner.edition, learner.groupId, learner.avatar, learner.aiProfile]);
+  }, [learner.id, learner.dailyLimit, learner.subjects, learner.grade, learner.term, learner.edition, learner.groupId, learner.avatar, learner.aiProfile, learner.schoolId]);
 
   async function save() {
     try {
       await api.patchLearner(learner.id, {
         dailyLimit: Number(limit), subjects, grade, term, edition, groupId,
+        ...(isFamily ? {} : { schoolId: schoolId || learner.schoolId }),
       });
       toast('已保存(写入审计日志)');
       onSaved();
@@ -910,7 +949,7 @@ function Learners({ learners, groups, learner, lid, setLid, onSaved, onGroupsCha
       <div className="learner-workspace">
         <aside className="card learner-rail" aria-label={isFamily ? '孩子列表' : '学生列表'}>
           <div className="learner-rail-head">
-            <div><b>{isFamily ? '孩子' : '学生'}</b><span>{learners.length} 位</span></div>
+            <div><b>{isFamily ? '孩子' : '学生'}</b><span>{visibleLearners.length} 位</span></div>
             <div className="learner-rail-actions">
               {!isFamily ? (
                 <button type="button" className="btn ghost mini" onClick={() => setShowGroups(true)}>
@@ -923,7 +962,13 @@ function Learners({ learners, groups, learner, lid, setLid, onSaved, onGroupsCha
               </button>
             </div>
           </div>
-          <LearnerGroupList learners={learners} groups={shownGroups} lid={lid} setLid={setLid} />
+          {!isFamily && schools.length > 1 ? (
+            <div style={{ padding: '0 10px 6px' }}>
+              <Select value={schoolFilter} onChange={setSchoolFilter} ariaLabel="按学校过滤"
+                options={[{ value: '', label: '全部学校' }, ...schools.map((s) => ({ value: s.id, label: s.name }))]} />
+            </div>
+          ) : null}
+          <LearnerGroupList learners={visibleLearners} groups={visibleGroups} lid={lid} setLid={setLid} />
           <button type="button" className="btn ghost learner-add" onClick={() => setShowAdd(true)}>
             <IconPlus size={15} />{isFamily ? '添加孩子' : '添加学生'}
           </button>
@@ -939,7 +984,13 @@ function Learners({ learners, groups, learner, lid, setLid, onSaved, onGroupsCha
                   {learner.disabled ? '账号已禁用' : '使用中'}
                 </span>
               </div>
-              <p>{[learner.grade, `${learner.term}学期`, learner.edition, shownGroups.find((g) => g.id === learner.groupId)?.name].filter(Boolean).join(' · ')}</p>
+              <p>{[
+                learner.grade,
+                `${learner.term}学期`,
+                learner.edition,
+                shownSchools.find((s) => s.id === learner.schoolId)?.name,
+                shownGroups.find((g) => g.id === learner.groupId)?.name,
+              ].filter(Boolean).join(' · ')}</p>
               <p className="hint">头像支持 PNG、JPG、WebP、GIF，自动裁成正方形，孩子端会同步更新。</p>
               <div className="action-row avatar-actions">
                 <button type="button" className="btn ghost mini" disabled={avatarBusy}
@@ -966,6 +1017,10 @@ function Learners({ learners, groups, learner, lid, setLid, onSaved, onGroupsCha
           </div>
           {!isFamily ? (
             <>
+              <label className="f"><span>学校</span>
+                <Select value={schoolId} onChange={(v) => { setSchoolId(v); setGroupId(''); }}
+                  options={schoolOptions} ariaLabel="所属学校" />
+              </label>
               <label className="f"><span>班级</span>
                 <Select value={groupId} onChange={setGroupId} options={groupOptions} ariaLabel="班级" />
               </label>
@@ -1143,9 +1198,22 @@ function Learners({ learners, groups, learner, lid, setLid, onSaved, onGroupsCha
             <Select value={form.edition} onChange={(v) => setForm({ ...form, edition: v })} options={EDITION_OPTIONS} ariaLabel="教材版本" />
           </label>
           {!isFamily ? (
-            <label className="f"><span>班级</span>
-              <Select value={form.groupId} onChange={(v) => setForm({ ...form, groupId: v })} options={groupOptions} ariaLabel="班级" />
-            </label>
+            <>
+              <label className="f"><span>学校</span>
+                <Select value={form.schoolId} onChange={(v) => setForm({ ...form, schoolId: v, groupId: '' })}
+                  options={schoolOptions} ariaLabel="所属学校" />
+              </label>
+              <label className="f"><span>班级</span>
+                <Select value={form.groupId} onChange={(v) => setForm({ ...form, groupId: v })}
+                  options={[
+                    { value: '', label: '未分组' },
+                    ...shownGroups
+                      .filter((g) => !form.schoolId || g.schoolId === form.schoolId)
+                      .map((g) => ({ value: g.id, label: g.grade ? `${g.grade} · ${g.name}` : g.name })),
+                  ]}
+                  ariaLabel="班级" />
+              </label>
+            </>
           ) : null}
           <p className="hint">统编科目固定使用统编版；教材本身在「教材管理」的公共课本库中维护。</p>
           <label className="f"><span>每日使用限额</span>

@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { db, logEvent, nowIso, uid } from '../db.js';
 import { auth, canAccessLearner, issuePairCode, requireParent } from '../auth.js';
-import { belongsToCurrentSchool, currentSchool } from '../school.js';
+import { adminSchoolScope, currentSchool, schoolById, visibleToAdmin } from '../school.js';
 import {
   GRADES, enabledSubjects, learnerSubjects, textbookVisibleTo,
 } from '../subjects.js';
@@ -18,6 +18,7 @@ const parse = (l, withProfile = false) => {
     id: l.id, name: l.name, initial: l.initial, grade: l.grade, term: l.term,
     edition: l.edition, dailyLimit: l.daily_limit, usedMinutes: l.used_minutes,
     avatar: l.avatar || '', disabled: Boolean(l.disabled),
+    schoolId: l.school_id || 'school_default',
     ...(withProfile ? { aiProfile: l.ai_profile || '', groupId: l.group_id || '' } : {}),
     hours: JSON.parse(l.hours || '[]'), flags: JSON.parse(l.flags || '{}'),
     subjects: JSON.parse(l.subjects || '[]'),
@@ -42,16 +43,24 @@ function textbooksFor(learner, { onlyEnabled = true } = {}) {
 }
 
 r.get('/', requireParent, (req, res) => {
-  const rows = db.prepare('SELECT * FROM learners WHERE school_id=? ORDER BY created_at').all(currentSchool().id);
+  // 学校部署返回所有学校的学生（带 schoolId），支持 ?schoolId= 过滤；家庭部署只有内置学校。
+  const scope = adminSchoolScope();
+  const schoolId = String(req.query.schoolId || scope || '');
+  const rows = schoolId
+    ? db.prepare('SELECT * FROM learners WHERE school_id=? ORDER BY created_at').all(schoolId)
+    : db.prepare('SELECT * FROM learners ORDER BY created_at').all();
   res.json(rows.map((l) => parse(l, true)));
 });
 
 r.post('/', requireParent, (req, res) => {
   const { name, grade, dailyLimit = 30 } = req.body || {};
   if (!name || !grade) return res.status(400).json({ error: 'name_and_grade_required' });
+  // 学校部署显式指定所属学校；家庭部署回退到上下文学校。
+  const school = schoolById(req.body?.schoolId) || currentSchool();
+  if (!school) return res.status(400).json({ error: 'bad_school', message: '请选择所属学校' });
   const groupId = String(req.body?.groupId || '').trim();
-  if (groupId && !db.prepare('SELECT 1 FROM learner_groups WHERE id=? AND school_id=?').get(groupId, currentSchool().id)) {
-    return res.status(400).json({ error: 'bad_group', message: '班级不存在' });
+  if (groupId && !db.prepare('SELECT 1 FROM learner_groups WHERE id=? AND school_id=?').get(groupId, school.id)) {
+    return res.status(400).json({ error: 'bad_group', message: '班级不存在或不属于该学校' });
   }
   const term = req.body?.term === '下' || req.body?.term === '下学期' ? '下' : '上';
   const edition = String(req.body?.edition || '人教版').trim().slice(0, 20) || '人教版';
@@ -67,10 +76,10 @@ r.post('/', requireParent, (req, res) => {
       { key: '语文', label: '语文', icon: '', on: true },
       { key: '数学', label: '数学', icon: '', on: true },
     ]),
-    currentSchool().id,
+    school.id,
     nowIso(),
   );
-  logEvent({ learnerId: id, actor: 'parent', type: 'learner.create', payload: { name, grade, term, edition, groupId } });
+  logEvent({ learnerId: id, actor: 'parent', type: 'learner.create', payload: { name, grade, term, edition, groupId, schoolId: school.id } });
   res.status(201).json(parse(db.prepare('SELECT * FROM learners WHERE id = ?').get(id), true));
 });
 
@@ -102,16 +111,21 @@ r.post('/:id/heartbeat', (req, res) => {
 
 r.patch('/:id', requireParent, (req, res) => {
   const cur = db.prepare('SELECT * FROM learners WHERE id = ?').get(req.params.id);
-  if (!belongsToCurrentSchool(cur)) {
+  if (!visibleToAdmin(cur)) {
     return res.status(404).json({ error: 'not_found' });
   }
-  const { dailyLimit, hours, flags, subjects, term, edition, grade, disabled, avatar, aiProfile, groupId } = req.body || {};
+  const { dailyLimit, hours, flags, subjects, term, edition, grade, disabled, avatar, aiProfile, groupId, schoolId } = req.body || {};
   if (term && !['上', '下'].includes(term)) return res.status(400).json({ error: 'bad_term' });
   if (grade && !GRADES.some((g) => g.key === grade)) return res.status(400).json({ error: 'bad_grade' });
-  const nextDisabled = disabled == null ? cur.disabled : (disabled ? 1 : 0);
+  // 学校部署支持调整学生所属学校；换校后原班级若不属于新学校则自动移出。
+  const nextSchool = schoolId != null ? schoolById(schoolId) : null;
+  if (schoolId != null && !nextSchool) {
+    return res.status(400).json({ error: 'bad_school', message: '学校不存在' });
+  }
+  const targetSchoolId = nextSchool ? nextSchool.id : (cur.school_id || 'school_default');
   const nextGroupId = groupId == null ? (cur.group_id || '') : String(groupId).trim();
-  if (nextGroupId && !db.prepare('SELECT 1 FROM learner_groups WHERE id=? AND school_id=?').get(nextGroupId, currentSchool().id)) {
-    return res.status(400).json({ error: 'bad_group', message: '班级不存在' });
+  if (nextGroupId && !db.prepare('SELECT 1 FROM learner_groups WHERE id=? AND school_id=?').get(nextGroupId, targetSchoolId)) {
+    return res.status(400).json({ error: 'bad_group', message: '班级不存在或不属于该学校' });
   }
   let nextAvatar = cur.avatar || '';
   if (avatar != null) {
@@ -122,8 +136,9 @@ r.patch('/:id', requireParent, (req, res) => {
     nextAvatar = value;
   }
   const nextProfile = aiProfile == null ? (cur.ai_profile || '') : String(aiProfile).slice(0, 4000);
+  const nextDisabled = disabled == null ? cur.disabled : (disabled ? 1 : 0);
   db.prepare(
-    'UPDATE learners SET daily_limit=?, hours=?, flags=?, subjects=?, term=?, edition=?, grade=?, disabled=?, avatar=?, ai_profile=?, group_id=? WHERE id=?',
+    'UPDATE learners SET daily_limit=?, hours=?, flags=?, subjects=?, term=?, edition=?, grade=?, disabled=?, avatar=?, ai_profile=?, group_id=?, school_id=? WHERE id=?',
   ).run(
     dailyLimit != null ? Number(dailyLimit) : cur.daily_limit,
     hours ? JSON.stringify(hours) : cur.hours,
@@ -136,6 +151,7 @@ r.patch('/:id', requireParent, (req, res) => {
     nextAvatar,
     nextProfile,
     nextGroupId,
+    targetSchoolId,
     req.params.id,
   );
   if (nextDisabled) {
@@ -158,7 +174,7 @@ r.patch('/:id', requireParent, (req, res) => {
 
 r.delete('/:id', requireParent, (req, res) => {
   const learner = db.prepare('SELECT * FROM learners WHERE id = ?').get(req.params.id);
-  if (!belongsToCurrentSchool(learner)) {
+  if (!visibleToAdmin(learner)) {
     return res.status(404).json({ error: 'not_found' });
   }
   const count = db.prepare('SELECT COUNT(*) AS c FROM learners').get().c;
@@ -322,7 +338,7 @@ r.post('/:id/specials/:moduleId/complete', (req, res) => {
 
 r.post('/:id/pair-code', requireParent, (req, res) => {
   const learner = db.prepare('SELECT id, disabled, school_id FROM learners WHERE id = ?').get(req.params.id);
-  if (!belongsToCurrentSchool(learner)) {
+  if (!visibleToAdmin(learner)) {
     return res.status(404).json({ error: 'not_found' });
   }
   if (learner.disabled) {

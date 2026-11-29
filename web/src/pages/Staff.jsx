@@ -22,32 +22,32 @@ export default function Staff() {
   const [staff, setStaff] = useState([]);
   const [groups, setGroups] = useState([]);
   const [schools, setSchools] = useState([]);
+  const [terms, setTerms] = useState([]);
   const [assignments, setAssignments] = useState([]);
-  const [term, setTerm] = useState(null);
+  const [schoolFilter, setSchoolFilter] = useState('');
   const [selectedId, setSelectedId] = useState('');
   const [loading, setLoading] = useState(true);
   const [addOpen, setAddOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [form, setForm] = useState({ username: '', name: '', password: '', role: 'teacher', schoolIds: [] });
+  const [form, setForm] = useState({ username: '', name: '', password: '', role: 'teacher', schoolId: '', schoolIds: [] });
   const [edit, setEdit] = useState({ name: '', role: 'teacher', disabled: false, password: '', schoolIds: [] });
   const [assign, setAssign] = useState({ groupId: '', role: 'subject', subject: '语文' });
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [staffOut, groupsOut, info] = await Promise.all([api.staff(), api.learnerGroups(), api.school()]);
+      const [staffOut, groupsOut, info, assignmentOut] = await Promise.all([
+        api.staff(), api.learnerGroups(), api.school(), api.assignments(),
+      ]);
       setStaff(staffOut.staff || []);
       setGroups(groupsOut.groups || []);
       setSchools(info.schools || []);
-      setTerm(info.currentTerm || null);
+      setTerms(info.terms || []);
+      setAssignments(assignmentOut.assignments || []);
       const first = (staffOut.staff || [])[0];
       setSelectedId((cur) => (cur && staffOut.staff.some((s) => s.id === cur) ? cur : (first?.id || '')));
-      if (first?.id) {
-        const assignmentOut = await api.assignments(info.currentTerm?.id);
-        setAssignments(assignmentOut.assignments || []);
-      }
     } catch (e) {
       toast(e.message);
     } finally { setLoading(false); }
@@ -55,7 +55,11 @@ export default function Staff() {
 
   useEffect(() => { load(); }, [load]);
 
+  const visibleStaff = schoolFilter ? staff.filter((s) => s.schoolId === schoolFilter) : staff;
   const selected = staff.find((s) => s.id === selectedId);
+  const selectedSchool = schools.find((s) => s.id === selected?.schoolId) || null;
+  const selectedTerm = terms.find((t) => t.schoolId === selected?.schoolId && t.isCurrent) || null;
+  const teacherGroupsForSchool = groups.filter((g) => !selected?.schoolId || g.schoolId === selected?.schoolId);
 
   useEffect(() => {
     if (!selected) return;
@@ -70,12 +74,13 @@ export default function Staff() {
       toast('请填写账号、姓名和至少 6 位密码');
       return;
     }
+    if (!form.schoolId) { toast('请选择所属学校'); return; }
     setBusy(true);
     try {
       const out = await api.createStaff(form);
       toast('教师账号已创建');
       setAddOpen(false);
-      setForm({ username: '', name: '', password: '', role: 'teacher', schoolIds: [] });
+      setForm({ username: '', name: '', password: '', role: 'teacher', schoolId: '', schoolIds: [] });
       await load();
       setSelectedId(out.id);
     } catch (e) { toast(e.message); }
@@ -116,13 +121,13 @@ export default function Staff() {
     if (assign.role === 'subject' && !assign.subject) { toast('请选择学科'); return; }
     setBusy(true);
     try {
+      // 学期由服务端按班级所在学校的当前学期解析，教师与班级必须同校。
       await api.createAssignment({
         teacherId: selected.id, groupId: assign.groupId, role: assign.role,
         subject: assign.role === 'subject' ? assign.subject : '',
-        termId: term?.id,
       });
       toast('任课关系已添加');
-      const out = await api.assignments(term?.id);
+      const out = await api.assignments();
       setAssignments(out.assignments || []);
     } catch (e) { toast(e.message); }
     finally { setBusy(false); }
@@ -132,7 +137,7 @@ export default function Staff() {
     try {
       await api.deleteAssignment(id);
       toast('任课关系已移除');
-      const out = await api.assignments(term?.id);
+      const out = await api.assignments();
       setAssignments(out.assignments || []);
     } catch (e) { toast(e.message); }
   }
@@ -150,20 +155,26 @@ export default function Staff() {
       <div className="learner-workspace">
         <aside className="card learner-rail">
           <div className="learner-rail-head">
-            <div><b>教师账号</b><span>{staff.length} 位</span></div>
+            <div><b>教师账号</b><span>{visibleStaff.length} 位</span></div>
           </div>
+          {schools.length > 1 ? (
+            <div style={{ padding: '0 10px 6px' }}>
+              <Select value={schoolFilter} onChange={setSchoolFilter} ariaLabel="按学校过滤"
+                options={[{ value: '', label: '全部学校' }, ...schools.map((s) => ({ value: s.id, label: s.name }))]} />
+            </div>
+          ) : null}
           <div className="learner-list">
-            {staff.map((s) => (
+            {visibleStaff.map((s) => (
               <button key={s.id} type="button" className={`learner-list-item${s.id === selectedId ? ' on' : ''}`} onClick={() => setSelectedId(s.id)}>
                 <span className="avatar lg">{Array.from(s.name)[0] || '师'}</span>
                 <span className="learner-list-copy">
                   <b>{s.name}</b>
-                  <small>{ROLE_LABEL[s.role] || s.role} · {s.username}{s.disabled ? ' · 已停用' : ''}</small>
+                  <small>{schools.find((x) => x.id === s.schoolId)?.name || '未设置学校'} · {ROLE_LABEL[s.role] || s.role}{s.disabled ? ' · 已停用' : ''}</small>
                 </span>
                 {s.disabled ? <span className="pill warn">停用</span> : <IconCheckCircle size={15} />}
               </button>
             ))}
-            {!staff.length ? <p className="muted" style={{ padding: 10 }}>还没有教师账号。</p> : null}
+            {!visibleStaff.length ? <p className="muted" style={{ padding: 10 }}>还没有教师账号。</p> : null}
           </div>
         </aside>
 
@@ -177,7 +188,7 @@ export default function Staff() {
                     <h3>{selected.name}</h3>
                     <span className={`pill ${selected.disabled ? 'warn' : 'ok'}`}>{selected.disabled ? '已停用' : '使用中'}</span>
                   </div>
-                  <p>{ROLE_LABEL[selected.role] || selected.role} · @{selected.username}</p>
+                  <p>{selectedSchool?.name || '未设置学校'} · {ROLE_LABEL[selected.role] || selected.role} · @{selected.username}</p>
                   <div className="action-row" style={{ marginTop: 8 }}>
                     <button className="btn ghost mini" onClick={() => setEditOpen(true)}>编辑账号</button>
                     <button className="btn ghost danger mini" onClick={() => setDeleteTarget(selected)}><IconTrash size={13} />删除</button>
@@ -188,7 +199,7 @@ export default function Staff() {
               <section className="card">
                 <div className="card-head">
                   <h3>任课安排</h3>
-                  <span className="muted">{term?.name || '当前学期'} · {mine.length} 条</span>
+                  <span className="muted">{selectedSchool?.name || ''}{selectedTerm?.name ? ` · ${selectedTerm.name}` : ''} · {mine.length} 条</span>
                 </div>
                 <div className="table-wrap">
                   <table className="tb">
@@ -208,7 +219,7 @@ export default function Staff() {
                 </div>
                 <div className="staff-assign-form">
                   <Select value={assign.groupId} onChange={(v) => setAssign({ ...assign, groupId: v })}
-                    options={[{ value: '', label: '选择班级' }, ...groups.map((g) => ({ value: g.id, label: `${g.grade ? `${g.grade} · ` : ''}${g.name}` }))]} ariaLabel="班级" />
+                    options={[{ value: '', label: '选择班级' }, ...teacherGroupsForSchool.map((g) => ({ value: g.id, label: `${g.grade ? `${g.grade} · ` : ''}${g.name}` }))]} ariaLabel="班级" />
                   <Select value={assign.role} onChange={(v) => setAssign({ ...assign, role: v })} options={ASSIGN_ROLE_OPTIONS} ariaLabel="任课角色" />
                   {assign.role === 'subject' ? (
                     <Select value={assign.subject} onChange={(v) => setAssign({ ...assign, subject: v })} options={SUBJECTS.map((s) => ({ value: s, label: s }))} ariaLabel="学科" />
@@ -230,10 +241,14 @@ export default function Staff() {
       {addOpen ? (
         <Modal title="新增教师账号" onClose={() => setAddOpen(false)}
           footer={<div className="modal-actions"><button className="btn ghost mini" onClick={() => setAddOpen(false)}>取消</button><button className="btn pri mini" onClick={createStaff} disabled={busy}>{busy ? '创建中…' : '创建账号'}</button></div>}>
+          <label className="f"><span>所属学校</span>
+            <Select value={form.schoolId} onChange={(v) => setForm({ ...form, schoolId: v })} ariaLabel="教师所属学校"
+              options={[{ value: '', label: '选择学校' }, ...schools.map((s) => ({ value: s.id, label: s.name }))]} />
+          </label>
           <label className="f"><span>姓名</span><input className="i" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="教师姓名" maxLength={40} /></label>
           <label className="f"><span>登录账号</span><input className="i" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} placeholder="字母、数字、点、下划线" maxLength={40} /></label>
           <label className="f"><span>初始密码</span><input className="i" type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder="至少 6 位" /></label>
-          <label className="f"><span>角色</span><Select value={form.role} onChange={(v) => setForm({ ...form, role: v, schoolIds: v === 'teacher' ? [] : (form.schoolIds.length ? form.schoolIds : schools.filter((s) => s.isCurrent).map((s) => s.id)) })} options={ROLE_OPTIONS} ariaLabel="角色" /></label>
+          <label className="f"><span>角色</span><Select value={form.role} onChange={(v) => setForm({ ...form, role: v, schoolIds: v === 'teacher' ? [] : (form.schoolIds.length ? form.schoolIds : (form.schoolId ? [form.schoolId] : [])) })} options={ROLE_OPTIONS} ariaLabel="角色" /></label>
           {['researcher', 'auditor'].includes(form.role) ? (
             <div className="f">
               <span>授权学校</span>
@@ -257,8 +272,12 @@ export default function Staff() {
       {editOpen && selected ? (
         <Modal title="编辑教师账号" onClose={() => setEditOpen(false)}
           footer={<div className="modal-actions"><button className="btn ghost mini" onClick={() => setEditOpen(false)}>取消</button><button className="btn pri mini" onClick={saveStaff} disabled={busy}>{busy ? '保存中…' : '保存'}</button></div>}>
+          <label className="f"><span>所属学校</span>
+            <Select value={selected?.schoolId || ''} disabled ariaLabel="教师所属学校"
+              options={[{ value: selected?.schoolId || '', label: selectedSchool?.name || '未设置学校' }]} />
+          </label>
           <label className="f"><span>姓名</span><input className="i" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></label>
-          <label className="f"><span>角色</span><Select value={edit.role} onChange={(v) => setEdit({ ...edit, role: v, schoolIds: v === 'teacher' ? [] : (edit.schoolIds.length ? edit.schoolIds : schools.filter((s) => s.isCurrent).map((s) => s.id)) })} options={ROLE_OPTIONS} ariaLabel="角色" /></label>
+          <label className="f"><span>角色</span><Select value={edit.role} onChange={(v) => setEdit({ ...edit, role: v, schoolIds: v === 'teacher' ? [] : (edit.schoolIds.length ? edit.schoolIds : (selected?.schoolId ? [selected.schoolId] : [])) })} options={ROLE_OPTIONS} ariaLabel="角色" /></label>
           {['researcher', 'auditor'].includes(edit.role) ? (
             <div className="f">
               <span>授权学校</span>

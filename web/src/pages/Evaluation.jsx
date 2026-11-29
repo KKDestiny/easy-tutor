@@ -89,6 +89,8 @@ function AdminFeedbackResults({ campaign, onClose }) {
 export default function Evaluation() {
   const toast = useToast();
   const [tab, setTab] = useState('comments');
+  const [schools, setSchools] = useState([]);
+  const [schoolId, setSchoolId] = useState('');
   const [comments, setComments] = useState([]);
   const [counts, setCounts] = useState({});
   const [feedback, setFeedback] = useState([]);
@@ -98,13 +100,22 @@ export default function Evaluation() {
   const [review, setReview] = useState(null);
   const [results, setResults] = useState(null);
 
+  useEffect(() => {
+    api.school().then((out) => {
+      const list = out.schools || [];
+      setSchools(list);
+      setSchoolId((cur) => (cur && list.some((s) => s.id === cur) ? cur : (list[0]?.id || '')));
+    }).catch(() => {});
+  }, []);
+
   const load = useCallback(async () => {
     setLoading(true);
     try {
+      const q = schoolId ? { schoolId } : {};
       const [c, f, r] = await Promise.all([
-        api.adminComments({ status }).catch((e) => { throw e; }),
-        api.adminFeedback(),
-        api.adminResearch(),
+        api.adminComments({ status, ...q }).catch((e) => { throw e; }),
+        api.adminFeedback(q),
+        api.adminResearch(q),
       ]);
       setComments(c.comments || []);
       setCounts(c.counts || {});
@@ -112,7 +123,7 @@ export default function Evaluation() {
       setResearch(r.projects || []);
     } catch (e) { toast(e.message); }
     finally { setLoading(false); }
-  }, [status, toast]);
+  }, [status, schoolId, toast]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -121,6 +132,12 @@ export default function Evaluation() {
   return (
     <>
       <PageHead icon={IconCheckCircle} title="评价中心" desc="审核教师提交的学期评语，查看学生评教汇总与教研项目。评语发布后学生和家长才能看到。">
+        {schools.length > 1 ? (
+          <Select
+            value={schoolId} onChange={setSchoolId} ariaLabel="选择学校"
+            options={schools.map((s) => ({ value: s.id, label: s.name }))}
+          />
+        ) : null}
         <button className="btn ghost mini" onClick={load} disabled={loading}>刷新</button>
       </PageHead>
 

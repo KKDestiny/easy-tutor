@@ -31,16 +31,20 @@ export function currentSchool() {
     || { id: 'school_default', name: '本校', code: '' };
 }
 
-export function setCurrentSchool(schoolId) {
-  const school = schoolById(schoolId);
-  if (!school) return null;
-  setSetting(CURRENT_SCHOOL_KEY, school.id);
-  return school;
+/**
+ * 管理端学校上下文：家庭部署由请求头固定绑定家庭学校；
+ * 学校部署为空，管理员全局管理所有学校，数据行各自带 school_id。
+ */
+export function adminSchoolScope() {
+  return schoolScopeId();
 }
 
-/** 管理端数据归属守卫：旧行可能没有 school_id，回退到内置家庭学校。 */
-export function belongsToCurrentSchool(row) {
-  return Boolean(row) && String(row.school_id || 'school_default') === currentSchool().id;
+/** 管理端数据可见性守卫：带上下文时只允许该学校；全局管理员允许所有学校。 */
+export function visibleToAdmin(row) {
+  if (!row) return false;
+  const scope = schoolScopeId();
+  if (!scope) return true;
+  return String(row.school_id || 'school_default') === scope;
 }
 
 /** 学校规模计数：学生 / 在职教师 / 班级。学校卡片、区域视图与总览共用同一口径。 */
@@ -140,18 +144,24 @@ export function teacherGroups(teacherId, termId = currentTerm().id) {
   return Array.from(map.values()).map((g) => ({ ...g, subjects: Array.from(g.subjects) }));
 }
 
-export function teacherCanAccessGroup(teacherId, groupId, termId = currentTerm().id) {
+/** 教师访问班级：学期按班级所在学校的当前学期解析，不依赖全局状态。 */
+export function teacherCanAccessGroup(teacherId, groupId, termId = null) {
+  const group = db.prepare('SELECT school_id FROM learner_groups WHERE id=?').get(String(groupId || ''));
+  if (!group) return false;
+  const term = termId || currentTerm(group.school_id).id;
   return Boolean(db.prepare(
     `SELECT 1 FROM teacher_assignments ta
        JOIN learner_groups g ON g.id=ta.group_id
       WHERE ta.teacher_id=? AND ta.group_id=? AND ta.term_id=? AND ta.school_id=g.school_id LIMIT 1`,
-  ).get(teacherId, groupId, termId));
+  ).get(teacherId, groupId, term));
 }
 
-export function teacherCanAccessLearner(teacherId, learnerId, termId = currentTerm().id) {
+/** 教师访问学生：学期按学生所在学校的当前学期解析。 */
+export function teacherCanAccessLearner(teacherId, learnerId, termId = null) {
   const learner = db.prepare('SELECT group_id, school_id FROM learners WHERE id=?').get(learnerId);
   if (!learner?.group_id) return false;
-  return teacherAssignedInSchool(teacherId, learner.group_id, termId, learner.school_id);
+  const term = termId || currentTerm(learner.school_id).id;
+  return teacherAssignedInSchool(teacherId, learner.group_id, term, learner.school_id);
 }
 
 function teacherAssignedInSchool(teacherId, groupId, termId, schoolId) {
@@ -163,15 +173,17 @@ function teacherAssignedInSchool(teacherId, groupId, termId, schoolId) {
   ).get(teacherId, groupId, termId, schoolId));
 }
 
-export function teacherCanWriteComment(teacherId, learner, type, subject, termId = currentTerm().id) {
+/** 教师撰写评语权限：学期按学生所在学校的当前学期解析。 */
+export function teacherCanWriteComment(teacherId, learner, type, subject, termId = null) {
   if (!teacherId || !learner?.group_id) return false;
+  const term = termId || currentTerm(learner.school_id).id;
   if (type === 'homeroom' || type === 'comprehensive') {
     return Boolean(db.prepare(
       `SELECT 1 FROM teacher_assignments ta
          JOIN learner_groups g ON g.id=ta.group_id
         WHERE ta.teacher_id=? AND ta.group_id=? AND ta.term_id=? AND ta.role='homeroom'
           AND ta.school_id=g.school_id AND g.school_id=? LIMIT 1`,
-    ).get(teacherId, learner.group_id, termId, learner.school_id));
+    ).get(teacherId, learner.group_id, term, learner.school_id));
   }
   if (type === 'subject') {
     return Boolean(db.prepare(
@@ -179,7 +191,7 @@ export function teacherCanWriteComment(teacherId, learner, type, subject, termId
          JOIN learner_groups g ON g.id=ta.group_id
         WHERE ta.teacher_id=? AND ta.group_id=? AND ta.term_id=? AND ta.role='subject' AND ta.subject=?
           AND ta.school_id=g.school_id AND g.school_id=? LIMIT 1`,
-    ).get(teacherId, learner.group_id, termId, String(subject || ''), learner.school_id));
+    ).get(teacherId, learner.group_id, term, String(subject || ''), learner.school_id));
   }
   return false;
 }

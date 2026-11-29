@@ -26,6 +26,7 @@ export function commentAdminView(row) {
     learnerName: row.learner_name || '',
     groupId: row.group_id,
     groupName: row.group_name || '',
+    schoolId: row.school_id || 'school_default',
     type: row.type,
     subject: row.subject || '',
     authorId: row.author_id,

@@ -4,7 +4,7 @@ import {
   auth, checkParentLogin, checkStaffLogin, consumePairCode, createSession, requireParent,
 } from '../auth.js';
 import { deploymentMode, needsSetup } from '../setup.js';
-import { belongsToCurrentSchool } from '../school.js';
+import { visibleToAdmin } from '../school.js';
 
 const r = Router();
 
@@ -62,7 +62,7 @@ r.post('/parent', (req, res) => {
 
 r.post('/switch', auth, requireParent, (req, res) => {
   const learner = db.prepare('SELECT * FROM learners WHERE id = ?').get(String(req.body?.learnerId || ''));
-  if (!belongsToCurrentSchool(learner)) {
+  if (!visibleToAdmin(learner)) {
     return res.status(404).json({ error: 'learner_not_found' });
   }
   if (learner.disabled) {

@@ -96,8 +96,8 @@ export const api = {
   switchLearner: (learnerId) => request('/auth/switch', { method: 'POST', body: { learnerId } }),
   me: () => request('/auth/me'),
 
-  learners: () => request('/learners'),
-  learnerGroups: () => request('/learner-groups'),
+  learners: (q = {}) => request(`/learners?${new URLSearchParams(q)}`),
+  learnerGroups: (q = {}) => request(`/learner-groups?${new URLSearchParams(q)}`),
   createLearnerGroup: (body) => request('/learner-groups', { method: 'POST', body }),
   patchLearnerGroup: (id, body) => request(`/learner-groups/${id}`, { method: 'PATCH', body }),
   deleteLearnerGroup: (id) => request(`/learner-groups/${id}`, { method: 'DELETE' }),
@@ -218,7 +218,6 @@ export const api = {
   audit: () => request('/parent/audit?limit=50'),
   school: () => request('/school'),
   createSchool: (body) => request('/school', { method: 'POST', body }),
-  switchSchool: (schoolId) => request('/school/switch', { method: 'POST', body: { schoolId } }),
   updateSchool: (body) => request('/school', { method: 'PATCH', body }),
   schoolTerms: () => request('/school/terms'),
   createSchoolTerm: (body) => request('/school/terms', { method: 'POST', body }),
@@ -227,7 +226,7 @@ export const api = {
   createStaff: (body) => request('/school/staff', { method: 'POST', body }),
   patchStaff: (id, body) => request(`/school/staff/${id}`, { method: 'PATCH', body }),
   deleteStaff: (id) => request(`/school/staff/${id}`, { method: 'DELETE' }),
-  assignments: (termId) => request(`/school/assignments${termId ? `?termId=${encodeURIComponent(termId)}` : ''}`),
+  assignments: () => request('/school/assignments'),
   createAssignment: (body) => request('/school/assignments', { method: 'POST', body }),
   deleteAssignment: (id) => request(`/school/assignments/${id}`, { method: 'DELETE' }),
 
@@ -254,11 +253,11 @@ export const api = {
   teacherDeleteResearchResource: (id) => request(`/teacher/research/resources/${id}`, { method: 'DELETE' }),
 
   adminComments: (q = {}) => request(`/admin/comments?${new URLSearchParams(q)}`),
-  adminOverview: () => request('/admin/overview'),
+  adminOverview: (q = {}) => request(`/admin/overview?${new URLSearchParams(q)}`),
   adminReviewComment: (id, status) => request(`/admin/comments/${id}`, { method: 'PATCH', body: { status } }),
-  adminFeedback: () => request('/admin/feedback'),
+  adminFeedback: (q = {}) => request(`/admin/feedback?${new URLSearchParams(q)}`),
   adminFeedbackResults: (id) => request(`/admin/feedback/${id}/results`),
-  adminResearch: () => request('/admin/research'),
+  adminResearch: (q = {}) => request(`/admin/research?${new URLSearchParams(q)}`),
 
   studentComments: () => request('/student/comments'),
   studentFeedback: () => request('/student/feedback'),

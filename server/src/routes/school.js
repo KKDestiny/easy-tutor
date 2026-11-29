@@ -3,8 +3,8 @@ import { db, logEvent, nowIso, uid } from '../db.js';
 import { auth, requireParent } from '../auth.js';
 import { hashPassword } from '../passwords.js';
 import {
-  belongsToCurrentSchool, currentSchool, currentTerm, publicStaff, schoolCounts,
-  setCurrentSchool, setStaffSchoolAccess, staffSchoolIds,
+  currentSchool, currentTerm, publicStaff, schoolById, schoolCounts,
+  setStaffSchoolAccess, staffSchoolIds, visibleToAdmin, adminSchoolScope,
 } from '../school.js';
 
 const r = Router();
@@ -27,14 +27,16 @@ function schoolCard(s) {
 
 r.get('/', (req, res) => {
   const school = currentSchool();
-  const term = currentTerm(school.id);
-  const terms = db.prepare('SELECT * FROM terms WHERE school_id=? ORDER BY created_at DESC').all(school.id);
+  const terms = db.prepare(
+    `SELECT t.*, s.name AS school_name FROM terms t JOIN schools s ON s.id=t.school_id
+      ORDER BY t.school_id, t.created_at DESC`,
+  ).all();
   res.json({
     school: { id: school.id, name: school.name, code: school.code || '' },
-    currentTerm: term,
+    currentTerm: currentTerm(school.id),
     terms: terms.map((t) => ({
-      id: t.id, name: t.name, startDate: t.start_date, endDate: t.end_date,
-      isCurrent: Boolean(t.is_current),
+      id: t.id, schoolId: t.school_id, schoolName: t.school_name, name: t.name,
+      startDate: t.start_date, endDate: t.end_date, isCurrent: Boolean(t.is_current),
     })),
     schools: db.prepare('SELECT * FROM schools ORDER BY created_at').all().map(schoolCard),
   });
@@ -62,23 +64,16 @@ r.post('/', (req, res) => {
     try { db.exec('ROLLBACK'); } catch { /* ignore */ }
     return res.status(500).json({ error: 'create_failed', message: '创建学校失败' });
   }
-  setCurrentSchool(id);
   logEvent({ actor: 'parent', type: 'school.create', payload: { schoolId: id, name, code } });
   res.status(201).json({
-    school: { ...schoolCard(db.prepare('SELECT * FROM schools WHERE id=?').get(id)), isCurrent: true },
+    school: schoolCard(db.prepare('SELECT * FROM schools WHERE id=?').get(id)),
     currentTerm: currentTerm(id),
   });
 });
 
-r.post('/switch', (req, res) => {
-  const school = setCurrentSchool(req.body?.schoolId);
-  if (!school) return res.status(404).json({ error: 'not_found', message: '学校不存在' });
-  logEvent({ actor: 'parent', type: 'school.switch', payload: { schoolId: school.id } });
-  res.json({ school, currentTerm: currentTerm(school.id) });
-});
-
 r.patch('/', (req, res) => {
-  const school = currentSchool();
+  // 支持编辑任意学校：schoolId 缺省时回退到上下文学校（家庭部署固定家庭学校）。
+  const school = schoolById(req.body?.schoolId) || currentSchool();
   const name = String(req.body?.name || '').trim().slice(0, 80);
   const code = req.body?.code == null ? (school.code || '') : String(req.body.code).trim().slice(0, 40);
   if (!name) return res.status(400).json({ error: 'bad_request', message: '学校名称不能为空' });
@@ -88,10 +83,14 @@ r.patch('/', (req, res) => {
 });
 
 r.get('/terms', (req, res) => {
-  const rows = db.prepare('SELECT * FROM terms WHERE school_id=? ORDER BY created_at DESC').all(currentSchool().id);
+  // 学校部署返回所有学校的学期（带 schoolId），由前端按所选学校过滤；家庭部署只有内置学校。
+  const scope = adminSchoolScope();
+  const rows = scope
+    ? db.prepare('SELECT t.*, s.name AS school_name FROM terms t JOIN schools s ON s.id=t.school_id WHERE t.school_id=? ORDER BY t.created_at DESC').all(scope)
+    : db.prepare('SELECT t.*, s.name AS school_name FROM terms t JOIN schools s ON s.id=t.school_id ORDER BY t.school_id, t.created_at DESC').all();
   res.json(rows.map((t) => ({
-    id: t.id, name: t.name, startDate: t.start_date, endDate: t.end_date,
-    isCurrent: Boolean(t.is_current),
+    id: t.id, schoolId: t.school_id, schoolName: t.school_name, name: t.name,
+    startDate: t.start_date, endDate: t.end_date, isCurrent: Boolean(t.is_current),
   })));
 });
 
@@ -104,7 +103,7 @@ r.post('/terms', (req, res) => {
   if (endDate && !/^\d{4}-\d{2}-\d{2}$/.test(endDate)) return res.status(400).json({ error: 'bad_date' });
   const makeCurrent = req.body?.isCurrent === true;
   const id = uid('term_');
-  const school = currentSchool();
+  const school = schoolById(req.body?.schoolId) || currentSchool();
   db.exec('BEGIN');
   try {
     if (makeCurrent) db.prepare('UPDATE terms SET is_current=0 WHERE school_id=?').run(school.id);
@@ -116,12 +115,12 @@ r.post('/terms', (req, res) => {
     try { db.exec('ROLLBACK'); } catch { /* ignore */ }
     return res.status(500).json({ error: 'create_failed' });
   }
-  res.status(201).json({ id, name, startDate, endDate, isCurrent: makeCurrent });
+  res.status(201).json({ id, schoolId: school.id, name, startDate, endDate, isCurrent: makeCurrent });
 });
 
 r.patch('/terms/:id/current', (req, res) => {
   const row = db.prepare('SELECT * FROM terms WHERE id=?').get(req.params.id);
-  if (!belongsToCurrentSchool(row)) return res.status(404).json({ error: 'not_found' });
+  if (!visibleToAdmin(row)) return res.status(404).json({ error: 'not_found' });
   db.exec('BEGIN');
   try {
     db.prepare('UPDATE terms SET is_current=0 WHERE school_id=?').run(row.school_id);
@@ -135,14 +134,13 @@ r.patch('/terms/:id/current', (req, res) => {
 });
 
 r.get('/staff', (req, res) => {
-  const schoolId = currentSchool().id;
-  const rows = db.prepare('SELECT * FROM staff_users WHERE school_id=? ORDER BY created_at').all(schoolId);
+  const rows = db.prepare('SELECT * FROM staff_users ORDER BY created_at').all();
   const assignments = db.prepare(
     `SELECT ta.*, g.name AS group_name, g.grade AS group_grade
        FROM teacher_assignments ta JOIN learner_groups g ON g.id=ta.group_id
-      WHERE ta.school_id=? AND g.school_id=?
+      WHERE ta.school_id=g.school_id
       ORDER BY ta.created_at`,
-  ).all(schoolId, schoolId);
+  ).all();
   const byTeacher = new Map();
   for (const a of assignments) {
     if (!byTeacher.has(a.teacher_id)) byTeacher.set(a.teacher_id, []);
@@ -174,21 +172,23 @@ r.post('/staff', (req, res) => {
     return res.status(409).json({ error: 'duplicate_username', message: '这个账号已存在' });
   }
   const id = uid('staff_');
-  const schoolId = currentSchool().id;
+  // 学校部署必须显式指定所属学校；家庭部署回退到上下文学校。
+  const school = schoolById(req.body?.schoolId) || currentSchool();
+  if (!school) return res.status(400).json({ error: 'bad_school', message: '请选择所属学校' });
   db.prepare(
     'INSERT INTO staff_users(id,school_id,username,name,password_hash,role,disabled,created_at) VALUES(?,?,?,?,?,?,0,?)',
-  ).run(id, schoolId, username, name, hashPassword(password), role, nowIso());
+  ).run(id, school.id, username, name, hashPassword(password), role, nowIso());
   if (['researcher', 'auditor'].includes(role)) {
-    const requested = Array.isArray(req.body?.schoolIds) && req.body.schoolIds.length ? req.body.schoolIds : [schoolId];
+    const requested = Array.isArray(req.body?.schoolIds) && req.body.schoolIds.length ? req.body.schoolIds : [school.id];
     setStaffSchoolAccess(id, requested);
   }
-  logEvent({ actor: 'parent', type: 'staff.create', payload: { staffId: id, username, role, schoolId } });
+  logEvent({ actor: 'parent', type: 'staff.create', payload: { staffId: id, username, role, schoolId: school.id } });
   res.status(201).json({ ...publicStaff(db.prepare('SELECT * FROM staff_users WHERE id=?').get(id)), assignments: [] });
 });
 
 r.patch('/staff/:id', (req, res) => {
   const cur = db.prepare('SELECT * FROM staff_users WHERE id=?').get(req.params.id);
-  if (!belongsToCurrentSchool(cur)) {
+  if (!visibleToAdmin(cur)) {
     return res.status(404).json({ error: 'not_found', message: '教师不存在' });
   }
   const name = req.body?.name != null ? String(req.body.name).trim().slice(0, 40) : cur.name;
@@ -222,7 +222,7 @@ r.patch('/staff/:id', (req, res) => {
 
 r.delete('/staff/:id', (req, res) => {
   const cur = db.prepare('SELECT * FROM staff_users WHERE id=?').get(req.params.id);
-  if (!belongsToCurrentSchool(cur)) return res.status(404).json({ error: 'not_found' });
+  if (!visibleToAdmin(cur)) return res.status(404).json({ error: 'not_found' });
   db.exec('BEGIN');
   try {
     db.prepare('DELETE FROM teacher_assignments WHERE teacher_id=?').run(cur.id);
@@ -239,45 +239,49 @@ r.delete('/staff/:id', (req, res) => {
 });
 
 r.get('/assignments', (req, res) => {
-  const school = currentSchool();
-  const term = String(req.query.termId || currentTerm(school.id).id);
+  // 学校部署返回所有学校的任课（带 schoolId），由前端按教师所属学校过滤。
   const rows = db.prepare(
-    `SELECT ta.*, s.name AS teacher_name, s.username, g.name AS group_name, g.grade AS group_grade
+    `SELECT ta.*, s.name AS teacher_name, s.username, s.school_id AS teacher_school_id,
+            g.name AS group_name, g.grade AS group_grade, t.name AS term_name
        FROM teacher_assignments ta
        JOIN staff_users s ON s.id=ta.teacher_id
        JOIN learner_groups g ON g.id=ta.group_id
-      WHERE ta.term_id=? AND ta.school_id=? AND g.school_id=? AND s.school_id=?
+       JOIN terms t ON t.id=ta.term_id
+      WHERE ta.school_id=g.school_id AND s.school_id=g.school_id
       ORDER BY g.name, ta.subject, s.name`,
-  ).all(term, school.id, school.id, school.id);
+  ).all();
   res.json({
-    termId: term,
     assignments: rows.map((a) => ({
-      id: a.id, termId: a.term_id, teacherId: a.teacher_id, teacherName: a.teacher_name,
-      username: a.username, groupId: a.group_id, groupName: a.group_name,
+      id: a.id, termId: a.term_id, termName: a.term_name, teacherId: a.teacher_id, teacherName: a.teacher_name,
+      username: a.username, schoolId: a.school_id, groupId: a.group_id, groupName: a.group_name,
       groupGrade: a.group_grade, subject: a.subject, role: a.role,
     })),
   });
 });
 
 r.post('/assignments', (req, res) => {
-  const school = currentSchool();
+  // 任课归属由班级所在学校决定：教师与学期必须同校。
   const teacherId = String(req.body?.teacherId || '');
   const groupId = String(req.body?.groupId || '');
-  const termId = String(req.body?.termId || currentTerm(school.id).id);
   const role = req.body?.role === 'homeroom' ? 'homeroom' : 'subject';
   const subject = role === 'homeroom' ? '' : String(req.body?.subject || '').trim().slice(0, 30);
-  const teacher = db.prepare("SELECT * FROM staff_users WHERE id=? AND role='teacher' AND school_id=?").get(teacherId, school.id);
+  const teacher = db.prepare("SELECT * FROM staff_users WHERE id=? AND role='teacher'").get(teacherId);
   if (!teacher || teacher.disabled) return res.status(400).json({ error: 'bad_teacher', message: '请选择可用的教师' });
-  const group = db.prepare('SELECT * FROM learner_groups WHERE id=? AND school_id=?').get(groupId, school.id);
-  if (!group) return res.status(400).json({ error: 'bad_group', message: '请选择班级' });
-  const term = db.prepare('SELECT * FROM terms WHERE id=? AND school_id=?').get(termId, school.id);
-  if (!term) return res.status(400).json({ error: 'bad_term', message: '学期不属于当前学校' });
+  const group = db.prepare('SELECT * FROM learner_groups WHERE id=?').get(groupId);
+  if (!group || group.school_id !== teacher.school_id) {
+    return res.status(400).json({ error: 'bad_group', message: '请选择同一学校下的班级' });
+  }
+  const term = req.body?.termId
+    ? db.prepare('SELECT * FROM terms WHERE id=? AND school_id=?').get(String(req.body.termId), group.school_id)
+    : currentTerm(group.school_id);
+  if (!term) return res.status(400).json({ error: 'bad_term', message: '请选择该校的学期' });
+  const termId = term.id;
   if (role === 'subject' && !subject) return res.status(400).json({ error: 'subject_required', message: '请填写任教学科' });
   try {
     const id = uid('ta_');
     db.prepare(
       'INSERT INTO teacher_assignments(id,school_id,term_id,teacher_id,group_id,subject,role,created_at) VALUES(?,?,?,?,?,?,?,?)',
-    ).run(id, school.id, termId, teacherId, groupId, subject, role, nowIso());
+    ).run(id, group.school_id, termId, teacherId, groupId, subject, role, nowIso());
     logEvent({
       actor: 'parent', type: 'teacher_assignment.create',
       payload: { assignmentId: id, teacherId, groupId, subject, role, termId },
@@ -296,7 +300,7 @@ r.post('/assignments', (req, res) => {
 
 r.delete('/assignments/:id', (req, res) => {
   const row = db.prepare('SELECT * FROM teacher_assignments WHERE id=?').get(req.params.id);
-  if (!belongsToCurrentSchool(row)) return res.status(404).json({ error: 'not_found' });
+  if (!visibleToAdmin(row)) return res.status(404).json({ error: 'not_found' });
   db.prepare('DELETE FROM teacher_assignments WHERE id=?').run(row.id);
   logEvent({ actor: 'parent', type: 'teacher_assignment.delete', payload: { assignmentId: row.id } });
   res.json({ ok: true });
