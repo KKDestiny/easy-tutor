@@ -1,9 +1,9 @@
 import { Router } from 'express';
 import { db, logEvent, nowIso, uid } from '../db.js';
 import { auth, canAccessLearner, issuePairCode, requireParent } from '../auth.js';
-import { currentSchool } from '../school.js';
+import { belongsToCurrentSchool, currentSchool } from '../school.js';
 import {
-  GRADES, SUBJECTS, applies, editionFor, enabledSubjects, learnerSubjects, textbookVisibleTo,
+  GRADES, enabledSubjects, learnerSubjects, textbookVisibleTo,
 } from '../subjects.js';
 import { readingBooksForLearner } from '../reading.js';
 import { specialForLearner, specialsForLearner } from '../specials.js';
@@ -102,7 +102,7 @@ r.post('/:id/heartbeat', (req, res) => {
 
 r.patch('/:id', requireParent, (req, res) => {
   const cur = db.prepare('SELECT * FROM learners WHERE id = ?').get(req.params.id);
-  if (!cur || (cur.school_id || 'school_default') !== currentSchool().id) {
+  if (!belongsToCurrentSchool(cur)) {
     return res.status(404).json({ error: 'not_found' });
   }
   const { dailyLimit, hours, flags, subjects, term, edition, grade, disabled, avatar, aiProfile, groupId } = req.body || {};
@@ -158,7 +158,7 @@ r.patch('/:id', requireParent, (req, res) => {
 
 r.delete('/:id', requireParent, (req, res) => {
   const learner = db.prepare('SELECT * FROM learners WHERE id = ?').get(req.params.id);
-  if (!learner || (learner.school_id || 'school_default') !== currentSchool().id) {
+  if (!belongsToCurrentSchool(learner)) {
     return res.status(404).json({ error: 'not_found' });
   }
   const count = db.prepare('SELECT COUNT(*) AS c FROM learners').get().c;
@@ -322,7 +322,7 @@ r.post('/:id/specials/:moduleId/complete', (req, res) => {
 
 r.post('/:id/pair-code', requireParent, (req, res) => {
   const learner = db.prepare('SELECT id, disabled, school_id FROM learners WHERE id = ?').get(req.params.id);
-  if (!learner || (learner.school_id || 'school_default') !== currentSchool().id) {
+  if (!belongsToCurrentSchool(learner)) {
     return res.status(404).json({ error: 'not_found' });
   }
   if (learner.disabled) {

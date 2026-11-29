@@ -35,3 +35,24 @@ export function parseAnswers(value) {
     return [];
   }
 }
+
+/** 汇总评教结果：按题目求平均分，并抽取匿名文字反馈。教师端与管理端共用，只保留这一处算法。 */
+export function summarizeFeedback(questions, responseRows) {
+  const byKey = {};
+  for (const response of responseRows) {
+    for (const answer of parseAnswers(response.answers)) {
+      if (!answer?.key) continue;
+      if (!byKey[answer.key]) byKey[answer.key] = { sum: 0, count: 0 };
+      const value = Number(answer.value);
+      if (Number.isFinite(value)) { byKey[answer.key].sum += value; byKey[answer.key].count += 1; }
+    }
+  }
+  return {
+    summary: questions.map((q) => ({
+      key: q.key, text: q.text,
+      average: byKey[q.key]?.count ? Math.round((byKey[q.key].sum / byKey[q.key].count) * 10) / 10 : null,
+      count: byKey[q.key]?.count || 0,
+    })),
+    comments: responseRows.map((x) => x.comment).filter(Boolean).slice(0, 50),
+  };
+}

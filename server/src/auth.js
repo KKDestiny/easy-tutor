@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
-import { db, getSetting, nowIso, uid } from './db.js';
+import { db, getSetting } from './db.js';
 import { verifyPassword } from './passwords.js';
-import { currentSchool, runWithSchoolScope, schoolById } from './school.js';
+import { belongsToCurrentSchool, runWithSchoolScope, schoolById } from './school.js';
 
 const TTL_MS = 24 * 3600 * 1000;
 
@@ -124,7 +124,7 @@ export function requireResearcher(req, res, next) {
 export function canAccessLearner(req, learnerId) {
   if (req.session?.role === 'parent') {
     const learner = db.prepare('SELECT school_id FROM learners WHERE id=?').get(String(learnerId || ''));
-    return Boolean(learner && (learner.school_id || 'school_default') === currentSchool().id);
+    return belongsToCurrentSchool(learner);
   }
   return req.session?.role === 'learner' && req.session.learner_id === learnerId;
 }
@@ -145,7 +145,3 @@ export function consumePairCode(code, kind = 'learner') {
   if ((row.kind || 'learner') !== kind) return null;
   return row;
 }
-
-export const sessionTtl = TTL_MS;
-export const _uid = uid;
-export const _nowIso = nowIso;

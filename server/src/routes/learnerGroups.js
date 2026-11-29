@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { db, logEvent, nowIso, uid } from '../db.js';
 import { auth, requireParent } from '../auth.js';
-import { currentSchool } from '../school.js';
+import { belongsToCurrentSchool, currentSchool } from '../school.js';
 import { GRADES } from '../subjects.js';
 
 const r = Router();
@@ -60,7 +60,7 @@ r.post('/', (req, res, next) => {
 r.patch('/:id', (req, res, next) => {
   try {
     const cur = db.prepare('SELECT * FROM learner_groups WHERE id=?').get(req.params.id);
-    if (!cur || (cur.school_id || 'school_default') !== currentSchool().id) {
+    if (!belongsToCurrentSchool(cur)) {
       return res.status(404).json({ error: 'not_found', message: '班级不存在' });
     }
     const data = normalized(req.body || {}, cur);
@@ -82,7 +82,7 @@ r.patch('/:id', (req, res, next) => {
 
 r.delete('/:id', (req, res) => {
   const cur = db.prepare('SELECT * FROM learner_groups WHERE id=?').get(req.params.id);
-  if (!cur || (cur.school_id || 'school_default') !== currentSchool().id) {
+  if (!belongsToCurrentSchool(cur)) {
     return res.status(404).json({ error: 'not_found', message: '班级不存在' });
   }
   const count = Number(db.prepare('SELECT COUNT(*) AS c FROM learners WHERE group_id=?').get(cur.id)?.c || 0);

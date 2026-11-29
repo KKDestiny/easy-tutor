@@ -4,7 +4,7 @@ import { db, logEvent, nowIso, uid } from '../db.js';
 import { auth, requireParent, resolveSession } from '../auth.js';
 import { chat, modelStatus } from '../llm.js';
 import {
-  AI_APP_MIME, appSummaryRow, filesOfVersion, findFile, parseFiles, publicApp,
+  AI_APP_MIME, appSummaryRow, filesOfVersion, findFile,
   safeFilePath, uniqueSlug, versionsFor,
 } from '../aiApps.js';
 
@@ -56,7 +56,7 @@ function parseGeneration(text) {
 }
 
 function fileResponse(res, file) {
-  if (!file) return res.status(404).type('text/plain; charset=utf-8').send('Not found');
+  if (!file) return res.status(404).type('text/plain; charset=utf-8').send('没有找到这个文件');
   const mime = AI_APP_MIME[('.'.concat(file.path.split('.').pop() || '')).toLowerCase()] || 'application/octet-stream';
   res.setHeader('Content-Type', mime);
   res.setHeader('Cache-Control', 'no-store');
@@ -307,29 +307,29 @@ function sessionFromPath(token) {
 
 r.get('/:id/preview/:versionId/:token', (req, res) => {
   const session = sessionFromPath(req.params.token);
-  if (!session || session.role !== 'parent') return res.status(401).send('Unauthorized');
+  if (!session || session.role !== 'parent') return res.status(401).json({ error: 'unauthorized' });
   const app = db.prepare('SELECT * FROM ai_apps WHERE id=?').get(req.params.id);
-  if (!app) return res.status(404).send('Not found');
+  if (!app) return res.status(404).json({ error: 'not_found' });
   const version = db.prepare('SELECT * FROM ai_app_versions WHERE id=? AND app_id=?').get(req.params.versionId, app.id);
-  if (!version) return res.status(404).send('Not found');
+  if (!version) return res.status(404).json({ error: 'not_found' });
   serveVersion(req, res, version, 'index.html');
 });
 
 r.get('/:id/preview/:versionId/:token/*', (req, res) => {
   const session = sessionFromPath(req.params.token);
-  if (!session || session.role !== 'parent') return res.status(401).send('Unauthorized');
+  if (!session || session.role !== 'parent') return res.status(401).json({ error: 'unauthorized' });
   const app = db.prepare('SELECT * FROM ai_apps WHERE id=?').get(req.params.id);
-  if (!app) return res.status(404).send('Not found');
+  if (!app) return res.status(404).json({ error: 'not_found' });
   const version = db.prepare('SELECT * FROM ai_app_versions WHERE id=? AND app_id=?').get(req.params.versionId, app.id);
-  if (!version) return res.status(404).send('Not found');
+  if (!version) return res.status(404).json({ error: 'not_found' });
   serveVersion(req, res, version, req.params[0] || '');
 });
 
 r.get('/:id/host/:token', (req, res) => {
   const session = sessionFromPath(req.params.token);
-  if (!session) return res.status(401).send('Unauthorized');
+  if (!session) return res.status(401).json({ error: 'unauthorized' });
   const app = db.prepare('SELECT * FROM ai_apps WHERE id=?').get(req.params.id);
-  if (!app) return res.status(404).send('Not found');
+  if (!app) return res.status(404).json({ error: 'not_found' });
   if (session.role === 'learner' && (!app.learner_visible || app.status !== 'online')) {
     return res.status(403).send('这个应用还没有开放');
   }
@@ -342,9 +342,9 @@ r.get('/:id/host/:token', (req, res) => {
 
 r.get('/:id/host/:token/*', (req, res) => {
   const session = sessionFromPath(req.params.token);
-  if (!session) return res.status(401).send('Unauthorized');
+  if (!session) return res.status(401).json({ error: 'unauthorized' });
   const app = db.prepare('SELECT * FROM ai_apps WHERE id=?').get(req.params.id);
-  if (!app) return res.status(404).send('Not found');
+  if (!app) return res.status(404).json({ error: 'not_found' });
   if (session.role === 'learner' && (!app.learner_visible || app.status !== 'online')) {
     return res.status(403).send('这个应用还没有开放');
   }

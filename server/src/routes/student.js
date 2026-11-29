@@ -3,6 +3,7 @@ import { db, nowIso, uid } from '../db.js';
 import { auth, requireLearner } from '../auth.js';
 import { currentTerm } from '../school.js';
 import { publicQuestions, respondentHash } from '../feedback.js';
+import { publishedCommentView } from '../commentView.js';
 
 const r = Router();
 r.use(auth, requireLearner);
@@ -19,15 +20,7 @@ r.get('/comments', (req, res) => {
   ).all(req.session.learner_id, t.id);
   res.json({
     term: { id: t.id, name: t.name },
-    comments: rows.map((c) => {
-      let evidence = [];
-      try { evidence = JSON.parse(c.evidence || '[]'); } catch { evidence = []; }
-      return {
-        id: c.id, type: c.type, subject: c.subject || '', authorName: c.author_name || '老师',
-        content: c.content, evidence: Array.isArray(evidence) ? evidence : [],
-        publishedAt: c.published_at || '',
-      };
-    }),
+    comments: rows.map(publishedCommentView),
   });
 });
 

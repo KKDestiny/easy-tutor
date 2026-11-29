@@ -3,6 +3,7 @@ import { db } from '../db.js';
 import { auth, requireGuardian } from '../auth.js';
 import { currentTerm } from '../school.js';
 import { flagsFor, metricsForLearner, studentTimeline } from '../schoolAnalytics.js';
+import { publishedCommentView } from '../commentView.js';
 
 const r = Router();
 r.use(auth, requireGuardian);
@@ -27,15 +28,7 @@ r.get('/overview', (req, res) => {
     `SELECT c.*, s.name AS author_name
        FROM semester_comments c LEFT JOIN staff_users s ON s.id=c.author_id
       WHERE c.learner_id=? AND c.school_id=? AND c.status='published' ORDER BY c.published_at DESC`,
-  ).all(learner.id, learner.school_id).map((c) => {
-    let evidence = [];
-    try { evidence = JSON.parse(c.evidence || '[]'); } catch { evidence = []; }
-    return {
-      id: c.id, type: c.type, subject: c.subject || '', authorName: c.author_name || '老师',
-      content: c.content, evidence: Array.isArray(evidence) ? evidence : [],
-      publishedAt: c.published_at || '',
-    };
-  });
+  ).all(learner.id, learner.school_id).map(publishedCommentView);
   res.json({
     term,
     learner: {

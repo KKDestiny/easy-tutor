@@ -1,4 +1,4 @@
-import { db, nowIso, uid, logEvent } from './db.js';
+import { db, nowIso, logEvent } from './db.js';
 import { chat, modelStatus } from './llm.js';
 import { validateCard } from './citations.js';
 import { editionFor, textbookVisibleTo } from './subjects.js';

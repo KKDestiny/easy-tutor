@@ -1,9 +1,10 @@
 import { Router } from 'express';
 import { db, logEvent, nowIso } from '../db.js';
 import { auth, requireParent } from '../auth.js';
-import { currentSchool, currentTerm } from '../school.js';
+import { belongsToCurrentSchool, currentSchool, currentTerm, schoolCounts } from '../school.js';
 import { metricsForLearner } from '../schoolAnalytics.js';
-import { parseAnswers, publicQuestions } from '../feedback.js';
+import { publicQuestions, summarizeFeedback } from '../feedback.js';
+import { commentAdminView as commentRow } from '../commentView.js';
 
 const r = Router();
 r.use(auth, requireParent);
@@ -13,14 +14,7 @@ r.get('/overview', (req, res) => {
   const school = currentSchool();
   const t = currentTerm(school.id);
   const one = (sql, ...args) => Number(db.prepare(sql).get(...args)?.c) || 0;
-  const counts = {
-    classes: one('SELECT COUNT(*) AS c FROM learner_groups WHERE school_id=?', school.id),
-    students: one('SELECT COUNT(*) AS c FROM learners WHERE school_id=?', school.id),
-    teachers: one(
-      "SELECT COUNT(*) AS c FROM staff_users WHERE school_id=? AND role='teacher' AND disabled=0",
-      school.id,
-    ),
-  };
+  const counts = schoolCounts(school.id);
   const comments = Object.fromEntries(db.prepare(
     'SELECT status, COUNT(*) AS c FROM semester_comments WHERE school_id=? AND term_id=? GROUP BY status',
   ).all(school.id, t.id).map((x) => [x.status, Number(x.c)]));
@@ -77,19 +71,6 @@ r.get('/overview', (req, res) => {
   });
 });
 
-function commentRow(row) {
-  let evidence = [];
-  try { evidence = JSON.parse(row.evidence || '[]'); } catch { evidence = []; }
-  return {
-    id: row.id, termId: row.term_id, learnerId: row.learner_id, learnerName: row.learner_name || '',
-    groupId: row.group_id, groupName: row.group_name || '', type: row.type,
-    subject: row.subject || '', authorId: row.author_id, authorName: row.author_name || '',
-    reviewerId: row.reviewer_id || '', status: row.status, content: row.content || '',
-    evidence: Array.isArray(evidence) ? evidence : [], publishedAt: row.published_at || '',
-    createdAt: row.created_at, updatedAt: row.updated_at,
-  };
-}
-
 r.get('/comments', (req, res) => {
   const school = currentSchool();
   const t = currentTerm(school.id);
@@ -115,7 +96,7 @@ r.get('/comments', (req, res) => {
 
 r.patch('/comments/:id', (req, res) => {
   const row = db.prepare('SELECT * FROM semester_comments WHERE id=?').get(req.params.id);
-  if (!row || row.school_id !== currentSchool().id) return res.status(404).json({ error: 'not_found' });
+  if (!belongsToCurrentSchool(row)) return res.status(404).json({ error: 'not_found' });
   const status = String(req.body?.status || '');
   if (!['approved', 'published', 'returned'].includes(status)) {
     return res.status(400).json({ error: 'bad_status', message: '不支持的审核状态' });
@@ -172,7 +153,7 @@ r.get('/feedback/:id/results', (req, res) => {
        LEFT JOIN learner_groups g ON g.id=c.group_id
       WHERE c.id=?`,
   ).get(req.params.id);
-  if (!row || row.school_id !== currentSchool().id) return res.status(404).json({ error: 'not_found' });
+  if (!belongsToCurrentSchool(row)) return res.status(404).json({ error: 'not_found' });
   const campaign = feedbackAdminRow(row);
   const responses = db.prepare('SELECT * FROM feedback_responses WHERE campaign_id=?').all(row.id);
   if (responses.length < campaign.minResponses) {
@@ -181,24 +162,10 @@ r.get('/feedback/:id/results', (req, res) => {
       message: `样本不足，至少需要 ${campaign.minResponses} 份。`,
     });
   }
-  const questions = publicQuestions(row.questions);
-  const byKey = {};
-  for (const response of responses) {
-    for (const answer of parseAnswers(response.answers)) {
-      if (!answer?.key) continue;
-      if (!byKey[answer.key]) byKey[answer.key] = { sum: 0, count: 0 };
-      const value = Number(answer.value);
-      if (Number.isFinite(value)) { byKey[answer.key].sum += value; byKey[answer.key].count += 1; }
-    }
-  }
+  const { summary, comments } = summarizeFeedback(publicQuestions(row.questions), responses);
   res.json({
     campaign, insufficient: false, responseCount: responses.length,
-    summary: questions.map((q) => ({
-      key: q.key, text: q.text,
-      average: byKey[q.key]?.count ? Math.round((byKey[q.key].sum / byKey[q.key].count) * 10) / 10 : null,
-      count: byKey[q.key]?.count || 0,
-    })),
-    comments: responses.map((x) => x.comment).filter(Boolean).slice(0, 50),
+    summary, comments,
   });
 });
 

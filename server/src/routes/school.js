@@ -3,7 +3,8 @@ import { db, logEvent, nowIso, uid } from '../db.js';
 import { auth, requireParent } from '../auth.js';
 import { hashPassword } from '../passwords.js';
 import {
-  currentSchool, currentTerm, publicStaff, setCurrentSchool, setStaffSchoolAccess, staffSchoolIds,
+  belongsToCurrentSchool, currentSchool, currentTerm, publicStaff, schoolCounts,
+  setCurrentSchool, setStaffSchoolAccess, staffSchoolIds,
 } from '../school.js';
 
 const r = Router();
@@ -14,15 +15,12 @@ function staffRole(value) {
 }
 
 function schoolCard(s) {
-  const count = (sql) => Number(db.prepare(sql).get(s.id)?.c) || 0;
   return {
     id: s.id,
     name: s.name,
     code: s.code || '',
     createdAt: s.created_at,
-    studentCount: count('SELECT COUNT(*) AS c FROM learners WHERE school_id=?'),
-    teacherCount: count("SELECT COUNT(*) AS c FROM staff_users WHERE school_id=? AND role='teacher' AND disabled=0"),
-    classCount: count('SELECT COUNT(*) AS c FROM learner_groups WHERE school_id=?'),
+    ...schoolCounts(s.id),
     isCurrent: s.id === currentSchool().id,
   };
 }
@@ -123,7 +121,7 @@ r.post('/terms', (req, res) => {
 
 r.patch('/terms/:id/current', (req, res) => {
   const row = db.prepare('SELECT * FROM terms WHERE id=?').get(req.params.id);
-  if (!row || row.school_id !== currentSchool().id) return res.status(404).json({ error: 'not_found' });
+  if (!belongsToCurrentSchool(row)) return res.status(404).json({ error: 'not_found' });
   db.exec('BEGIN');
   try {
     db.prepare('UPDATE terms SET is_current=0 WHERE school_id=?').run(row.school_id);
@@ -190,7 +188,7 @@ r.post('/staff', (req, res) => {
 
 r.patch('/staff/:id', (req, res) => {
   const cur = db.prepare('SELECT * FROM staff_users WHERE id=?').get(req.params.id);
-  if (!cur || cur.school_id !== currentSchool().id) {
+  if (!belongsToCurrentSchool(cur)) {
     return res.status(404).json({ error: 'not_found', message: '教师不存在' });
   }
   const name = req.body?.name != null ? String(req.body.name).trim().slice(0, 40) : cur.name;
@@ -224,7 +222,7 @@ r.patch('/staff/:id', (req, res) => {
 
 r.delete('/staff/:id', (req, res) => {
   const cur = db.prepare('SELECT * FROM staff_users WHERE id=?').get(req.params.id);
-  if (!cur || cur.school_id !== currentSchool().id) return res.status(404).json({ error: 'not_found' });
+  if (!belongsToCurrentSchool(cur)) return res.status(404).json({ error: 'not_found' });
   db.exec('BEGIN');
   try {
     db.prepare('DELETE FROM teacher_assignments WHERE teacher_id=?').run(cur.id);
@@ -298,7 +296,7 @@ r.post('/assignments', (req, res) => {
 
 r.delete('/assignments/:id', (req, res) => {
   const row = db.prepare('SELECT * FROM teacher_assignments WHERE id=?').get(req.params.id);
-  if (!row || row.school_id !== currentSchool().id) return res.status(404).json({ error: 'not_found' });
+  if (!belongsToCurrentSchool(row)) return res.status(404).json({ error: 'not_found' });
   db.prepare('DELETE FROM teacher_assignments WHERE id=?').run(row.id);
   logEvent({ actor: 'parent', type: 'teacher_assignment.delete', payload: { assignmentId: row.id } });
   res.json({ ok: true });

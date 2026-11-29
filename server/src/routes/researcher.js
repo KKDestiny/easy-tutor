@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { db } from '../db.js';
 import { auth, requireResearcher } from '../auth.js';
-import { schoolById, staffSchoolIds } from '../school.js';
+import { schoolById, schoolCounts, staffSchoolIds } from '../school.js';
 
 const r = Router();
 r.use(auth, requireResearcher);
@@ -12,9 +12,7 @@ r.get('/overview', (req, res) => {
     ? db.prepare(`SELECT * FROM schools WHERE id IN (${allowed.map(() => '?').join(',')}) ORDER BY created_at`).all(...allowed)
     : [];
   const schools = rows.map((school) => {
-    const studentCount = Number(db.prepare('SELECT COUNT(*) AS c FROM learners WHERE school_id=?').get(school.id)?.c) || 0;
-    const teacherCount = Number(db.prepare("SELECT COUNT(*) AS c FROM staff_users WHERE school_id=? AND role='teacher' AND disabled=0").get(school.id)?.c) || 0;
-    const classCount = Number(db.prepare('SELECT COUNT(*) AS c FROM learner_groups WHERE school_id=?').get(school.id)?.c) || 0;
+    const counts = schoolCounts(school.id);
     const publishedComments = Number(db.prepare("SELECT COUNT(*) AS c FROM semester_comments WHERE school_id=? AND status='published'").get(school.id)?.c) || 0;
     const feedbackResponses = Number(db.prepare(
       `SELECT COUNT(*) AS c FROM feedback_responses r
@@ -23,7 +21,8 @@ r.get('/overview', (req, res) => {
     const researchProjects = Number(db.prepare('SELECT COUNT(*) AS c FROM research_projects WHERE school_id=?').get(school.id)?.c) || 0;
     return {
       id: school.id, name: school.name, code: school.code || '',
-      studentCount, teacherCount, classCount, publishedComments, feedbackResponses, researchProjects,
+      studentCount: counts.students, teacherCount: counts.teachers, classCount: counts.classes,
+      publishedComments, feedbackResponses, researchProjects,
     };
   });
   const totals = schools.reduce((acc, s) => ({

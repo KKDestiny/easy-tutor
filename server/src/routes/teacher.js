@@ -5,16 +5,14 @@ import multer from 'multer';
 import { db, logEvent, nowIso, paths, uid } from '../db.js';
 import { auth, requireTeacher } from '../auth.js';
 import { currentTerm, schoolOfStaff, teacherAssignments, teacherGroups, teacherCanAccessGroup, teacherCanAccessLearner, teacherCanWriteComment } from '../school.js';
-import { classAnalytics, classStudents, commentSuggestion, flagsFor, metricsForLearner, studentTimeline } from '../schoolAnalytics.js';
-import { DEFAULT_FEEDBACK_QUESTIONS, parseAnswers, publicQuestions } from '../feedback.js';
+import { classAnalytics, commentSuggestion, flagsFor, metricsForLearner, studentTimeline } from '../schoolAnalytics.js';
+import { DEFAULT_FEEDBACK_QUESTIONS, publicQuestions, summarizeFeedback } from '../feedback.js';
+import { commentAdminView as commentRow } from '../commentView.js';
 
 const r = Router();
 r.use(auth, requireTeacher);
 
 const COMMENT_TYPES = ['homeroom', 'subject', 'comprehensive'];
-const STATUS_LABELS = {
-  draft: '草稿', submitted: '待审核', approved: '已通过', published: '已发布', returned: '已退回',
-};
 
 function teacherId(req) { return req.staff.id; }
 function school(req) { return schoolOfStaff(req.staff); }
@@ -46,20 +44,6 @@ function resourceRow(row) {
 
 function learnerOr404(id) {
   return db.prepare('SELECT * FROM learners WHERE id=?').get(String(id || ''));
-}
-
-function commentRow(row) {
-  if (!row) return null;
-  let evidence = [];
-  try { evidence = JSON.parse(row.evidence || '[]'); } catch { evidence = []; }
-  return {
-    id: row.id, termId: row.term_id, learnerId: row.learner_id, groupId: row.group_id,
-    type: row.type, subject: row.subject || '', authorId: row.author_id,
-    reviewerId: row.reviewer_id || '', status: row.status, statusLabel: STATUS_LABELS[row.status] || row.status,
-    content: row.content || '', evidence: Array.isArray(evidence) ? evidence : [],
-    publishedAt: row.published_at || '', createdAt: row.created_at, updatedAt: row.updated_at,
-    learnerName: row.learner_name || '', groupName: row.group_name || '',
-  };
 }
 
 function feedbackRow(row) {
@@ -355,27 +339,10 @@ r.get('/feedback/:id/results', (req, res) => {
       message: `至少需要 ${campaign.minResponses} 份反馈才展示汇总，当前 ${responses.length} 份。`,
     });
   }
-  const byKey = {};
-  for (const response of responses) {
-    for (const answer of parseAnswers(response.answers)) {
-      if (!answer?.key) continue;
-      if (!byKey[answer.key]) byKey[answer.key] = { key: answer.key, sum: 0, count: 0 };
-      const value = Number(answer.value);
-      if (Number.isFinite(value)) { byKey[answer.key].sum += value; byKey[answer.key].count += 1; }
-    }
-  }
-  const summary = campaign.questions.map((q) => {
-    const stat = byKey[q.key];
-    return {
-      key: q.key, text: q.text,
-      average: stat?.count ? Math.round((stat.sum / stat.count) * 10) / 10 : null,
-      count: stat?.count || 0,
-    };
-  });
+  const { summary, comments } = summarizeFeedback(campaign.questions, responses);
   res.json({
     campaign, insufficient: false, responseCount: responses.length,
-    summary,
-    comments: responses.map((x) => x.comment).filter(Boolean).slice(0, 50),
+    summary, comments,
   });
 });
 

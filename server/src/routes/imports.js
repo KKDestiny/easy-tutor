@@ -9,7 +9,7 @@ import { GRADES, SUBJECTS, applies, editionFor, READING_BANDS, UNIFIED } from '.
 import { resolveSmeduLink } from '../smedu.js';
 import {
   cleanupImportFiles, detectFileType, EBOOK_EXTS, isPdfBuffer, promoteImportFile, promoteImportPdf,
-  READER_EXTS, removeBookPdf, removeReadingFile, resolvePdfPath, saveImportFile, saveImportPdf,
+  removeBookPdf, removeReadingFile, resolvePdfPath, saveImportFile, saveImportPdf,
 } from '../files.js';
 
 const r = Router();

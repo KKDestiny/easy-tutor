@@ -753,11 +753,6 @@ export function logEvent({ learnerId = null, actor = 'system', type, payload = {
   ).run(uid('ev_'), learnerId, actor, type, JSON.stringify(payload), nowIso());
 }
 
-export function isSeeded() {
-  const row = db.prepare('SELECT COUNT(*) AS c FROM learners').get();
-  return Number(row.c) > 0;
-}
-
 export const paths = {
   ROOT,
   DATA_DIR,

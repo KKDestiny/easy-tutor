@@ -38,6 +38,21 @@ export function setCurrentSchool(schoolId) {
   return school;
 }
 
+/** 管理端数据归属守卫：旧行可能没有 school_id，回退到内置家庭学校。 */
+export function belongsToCurrentSchool(row) {
+  return Boolean(row) && String(row.school_id || 'school_default') === currentSchool().id;
+}
+
+/** 学校规模计数：学生 / 在职教师 / 班级。学校卡片、区域视图与总览共用同一口径。 */
+export function schoolCounts(schoolId) {
+  const one = (sql) => Number(db.prepare(sql).get(String(schoolId || ''))?.c) || 0;
+  return {
+    students: one('SELECT COUNT(*) AS c FROM learners WHERE school_id=?'),
+    teachers: one("SELECT COUNT(*) AS c FROM staff_users WHERE school_id=? AND role='teacher' AND disabled=0"),
+    classes: one('SELECT COUNT(*) AS c FROM learner_groups WHERE school_id=?'),
+  };
+}
+
 /** 每个学校有自己的当前学期，避免切换学校后教师与学生落到别的学期。 */
 export function currentTerm(schoolId = currentSchool().id) {
   const id = String(schoolId || currentSchool().id);
