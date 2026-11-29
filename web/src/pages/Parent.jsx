@@ -83,8 +83,10 @@ const EDITION_OPTIONS = ['人教版', '北师大版', '苏教版'].map((v) => ({
 export default function Parent() {
   const nav = useNavigate();
   const toast = useToast();
-  const [mode, setMode] = useState(() => (localStorage.getItem('et_admin_mode') === 'school' ? 'school' : 'family'));
-  const [section, setSection] = useState(() => (localStorage.getItem('et_admin_mode') === 'school' ? 'schooldash' : 'dash'));
+  // 部署模式由服务端在初始化时确定，前端只跟随，不允许浏览器侧切换。
+  const [mode, setMode] = useState('family');
+  const [modeLoaded, setModeLoaded] = useState(false);
+  const [section, setSection] = useState('dash');
   const [learners, setLearners] = useState([]);
   const [groups, setGroups] = useState([]);
   const [lid, setLid] = useState(null);
@@ -104,11 +106,28 @@ export default function Parent() {
     } finally { setLoading(false); }
   }, [nav]);
 
+  useEffect(() => {
+    let alive = true;
+    api.me().then((me) => {
+      if (!alive) return;
+      const next = me?.mode === 'school' ? 'school' : 'family';
+      setMode(next);
+      setSection((cur) => (MODES[next].sections.some((s) => s.key === cur) ? cur : MODES[next].homeKey));
+    }).catch(() => { /* 未登录时由下面的数据加载统一跳转登录页 */ })
+      .finally(() => { if (alive) setModeLoaded(true); });
+    return () => { alive = false; };
+  }, []);
+
   // 家庭模式固定绑定家庭空间；学校模式跟随管理端当前学校。
   useEffect(() => {
     setSchoolScope(mode === 'family' ? 'school_default' : '');
+  }, [mode]);
+
+  // 模式确认后再拉数据，避免学校部署先按家庭上下文误取一次。
+  useEffect(() => {
+    if (!modeLoaded) return;
     loadLearners();
-  }, [mode, loadLearners]);
+  }, [modeLoaded, loadLearners]);
 
   useEffect(() => {
     if (section !== 'dash') return undefined;
@@ -181,16 +200,7 @@ export default function Parent() {
   const sections = currentMode.sections;
   const active = sections.find((s) => s.key === section) || sections[0];
 
-  if (loading) return <div className="center"><Loading text="正在读取本机数据…" /></div>;
-
-  function switchMode(next) {
-    if (next === mode) return;
-    // 同步先切学校上下文，避免同一次提交里新概览页的请求还带着旧 scope
-    setSchoolScope(next === 'family' ? 'school_default' : '');
-    setMode(next);
-    localStorage.setItem('et_admin_mode', next);
-    setSection(MODES[next].homeKey);
-  }
+  if (loading || !modeLoaded) return <div className="center"><Loading text="正在读取本机数据…" /></div>;
 
   const renderSideButton = (s) => {
     const Icon = s.icon;
@@ -211,20 +221,6 @@ export default function Parent() {
   return (
     <div className="admin" data-mode={mode}>
       <aside className="pside">
-        <div className="mode-switch" role="tablist" aria-label="管理模式切换">
-          {['family', 'school'].map((m) => {
-            const item = MODES[m];
-            return (
-              <button key={m} type="button" role="tab" aria-selected={mode === m}
-                className={mode === m ? 'on' : ''} title={`${item.modeLabel}`}
-                onClick={() => switchMode(m)}>
-                {m === 'family' ? <IconLamp size={15} /> : <IconSchool size={15} />}
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </div>
-
         <div className="side-brand">
           <span className="brandmark">
             {mode === 'family' ? <IconLampMark /> : <IconSchool size={21} />}

@@ -23,6 +23,18 @@ export function checkParentPassword(input) {
   return safeEqual(input || '', fallbackParentPassword());
 }
 
+/** 管理员账号：旧库没有记录时回退到 admin，保证升级后仍能登录。 */
+export function adminUsername() {
+  return String(getSetting('admin_username', '') || 'admin');
+}
+
+export function checkParentLogin(username, password) {
+  const input = String(username || '').trim();
+  if (!input || input.length > 40) return false;
+  if (input.toLowerCase() !== adminUsername().toLowerCase()) return false;
+  return checkParentPassword(password);
+}
+
 export function createSession(role, learnerId = null, userId = '') {
   const token = crypto.randomBytes(24).toString('hex');
   const now = Date.now();

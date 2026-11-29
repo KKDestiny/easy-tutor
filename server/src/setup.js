@@ -7,9 +7,14 @@ import { resolveSmeduLink } from './smedu.js';
 import { extractPages, parseTextbookToc } from './ingest.js';
 import { saveBookPdf } from './files.js';
 
-/** 首次初始化只做一次:设置管理员密码 + 创建一个孩子。 */
+/** 首次初始化只做一次:选择部署模式 + 设置管理员账号密码。家庭模式再建一个孩子。 */
 export function needsSetup() {
   return getSetting('setup_complete', false) !== true;
+}
+
+/** 部署模式在初始化时确定：family / school。旧库默认 family。 */
+export function deploymentMode() {
+  return getSetting('mode', 'family') === 'school' ? 'school' : 'family';
 }
 
 function publicLearner(l) {
@@ -30,46 +35,70 @@ function publicLearner(l) {
   };
 }
 
-export function initialSetup({ password, childName, grade, term, edition } = {}) {
+function validUsername(value) {
+  const name = String(value || '').trim();
+  if (name.length < 2 || name.length > 40) return null;
+  return name;
+}
+
+export function initialSetup({ username, password, mode, childName, grade, term, edition, schoolName } = {}) {
   if (!needsSetup()) {
     throw Object.assign(new Error('系统已经初始化过了'), { status: 409 });
   }
+  const admin = validUsername(username);
+  if (!admin) throw Object.assign(new Error('管理员账号需为 2 至 40 位字符'), { status: 400 });
   const pw = String(password || '');
   if (pw.length < 6) throw Object.assign(new Error('管理员密码至少 6 位'), { status: 400 });
   if (pw.length > 100) throw Object.assign(new Error('管理员密码过长'), { status: 400 });
 
-  const g = GRADES.find((x) => x.key === grade);
-  if (!g) throw Object.assign(new Error('请选择有效年级'), { status: 400 });
-  const t = term === '下' ? '下' : '上';
-  const ed = String(edition || '人教版').trim().slice(0, 20) || '人教版';
+  const deployMode = mode === 'school' ? 'school' : 'family';
+  let learnerRow = null;
+  let importAvailable = false;
 
-  const existing = db.prepare('SELECT COUNT(*) AS c FROM learners').get();
-  if (Number(existing.c) > 0) {
-    throw Object.assign(new Error('已经存在学习者,不能重复初始化'), { status: 409 });
-  }
-
-  const name = String(childName || '').trim().slice(0, 20) || '小朋友';
-  const initial = Array.from(name)[0] || '学';
-  const subjects = SUBJECTS
-    .filter((s) => applies(s, g.n))
-    .map((s) => ({ key: s.key, label: s.label, icon: '', on: true }));
-
-  const id = uid('learner_');
-  const passwordHash = hashPassword(pw);
   try {
     db.exec('BEGIN');
-    db.prepare(
-      `INSERT INTO learners(id,name,initial,grade,term,edition,daily_limit,used_minutes,hours,flags,subjects,created_at)
-       VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
-    ).run(
-      id, name, initial, g.key, t, ed,
-      30, 0,
-      JSON.stringify(['16:30', '20:30']),
-      JSON.stringify({ search: false, approve: true, hours: true, im: false }),
-      JSON.stringify(subjects),
-      new Date().toISOString(),
-    );
-    setSetting('admin_password', passwordHash);
+
+    if (deployMode === 'family') {
+      const g = GRADES.find((x) => x.key === grade);
+      if (!g) throw Object.assign(new Error('请选择有效年级'), { status: 400 });
+      const t = term === '下' ? '下' : '上';
+      const ed = String(edition || '人教版').trim().slice(0, 20) || '人教版';
+      const existing = db.prepare('SELECT COUNT(*) AS c FROM learners').get();
+      if (Number(existing.c) > 0) {
+        throw Object.assign(new Error('已经存在学习者,不能重复初始化'), { status: 409 });
+      }
+      const name = String(childName || '').trim().slice(0, 20) || '小朋友';
+      const initial = Array.from(name)[0] || '学';
+      const subjects = SUBJECTS
+        .filter((s) => applies(s, g.n))
+        .map((s) => ({ key: s.key, label: s.label, icon: '', on: true }));
+
+      const id = uid('learner_');
+      db.prepare(
+        `INSERT INTO learners(id,name,initial,grade,term,edition,daily_limit,used_minutes,hours,flags,subjects,created_at)
+         VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+      ).run(
+        id, name, initial, g.key, t, ed,
+        30, 0,
+        JSON.stringify(['16:30', '20:30']),
+        JSON.stringify({ search: false, approve: true, hours: true, im: false }),
+        JSON.stringify(subjects),
+        new Date().toISOString(),
+      );
+      learnerRow = db.prepare('SELECT * FROM learners WHERE id=?').get(id);
+      importAvailable = g.key === '一年级' && t === '上';
+    } else {
+      // 学校模式：不建孩子档案，把内置学校改成管理员命名的学校，班级学生进后台再建。
+      const school = db.prepare("SELECT * FROM schools WHERE id='school_default'").get();
+      if (school) {
+        const name = String(schoolName || '').trim().slice(0, 80) || '本校';
+        db.prepare('UPDATE schools SET name=? WHERE id=?').run(name, 'school_default');
+      }
+    }
+
+    setSetting('admin_username', admin);
+    setSetting('admin_password', hashPassword(pw));
+    setSetting('mode', deployMode);
     setSetting('setup_complete', true);
     db.exec('COMMIT');
   } catch (e) {
@@ -80,14 +109,19 @@ export function initialSetup({ password, childName, grade, term, edition } = {})
   logEvent({
     actor: 'parent',
     type: 'system.setup',
-    payload: { learnerId: id, grade: g.key, term: t, edition: ed, learnerCount: 1 },
+    payload: {
+      mode: deployMode,
+      username: admin,
+      learnerId: learnerRow?.id || null,
+      learnerCount: deployMode === 'family' ? 1 : 0,
+    },
   });
 
-  const learner = db.prepare('SELECT * FROM learners WHERE id=?').get(id);
   return {
     ok: true,
-    learner: publicLearner(learner),
-    importAvailable: g.key === '一年级' && t === '上',
+    mode: deployMode,
+    learner: learnerRow ? publicLearner(learnerRow) : null,
+    importAvailable,
   };
 }
 

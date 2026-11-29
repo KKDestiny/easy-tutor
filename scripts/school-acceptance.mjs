@@ -1,5 +1,6 @@
 const BASE = process.argv[2] || 'http://127.0.0.1:8098';
 const ADMIN_PW = process.argv[3] || 'accept123';
+const ADMIN_USER = process.argv[4] || 'admin';
 const SUFFIX = Date.now().toString(36);
 let pass = 0;
 let fail = 0;
@@ -61,7 +62,11 @@ async function requestBinary(path, { token } = {}) {
 }
 
 async function loginParent() {
-  const out = await request('/auth/parent', { method: 'POST', body: { password: ADMIN_PW }, expect: 200 });
+  const out = await request('/auth/parent', {
+    method: 'POST',
+    body: { username: ADMIN_USER, password: ADMIN_PW },
+    expect: 200,
+  });
   return out.data.token;
 }
 
@@ -71,20 +76,40 @@ let adminToken;
 if (status.needsSetup) {
   const setup = (await request('/setup', {
     method: 'POST',
-    body: { password: ADMIN_PW, childName: '验收学生甲', grade: '五年级', term: '上', edition: '人教版' },
+    body: { username: ADMIN_USER, password: ADMIN_PW, mode: 'school', schoolName: `验收本校${SUFFIX}` },
     expect: 200,
   })).data;
   adminToken = setup.token;
-  ok(Boolean(adminToken), '初始化管理员与首个学生');
+  ok(Boolean(adminToken) && setup.mode === 'school', '初始化管理员并选择学校模式');
 } else {
   adminToken = await loginParent();
   ok(Boolean(adminToken), '管理员登录');
 }
 
+const wrongUser = await request('/auth/parent', {
+  method: 'POST',
+  body: { username: 'nobody_here', password: ADMIN_PW },
+  expect: null,
+});
+ok(wrongUser.status === 401, '管理员账号错误被拒绝');
+
+const me = (await request('/auth/me', { token: adminToken })).data;
+ok(me.mode === 'school' || me.mode === 'family', '管理端返回部署模式', `mode=${me.mode}`);
+
 const school = (await request('/school', { token: adminToken })).data;
 ok(Boolean(school.currentTerm?.id), '学校与当前学期', school.currentTerm?.name);
 
 let learners = (await request('/learners', { token: adminToken })).data;
+if (!learners.length) {
+  const first = (await request('/learners', {
+    method: 'POST',
+    token: adminToken,
+    body: { name: '验收学生甲', grade: '五年级', term: '上', edition: '人教版' },
+    expect: 201,
+  })).data;
+  learners = (await request('/learners', { token: adminToken })).data;
+  ok(Boolean(first.id), '创建首个学生');
+}
 if (learners.length < 2) {
   const created = (await request('/learners', {
     method: 'POST',

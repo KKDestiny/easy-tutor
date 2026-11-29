@@ -1,9 +1,9 @@
 import { Router } from 'express';
 import { db } from '../db.js';
 import {
-  auth, checkParentPassword, checkStaffLogin, consumePairCode, createSession, requireParent,
+  auth, checkParentLogin, checkStaffLogin, consumePairCode, createSession, requireParent,
 } from '../auth.js';
-import { needsSetup } from '../setup.js';
+import { deploymentMode, needsSetup } from '../setup.js';
 import { belongsToCurrentSchool } from '../school.js';
 
 const r = Router();
@@ -51,10 +51,10 @@ r.post('/staff', (req, res) => {
 
 r.post('/parent', (req, res) => {
   if (needsSetup()) {
-    return res.status(409).json({ error: 'setup_required', message: '首次使用请先设置管理员密码' });
+    return res.status(409).json({ error: 'setup_required', message: '首次使用请先完成初始化' });
   }
-  if (!checkParentPassword(req.body?.password)) {
-    return res.status(401).json({ error: 'wrong_password' });
+  if (!checkParentLogin(req.body?.username, req.body?.password)) {
+    return res.status(401).json({ error: 'wrong_credentials', message: '管理员账号或密码不正确' });
   }
   const token = createSession('parent');
   res.json({ token, role: 'parent' });
@@ -73,7 +73,7 @@ r.post('/switch', auth, requireParent, (req, res) => {
 });
 
 r.get('/me', auth, (req, res) => {
-  if (req.session.role === 'parent') return res.json({ role: 'parent' });
+  if (req.session.role === 'parent') return res.json({ role: 'parent', mode: deploymentMode() });
   if (['teacher', 'researcher', 'auditor'].includes(req.session.role)) {
     if (!req.staff) return res.status(401).json({ error: 'staff_not_found' });
     return res.json({

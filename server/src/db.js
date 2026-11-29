@@ -687,6 +687,18 @@ function migrateLegacySetup() {
 
 migrateLegacySetup();
 
+/**
+ * 升级迁移:旧库没有管理员账号与部署模式概念。
+ * 账号回退为 admin(用原密码登录),模式默认 family(家庭部署先出现)。
+ */
+function migrateAdminIdentity() {
+  if (getSetting('setup_complete', false) !== true) return;
+  if (!getSetting('admin_username', '')) setSetting('admin_username', 'admin');
+  if (!getSetting('mode', '')) setSetting('mode', 'family');
+}
+
+migrateAdminIdentity();
+
 /** 旧书架是「每个孩子一份」;一次性搬进学段公共书库,进度拆到 reading_progress。 */
 function migrateReadingToLibrary() {
   if (getSetting('reading_migrated_v1', false)) return;
