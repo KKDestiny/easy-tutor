@@ -1,22 +1,25 @@
 import { Router } from 'express';
-import { auth, requireParent } from '../auth.js';
+import { auth, requireMode, requireParent } from '../auth.js';
 import { generatePrep, getPrepCard, listPrepLessons, savePrepNote } from '../prep.js';
 
 const r = Router();
 r.use(auth, requireParent);
 
-r.get('/learners/:id/prep', (req, res) => {
+// 备课是家庭模式专属功能；挂在 /api 下的路由器不能用 router-level use，逐路由门禁。
+const familyOnly = [requireMode('family')];
+
+r.get('/learners/:id/prep', familyOnly, (req, res) => {
   const subject = req.query.subject ? String(req.query.subject) : '';
   res.json(listPrepLessons(req.params.id, subject));
 });
 
-r.get('/learners/:id/prep/:lessonId', (req, res) => {
+r.get('/learners/:id/prep/:lessonId', familyOnly, (req, res) => {
   const out = getPrepCard(req.params.id, req.params.lessonId);
   if (!out) return res.status(404).json({ error: 'not_prepared' });
   res.json(out);
 });
 
-r.post('/learners/:id/prep/:lessonId/generate', async (req, res, next) => {
+r.post('/learners/:id/prep/:lessonId/generate', familyOnly, async (req, res, next) => {
   try {
     const out = await generatePrep(req.params.id, req.params.lessonId);
     if (!out) return res.status(404).json({ error: 'lesson_not_found' });
@@ -26,7 +29,7 @@ r.post('/learners/:id/prep/:lessonId/generate', async (req, res, next) => {
   }
 });
 
-r.put('/learners/:id/prep/:lessonId/note', (req, res) => {
+r.put('/learners/:id/prep/:lessonId/note', familyOnly, (req, res) => {
   const ok = savePrepNote(req.params.id, req.params.lessonId, req.body?.note);
   if (!ok) return res.status(404).json({ error: 'not_prepared' });
   res.json({ ok: true });

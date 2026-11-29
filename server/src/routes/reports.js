@@ -1,11 +1,14 @@
 import { Router } from 'express';
 import { db } from '../db.js';
-import { auth, canAccessLearner, requireParent } from '../auth.js';
+import { auth, canAccessLearner, requireMode, requireParent } from '../auth.js';
 import { visibleToAdmin } from '../school.js';
 import { enabledSubjects, textbookVisibleTo } from '../subjects.js';
 
 const r = Router();
 r.use(auth);
+
+// 教学报告按孩子出具，属于家庭模式功能；逐路由门禁（路由器挂在 /api 下）。
+const familyOnly = [requireMode('family')];
 
 function rangeOf(period) {
   const now = new Date();
@@ -26,7 +29,7 @@ function rangeOf(period) {
   return { since: start.toISOString(), until: now.toISOString(), label: period };
 }
 
-r.get('/learners/:id/report', (req, res) => {
+r.get('/learners/:id/report', familyOnly, (req, res) => {
   if (!canAccessLearner(req, req.params.id)) return res.status(403).json({ error: 'forbidden' });
   const period = ['day', 'week', 'month', 'term'].includes(String(req.query.period))
     ? String(req.query.period) : 'week';
@@ -93,7 +96,7 @@ r.get('/learners/:id/report', (req, res) => {
 
 
 /* ---------- 班级教学报告 ---------- */
-r.get('/learner-groups/:id/report', requireParent, (req, res) => {
+r.get('/learner-groups/:id/report', familyOnly, requireParent, (req, res) => {
   const group = db.prepare('SELECT * FROM learner_groups WHERE id=?').get(req.params.id);
   if (!visibleToAdmin(group)) {
     return res.status(404).json({ error: 'not_found', message: '班级不存在' });

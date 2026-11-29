@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { db, logEvent, nowIso, uid } from '../db.js';
 import { auth, canAccessLearner, issuePairCode, requireParent } from '../auth.js';
+import { deploymentMode } from '../setup.js';
 import { adminSchoolScope, currentSchool, schoolById, visibleToAdmin } from '../school.js';
 import {
   GRADES, enabledSubjects, learnerSubjects, textbookVisibleTo,
@@ -345,6 +346,9 @@ r.post('/:id/pair-code', requireParent, (req, res) => {
     return res.status(409).json({ error: 'learner_disabled', message: '学习者已禁用，请先在用户管理中启用' });
   }
   const kind = req.body?.kind === 'guardian' ? 'guardian' : 'learner';
+  if (kind === 'guardian' && deploymentMode() !== 'school') {
+    return res.status(403).json({ error: 'mode_forbidden', message: '当前系统为家庭模式，未启用家长查看' });
+  }
   const out = issuePairCode(req.params.id, 10, kind);
   logEvent({ learnerId: req.params.id, actor: 'parent', type: 'pair.issue', payload: { expires: out.expires, kind } });
   res.json(out);

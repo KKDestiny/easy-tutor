@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { db, getSetting } from './db.js';
 import { verifyPassword } from './passwords.js';
 import { runWithSchoolScope, schoolById, visibleToAdmin } from './school.js';
+import { deploymentMode } from './setup.js';
 
 const TTL_MS = 24 * 3600 * 1000;
 
@@ -130,6 +131,20 @@ export function requireResearcher(req, res, next) {
     return res.status(403).json({ error: 'researcher_only' });
   }
   next();
+}
+
+/**
+ * 部署模式门禁：家庭模式与学校模式是两套系统，各自只挂载自己的管理接口。
+ * 模式在初始化时确定，由服务端强制，浏览器无法绕过。
+ */
+export function requireMode(mode) {
+  return (req, res, next) => {
+    if (deploymentMode() === mode) return next();
+    const message = mode === 'school'
+      ? '当前系统为家庭模式，未启用学校功能'
+      : '当前系统为学校模式，未启用家庭功能';
+    return res.status(403).json({ error: 'mode_forbidden', message });
+  };
 }
 
 /** 学习者本人或当前学校的管理员可以读；管理员不能跨学校读取孩子。 */

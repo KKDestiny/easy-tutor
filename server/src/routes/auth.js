@@ -8,6 +8,13 @@ import { visibleToAdmin } from '../school.js';
 
 const r = Router();
 
+/** 教师与家长查看属于学校模式的用户层级，家庭模式部署没有这些角色。 */
+function requireSchoolMode(res) {
+  if (deploymentMode() === 'school') return true;
+  res.status(403).json({ error: 'mode_forbidden', message: '当前系统为家庭模式，未启用教师与家长查看' });
+  return false;
+}
+
 const publicLearner = (l) => ({
   id: l.id, name: l.name, initial: l.initial, grade: l.grade, term: l.term, edition: l.edition,
   avatar: l.avatar || '', disabled: Boolean(l.disabled),
@@ -29,6 +36,7 @@ r.post('/pair', (req, res) => {
 });
 
 r.post('/guardian', (req, res) => {
+  if (!requireSchoolMode(res)) return;
   const pair = consumePairCode(req.body?.code, 'guardian');
   if (!pair) return res.status(400).json({ error: 'invalid_code' });
   const learner = db.prepare('SELECT * FROM learners WHERE id = ?').get(pair.learner_id);
@@ -39,6 +47,7 @@ r.post('/guardian', (req, res) => {
 });
 
 r.post('/staff', (req, res) => {
+  if (!requireSchoolMode(res)) return;
   const staff = checkStaffLogin(req.body?.username, req.body?.password);
   if (!staff) return res.status(401).json({ error: 'wrong_credentials', message: '账号或密码不正确' });
   const token = createSession(staff.role, null, staff.id);

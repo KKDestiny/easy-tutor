@@ -304,6 +304,12 @@ const studentForbidden = await request('/teacher/overview', { token: studentToke
 ok(teacherForbidden.status === 403, '教师不能访问学校管理接口');
 ok(studentForbidden.status === 403, '学生不能访问教师工作台接口');
 
+/* ---------- 部署模式门禁：学校模式禁用家庭专属管理接口 ---------- */
+const prepBlocked = await request(`/learners/${learner.id}/prep`, { token: adminToken, expect: null });
+ok(prepBlocked.status === 403, '学校模式禁用家庭备课接口');
+const reportBlocked = await request(`/learners/${learner.id}/report?period=week`, { token: adminToken, expect: null });
+ok(reportBlocked.status === 403, '学校模式禁用家庭教学报告接口');
+
 /* ---------- 多学校：显式归属，无全局切换 ---------- */
 const schoolAId = school.school.id;
 const schoolB = (await request('/school', {

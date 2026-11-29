@@ -3,6 +3,7 @@ import path from 'node:path';
 import express from 'express';
 
 import { paths } from './db.js';
+import { requireMode } from './auth.js';
 import { seedRecommended, seedSpecials, seedStatic } from './seed.js';
 import { modelStatus } from './llm.js';
 import authRoutes from './routes/auth.js';
@@ -67,12 +68,14 @@ app.use('/api/auth', authRoutes);
 app.use('/api/ai-apps', aiAppRoutes);
 app.use('/api/learners', learnerRoutes);
 app.use('/api/learner-groups', learnerGroupRoutes);
-app.use('/api/school', schoolRoutes);
-app.use('/api/teacher', teacherRoutes);
+// 学校模式专属系统：学校管理、教师工作台、家长查看、区域教研与评价中心。
+// 家庭模式部署挂载时直接 403，两套系统的数据与管理边界由服务端强制。
+app.use('/api/school', requireMode('school'), schoolRoutes);
+app.use('/api/teacher', requireMode('school'), teacherRoutes);
 app.use('/api/student', studentRoutes);
-app.use('/api/guardian', guardianRoutes);
-app.use('/api/researcher', researcherRoutes);
-app.use('/api/admin', evaluationRoutes);
+app.use('/api/guardian', requireMode('school'), guardianRoutes);
+app.use('/api/researcher', requireMode('school'), researcherRoutes);
+app.use('/api/admin', requireMode('school'), evaluationRoutes);
 app.use('/api', learnRoutes);
 app.use('/api', qaRoutes);
 app.use('/api', prepRoutes);
