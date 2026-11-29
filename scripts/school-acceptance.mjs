@@ -306,6 +306,13 @@ const learnersB = (await request('/learners', { token: adminToken })).data;
 ok(learnersB.length === 1 && learnersB[0].id === learnerB.id, '分校用户列表只含本校学生');
 const groupsB = (await request('/learner-groups', { token: adminToken })).data;
 ok(groupsB.groups.length === 1 && groupsB.groups[0].id === groupB.id, '分校班级列表只含本校班级');
+const familyScoped = await (async () => {
+  const res = await fetch(`${BASE}/api/learners`, {
+    headers: { Authorization: `Bearer ${adminToken}`, 'x-et-school': 'school_default' },
+  });
+  return res.json();
+})();
+ok(Array.isArray(familyScoped) && familyScoped.length >= 2 && familyScoped.every((l) => l.id !== learnerB.id), '家庭上下文固定返回家庭学生');
 
 const teacherBUsername = `teacher_b_${SUFFIX}`;
 const teacherB = (await request('/school/staff', {
@@ -354,6 +361,8 @@ const feedbackB = (await request('/admin/feedback', { token: adminToken })).data
 ok(feedbackB.campaigns.some((c) => c.id === campaignB.id) && !feedbackB.campaigns.some((c) => c.id === campaign.id), '分校评教列表按学校隔离');
 const researchB = (await request('/admin/research', { token: adminToken })).data;
 ok(researchB.projects.some((p) => p.id === projectB.id) && !researchB.projects.some((p) => p.id === project.id), '分校教研项目按学校隔离');
+const adminOverviewB = (await request('/admin/overview', { token: adminToken })).data;
+ok(adminOverviewB.counts?.students === 1 && adminOverviewB.counts?.teachers === 1 && adminOverviewB.counts?.classes === 1, '学校模式总览只统计分校');
 
 const researcherBUsername = `researcher_b_${SUFFIX}`;
 const researcherB = (await request('/school/staff', {
@@ -393,6 +402,8 @@ const crossReview = await request(`/admin/comments/${commentB.id}`, {
   method: 'PATCH', token: adminToken, body: { status: 'approved' }, expect: null,
 });
 ok(crossReview.status === 404, '管理员不能跨校审核评语');
+const adminOverviewA = (await request('/admin/overview', { token: adminToken })).data;
+ok(adminOverviewA.counts?.students >= 2 && (adminOverviewA.comments?.published || 0) >= 1, '学校模式总览切回本校后统计本校');
 
 const grantOut = (await request(`/school/staff/${researcher.id}`, {
   method: 'PATCH', token: adminToken, body: { schoolIds: [schoolAId, schoolBId] },

@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { db, getSetting, nowIso, uid } from './db.js';
 import { verifyPassword } from './passwords.js';
-import { currentSchool } from './school.js';
+import { currentSchool, runWithSchoolScope, schoolById } from './school.js';
 
 const TTL_MS = 24 * 3600 * 1000;
 
@@ -79,6 +79,11 @@ export function auth(req, res, next) {
   req.session = session;
   if (session.user_id) {
     req.staff = db.prepare('SELECT * FROM staff_users WHERE id=?').get(session.user_id) || null;
+  }
+  // 管理员的请求级学校上下文（家庭模式用它固定绑定家庭空间，不影响全局设置）
+  const scope = String(req.headers?.['x-et-school'] || '').trim();
+  if (session.role === 'parent' && scope && schoolById(scope)) {
+    return runWithSchoolScope(scope, next);
   }
   next();
 }

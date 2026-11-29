@@ -3,6 +3,10 @@ const ROLE_KEY = 'et_role';
 const LEARNER_KEY = 'et_learner';
 const STAFF_KEY = 'et_staff';
 
+// 请求级学校上下文：家庭模式固定绑定家庭空间，学校模式不附带（跟随管理端当前学校）。
+let schoolScope = '';
+export function setSchoolScope(id) { schoolScope = String(id || ''); }
+
 export const auth = {
   get token() { return localStorage.getItem(TOKEN_KEY) || ''; },
   get role() { return localStorage.getItem(ROLE_KEY) || ''; },
@@ -27,7 +31,10 @@ export const auth = {
 };
 
 async function request(path, { method = 'GET', body, form } = {}) {
-  const headers = { ...(auth.token ? { Authorization: `Bearer ${auth.token}` } : {}) };
+  const headers = {
+    ...(auth.token ? { Authorization: `Bearer ${auth.token}` } : {}),
+    ...(schoolScope ? { 'x-et-school': schoolScope } : {}),
+  };
   if (!form) headers['Content-Type'] = 'application/json';
   const res = await fetch(`/api${path}`, {
     method,
@@ -49,7 +56,10 @@ async function request(path, { method = 'GET', body, form } = {}) {
 
 async function requestBlob(path) {
   const res = await fetch(`/api${path}`, {
-    headers: { ...(auth.token ? { Authorization: `Bearer ${auth.token}` } : {}) },
+    headers: {
+      ...(auth.token ? { Authorization: `Bearer ${auth.token}` } : {}),
+      ...(schoolScope ? { 'x-et-school': schoolScope } : {}),
+    },
   });
   if (!res.ok) {
     const text = await res.text();
@@ -244,6 +254,7 @@ export const api = {
   teacherDeleteResearchResource: (id) => request(`/teacher/research/resources/${id}`, { method: 'DELETE' }),
 
   adminComments: (q = {}) => request(`/admin/comments?${new URLSearchParams(q)}`),
+  adminOverview: () => request('/admin/overview'),
   adminReviewComment: (id, status) => request(`/admin/comments/${id}`, { method: 'PATCH', body: { status } }),
   adminFeedback: () => request('/admin/feedback'),
   adminFeedbackResults: (id) => request(`/admin/feedback/${id}/results`),

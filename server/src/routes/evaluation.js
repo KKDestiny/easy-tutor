@@ -2,10 +2,80 @@ import { Router } from 'express';
 import { db, logEvent, nowIso } from '../db.js';
 import { auth, requireParent } from '../auth.js';
 import { currentSchool, currentTerm } from '../school.js';
+import { metricsForLearner } from '../schoolAnalytics.js';
 import { parseAnswers, publicQuestions } from '../feedback.js';
 
 const r = Router();
 r.use(auth, requireParent);
+
+/* 学校模式总览：只统计当前学校的班级、学生、教师与评价/教研状态 */
+r.get('/overview', (req, res) => {
+  const school = currentSchool();
+  const t = currentTerm(school.id);
+  const one = (sql, ...args) => Number(db.prepare(sql).get(...args)?.c) || 0;
+  const counts = {
+    classes: one('SELECT COUNT(*) AS c FROM learner_groups WHERE school_id=?', school.id),
+    students: one('SELECT COUNT(*) AS c FROM learners WHERE school_id=?', school.id),
+    teachers: one(
+      "SELECT COUNT(*) AS c FROM staff_users WHERE school_id=? AND role='teacher' AND disabled=0",
+      school.id,
+    ),
+  };
+  const comments = Object.fromEntries(db.prepare(
+    'SELECT status, COUNT(*) AS c FROM semester_comments WHERE school_id=? AND term_id=? GROUP BY status',
+  ).all(school.id, t.id).map((x) => [x.status, Number(x.c)]));
+  const feedbackByStatus = Object.fromEntries(db.prepare(
+    'SELECT status, COUNT(*) AS c FROM feedback_campaigns WHERE school_id=? AND term_id=? GROUP BY status',
+  ).all(school.id, t.id).map((x) => [x.status, Number(x.c)]));
+  const feedback = {
+    total: Object.values(feedbackByStatus).reduce((a, b) => a + b, 0),
+    open: feedbackByStatus.open || 0,
+    responses: one(
+      `SELECT COUNT(*) AS c FROM feedback_responses r
+         JOIN feedback_campaigns f ON f.id=r.campaign_id
+        WHERE f.school_id=? AND f.term_id=?`,
+      school.id, t.id,
+    ),
+  };
+  const researchByStatus = Object.fromEntries(db.prepare(
+    'SELECT status, COUNT(*) AS c FROM research_projects WHERE school_id=? GROUP BY status',
+  ).all(school.id).map((x) => [x.status, Number(x.c)]));
+  const research = {
+    projects: Object.values(researchByStatus).reduce((a, b) => a + b, 0),
+    active: researchByStatus.active || 0,
+    activities: one(
+      'SELECT COUNT(*) AS c FROM research_activities ra JOIN research_projects rp ON rp.id=ra.project_id WHERE rp.school_id=?',
+      school.id,
+    ),
+    resources: one('SELECT COUNT(*) AS c FROM research_resources WHERE school_id=?', school.id),
+  };
+  const learners = db.prepare('SELECT id FROM learners WHERE school_id=?').all(school.id);
+  const learning = learners.reduce((acc, l) => {
+    const m = metricsForLearner(l.id, t);
+    return {
+      lessonsDone: acc.lessonsDone + m.lessonsDone,
+      practiceTotal: acc.practiceTotal + m.practiceTotal,
+      practiceCorrect: acc.practiceCorrect + m.practiceCorrect,
+      readingChapters: acc.readingChapters + m.readingChapters,
+      questionsAsked: acc.questionsAsked + m.questionsAsked,
+      mistakesOpen: acc.mistakesOpen + m.mistakesOpen,
+    };
+  }, {
+    lessonsDone: 0, practiceTotal: 0, practiceCorrect: 0,
+    readingChapters: 0, questionsAsked: 0, mistakesOpen: 0,
+  });
+  res.json({
+    school: { id: school.id, name: school.name, code: school.code || '' },
+    term: { id: t.id, name: t.name, startDate: t.start_date, endDate: t.end_date },
+    counts, comments, feedback, research,
+    learning: {
+      ...learning,
+      accuracy: learning.practiceTotal
+        ? Math.round((learning.practiceCorrect / learning.practiceTotal) * 100)
+        : null,
+    },
+  });
+});
 
 function commentRow(row) {
   let evidence = [];

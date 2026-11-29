@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api, auth } from '../api.js';
+import { api, auth, setSchoolScope } from '../api.js';
 import { ConfirmDialog, ErrBox, LearnerAvatar, Loading, Meter, Modal, PageHead, Select, ThemeToggle, useToast } from '../components.jsx';
 import ProviderLogo from '../ProviderLogo.jsx';
 import { fmtInt, shortTokens } from '../usageFormat.js';
@@ -17,26 +17,64 @@ import AIApps from './AIApps.jsx';
 import Staff from './Staff.jsx';
 import Evaluation from './Evaluation.jsx';
 import SchoolSettings from './SchoolSettings.jsx';
+import SchoolOverview from './SchoolOverview.jsx';
 
-const SECTIONS = [
-  { key: 'dash', label: '概览', icon: IconDashboard },
-  { key: 'learners', label: '用户', icon: IconUsers },
-  { key: 'staff', label: '教师', icon: IconTeacher, group: '教学' },
-  { key: 'prep', label: '备课', icon: IconNotebook, group: '教学' },
-  { key: 'qa', label: '问答记录', icon: IconMessages, group: '教学' },
-  { key: 'reports', label: '教学报告', icon: IconReport, group: '教学' },
-  { key: 'evaluation', label: '评价中心', icon: IconCheckCircle, group: '教学' },
+const CONTENT_SECTIONS = [
   { key: 'content', label: '教材管理', icon: IconBookMarked, group: '内容' },
   { key: 'readinglib', label: '课外书管理', icon: IconLibrary, group: '内容' },
   { key: 'specials', label: '专项训练', icon: IconTarget, group: '内容' },
   { key: 'aiapps', label: 'AI 应用', icon: IconSparkles, group: '内容' },
+];
+const SYSTEM_SECTIONS = [
   { key: 'settings', label: '大模型设置', icon: IconModel, group: '系统' },
   { key: 'usage', label: 'AI 用量', icon: IconUsage, group: '系统' },
   { key: 'audit', label: '审计日志', icon: IconAudit, group: '系统' },
-  { key: 'school', label: '学校设置', icon: IconSchool, group: '系统' },
   { key: 'system', label: '系统设置', icon: IconSettings, group: '系统' },
 ];
-const NAV_GROUPS = ['教学', '内容', '系统'];
+
+const MODES = {
+  family: {
+    key: 'family',
+    label: '家庭',
+    modeLabel: '家庭模式',
+    brandSub: '家庭管理',
+    identity: '家长管理员',
+    kidLabel: '孩子端',
+    noun: '孩子',
+    homeKey: 'dash',
+    sections: [
+      { key: 'dash', label: '概览', icon: IconDashboard },
+      { key: 'learners', label: '孩子', icon: IconUsers },
+      { key: 'prep', label: '备课', icon: IconNotebook, group: '教学' },
+      { key: 'qa', label: '问答记录', icon: IconMessages, group: '教学' },
+      { key: 'reports', label: '教学报告', icon: IconReport, group: '教学' },
+      ...CONTENT_SECTIONS,
+      ...SYSTEM_SECTIONS,
+    ],
+    groups: ['教学', '内容', '系统'],
+  },
+  school: {
+    key: 'school',
+    label: '学校',
+    modeLabel: '学校模式',
+    brandSub: '学校管理',
+    identity: '学校管理员',
+    kidLabel: '学生端',
+    noun: '学生',
+    homeKey: 'schooldash',
+    sections: [
+      { key: 'schooldash', label: '学校概览', icon: IconDashboard },
+      { key: 'learners', label: '学生', icon: IconUsers, group: '教学管理' },
+      { key: 'staff', label: '教师', icon: IconTeacher, group: '教学管理' },
+      { key: 'evaluation', label: '评价中心', icon: IconCheckCircle, group: '教学管理' },
+      ...CONTENT_SECTIONS,
+      { key: 'school', label: '学校设置', icon: IconSchool, group: '系统' },
+      ...SYSTEM_SECTIONS,
+    ],
+    groups: ['教学管理', '内容', '系统'],
+  },
+};
+
 const GRADE_OPTIONS = ['一年级', '二年级', '三年级', '四年级', '五年级', '六年级', '初一', '初二', '初三', '高一', '高二', '高三']
   .map((g) => ({ value: g, label: g }));
 const TERM_OPTIONS = [{ value: '上', label: '上学期' }, { value: '下', label: '下学期' }];
@@ -45,7 +83,8 @@ const EDITION_OPTIONS = ['人教版', '北师大版', '苏教版'].map((v) => ({
 export default function Parent() {
   const nav = useNavigate();
   const toast = useToast();
-  const [section, setSection] = useState('dash');
+  const [mode, setMode] = useState(() => (localStorage.getItem('et_admin_mode') === 'school' ? 'school' : 'family'));
+  const [section, setSection] = useState(() => (localStorage.getItem('et_admin_mode') === 'school' ? 'schooldash' : 'dash'));
   const [learners, setLearners] = useState([]);
   const [groups, setGroups] = useState([]);
   const [lid, setLid] = useState(null);
@@ -65,7 +104,11 @@ export default function Parent() {
     } finally { setLoading(false); }
   }, [nav]);
 
-  useEffect(() => { loadLearners(); }, [loadLearners]);
+  // 家庭模式固定绑定家庭空间；学校模式跟随管理端当前学校。
+  useEffect(() => {
+    setSchoolScope(mode === 'family' ? 'school_default' : '');
+    loadLearners();
+  }, [mode, loadLearners]);
 
   useEffect(() => {
     if (section !== 'dash') return undefined;
@@ -134,9 +177,20 @@ export default function Parent() {
   }
 
   const learner = learners.find((l) => l.id === lid);
-  const active = SECTIONS.find((s) => s.key === section) || SECTIONS[0];
+  const currentMode = MODES[mode];
+  const sections = currentMode.sections;
+  const active = sections.find((s) => s.key === section) || sections[0];
 
   if (loading) return <div className="center"><Loading text="正在读取本机数据…" /></div>;
+
+  function switchMode(next) {
+    if (next === mode) return;
+    // 同步先切学校上下文，避免同一次提交里新概览页的请求还带着旧 scope
+    setSchoolScope(next === 'family' ? 'school_default' : '');
+    setMode(next);
+    localStorage.setItem('et_admin_mode', next);
+    setSection(MODES[next].homeKey);
+  }
 
   const renderSideButton = (s) => {
     const Icon = s.icon;
@@ -155,21 +209,37 @@ export default function Parent() {
   };
 
   return (
-    <div className="admin">
+    <div className="admin" data-mode={mode}>
       <aside className="pside">
-        <div className="side-brand">
-          <span className="brandmark"><IconLampMark /></span>
-          <span className="side-brand-text"><b>小灯学习台</b><small>管理后台</small></span>
+        <div className="mode-switch" role="tablist" aria-label="管理模式切换">
+          {['family', 'school'].map((m) => {
+            const item = MODES[m];
+            return (
+              <button key={m} type="button" role="tab" aria-selected={mode === m}
+                className={mode === m ? 'on' : ''} title={`${item.modeLabel}`}
+                onClick={() => switchMode(m)}>
+                {m === 'family' ? <IconLamp size={15} /> : <IconSchool size={15} />}
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
         </div>
 
-        <nav className="side-nav" aria-label="后台导航">
+        <div className="side-brand">
+          <span className="brandmark">
+            {mode === 'family' ? <IconLampMark /> : <IconSchool size={21} />}
+          </span>
+          <span className="side-brand-text"><b>小灯学习台</b><small>{currentMode.brandSub}</small></span>
+        </div>
+
+        <nav className="side-nav" aria-label={`${currentMode.modeLabel}导航`}>
           <div className="side-group side-group-top">
-            {SECTIONS.filter((s) => !s.group).map(renderSideButton)}
+            {sections.filter((s) => !s.group).map(renderSideButton)}
           </div>
-          {NAV_GROUPS.map((group) => (
+          {currentMode.groups.map((group) => (
             <div className="side-group" key={group}>
               <span className="side-group-label">{group}</span>
-              {SECTIONS.filter((s) => s.group === group).map(renderSideButton)}
+              {sections.filter((s) => s.group === group).map(renderSideButton)}
             </div>
           ))}
         </nav>
@@ -179,25 +249,25 @@ export default function Parent() {
       <div className="admin-main">
         <header className="admin-top">
           <div className="crumb">
-            <span>管理后台</span>
+            <span>{currentMode.modeLabel}</span>
             <IconChevronRight size={13} />
             <b>{active.label}</b>
           </div>
           <div className="spacer" />
-          <button className="btn ghost mini kidlink" aria-label="进入孩子端" onClick={() => {
+          <button className="btn ghost mini kidlink" aria-label={`进入${currentMode.kidLabel}`} onClick={() => {
             const target = learners.find((l) => l.id === lid) || learners.find((l) => !l.disabled);
             if (target && !target.disabled) impersonate(target.id);
-            else if (target?.disabled) toast('当前学习者已禁用，请先在「用户」中启用');
-            else if (learners.length) toast('没有可用的学习者，请先在「用户」中启用账号');
+            else if (target?.disabled) toast(`当前${currentMode.noun}已禁用，请先在「${currentMode.noun === '孩子' ? '孩子' : '学生'}」中启用`);
+            else if (learners.length) toast(`没有可用的${currentMode.noun}，请先启用账号`);
             else nav('/pair');
           }}>
             <IconMonitor size={15} />
-            <span>孩子端</span>
+            <span>{currentMode.kidLabel}</span>
             <IconArrowUpRight size={14} />
           </button>
           <span className="admin-user">
             <span className="avatar sm">管</span>
-            <span>家长管理员</span>
+            <span>{currentMode.identity}</span>
           </span>
           <ThemeToggle />
           <button className="iconbtn" onClick={logout} aria-label="退出管理后台" title="退出">
@@ -208,33 +278,36 @@ export default function Parent() {
         <main className="admin-content">
           {error ? <ErrBox error={error} onRetry={loadLearners} /> : null}
 
-          {section === 'dash' && (
+          {mode === 'family' && section === 'dash' && (
             <Dash learners={learners} ai={aiDash} onPair={async (id) => {
               try { const out = await api.pairCode(id); toast(`配对码 ${out.code}(10 分钟内有效)`); } catch (e) { toast(e.message); }
             }} onImpersonate={impersonate} onPick={(id) => { setLid(id); setSection('prep'); }}
               onOpenUsage={() => setSection('usage')} onOpenSettings={() => setSection('settings')}
               onOpenApps={() => setSection('aiapps')} onSwitchModel={switchModel} />
           )}
+          {mode === 'school' && section === 'schooldash' && (
+            <SchoolOverview onOpenEvaluation={() => setSection('evaluation')} onOpenStaff={() => setSection('staff')} />
+          )}
           {section === 'learners' && learner && (
-            <Learners learners={learners} groups={groups} learner={learner} lid={lid} setLid={setLid}
+            <Learners mode={mode} learners={learners} groups={groups} learner={learner} lid={lid} setLid={setLid}
               onSaved={loadLearners} onGroupsChanged={loadLearners} onAdd={async (body) => {
-                try { await api.createLearner(body); await loadLearners(); toast('学习者已创建'); }
+                try { await api.createLearner(body); await loadLearners(); toast(`${currentMode.noun}已创建`); }
                 catch (e) { toast(e.message); }
               }} />
           )}
-          {section === 'content' && learner && <Content learner={learner} learners={learners} lid={lid} setLid={setLid} />}
+          {section === 'content' && <Content learner={learner} learners={learners} lid={lid} setLid={setLid} />}
           {section === 'readinglib' && <ReadingLib />}
           {section === 'specials' && <Specials />}
           {section === 'aiapps' && <AIApps />}
-          {section === 'prep' && learner && <Prep learner={learner} learners={learners} lid={lid} setLid={setLid} />}
-          {section === 'qa' && learner && <QA key={learner.id} learner={learner} learners={learners} lid={lid} setLid={setLid} />}
-          {section === 'reports' && learner && <Reports learner={learner} learners={learners} groups={groups} lid={lid} setLid={setLid} />}
-          {section === 'staff' && <Staff />}
-          {section === 'evaluation' && <Evaluation />}
+          {mode === 'family' && section === 'prep' && learner && <Prep learner={learner} learners={learners} lid={lid} setLid={setLid} />}
+          {mode === 'family' && section === 'qa' && learner && <QA key={learner.id} learner={learner} learners={learners} lid={lid} setLid={setLid} />}
+          {mode === 'family' && section === 'reports' && learner && <Reports learner={learner} learners={learners} groups={groups} lid={lid} setLid={setLid} />}
+          {mode === 'school' && section === 'staff' && <Staff />}
+          {mode === 'school' && section === 'evaluation' && <Evaluation />}
           {section === 'usage' && <Usage />}
           {section === 'settings' && <ModelSettings />}
           {section === 'audit' && <Audit />}
-          {section === 'school' && <SchoolSettings onSchoolChanged={loadLearners} />}
+          {mode === 'school' && section === 'school' && <SchoolSettings onSchoolChanged={loadLearners} />}
           {section === 'system' && <SystemSettings />}
         </main>
       </div>
@@ -685,8 +758,9 @@ function GroupManager({ groups, onClose, onChanged }) {
 }
 
 /* ---------------- 用户管理 ---------------- */
-function Learners({ learners, groups, learner, lid, setLid, onSaved, onGroupsChanged, onAdd }) {
+function Learners({ learners, groups, learner, lid, setLid, onSaved, onGroupsChanged, onAdd, mode = 'family' }) {
   const toast = useToast();
+  const isFamily = mode !== 'school';
   const [limit, setLimit] = useState(learner.dailyLimit);
   const [subjects, setSubjects] = useState(learner.subjects);
   const [grade, setGrade] = useState(learner.grade);
@@ -703,7 +777,8 @@ function Learners({ learners, groups, learner, lid, setLid, onSaved, onGroupsCha
   const [accountBusy, setAccountBusy] = useState(false);
   const [confirmAccount, setConfirmAccount] = useState(null);
   const [form, setForm] = useState({ name: '', grade: '一年级', term: '上', edition: '人教版', dailyLimit: 30, groupId: '' });
-  const groupOptions = [{ value: '', label: '未分组' }, ...groups.map((g) => ({ value: g.id, label: g.grade ? `${g.grade} · ${g.name}` : g.name }))];
+  const shownGroups = isFamily ? [] : groups;
+  const groupOptions = [{ value: '', label: '未分组' }, ...shownGroups.map((g) => ({ value: g.id, label: g.grade ? `${g.grade} · ${g.name}` : g.name }))];
 
   useEffect(() => {
     setLimit(learner.dailyLimit); setSubjects(learner.subjects);
@@ -830,27 +905,31 @@ function Learners({ learners, groups, learner, lid, setLid, onSaved, onGroupsCha
     <>
       <PageHead
         icon={IconUsers}
-        title="用户"
-        desc="按孩子设置年级、学期、教材版本、每日使用时长与科目开关。改动即时生效并写入审计日志。"
+        title={isFamily ? '孩子' : '学生'}
+        desc={isFamily
+          ? '按孩子设置年级、学期、教材版本、每日使用时长与科目开关。改动即时生效并写入审计日志。'
+          : '按班级管理学生学籍、学期、教材版本与科目开关，供教师任课、评语与评教使用。'}
       />
 
       <div className="learner-workspace">
-        <aside className="card learner-rail" aria-label="学习者列表">
+        <aside className="card learner-rail" aria-label={isFamily ? '孩子列表' : '学生列表'}>
           <div className="learner-rail-head">
-            <div><b>学习者</b><span>{learners.length} 位</span></div>
+            <div><b>{isFamily ? '孩子' : '学生'}</b><span>{learners.length} 位</span></div>
             <div className="learner-rail-actions">
-              <button type="button" className="btn ghost mini" onClick={() => setShowGroups(true)}>
-                <IconUsers size={14} />班级
-              </button>
-              <button type="button" className="iconbtn" title="添加学习者" aria-label="添加学习者"
+              {!isFamily ? (
+                <button type="button" className="btn ghost mini" onClick={() => setShowGroups(true)}>
+                  <IconUsers size={14} />班级
+                </button>
+              ) : null}
+              <button type="button" className="iconbtn" title={isFamily ? '添加孩子' : '添加学生'} aria-label={isFamily ? '添加孩子' : '添加学生'}
                 onClick={() => setShowAdd(true)}>
                 <IconPlus size={16} />
               </button>
             </div>
           </div>
-          <LearnerGroupList learners={learners} groups={groups} lid={lid} setLid={setLid} />
+          <LearnerGroupList learners={learners} groups={shownGroups} lid={lid} setLid={setLid} />
           <button type="button" className="btn ghost learner-add" onClick={() => setShowAdd(true)}>
-            <IconPlus size={15} />添加学习者
+            <IconPlus size={15} />{isFamily ? '添加孩子' : '添加学生'}
           </button>
         </aside>
 
@@ -864,7 +943,7 @@ function Learners({ learners, groups, learner, lid, setLid, onSaved, onGroupsCha
                   {learner.disabled ? '账号已禁用' : '使用中'}
                 </span>
               </div>
-              <p>{[learner.grade, `${learner.term}学期`, learner.edition, groups.find((g) => g.id === learner.groupId)?.name].filter(Boolean).join(' · ')}</p>
+              <p>{[learner.grade, `${learner.term}学期`, learner.edition, shownGroups.find((g) => g.id === learner.groupId)?.name].filter(Boolean).join(' · ')}</p>
               <p className="hint">头像支持 PNG、JPG、WebP、GIF，自动裁成正方形，孩子端会同步更新。</p>
               <div className="action-row avatar-actions">
                 <button type="button" className="btn ghost mini" disabled={avatarBusy}
@@ -889,10 +968,14 @@ function Learners({ learners, groups, learner, lid, setLid, onSaved, onGroupsCha
             <h3>学籍与使用时长</h3>
             <span className="muted">{learner.name}</span>
           </div>
-          <label className="f"><span>班级</span>
-            <Select value={groupId} onChange={setGroupId} options={groupOptions} ariaLabel="班级" />
-          </label>
-          {!groups.length ? <p className="hint">还没有班级。可点击左侧「班级」创建，然后在这里分配。</p> : null}
+          {!isFamily ? (
+            <>
+              <label className="f"><span>班级</span>
+                <Select value={groupId} onChange={setGroupId} options={groupOptions} ariaLabel="班级" />
+              </label>
+              {!groups.length ? <p className="hint">还没有班级。可点击左侧「班级」创建，然后在这里分配。</p> : null}
+            </>
+          ) : null}
           <label className="f"><span>年级</span>
             <Select value={grade} onChange={setGrade} options={GRADE_OPTIONS} ariaLabel="年级" />
           </label>
@@ -1046,7 +1129,7 @@ function Learners({ learners, groups, learner, lid, setLid, onSaved, onGroupsCha
       ) : null}
 
       {showAdd && (
-        <Modal title="添加学习者" onClose={() => setShowAdd(false)}
+        <Modal title={isFamily ? '添加孩子' : '添加学生'} onClose={() => setShowAdd(false)}
           footer={<div className="modal-actions">
             <button className="btn ghost mini" onClick={() => setShowAdd(false)}>取消</button>
             <button className="btn pri mini" onClick={async () => { await onAdd(form); setShowAdd(false); }}>创建</button>
@@ -1063,9 +1146,11 @@ function Learners({ learners, groups, learner, lid, setLid, onSaved, onGroupsCha
           <label className="f"><span>教材版本</span>
             <Select value={form.edition} onChange={(v) => setForm({ ...form, edition: v })} options={EDITION_OPTIONS} ariaLabel="教材版本" />
           </label>
-          <label className="f"><span>班级</span>
-            <Select value={form.groupId} onChange={(v) => setForm({ ...form, groupId: v })} options={groupOptions} ariaLabel="班级" />
-          </label>
+          {!isFamily ? (
+            <label className="f"><span>班级</span>
+              <Select value={form.groupId} onChange={(v) => setForm({ ...form, groupId: v })} options={groupOptions} ariaLabel="班级" />
+            </label>
+          ) : null}
           <p className="hint">统编科目固定使用统编版；教材本身在「教材管理」的公共课本库中维护。</p>
           <label className="f"><span>每日使用限额</span>
             <span className="input-suffix">

@@ -1,6 +1,18 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { db, getSetting, setSetting } from './db.js';
 
 const CURRENT_SCHOOL_KEY = 'current_school_id';
+
+/** 请求级学校上下文：家庭模式用它固定绑定家庭空间，不影响其他请求。 */
+const schoolScope = new AsyncLocalStorage();
+
+export function runWithSchoolScope(schoolId, fn) {
+  return schoolScope.run(String(schoolId || ''), fn);
+}
+
+export function schoolScopeId() {
+  return schoolScope.getStore() || '';
+}
 
 export function schoolById(id) {
   return db.prepare('SELECT * FROM schools WHERE id=?').get(String(id || '')) || null;
@@ -11,6 +23,8 @@ export function schoolById(id) {
  * 他们始终从自己的 staff_users.school_id / learners.school_id 取学校。
  */
 export function currentSchool() {
+  const scoped = schoolById(schoolScopeId());
+  if (scoped) return scoped;
   const saved = schoolById(getSetting(CURRENT_SCHOOL_KEY, ''));
   if (saved) return saved;
   return db.prepare('SELECT * FROM schools ORDER BY created_at LIMIT 1').get()
