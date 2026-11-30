@@ -7,8 +7,9 @@ import AuthScene from '../components/AuthScene.jsx';
 
 const LAST_USER_KEY = 'et_admin_user';
 
-export default function ParentLogin() {
+export default function ParentLogin({ mode = 'family' }) {
   const nav = useNavigate();
+  const isSchool = mode === 'school';
   const [name, setName] = useState(() => localStorage.getItem(LAST_USER_KEY) || '');
   const [pw, setPw] = useState('');
   const [err, setErr] = useState('');
@@ -51,7 +52,7 @@ export default function ParentLogin() {
         <button className="btn pri" style={{ width: '100%' }} disabled={busy || !name || !pw}>
           {busy ? '登录中…' : '进入后台'}
         </button>
-        <p style={{ marginTop: 12, fontSize: '.76rem' }}>孩子使用?<a href="/pair"> 用配对码进入学习台</a></p>
+        <p style={{ marginTop: 12, fontSize: '.76rem' }}>{isSchool ? '学生使用?' : '孩子使用?'}<a href="/pair"> 用配对码进入学习台</a></p>
       </form>
       </div>
     </AuthScene>

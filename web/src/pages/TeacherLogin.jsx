@@ -5,8 +5,9 @@ import { ThemeToggle } from '../components.jsx';
 import { BrandLockup } from '../brand/BrandLogo.jsx';
 import AuthScene from '../components/AuthScene.jsx';
 
-export default function TeacherLogin() {
+export default function TeacherLogin({ mode = 'school' }) {
   const nav = useNavigate();
+  const isSchool = mode === 'school';
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [err, setErr] = useState('');
@@ -25,6 +26,28 @@ export default function TeacherLogin() {
     } finally {
       setBusy(false);
     }
+  }
+
+  if (!isSchool) {
+    return (
+      <AuthScene>
+        <div className="center">
+          <div style={{ position: 'fixed', top: 14, right: 14 }}><ThemeToggle /></div>
+          <div className="gatecard">
+            <div className="logo" style={{ justifyContent: 'center' }}><BrandLockup size={34} /></div>
+            <h1>教师工作台</h1>
+            <p>当前为家庭模式，未启用教师、教研员或督导账号。</p>
+            <p style={{ marginTop: 12, fontSize: '.76rem' }}>
+              家庭模式可用：<a href="/pair">孩子端</a>
+              <span style={{ margin: '0 6px', color: 'var(--ink3)' }}>·</span>
+              <a href="/parent/login">管理后台</a>
+              <span style={{ margin: '0 6px', color: 'var(--ink3)' }}>·</span>
+              <a href="/">返回首页</a>
+            </p>
+          </div>
+        </div>
+      </AuthScene>
+    );
   }
 
   return (
@@ -48,7 +71,9 @@ export default function TeacherLogin() {
           学生?<a href="/pair"> 用配对码进入学习台</a>
         </p>
         <p style={{ marginTop: 6, fontSize: '.76rem' }}>
-          管理员?<a href="/parent/login"> 进入管理后台</a>
+          家长查看?<a href="/guardian/login"> 输入家长查看码</a>
+          <span style={{ margin: '0 6px', color: 'var(--ink3)' }}>·</span>
+          <a href="/parent/login">管理员入口</a>
         </p>
       </form>
       </div>

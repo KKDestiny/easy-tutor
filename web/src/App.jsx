@@ -119,11 +119,11 @@ export default function App() {
       <Route path="/" element={<Home mode={status.mode} />} />
       <Route path="/pair" element={<Pair mode={status.mode} />} />
       <Route path="/kid/*" element={<KidGate />} />
-      <Route path="/parent/login" element={<ParentLogin />} />
+      <Route path="/parent/login" element={<ParentLogin mode={status.mode} />} />
       <Route path="/parent/*" element={<ParentGate />} />
-      <Route path="/teacher/login" element={<TeacherLogin />} />
+      <Route path="/teacher/login" element={<TeacherLogin mode={status.mode} />} />
       <Route path="/teacher/*" element={<TeacherGate />} />
-      <Route path="/guardian/login" element={<GuardianLogin />} />
+      <Route path="/guardian/login" element={<GuardianLogin mode={status.mode} />} />
       <Route path="/guardian/*" element={<GuardianGate />} />
       <Route path="/researcher/*" element={<ResearcherGate />} />
       <Route path="/read/:id" element={<ReaderPage />} />
