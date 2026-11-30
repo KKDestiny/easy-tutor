@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { auth } from '../api.js';
 import { ThemeToggle } from '../components.jsx';
-import BrandMark from '../BrandMark.jsx';
+import { BrandLockup } from '../brand/BrandLogo.jsx';
 import {
   IconArrowRight, IconBookOpen, IconCheckCircle, IconEye, IconHomework,
   IconLibrary, IconMessages, IconReport, IconSchool, IconShield, IconSparkles,
@@ -227,7 +227,7 @@ function HeroMock({ mode }) {
       <div className="home-mock" aria-hidden="true">
         <div className="home-mock-top">
           <span className="home-mock-brand">
-            <BrandMark /><b>易启学</b><small>{school ? '学校工作台' : '学习台'}</small>
+            <BrandLockup size={24} sub={school ? '学校工作台' : '学习台'} />
           </span>
           <span className="pill ok"><span className="home-dot" />在线</span>
         </div>
@@ -314,8 +314,7 @@ export default function Home({ mode }) {
       <header className="home-nav">
         <div className="home-inner home-nav-inner">
           <Link className="home-brand" to="/" aria-label="易启学首页">
-            <BrandMark />
-            <span className="home-brand-text"><b>易启学</b><small>EasyTutor</small></span>
+            <BrandLockup size={36} showEnglish />
           </Link>
           <nav className="home-links" aria-label="首页导航">
             <a href="#features">功能介绍</a>
@@ -444,7 +443,7 @@ export default function Home({ mode }) {
 
       <footer className="home-foot">
         <div className="home-inner home-foot-inner">
-          <span className="home-foot-brand"><BrandMark /><b>易启学</b><small>EasyTutor</small></span>
+          <span className="home-foot-brand"><BrandLockup size={24} showEnglish /></span>
           <span className="home-foot-copy home-foot-note">课本学习 · 作业辅导 · 家校协同 · 数据私有</span>
           <span className="home-foot-copy">© {year}</span>
         </div>

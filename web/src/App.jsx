@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import { auth, api } from './api.js';
-import BrandMark from './BrandMark.jsx';
+import { BrandLockup } from './brand/BrandLogo.jsx';
 import Home from './pages/Home.jsx';
 import Pair from './pages/Pair.jsx';
 import Kid from './pages/Kid.jsx';
@@ -103,7 +103,7 @@ export default function App() {
     return (
       <div className="center">
         <div className="gatecard">
-          <div className="logo" style={{ justifyContent: 'center' }}><BrandMark />易启学</div>
+          <div className="logo" style={{ justifyContent: 'center' }}><BrandLockup size={34} /></div>
           <h1>暂时连不上学习台</h1>
           <p>{statusError}</p>
           <button className="btn pri" onClick={loadStatus}>重试</button>

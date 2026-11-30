@@ -23,7 +23,7 @@ import McpSummaryCard from './McpSummaryCard.jsx';
 import Homework from './Homework.jsx';
 import AiTeachers from './AiTeachers.jsx';
 import AppCredentialSummaryCard from './AppCredentialSummaryCard.jsx';
-import BrandMark from '../BrandMark.jsx';
+import { BrandLockup } from '../brand/BrandLogo.jsx';
 import AppCredentialSettings from './AppCredentialSettings.jsx';
 import ResourceSummaryCard from './ResourceSummaryCard.jsx';
 import AvatarCrop from '../components/AvatarCrop.jsx';
@@ -289,8 +289,7 @@ export default function Parent() {
     <div className="admin" data-mode={mode} data-section={section}>
       <aside className="pside">
         <div className="side-brand">
-          <BrandMark />
-          <span className="side-brand-text"><b>易启学</b><small>{currentMode.brandSub}</small></span>
+          <BrandLockup size={34} sub={currentMode.brandSub} />
         </div>
 
         <nav className="side-nav" aria-label={`${currentMode.modeLabel}导航`}>

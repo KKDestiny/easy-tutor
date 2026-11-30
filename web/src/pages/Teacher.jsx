@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, auth } from '../api.js';
-import BrandMark from '../BrandMark.jsx';
+import { BrandLockup } from '../brand/BrandLogo.jsx';
 import {
   ConfirmDialog, ErrBox, LearnerAvatar, Loading, Meter, Modal, PageHead, Select, ThemeToggle, useToast,
 } from '../components.jsx';
@@ -933,8 +933,7 @@ export default function Teacher() {
     <div className="admin teacher-admin">
       <aside className="pside">
         <div className="side-brand">
-          <BrandMark />
-          <span className="side-brand-text"><b>教师工作台</b><small>{overview?.school?.name || '易启学'}</small></span>
+          <BrandLockup size={34} sub={`教师工作台${overview?.school?.name ? ` · ${overview.school.name}` : ''}`} />
         </div>
         <nav className="side-nav" aria-label="教师导航">
           {SECTIONS.map((s) => {

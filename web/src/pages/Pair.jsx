@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api, auth } from '../api.js';
 import { ThemeToggle } from '../components.jsx';
-import BrandMark from '../BrandMark.jsx';
+import { BrandLockup } from '../brand/BrandLogo.jsx';
 
 export default function Pair() {
   const nav = useNavigate();
@@ -43,7 +43,7 @@ export default function Pair() {
     <div className="center">
       <div style={{ position: 'fixed', top: 14, right: 14 }}><ThemeToggle /></div>
       <form className="gatecard" onSubmit={submit}>
-        <div className="logo" style={{ justifyContent: 'center' }}><BrandMark />易启学</div>
+        <div className="logo" style={{ justifyContent: 'center' }}><BrandLockup size={34} /></div>
         <h1>连接你的学习台</h1>
         <p>输入管理员或家长给你的 6 位配对码</p>
         <input

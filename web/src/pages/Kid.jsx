@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, auth } from '../api.js';
 import { stageLabel } from '../aiStages.js';
-import BrandMark from '../BrandMark.jsx';
+import { BrandLockup } from '../brand/BrandLogo.jsx';
 import { ErrBox, LearnerAvatar, Loading, Meter, Modal, ThemeToggle, useToast } from '../components.jsx';
 import {
   IconArrowRight, IconArrowUpRight, IconAlert, IconAsk, IconBookOpen, IconBooks, IconCheck,
@@ -285,8 +285,7 @@ export default function Kid() {
     <div className="wrap kid-wrap">
       <header className="kid-top">
         <div className="logo">
-          <BrandMark />
-          易启学
+          <BrandLockup size={30} />
         </div>
         <span className="grade"><IconTeacher size={14} />{learner.grade} · {learner.term}学期</span>
         <div className="spacer" />

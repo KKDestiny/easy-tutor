@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, auth } from '../api.js';
 import { ThemeToggle } from '../components.jsx';
-import BrandMark from '../BrandMark.jsx';
+import { BrandLockup } from '../brand/BrandLogo.jsx';
 
 const LAST_USER_KEY = 'et_admin_user';
 
@@ -32,7 +32,7 @@ export default function ParentLogin() {
     <div className="center">
       <div style={{ position: 'fixed', top: 14, right: 14 }}><ThemeToggle /></div>
       <form className="gatecard" onSubmit={submit}>
-        <div className="logo" style={{ justifyContent: 'center' }}><BrandMark />易启学</div>
+        <div className="logo" style={{ justifyContent: 'center' }}><BrandLockup size={34} /></div>
         <h1>管理后台</h1>
         <p>输入初始化时设置的管理员账号和密码</p>
         <input

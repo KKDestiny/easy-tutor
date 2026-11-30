@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, auth } from '../api.js';
-import BrandMark from '../BrandMark.jsx';
+import { BrandLockup } from '../brand/BrandLogo.jsx';
 import { LearnerAvatar, Loading, ThemeToggle } from '../components.jsx';
 import {
   IconBookOpen, IconCheckCircle, IconClock, IconLogout, IconTeacher, IconUsers,
@@ -44,7 +44,7 @@ export default function Guardian() {
   return (
     <div className="wrap guardian-wrap">
       <header className="kid-top">
-        <div className="logo"><BrandMark />易启学</div>
+        <div className="logo"><BrandLockup size={34} /></div>
         <span className="grade"><IconUsers size={14} />家长查看</span>
         <div className="spacer" />
         <ThemeToggle />

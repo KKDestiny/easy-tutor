@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { api, auth } from '../api.js';
 import { Select, ThemeToggle } from '../components.jsx';
 import { IconLamp, IconSchool } from '../icons.jsx';
-import BrandMark from '../BrandMark.jsx';
+import { BrandLockup } from '../brand/BrandLogo.jsx';
 
 const EDITIONS = ['人教版', '北师大版', '苏教版', '沪教版'];
 const EDITION_OPTIONS = EDITIONS.map((v) => ({ value: v, label: v }));
@@ -118,7 +118,7 @@ export default function Setup({ status, onRetryStatus }) {
     <div className="center setup-wrap">
       <div style={{ position: 'fixed', top: 14, right: 14 }}><ThemeToggle /></div>
       <form className="gatecard setupcard" onSubmit={submit}>
-        <div className="logo" style={{ justifyContent: 'center' }}><BrandMark />易启学</div>
+        <div className="logo" style={{ justifyContent: 'center' }}><BrandLockup size={34} /></div>
         <h1>初始化你的学习台</h1>
         <p className="setup-lead">
           第一次使用，请选择使用模式，并设置管理员账号和密码。
