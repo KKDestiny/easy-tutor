@@ -151,7 +151,7 @@ r.get('/me', auth, (req, res) => {
   }
   const learner = db.prepare('SELECT * FROM learners WHERE id = ?').get(req.session.learner_id);
   if (!learner) return res.status(401).json({ error: 'learner_not_found' });
-  res.json({ role: req.session.role === 'guardian' ? 'guardian' : 'learner', learner: publicLearner(learner) });
+  res.json({ role: req.session.role === 'guardian' ? 'guardian' : 'learner', mode: deploymentMode(), learner: publicLearner(learner) });
 });
 
 r.post('/logout', auth, (req, res) => {

@@ -2,6 +2,7 @@ const TOKEN_KEY = 'et_token';
 const ROLE_KEY = 'et_role';
 const LEARNER_KEY = 'et_learner';
 const STAFF_KEY = 'et_staff';
+const MODE_KEY = 'et_mode';
 const TAB_PREFIX = 'et_tab_';
 
 function tabGet(key) {
@@ -49,7 +50,10 @@ export const auth = {
   get staff() {
     return parseJson(tabGet('staff')) || parseJson(localStorage.getItem(STAFF_KEY));
   },
-  set({ token, role, learner, staff }) {
+  get mode() {
+    return localStorage.getItem(MODE_KEY) || 'family';
+  },
+  set({ token, role, learner, staff, mode }) {
     const parentStored = localStorage.getItem(ROLE_KEY) === 'parent'
       && Boolean(localStorage.getItem(TOKEN_KEY));
     const tabScoped = role ? (role !== 'parent' && parentStored) : hasTabSession();
@@ -63,6 +67,7 @@ export const auth = {
     if (role) set('role', ROLE_KEY, role);
     if (learner !== undefined) set('learner', LEARNER_KEY, JSON.stringify(learner));
     if (staff !== undefined) set('staff', STAFF_KEY, JSON.stringify(staff));
+    if (mode) localStorage.setItem(MODE_KEY, mode);
   },
   clear() {
     if (hasTabSession()) {
@@ -145,7 +150,8 @@ export const api = {
   createLearner: (body) => request('/learners', { method: 'POST', body }),
   patchLearner: (id, body) => request(`/learners/${id}`, { method: 'PATCH', body }),
   deleteLearner: (id) => request(`/learners/${id}`, { method: 'DELETE' }),
-  pairCode: (id, kind = 'learner') => request(`/learners/${id}/pair-code`, { method: 'POST', body: { kind } }),
+  learnerPairCode: (id, kind = 'learner') => request(`/learners/${id}/pair-code?kind=${encodeURIComponent(kind)}`),
+  resetLearnerPairCode: (id, kind = 'learner') => request(`/learners/${id}/pair-code`, { method: 'POST', body: { kind } }),
   today: (id) => request(`/learners/${id}/today`),
   heartbeat: (id) => request(`/learners/${id}/heartbeat`, { method: 'POST', body: {} }),
   curriculum: (id) => request(`/learners/${id}/curriculum`),
@@ -251,6 +257,32 @@ export const api = {
   deleteAppCredential: (appId) => request(`/app-credentials/${appId}`, { method: 'DELETE' }),
   appCredentialLogs: (appId, q = {}) => request(`/app-credentials/${appId}/logs?${new URLSearchParams(q)}`),
 
+  homeworkList: (learnerId, q = {}) => request(`/learners/${learnerId}/homework?${new URLSearchParams(q)}`),
+  homeworkSummary: (learnerId, q = {}) => request(`/learners/${learnerId}/homework/summary?${new URLSearchParams(q)}`),
+  createHomework: (learnerId, body) => request(`/learners/${learnerId}/homework`, { method: 'POST', body }),
+  importHomework: (learnerId, form) => request(`/learners/${learnerId}/homework/import`, { method: 'POST', form }),
+  patchHomework: (id, body) => request(`/homework/${id}`, { method: 'PATCH', body }),
+  setHomeworkAiHelp: (id, enabled) => request(`/homework/${id}/ai-help`, { method: 'PATCH', body: { enabled } }),
+  reviewHomework: (id, body) => request(`/homework/${id}/review`, { method: 'PATCH', body }),
+  deleteHomework: (id) => request(`/homework/${id}`, { method: 'DELETE' }),
+  homeworkFileUrl: (id) => `/api/homework/${id}/file?token=${encodeURIComponent(auth.token)}`,
+  homeworkTutorHistory: (learnerId, homeworkId) => request(`/learners/${learnerId}/homework/${homeworkId}/tutor`),
+  askHomeworkTutor: (learnerId, homeworkId, body) => request(`/learners/${learnerId}/homework/${homeworkId}/tutor`, { method: 'POST', body }),
+  homeworkEvaluations: (homeworkId) => request(`/homework/${homeworkId}/evaluations`),
+  evaluateHomework: (homeworkId, form) => request(`/homework/${homeworkId}/evaluations`, { method: 'POST', form }),
+  submitHomeworkPhotos: (learnerId, homeworkId, form) => request(`/learners/${learnerId}/homework/${homeworkId}/submissions`, { method: 'POST', form }),
+  evaluateHomeworkSubmission: (homeworkId, submissionId) => request(`/homework/${homeworkId}/submissions/${submissionId}/evaluate`, { method: 'POST', body: {} }),
+  homeworkEvaluationFileUrl: (homeworkId, evaluationId, index) => `/api/homework/${homeworkId}/evaluations/${evaluationId}/files/${index}/file?token=${encodeURIComponent(auth.token)}`,
+
+  aiTeachers: () => request('/ai-teachers'),
+  createAiTeacher: (body) => request('/ai-teachers', { method: 'POST', body }),
+  patchAiTeacher: (id, body) => request(`/ai-teachers/${id}`, { method: 'PATCH', body }),
+  cloneAiTeacher: (id) => request(`/ai-teachers/${id}/clone`, { method: 'POST', body: {} }),
+  resetAiTeacher: (id) => request(`/ai-teachers/${id}/reset`, { method: 'POST', body: {} }),
+  deleteAiTeacher: (id) => request(`/ai-teachers/${id}`, { method: 'DELETE' }),
+  importAiTeacher: (form) => request('/ai-teachers/import', { method: 'POST', form }),
+  importAiTeacherUrl: (body) => request('/ai-teachers/import', { method: 'POST', body }),
+
   specials: () => request('/specials'),
   createSpecial: (body) => request('/specials', { method: 'POST', body }),
   patchSpecial: (id, body) => request(`/specials/${id}`, { method: 'PATCH', body }),
@@ -300,7 +332,7 @@ export const api = {
   aiAppHostUrl: (id) => `/api/ai-apps/${id}/host/${encodeURIComponent(auth.token)}/`,
 
   ask: (id, text, lessonId) => request(`/learners/${id}/ask`, { method: 'POST', body: { text, lessonId } }),
-  qaList: (id, date) => request(`/learners/${id}/qa${date ? `?date=${encodeURIComponent(date)}` : ''}`),
+  qaList: (id, date, kind = '') => request(`/learners/${id}/qa?${new URLSearchParams({ ...(date ? { date } : {}), ...(kind ? { kind } : {}) })}`),
 
   prepLessons: (q = {}) => {
     const params = new URLSearchParams();

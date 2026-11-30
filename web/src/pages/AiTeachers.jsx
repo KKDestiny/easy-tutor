@@ -1,0 +1,375 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { api } from '../api.js';
+import { AI_TEACHER_STAGES, stageLabel } from '../aiStages.js';
+import {
+  ConfirmDialog, ErrBox, Loading, Modal, PageHead, Select, useToast,
+} from '../components.jsx';
+import {
+  IconBookOpen, IconCheck, IconCopy, IconPencil, IconPlus, IconRefresh, IconTeacher, IconTrash, IconUpload,
+} from '../icons.jsx';
+
+const SOURCE_LABEL = { builtin: '内置', custom: '自定义', imported: '外部导入' };
+const SUBJECTS = ['语文', '数学', '英语', '科学', '道德与法治', '思想政治', '历史', '地理', '物理', '化学', '生物', '其他'];
+
+export default function AiTeachers() {
+  const toast = useToast();
+  const [teachers, setTeachers] = useState(null);
+  const [error, setError] = useState('');
+  const [subject, setSubject] = useState('');
+  const [stageFilter, setStageFilter] = useState('');
+  const [editTarget, setEditTarget] = useState(null); // null | {create:true} | row
+  const [importOpen, setImportOpen] = useState(false);
+  const [resetTarget, setResetTarget] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [expertiseTarget, setExpertiseTarget] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    setError('');
+    const out = await api.aiTeachers();
+    setTeachers(out.teachers || []);
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    load().catch((e) => { if (alive) setError(e.message); });
+    return () => { alive = false; };
+  }, [load]);
+
+  const subjects = useMemo(() => [...new Set((teachers || []).map((t) => t.subject).filter(Boolean))], [teachers]);
+  const shown = (teachers || []).filter((t) => (!subject || t.subject === subject)
+    && (!stageFilter || (t.stage || 'all') === stageFilter));
+
+  async function clone(row) {
+    setBusy(true);
+    try {
+      await api.cloneAiTeacher(row.id);
+      toast('AI 老师已克隆');
+      await load();
+    } catch (e) { toast(e.message); }
+    finally { setBusy(false); }
+  }
+
+  async function reset() {
+    if (!resetTarget) return;
+    setBusy(true);
+    try {
+      await api.resetAiTeacher(resetTarget.id);
+      toast('已恢复内置提示词');
+      setResetTarget(null);
+      await load();
+    } catch (e) { toast(e.message); }
+    finally { setBusy(false); }
+  }
+
+  async function remove() {
+    if (!deleteTarget) return;
+    setBusy(true);
+    try {
+      await api.deleteAiTeacher(deleteTarget.id);
+      toast('AI 老师已删除');
+      setDeleteTarget(null);
+      await load();
+    } catch (e) { toast(e.message); }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <>
+      <PageHead
+        icon={IconTeacher}
+        title="AI 老师"
+        desc="20 位内置老师各有独立姓名与专业教研档案：知识领域、学科方法、常见错误和回答自检。系统按孩子年级自动匹配学段，并优先结合家庭已导入的教材页面。"
+      >
+        <button type="button" className="btn ghost mini" onClick={() => setImportOpen(true)}>
+          <IconUpload size={14} />导入 Skill
+        </button>
+        <button type="button" className="btn pri mini" onClick={() => setEditTarget({ create: true, stage: stageFilter || 'all' })}>
+          <IconPlus size={14} />新建 AI 老师
+        </button>
+      </PageHead>
+
+      <div className="homework-toolbar">
+        <div className="chips">
+          <button className={!subject ? 'on' : ''} onClick={() => setSubject('')}>全部学科</button>
+          {subjects.map((s) => <button key={s} className={subject === s ? 'on' : ''} onClick={() => setSubject(s)}>{s}</button>)}
+        </div>
+        <span className="spacer" />
+        <span className="muted">{shown.length} / {(teachers || []).length} 个教师 Skill</span>
+      </div>
+      <div className="ai-stage-filter">
+        <span className="qa-filter-label">学段</span>
+        <div className="chips">
+          <button className={!stageFilter ? 'on' : ''} onClick={() => setStageFilter('')}>全部学段</button>
+          {AI_TEACHER_STAGES.map((item) => (
+            <button key={item.key} className={stageFilter === item.key ? 'on' : ''}
+              onClick={() => setStageFilter(item.key)}>{item.label}</button>
+          ))}
+        </div>
+      </div>
+
+      {error ? <ErrBox error={error} onRetry={load} /> : null}
+      {teachers === null && !error ? <Loading text="正在读取 AI 老师…" /> : null}
+
+      {teachers && !shown.length ? (
+        <div className="card empty-state">
+          <span className="empty-icon"><IconTeacher size={22} /></span>
+          <b>还没有 AI 老师</b>
+          <p className="muted">可以新建一个，或从 URL / SKILL.md / ZIP 导入。</p>
+        </div>
+      ) : null}
+
+      <div className="ai-teacher-grid">
+        {shown.map((t) => (
+          <article className={`card ai-teacher-card${t.enabled ? '' : ' disabled'}`} key={t.id}>
+            <div className="ai-teacher-head">
+              <span className="ai-teacher-avatar">{Array.from(t.name || '师')[0]}</span>
+              <div className="grow">
+                <div className="ai-teacher-title">
+                  <b>{t.name}</b>
+                  <span className="pill pen">{t.subject || '其他'}</span>
+                  <span className="pill">{stageLabel(t.stage)}</span>
+                  <span className={`pill ${t.source === 'builtin' ? '' : 'ok'}`}>{SOURCE_LABEL[t.source] || t.source}</span>
+                  {!t.enabled ? <span className="pill warn">已禁用</span> : null}
+                </div>
+                <p className="ai-teacher-profession">{t.profession || 'AI 辅导教师'}</p>
+              </div>
+            </div>
+            <p className="ai-teacher-desc">{t.description || '还没有填写说明。'}</p>
+            {t.expertise?.domains?.length || t.expertise?.methods?.length ? (
+              <div className="ai-teacher-specialty">
+                {t.expertise.domains?.length ? <div><b>覆盖</b><span>{t.expertise.domains.slice(0, 3).join('、')}</span></div> : null}
+                {t.expertise.methods?.length ? <div><b>方法</b><span>{t.expertise.methods.slice(0, 3).join('、')}</span></div> : null}
+                {t.expertise.errorPatterns?.length ? <div><b>易错</b><span>{t.expertise.errorPatterns.slice(0, 2).join('、')}</span></div> : null}
+              </div>
+            ) : (
+              <div className="ai-teacher-prompt-preview">{t.systemPrompt.slice(0, 180)}{t.systemPrompt.length > 180 ? '…' : ''}</div>
+            )}
+            <div className="ai-teacher-actions">
+              <button type="button" className="btn ghost mini" onClick={() => setExpertiseTarget(t)}><IconBookOpen size={13} />专业档案</button>
+              <button type="button" className="btn ghost mini" onClick={() => setEditTarget(t)}><IconPencil size={13} />编辑</button>
+              <button type="button" className="btn ghost mini" disabled={busy} onClick={() => clone(t)}><IconCopy size={13} />克隆</button>
+              {t.source === 'builtin' ? (
+                <button type="button" className="btn ghost mini" onClick={() => setResetTarget(t)}><IconRefresh size={13} />重置</button>
+              ) : (
+                <button type="button" className="btn ghost danger mini" onClick={() => setDeleteTarget(t)}><IconTrash size={13} />删除</button>
+              )}
+            </div>
+          </article>
+        ))}
+      </div>
+
+      {expertiseTarget ? (
+        <TeacherExpertiseModal teacher={expertiseTarget} onClose={() => setExpertiseTarget(null)} />
+      ) : null}
+
+      {editTarget ? (
+        <TeacherEditModal target={editTarget.create ? null : editTarget}
+          defaultStage={editTarget.create ? (editTarget.stage || 'all') : ''}
+          onClose={() => setEditTarget(null)}
+          onDone={() => { setEditTarget(null); load(); }} />
+      ) : null}
+
+      {importOpen ? (
+        <TeacherImportModal defaultStage={stageFilter || 'all'} onClose={() => setImportOpen(false)}
+          onDone={() => { setImportOpen(false); load(); }} />
+      ) : null}
+
+      {resetTarget ? (
+        <ConfirmDialog title="重置 AI 老师"
+          message={`把「${resetTarget.name}」恢复为系统内置的名称和提示词？你当前的自定义修改会丢失。`}
+          confirmText="恢复内置" danger busy={busy}
+          onCancel={() => setResetTarget(null)} onConfirm={reset} />
+      ) : null}
+
+      {deleteTarget ? (
+        <ConfirmDialog title="删除 AI 老师"
+          message={`删除「${deleteTarget.name}」？已使用它布置的作业不会删除，但之后无法再选择这个老师。`}
+          confirmText="删除" danger busy={busy}
+          onCancel={() => setDeleteTarget(null)} onConfirm={remove} />
+      ) : null}
+    </>
+  );
+}
+
+function TeacherExpertiseModal({ teacher, onClose }) {
+  const expertise = teacher.expertise || {};
+  const groups = [
+    ['覆盖知识领域', expertise.domains],
+    ['学科教研方法', expertise.methods],
+    ['常见错误与诊断', expertise.errorPatterns],
+    ['回答前自检', expertise.qualityChecks],
+  ];
+  return (
+    <Modal title={`${teacher.name} · 专业档案`} onClose={onClose} wide
+      footer={<div className="modal-actions"><button type="button" className="btn pri mini" onClick={onClose}>关闭</button></div>}>
+      <div className="expertise-head">
+        <span className="ai-teacher-avatar">{Array.from(teacher.name || '师')[0]}</span>
+        <div className="grow">
+          <div className="pill-row">
+            <span className="pill pen">{teacher.subject}</span>
+            <span className="pill">{stageLabel(teacher.stage)}</span>
+            <span className={`pill ${teacher.source === 'builtin' ? '' : 'ok'}`}>{SOURCE_LABEL[teacher.source] || teacher.source}</span>
+          </div>
+          <p>{teacher.description || teacher.profession || 'AI 辅导教师'}</p>
+        </div>
+      </div>
+      {groups.some(([, list]) => Array.isArray(list) && list.length) ? (
+        <div className="expertise-groups">
+          {groups.map(([title, list]) => (Array.isArray(list) && list.length ? (
+            <section className="expertise-group" key={title}>
+              <h4>{title}</h4>
+              <ul>{list.map((item, i) => <li key={i}>{item}</li>)}</ul>
+            </section>
+          ) : null))}
+        </div>
+      ) : (
+        <p className="muted">这是一位自定义或导入的老师，没有内置结构化教研档案；实际辅导以编辑器中保存的提示词为准。</p>
+      )}
+      {expertise.standards ? (
+        <div className="expertise-standard"><b>教研依据</b><span>{expertise.standards}</span></div>
+      ) : null}
+      <div className="privacy-note">
+        <b>专业边界</b>
+        <span>AI 会优先依据本家庭已导入的教材页面和以上教研档案作答；超出学科范围或教材未覆盖时，应明确说明不确定，不编造页码、出处或结论。</span>
+      </div>
+      <details className="expertise-prompt">
+        <summary>查看系统提示词</summary>
+        <pre>{teacher.systemPrompt}</pre>
+      </details>
+    </Modal>
+  );
+}
+
+function TeacherEditModal({ target, defaultStage = 'all', onClose, onDone }) {
+  const toast = useToast();
+  const [subject, setSubject] = useState(target?.subject || '数学');
+  const [stage, setStage] = useState(target?.stage || defaultStage || 'all');
+  const [name, setName] = useState(target?.name || '');
+  const [profession, setProfession] = useState(target?.profession || '');
+  const [description, setDescription] = useState(target?.description || '');
+  const [prompt, setPrompt] = useState(target?.systemPrompt || '');
+  const [enabled, setEnabled] = useState(target ? target.enabled : true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function submit() {
+    if (!name.trim() || !prompt.trim()) { setError('名称和提示词不能为空'); return; }
+    setBusy(true); setError('');
+    try {
+      const body = {
+        subject, stage, name: name.trim(), profession: profession.trim(), description: description.trim(),
+        systemPrompt: prompt, enabled,
+      };
+      if (target) await api.patchAiTeacher(target.id, body);
+      else await api.createAiTeacher(body);
+      toast(target ? 'AI 老师已更新' : 'AI 老师已创建');
+      onDone();
+    } catch (e) { setError(e.message); }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <Modal title={target ? `编辑 · ${target.name}` : '新建 AI 老师'} onClose={onClose} wide
+      footer={<div className="modal-actions">
+        <button type="button" className="btn ghost mini" onClick={onClose}>取消</button>
+        <button type="button" className="btn pri mini" onClick={submit} disabled={busy}>{busy ? '保存中…' : '保存'}</button>
+      </div>}>
+      <div className="form-grid two">
+        <label className="f"><span>学科</span>
+          <Select value={subject} onChange={setSubject} ariaLabel="学科" disabled={target?.source === 'builtin'}
+            options={SUBJECTS.map((s) => ({ value: s, label: s }))} />
+        </label>
+        <label className="f"><span>适用学段</span>
+          <Select value={stage} onChange={setStage} ariaLabel="适用学段" disabled={target?.source === 'builtin'}
+            options={AI_TEACHER_STAGES.map((item) => ({ value: item.key, label: `${item.label} · ${item.grades}` }))} />
+        </label>
+        <label className="f"><span>名称</span>
+          <input className="i" value={name} maxLength={80} placeholder="例如：启明 · 数学老师" onChange={(e) => setName(e.target.value)} />
+        </label>
+        <label className="f"><span>身份/风格</span>
+          <input className="i" value={profession} maxLength={60} placeholder="例如：小学数学思维教练" onChange={(e) => setProfession(e.target.value)} />
+        </label>
+        <label className="f"><span>状态</span>
+          <Select value={enabled ? 'on' : 'off'} onChange={(v) => setEnabled(v === 'on')} ariaLabel="AI 老师状态"
+            options={[{ value: 'on', label: '启用' }, { value: 'off', label: '禁用' }]} />
+        </label>
+      </div>
+      <label className="f"><span>简介</span>
+        <input className="i" value={description} maxLength={300} placeholder="一句话说明这个老师擅长什么"
+          onChange={(e) => setDescription(e.target.value)} />
+      </label>
+      <label className="f"><span>辅导提示词</span>
+        <textarea className="i ai-teacher-prompt" rows={16} value={prompt} maxLength={30000}
+          placeholder="写清这个老师的身份、辅导方法、语气和边界。辅导作业时会作为系统提示词。"
+          onChange={(e) => setPrompt(e.target.value)} />
+      </label>
+      <p className="hint">内置老师的学科与学段由专业档案固定；需要跨学科改造请先克隆。辅导时会优先选择与孩子年级匹配的学段；「全学段」作为没有专属老师时的通用后备。提示词会与孩子的「AI 辅导提示词」、近期学习进度、作业完成情况一起提供给模型。</p>
+      {error ? <div className="err" role="alert">{error}</div> : null}
+    </Modal>
+  );
+}
+
+function TeacherImportModal({ defaultStage = 'all', onClose, onDone }) {
+  const toast = useToast();
+  const [url, setUrl] = useState('');
+  const [file, setFile] = useState(null);
+  const [subject, setSubject] = useState('其他');
+  const [stage, setStage] = useState(defaultStage);
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function submit() {
+    if (!url.trim() && !file) { setError('请上传 Skill 文件或填写下载地址'); return; }
+    setBusy(true); setError('');
+    try {
+      if (file) {
+        const form = new FormData();
+        form.append('file', file);
+        form.append('subject', subject);
+        form.append('stage', stage);
+        if (name.trim()) form.append('name', name.trim());
+        await api.importAiTeacher(form);
+      } else {
+        await api.importAiTeacherUrl({ url: url.trim(), subject, stage, name: name.trim() });
+      }
+      toast('Skill 已导入');
+      onDone();
+    } catch (e) { setError(e.message); }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <Modal title="导入 AI 老师 Skill" onClose={onClose} wide
+      footer={<div className="modal-actions">
+        <button type="button" className="btn ghost mini" onClick={onClose}>取消</button>
+        <button type="button" className="btn pri mini" onClick={submit} disabled={busy}>{busy ? '导入中…' : '导入'}</button>
+      </div>}>
+      <p className="hint">支持直接上传 SKILL.md、Markdown 或包含 SKILL.md 的 ZIP，也可以填写 Skill 文件的直接下载地址。导入后会作为自定义 AI 老师，可继续编辑。</p>
+      <label className="f"><span>Skill 文件</span>
+        <input className="i" type="file" accept=".md,.markdown,.txt,.zip,application/zip"
+          onChange={(e) => setFile(e.target.files?.[0] || null)} />
+      </label>
+      <label className="f"><span>或下载地址</span>
+        <input className="i" value={url} maxLength={2000} placeholder="https://.../SKILL.md 或 .zip"
+          onChange={(e) => setUrl(e.target.value)} />
+      </label>
+      <div className="form-grid two">
+        <label className="f"><span>学科</span>
+          <Select value={subject} onChange={setSubject} ariaLabel="学科"
+            options={SUBJECTS.map((s) => ({ value: s, label: s }))} />
+        </label>
+        <label className="f"><span>适用学段</span>
+          <Select value={stage} onChange={setStage} ariaLabel="适用学段"
+            options={AI_TEACHER_STAGES.map((item) => ({ value: item.key, label: `${item.label} · ${item.grades}` }))} />
+        </label>
+        <label className="f"><span>覆盖名称（可选）</span>
+          <input className="i" value={name} maxLength={80} placeholder="留空读取 Skill 名称"
+            onChange={(e) => setName(e.target.value)} />
+        </label>
+      </div>
+      {error ? <div className="err" role="alert">{error}</div> : null}
+    </Modal>
+  );
+}

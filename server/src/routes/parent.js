@@ -135,6 +135,21 @@ r.get('/overview/content', (req, res) => {
             COALESCE(SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END),0) AS week
        FROM qa`,
   ).get(since);
+  const homework = db.prepare(
+    `SELECT COUNT(*) AS total,
+            COALESCE(SUM(CASE WHEN status IN ('assigned','tutoring') THEN 1 ELSE 0 END),0) AS open,
+            COALESCE(SUM(CASE WHEN status='reviewed' THEN 1 ELSE 0 END),0) AS reviewed,
+            COALESCE(SUM(CASE WHEN ai_help_enabled=1 THEN 1 ELSE 0 END),0) AS ai_help,
+            COALESCE(SUM(CASE WHEN due_date<=date('now','localtime') AND due_end>=date('now','localtime') THEN 1 ELSE 0 END),0) AS today
+       FROM homework_assignments`,
+  ).get();
+  const aiTeachers = db.prepare(
+    `SELECT COUNT(*) AS total,
+            COALESCE(SUM(CASE WHEN enabled=1 THEN 1 ELSE 0 END),0) AS enabled,
+            COUNT(DISTINCT subject) AS subjects,
+            COUNT(DISTINCT stage) AS stages
+       FROM ai_teacher_skills`,
+  ).get();
 
   res.json({
     textbooks: {
@@ -164,6 +179,19 @@ r.get('/overview/content', (req, res) => {
       drafts: Number(prep.drafts) || 0,
     },
     qa: { total: Number(qa.total) || 0, week: Number(qa.week) || 0 },
+    homework: {
+      total: Number(homework.total) || 0,
+      open: Number(homework.open) || 0,
+      reviewed: Number(homework.reviewed) || 0,
+      aiHelp: Number(homework.ai_help) || 0,
+      today: Number(homework.today) || 0,
+    },
+    aiTeachers: {
+      total: Number(aiTeachers.total) || 0,
+      enabled: Number(aiTeachers.enabled) || 0,
+      subjects: Number(aiTeachers.subjects) || 0,
+      stages: Number(aiTeachers.stages) || 0,
+    },
   });
 });
 

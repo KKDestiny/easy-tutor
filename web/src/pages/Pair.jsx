@@ -22,7 +22,7 @@ export default function Pair() {
       auth.set({ token: out.token, role: out.role, learner: out.learner });
       nav('/kid', { replace: true });
     } catch (e2) {
-      setErr(e2.message === 'invalid_code' ? '配对码不对或已过期,请让家长重新生成' : '连接失败,请检查家里的电脑是否开机');
+      setErr(e2.message === 'invalid_code' ? '配对码不对，请让家长在后台核对或重置配对码' : '连接失败,请检查家里的电脑是否开机');
     } finally {
       setBusy(false);
     }
@@ -56,8 +56,8 @@ export default function Pair() {
           {busy ? '连接中…' : '连接 →'}
         </button>
         <p style={{ marginTop: 12, fontSize: '.76rem' }}>
-          配对码由管理员或家长在后台「概览」生成，10 分钟内有效；
-          每个孩子可以绑定多台设备。
+          配对码由家长在后台「孩子」页查看，长期有效；每个孩子可以绑定多台设备。
+          如果家长重置过配对码，请使用新的 6 位数字。
         </p>
         <p style={{ marginTop: 6, fontSize: '.76rem' }}>
           家长查看?<a href="/guardian/login"> 输入家长查看码</a>

@@ -6,6 +6,7 @@ import { paths, withEachDb } from './db.js';
 import { recordHost } from './network.js';
 import { requireMode } from './auth.js';
 import { seedRecommended, seedSpecials, seedStatic } from './seed.js';
+import { seedAiTeachers } from './aiTeachers.js';
 import { modelStatus } from './llm.js';
 import authRoutes from './routes/auth.js';
 import setupRoutes from './routes/setup.js';
@@ -31,6 +32,7 @@ import specialRoutes from './routes/specials.js';
 import mediaRoutes from './routes/media.js';
 import mcpClientRoutes from './routes/mcpClients.js';
 import mcpRoutes from './routes/mcp.js';
+import homeworkRoutes from './routes/homework.js';
 import appCredentialRoutes from './routes/appCredentials.js';
 import openRoutes from './routes/open.js';
 import aiAppRoutes from './routes/aiApps.js';
@@ -47,6 +49,7 @@ withEachDb(() => {
   const sp = seedSpecials();
   if (sp) console.log(`[seed] 专项训练 ${sp} 个`);
 });
+seedAiTeachers();
 
 const app = express();
 app.disable('x-powered-by');
@@ -94,6 +97,8 @@ app.use('/mcp', mcpRoutes);
 // AppId / AppKey：管理端 + 服务端接口调用（X-App-Id / X-App-Key）
 app.use('/api/app-credentials', appCredentialRoutes);
 app.use('/api/open', openRoutes);
+// 作业与 AI 老师：家庭模式专属，需挂在带全局家长中间件的 /api 路由之前
+app.use('/api', homeworkRoutes);
 app.use('/api', learnRoutes);
 app.use('/api', qaRoutes);
 app.use('/api', prepRoutes);

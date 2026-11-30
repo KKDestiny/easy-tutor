@@ -6,7 +6,7 @@ export const AUDIT_CATEGORIES = [
   { key: 'api', label: 'API 调用', desc: '通过 AppId/AppKey 调用 /api/open 的记录' },
   { key: 'content', label: '内容资源', desc: '教材、课外书、音视频、专项与 AI 应用内容的导入、更新和删除' },
   { key: 'learners', label: '孩子与学生', desc: '孩子/学生档案、班级与配对码操作' },
-  { key: 'teaching', label: '教学活动', desc: '备课、问答、练习、阅读、评语、评教与教研' },
+  { key: 'teaching', label: '教学活动', desc: '备课、问答、作业与 AI 辅导、练习、阅读、评语、评教与教研' },
   { key: 'settings', label: '设置调整', desc: '运行模式、管理员密码、学校与教师配置' },
 ];
 
@@ -36,6 +36,7 @@ export function categoryOfEvent(type) {
   if (CONTENT_EXACT.has(t)) return 'content';
   if (t.startsWith('learner.') || t.startsWith('learner_group.') || t.startsWith('pair.')
     || t.startsWith('guardian.')) return 'learners';
+  if (t.startsWith('homework.') || t.startsWith('ai_teacher.')) return 'teaching';
   if (TEACHING_EXACT.has(t)) return 'teaching';
   if (SETTINGS_EXACT.has(t) || t.startsWith('staff.') || t.startsWith('teacher_assignment.')) return 'settings';
   return 'settings';

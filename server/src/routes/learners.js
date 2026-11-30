@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { db, logEvent, nowIso, uid } from '../db.js';
-import { auth, canAccessLearner, issuePairCode, requireParent } from '../auth.js';
+import { auth, canAccessLearner, ensurePairCode, requireParent, resetPairCode } from '../auth.js';
 import { deploymentMode } from '../setup.js';
 import { currentSchool, schoolById, visibleToAdmin } from '../school.js';
 import {
@@ -333,21 +333,32 @@ r.post('/:id/specials/:moduleId/complete', (req, res) => {
   res.json({ ok: true, module: specialForLearner(req.params.id, module.id) });
 });
 
-r.post('/:id/pair-code', requireParent, (req, res) => {
-  const learner = db.prepare('SELECT id, disabled, school_id FROM learners WHERE id = ?').get(req.params.id);
+function pairCodeFor(req, res, { reset = false } = {}) {
+  const learner = db.prepare('SELECT id, disabled, school_id, name FROM learners WHERE id = ?').get(req.params.id);
   if (!visibleToAdmin(learner)) {
     return res.status(404).json({ error: 'not_found' });
   }
   if (learner.disabled) {
-    return res.status(409).json({ error: 'learner_disabled', message: '学习者已禁用，请先在用户管理中启用' });
+    return res.status(409).json({ error: 'learner_disabled', message: '学习者已禁用，请先启用账号' });
   }
-  const kind = req.body?.kind === 'guardian' ? 'guardian' : 'learner';
+  const kind = (reset ? req.body?.kind : req.query?.kind) === 'guardian' ? 'guardian' : 'learner';
   if (kind === 'guardian' && deploymentMode() !== 'school') {
     return res.status(403).json({ error: 'mode_forbidden', message: '当前系统为家庭模式，未启用家长查看' });
   }
-  const out = issuePairCode(req.params.id, 10, kind);
-  logEvent({ learnerId: req.params.id, actor: 'parent', type: 'pair.issue', payload: { expires: out.expires, kind } });
+  const out = reset ? resetPairCode(learner.id, kind) : ensurePairCode(learner.id, kind);
+  if (out.created) {
+    logEvent({
+      learnerId: learner.id, actor: 'parent', type: reset ? 'pair.reset' : 'pair.issue',
+      payload: { kind, name: learner.name, persistent: true },
+    });
+  }
   res.json(out);
-});
+}
+
+/** 读取长期配对码；不存在才创建，不会因为刷新或打开孩子端而变化。 */
+r.get('/:id/pair-code', requireParent, (req, res) => pairCodeFor(req, res));
+
+/** 家长主动重置配对码，旧码立即失效。 */
+r.post('/:id/pair-code', requireParent, (req, res) => pairCodeFor(req, res, { reset: true }));
 
 export default r;

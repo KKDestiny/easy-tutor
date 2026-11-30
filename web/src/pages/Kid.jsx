@@ -1,17 +1,19 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, auth } from '../api.js';
+import { stageLabel } from '../aiStages.js';
 import BrandMark from '../BrandMark.jsx';
 import { ErrBox, LearnerAvatar, Loading, Meter, Modal, ThemeToggle, useToast } from '../components.jsx';
 import {
   IconArrowRight, IconArrowUpRight, IconAlert, IconAsk, IconBookOpen, IconBooks, IconCheck,
-  IconCheckCircle, IconClock, IconClose, IconHome, IconKey, IconLogout,
-  IconMedal, IconMessages, IconPencil, IconPlay, IconSend, IconTarget, IconTeacher, IconSparkles, IconMusic, IconVideo, TaskIcon, SubjectIcon, SpecialIcon,
+  IconCheckCircle, IconClock, IconClose, IconFile, IconHomework, IconHome, IconKey, IconLogout,
+  IconMedal, IconMessages, IconPencil, IconPlay, IconSend, IconTarget, IconTeacher, IconSparkles, IconMusic, IconUpload, IconVideo, TaskIcon, SubjectIcon, SpecialIcon,
 } from '../icons.jsx';
 
 const TABS = [
   { key: 'today', icon: IconHome, label: '今天' },
-  { key: 'book', icon: IconBookOpen, label: '我的课本' },
+  { key: 'homework', icon: IconHomework, label: '作业' },
+  { key: 'book', icon: IconBookOpen, label: '课本' },
   { key: 'shelf', icon: IconBooks, label: '书架' },
   { key: 'practice', icon: IconPencil, label: '练习' },
   { key: 'special', icon: IconTarget, label: '专项' },
@@ -42,6 +44,7 @@ export default function Kid() {
   const [usedMinutes, setUsedMinutes] = useState(learner?.usedMinutes || 0);
   const warnedRef = useRef(false);
   const [view, setView] = useState('today');
+  const [mode] = useState(() => auth.mode);
   const [today, setToday] = useState(null);
   const [curriculum, setCurriculum] = useState([]);
   const [reading, setReading] = useState([]);
@@ -294,7 +297,7 @@ export default function Kid() {
       </header>
 
       <nav className="nav" aria-label="学习台导航">
-        {TABS.map((t) => {
+        {TABS.filter((t) => t.key !== 'homework' || mode === 'family').map((t) => {
           const Icon = t.icon;
           return (
             <button key={t.key} className={view === t.key ? 'on' : ''} aria-current={view === t.key ? 'page' : undefined} onClick={() => setView(t.key)}>
@@ -395,6 +398,8 @@ export default function Kid() {
           </div>
         </>
       )}
+
+      {view === 'homework' && <KidHomework learner={learner} />}
 
       {view === 'book' && (
         <>
@@ -833,7 +838,7 @@ export default function Kid() {
       )}
 
       <div className="tabbar">
-        {TABS.map((t) => {
+        {TABS.filter((t) => t.key !== 'homework' || mode === 'family').map((t) => {
           const Icon = t.icon;
           return (
             <button key={t.key} className={view === t.key ? 'on' : ''} aria-current={view === t.key ? 'page' : undefined} onClick={() => setView(t.key)}>
@@ -968,5 +973,396 @@ export default function Kid() {
         </div>
       )}
     </div>
+  );
+}
+
+/* ---------------- 孩子端 · 作业 ---------------- */
+const HW_STATUS = {
+  assigned: { label: '待完成', cls: '' },
+  tutoring: { label: '辅导中', cls: 'pen' },
+  reviewed: { label: '已批改', cls: 'ok' },
+};
+
+function kidDayKey(date = new Date()) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function kidShift(dateStr, days) {
+  const [y, m, d] = String(dateStr).split('-').map(Number);
+  const date = new Date(y, m - 1, d);
+  date.setDate(date.getDate() + days);
+  return kidDayKey(date);
+}
+
+function kidMonday(dateStr) {
+  const [y, m, d] = String(dateStr).split('-').map(Number);
+  const date = new Date(y, m - 1, d);
+  date.setDate(date.getDate() - ((date.getDay() + 6) % 7));
+  return kidDayKey(date);
+}
+
+const KID_QUICK_DAYS = [
+  { label: '昨天', offset: -1 },
+  { label: '今天', offset: 0 },
+  { label: '明天', offset: 1 },
+];
+
+function kidDateLabel(dateStr, full = false) {
+  if (!dateStr) return '';
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('zh-CN', full
+    ? { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short' }
+    : { month: 'long', day: 'numeric', weekday: 'short' });
+}
+
+function KidHomework({ learner }) {
+  const [period, setPeriod] = useState('day');
+  const [anchor, setAnchor] = useState(() => kidDayKey());
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [tutorTarget, setTutorTarget] = useState(null);
+  const [submitTarget, setSubmitTarget] = useState(null);
+  const [tick, setTick] = useState(0);
+
+  const range = period === 'week'
+    ? (() => { const from = kidMonday(anchor); return { from, to: kidShift(from, 6) }; })()
+    : { from: anchor, to: anchor };
+
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    setError(null);
+    api.homeworkList(learner.id, range)
+      .then((out) => { if (alive) setData(out); })
+      .catch((e) => { if (alive) setError(e); })
+      .finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
+  }, [learner.id, range.from, range.to, tick]);
+
+  const assignments = data?.assignments || [];
+  const groups = [];
+  for (const item of assignments) {
+    const key = period === 'week' ? item.dueDate : 'all';
+    let group = groups.find((g) => g.key === key);
+    if (!group) { group = { key, items: [] }; groups.push(group); }
+    group.items.push(item);
+  }
+  const reviewed = assignments.filter((x) => x.status === 'reviewed').length;
+
+  return (
+    <>
+      <div className="section-head">
+        <div>
+          <h2>我的作业</h2>
+          <p>家长和老师布置的作业都在这里。需要帮忙时，可以请 AI 老师给一点提示。</p>
+        </div>
+        <span className="pill pen">{assignments.length} 份{reviewed ? ` · ${reviewed} 份已批改` : ''}</span>
+      </div>
+
+      <div className="kid-hw-toolbar">
+        <div className="chips">
+          <button className={period === 'day' ? 'on' : ''} onClick={() => setPeriod('day')}>当天</button>
+          <button className={period === 'week' ? 'on' : ''} onClick={() => setPeriod('week')}>这一周</button>
+        </div>
+        <label className="homework-date">
+          <IconClock size={14} />
+          <input type="date" className="i" value={anchor} aria-label="选择作业日期"
+            onChange={(e) => setAnchor(e.target.value || kidDayKey())} />
+        </label>
+        <div className="date-quick-picks" aria-label="快速选择日期">
+          {KID_QUICK_DAYS.map((item) => {
+            const value = kidShift(kidDayKey(), item.offset);
+            return (
+              <button key={item.label} type="button" className={anchor === value ? 'on' : ''}
+                onClick={() => setAnchor(value)}>{item.label}</button>
+            );
+          })}
+        </div>
+        {period === 'week' ? <span className="pill">{range.from} ~ {range.to}</span> : null}
+      </div>
+
+      {error ? <ErrBox error={error} onRetry={() => setTick((x) => x + 1)} /> : null}
+      {loading && !data ? <Loading text="正在看看今天的作业…" /> : null}
+
+      {!loading && !error && !assignments.length ? (
+        <div className="card empty-state">
+          <span className="empty-icon ok"><IconCheckCircle size={22} /></span>
+          <b>这个{period === 'week' ? '周' : '天'}没有作业</b>
+          <p className="muted">可以放心去读课外书，或者复习一下今天学过的内容。</p>
+        </div>
+      ) : null}
+
+      {groups.map((group) => (
+        <section className="kid-hw-group" key={group.key}>
+          {period === 'week' ? <h3 className="homework-day-title">{kidDateLabel(group.key, true)}</h3> : null}
+          {group.items.map((item) => {
+            const status = HW_STATUS[item.status] || HW_STATUS.assigned;
+            return (
+              <article className={`card kid-hw-card${item.aiHelpEnabled ? ' ai-on' : ''}`} key={item.id}>
+                <div className="homework-head">
+                  <div className="grow">
+                    <div className="homework-title-row">
+                      <span className="pill pen">{item.subject || '作业'}</span>
+                      <h3>{item.title}</h3>
+                      <span className={`pill ${status.cls}`}>{status.label}</span>
+                      {item.submissionCount ? <span className="pill ok">已提交 {item.submissionCount} 次</span> : null}
+                    </div>
+                    <p className="muted">
+                      {item.source === 'teacher' ? `老师布置${item.teacherName ? ` · ${item.teacherName}` : ''}` : '家长布置'}
+                      {' · '}
+                      {item.scope === 'week' ? `本周 ${item.weekStart} ~ ${item.dueEnd}` : kidDateLabel(item.dueDate)}
+                      {item.aiTeacher ? ` · AI 老师：${item.aiTeacher.name}${item.aiTeacher.stage ? `（${stageLabel(item.aiTeacher.stage)}）` : ''}` : ''}
+                    </p>
+                  </div>
+                  {item.score != null ? <span className="homework-score">{item.score}<small>分</small></span> : null}
+                </div>
+
+                {item.questions?.length ? (
+                  <ol className="homework-questions kid">
+                    {item.questions.map((q) => (
+                      <li key={q.id}>
+                        <span>{q.text}</span>
+                        {item.aiHelpEnabled ? (
+                          <button type="button" className="kid-hw-qask"
+                            onClick={() => setTutorTarget({ assignment: item, questionId: q.id })}>
+                            问这题
+                          </button>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ol>
+                ) : <p className="muted">这次作业没有具体题目，按老师或家长的要求完成即可。</p>}
+
+                {item.parentComment || item.parentNote ? (
+                  <div className="kid-hw-comment">
+                    <b>家长评语</b>
+                    {item.parentComment ? <p>{item.parentComment}</p> : null}
+                    {item.parentNote ? <p><b>笔记：</b>{item.parentNote}</p> : null}
+                  </div>
+                ) : null}
+
+                <div className="homework-actions">
+                  {item.hasOriginal ? (
+                    <a className="btn ghost mini" href={api.homeworkFileUrl(item.id)} target="_blank" rel="noreferrer">
+                      <IconFile size={13} />看原题
+                    </a>
+                  ) : null}
+                  <button type="button" className="btn ghost mini" onClick={() => setSubmitTarget(item)}>
+                    <IconUpload size={14} />{item.submissionCount ? '重新提交作业' : '提交作业'}
+                  </button>
+                  {item.aiHelpEnabled ? (
+                    <button type="button" className="btn pri mini" onClick={() => setTutorTarget({ assignment: item })}>
+                      <IconTeacher size={14} />请 AI 老师辅导
+                    </button>
+                  ) : (
+                    <span className="kid-hw-locked"><IconKey size={13} />家长还没有打开这次作业的 AI 辅导</span>
+                  )}
+                </div>
+              </article>
+            );
+          })}
+        </section>
+      ))}
+
+      {tutorTarget ? (
+        <KidHomeworkTutor
+          learner={learner}
+          assignment={tutorTarget.assignment}
+          initialQuestionId={tutorTarget.questionId || ''}
+          onClose={() => setTutorTarget(null)}
+        />
+      ) : null}
+
+      {submitTarget ? (
+        <KidHomeworkSubmit
+          learner={learner}
+          assignment={submitTarget}
+          onClose={() => setSubmitTarget(null)}
+          onDone={(out) => {
+            setData((cur) => cur ? {
+              ...cur,
+              assignments: cur.assignments.map((item) => item.id === submitTarget.id ? {
+                ...item,
+                submissionCount: (item.submissionCount || 0) + 1,
+                lastSubmittedAt: out.createdAt || new Date().toISOString(),
+                lastSubmitterName: out.submitterName || learner.name,
+                lastSubmitterRole: out.submitterRole || 'learner',
+              } : item),
+            } : cur);
+            setSubmitTarget(null);
+          }}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function KidHomeworkTutor({ learner, assignment, initialQuestionId, onClose }) {
+  const toast = useToast();
+  const teacherName = assignment.aiTeacher?.name || 'AI 老师';
+  const [msgs, setMsgs] = useState([{
+    role: 'ai', teacherName,
+    html: `<p>我是${teacherName}。把卡住的地方告诉我，我们先一起看清题目，再一步一步想。我不会直接把整份答案给你。</p>`,
+  }]);
+  const [text, setText] = useState('');
+  const [selectedQuestionId, setSelectedQuestionId] = useState(initialQuestionId || '');
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [tick, setTick] = useState(0);
+  const listRef = useRef(null);
+
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    setError('');
+    api.homeworkTutorHistory(learner.id, assignment.id)
+      .then((out) => {
+        if (!alive) return;
+        const history = [];
+        for (const row of out.items || []) {
+          history.push({ role: 'me', text: row.question });
+          history.push({ role: 'ai', html: row.answer?.html || '', teacherName: row.teacherName || teacherName });
+        }
+        if (history.length) setMsgs((cur) => [cur[0], ...history]);
+      })
+      .catch((e) => { if (alive) setError(e.message); })
+      .finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
+  }, [learner.id, assignment.id, tick]);
+
+  useEffect(() => {
+    if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
+  }, [msgs, busy]);
+
+  async function send(value, questionId = selectedQuestionId) {
+    const question = String(value || '').trim();
+    if ((!question && !questionId) || busy || loading) return;
+    if (questionId) setSelectedQuestionId(questionId);
+    setText('');
+    setBusy(true);
+    setError('');
+    setMsgs((cur) => [...cur, { role: 'me', text: question || '这道题我不知道从哪里开始。' }]);
+    try {
+      const out = await api.askHomeworkTutor(learner.id, assignment.id, { text: question, questionId });
+      setMsgs((cur) => [...cur, {
+        role: 'ai', html: out.answer?.html || '', teacherName: out.teacher?.name || teacherName,
+      }]);
+    } catch (e) {
+      setMsgs((cur) => [...cur, {
+        role: 'ai', teacherName,
+        html: `<p>${e.status === 403 ? '家长还没有打开这次作业的 AI 辅导开关，先去问一下爸爸妈妈吧。' : '老师这边暂时连不上，过一会儿再试试。'}</p>`,
+      }]);
+      if (e.status !== 403) toast(e.message);
+    } finally { setBusy(false); }
+  }
+
+  useEffect(() => {
+    if (!initialQuestionId || loading) return;
+    const q = (assignment.questions || []).find((item) => item.id === initialQuestionId);
+    setSelectedQuestionId(initialQuestionId);
+    setText(q ? `第 ${q.seq} 题我不太会，先给我一个提示。` : '这道题我不太会，先给我一个提示。');
+  }, [initialQuestionId, loading, assignment.questions]);
+
+  return (
+    <Modal
+      wide
+      title={`${teacherName} · ${assignment.subject || '作业'}辅导`}
+      onClose={onClose}
+      footer={<div className="modal-actions"><button type="button" className="btn ghost mini" onClick={onClose}>先自己想想</button></div>}
+    >
+      <div className="kid-hw-tutor-note">
+        <IconTeacher size={15} />
+        <span>AI 老师会先问你已经想到哪一步，再给一个小提示。作业还是要自己完成。</span>
+      </div>
+      <div className="kid-hw-chat-list" ref={listRef}>
+        {loading ? <Loading text="正在读取辅导记录…" /> : null}
+        {error ? <ErrBox error={{ message: error }} onRetry={() => setTick((x) => x + 1)} /> : null}
+        {msgs.map((m, i) => (
+          <div className={`homework-chat ${m.role === 'me' ? 'mine' : 'theirs'}`} key={i}>
+            {m.role === 'me' ? (
+              <div className="homework-chat-q"><b>你问</b><p>{m.text}</p></div>
+            ) : (
+              <div className="homework-chat-a">
+                <b>{m.teacherName || teacherName}</b>
+                <div dangerouslySetInnerHTML={{ __html: m.html }} />
+              </div>
+            )}
+          </div>
+        ))}
+        {busy ? <div className="kid-hw-thinking"><span /><span /><span />老师正在想怎么提示你…</div> : null}
+      </div>
+
+      <div className="chips kid-hw-qchips">
+        {(assignment.questions || []).map((q) => (
+          <button key={q.id} type="button" disabled={busy || loading}
+            className={selectedQuestionId === q.id ? 'on' : ''}
+            title={q.text}
+            onClick={() => send(`第 ${q.seq} 题我不知道该从哪里开始，先给我一个提示。`, q.id)}>
+            第 {q.seq} 题
+          </button>
+        ))}
+        <button type="button" disabled={busy || loading} onClick={() => send('我已经写完了，帮我检查一下思路对不对。')}>检查思路</button>
+      </div>
+
+      <form className="askbar" onSubmit={(e) => { e.preventDefault(); send(text); }}>
+        <input value={text} onChange={(e) => setText(e.target.value)}
+          placeholder="说说你卡在哪一步…" aria-label="向 AI 老师提问" />
+        <button className="send" type="submit" disabled={busy || loading || !text.trim()} aria-label="发送问题">
+          <IconSend size={18} />
+        </button>
+      </form>
+    </Modal>
+  );
+}
+
+
+function KidHomeworkSubmit({ learner, assignment, onClose, onDone }) {
+  const toast = useToast();
+  const [files, setFiles] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function submit() {
+    if (!files.length) { setError('请先拍照或选择作业照片'); return; }
+    setBusy(true);
+    setError('');
+    try {
+      const form = new FormData();
+      files.forEach((file) => form.append('photos', file));
+      const out = await api.submitHomeworkPhotos(learner.id, assignment.id, form);
+      toast('作业已提交，等家长查看');
+      onDone(out);
+    } catch (e) {
+      setError(e.message);
+    } finally { setBusy(false); }
+  }
+
+  return (
+    <Modal title={`提交作业 · ${assignment.title}`} onClose={onClose}
+      footer={<div className="modal-actions">
+        <button type="button" className="btn ghost mini" onClick={onClose}>取消</button>
+        <button type="button" className="btn pri mini" onClick={submit} disabled={busy || !files.length}>
+          {busy ? '提交中…' : '提交给家长'}
+        </button>
+      </div>}>
+      <div className="kid-submit-note">
+        <IconUpload size={16} />
+        <span>拍下你完成的作业，可以一次选择多张照片。提交后家长会在后台看到并给你反馈。</span>
+      </div>
+      <label className="f">
+        <span>作业照片</span>
+        <input className="i" type="file" accept="image/*,application/pdf" multiple
+          onChange={(e) => setFiles(Array.from(e.target.files || []).slice(0, 6))} />
+        <small className="muted">最多 6 张；拍照时尽量让纸张平整、光线充足。</small>
+      </label>
+      {files.length ? (
+        <div className="chips" style={{ marginTop: 8 }}>
+          {files.map((file, i) => <span className="pill" key={`${file.name}-${i}`}>{i + 1}. {file.name}</span>)}
+        </div>
+      ) : null}
+      {error ? <div className="err" role="alert">{error}</div> : null}
+    </Modal>
   );
 }

@@ -7,7 +7,7 @@ import { fmtInt, shortTokens } from '../usageFormat.js';
 import {
   IconArrowRight, IconArrowUpRight, IconAudit, IconBookMarked, IconCalendar, IconCheck, IconCheckCircle, IconChevronDown,
   IconChevronRight, IconDashboard, IconEye, IconEyeOff, IconHome, IconKey, IconLibrary, IconLogout, IconMessages, IconModel, IconServer, IconShield,
-  IconDownload, IconMonitor, IconMusic, IconNotebook, IconPlus, IconReport, IconSchool, IconSettings, IconSparkles, IconTarget, IconTeacher, IconTrash, IconUpload, IconUsage, IconUsers, IconVideo, SubjectIcon,
+  IconCopy, IconDownload, IconHomework, IconMonitor, IconMusic, IconNotebook, IconPlus, IconRefresh, IconReport, IconSchool, IconSettings, IconSparkles, IconTarget, IconTeacher, IconTrash, IconUpload, IconUsage, IconUsers, IconVideo, SubjectIcon,
 } from '../icons.jsx';
 import ModelSettings from './ModelSettings.jsx';
 import Usage from './Usage.jsx';
@@ -20,6 +20,8 @@ import SchoolSettings from './SchoolSettings.jsx';
 import MediaLibrary from './MediaLibrary.jsx';
 import McpSettings from './McpSettings.jsx';
 import McpSummaryCard from './McpSummaryCard.jsx';
+import Homework from './Homework.jsx';
+import AiTeachers from './AiTeachers.jsx';
 import AppCredentialSummaryCard from './AppCredentialSummaryCard.jsx';
 import BrandMark from '../BrandMark.jsx';
 import AppCredentialSettings from './AppCredentialSettings.jsx';
@@ -56,8 +58,10 @@ const MODES = {
       { key: 'learners', label: '孩子', icon: IconUsers },
       ...CONTENT_SECTIONS,
       { key: 'prep', label: '备课', icon: IconNotebook, group: '教学' },
+      { key: 'homework', label: '作业', icon: IconHomework, group: '教学' },
       { key: 'qa', label: '问答记录', icon: IconMessages, group: '教学' },
       { key: 'reports', label: '教学报告', icon: IconReport, group: '教学' },
+      { key: 'aiteachers', label: 'AI 老师', icon: IconTeacher, group: '教学' },
       ...SYSTEM_SECTIONS,
     ],
     groups: ['内容', '教学', '系统'],
@@ -85,6 +89,30 @@ const MODES = {
   },
 };
 
+const PAIR_CODE_EVENT = 'et:pair-code-changed';
+function broadcastPairCode(learnerId, code) {
+  window.dispatchEvent(new CustomEvent(PAIR_CODE_EVENT, { detail: { learnerId, code } }));
+}
+
+async function copyPairCode(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    try {
+      const el = document.createElement('textarea');
+      el.value = text;
+      el.style.position = 'fixed';
+      el.style.opacity = '0';
+      document.body.appendChild(el);
+      el.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(el);
+      return ok;
+    } catch { return false; }
+  }
+}
+
 const GRADE_OPTIONS = ['一年级', '二年级', '三年级', '四年级', '五年级', '六年级', '初一', '初二', '初三', '高一', '高二', '高三']
   .map((g) => ({ value: g, label: g }));
 const TERM_OPTIONS = [{ value: '上', label: '上学期' }, { value: '下', label: '下学期' }];
@@ -103,6 +131,7 @@ export default function Parent() {
   const [groups, setGroups] = useState([]);
   const [lid, setLid] = useState(null);
   const [error, setError] = useState(null);
+  const [pairTarget, setPairTarget] = useState(null);
   const [loading, setLoading] = useState(true);
   const [aiDash, setAiDash] = useState({ loading: true, total: null, entities: [], models: null, apps: null });
 
@@ -172,7 +201,7 @@ export default function Parent() {
     }
     try {
       tab.opener = null;
-      const out = await api.pairCode(learnerId);
+      const out = await api.learnerPairCode(learnerId);
       tab.location.href = `/pair?code=${encodeURIComponent(out.code)}`;
     } catch (e) {
       try { tab.close(); } catch { /* ignore */ }
@@ -319,9 +348,9 @@ export default function Parent() {
           {error ? <ErrBox error={error} onRetry={loadLearners} /> : null}
 
           {mode === 'family' && section === 'dash' && (
-            <Dash learners={learners} ai={aiDash} onPair={async (id) => {
-              try { const out = await api.pairCode(id); toast(`配对码 ${out.code}(10 分钟内有效)`); } catch (e) { toast(e.message); }
-            }} onImpersonate={impersonate} onPick={(id) => { setLid(id); setSection('prep'); }}
+            <Dash learners={learners} ai={aiDash}
+              onPair={(id) => { const target = learners.find((l) => l.id === id); if (target) setPairTarget(target); }}
+              onImpersonate={impersonate} onPick={(id) => { setLid(id); setSection('prep'); }}
               onOpenUsage={() => setSection('usage')} onOpenSettings={openModelSettings}
               onOpenApps={() => setSection('aiapps')} onSwitchModel={switchModel} onOpenMcp={openMcpSettings}
               onOpenAppCredential={openAppCredentialSettings} onOpenSection={(key) => setSection(key)} />
@@ -332,14 +361,22 @@ export default function Parent() {
           {section === 'learners' && learner && (
             <Learners mode={mode} learners={learners} groups={groups} learner={learner} lid={lid} setLid={setLid}
               onSaved={loadLearners} onGroupsChanged={loadLearners} onAdd={async (body) => {
-                try { await api.createLearner(body); await loadLearners(); toast(`${currentMode.noun}已创建`); }
-                catch (e) { toast(e.message); }
+                try {
+                  const created = await api.createLearner(body);
+                  await loadLearners();
+                  if (created?.id) { setLid(created.id); setPairTarget(created); }
+                  toast(`${currentMode.noun}已创建，配对码已生成`);
+                } catch (e) { toast(e.message); }
               }} />
           )}
           {section === 'learners' && !learner && (
             <LearnerEmpty mode={mode} onCreated={async (body) => {
-              try { await api.createLearner(body); await loadLearners(); toast(`${currentMode.noun}已创建，可以开始配置学习内容`); }
-              catch (e) { toast(e.message); }
+              try {
+                const created = await api.createLearner(body);
+                await loadLearners();
+                if (created?.id) { setLid(created.id); setPairTarget(created); }
+                toast(`${currentMode.noun}已创建，配对码已生成`);
+              } catch (e) { toast(e.message); }
             }} />
           )}
           {section === 'content' && <Content learner={learner} learners={learners} lid={lid} setLid={setLid} />}
@@ -349,6 +386,10 @@ export default function Parent() {
           {section === 'specials' && <Specials />}
           {section === 'aiapps' && <AIApps />}
           {mode === 'family' && section === 'prep' && <Prep />}
+          {mode === 'family' && section === 'homework' && (
+            <Homework learner={learner} learners={learners} lid={lid} setLid={setLid} />
+          )}
+          {mode === 'family' && section === 'aiteachers' && <AiTeachers />}
           {mode === 'family' && section === 'qa' && learner && <QA key={learner.id} learner={learner} learners={learners} groups={groups} lid={lid} setLid={setLid} />}
           {mode === 'family' && section === 'reports' && learner && <Reports learner={learner} learners={learners} groups={groups} lid={lid} setLid={setLid} />}
           {mode === 'school' && section === 'staff' && <Staff />}
@@ -360,6 +401,15 @@ export default function Parent() {
             adminProfile={adminProfile} onNicknameChanged={(nickname) => setAdminProfile((cur) => ({ ...cur, nickname }))} />}
         </main>
       </div>
+
+      {pairTarget ? (
+        <Modal title={`${pairTarget.name} 的配对码`} onClose={() => setPairTarget(null)}
+          footer={<div className="modal-actions"><button type="button" className="btn pri mini" onClick={() => setPairTarget(null)}>关闭</button></div>}>
+          <p className="hint" style={{ marginTop: 0 }}>把这个 6 位配对码输入孩子端，即可在手机、平板或电脑上登录。配对码长期有效，孩子可以在多台设备上使用；只有点击「重置」后旧码才会失效。</p>
+          <PairCodeInline learner={pairTarget} noun={mode === 'family' ? '孩子端' : '学生端'} large />
+          <p className="hint">如果担心配对码外泄，可以点「重置」生成新的；已登录的设备不会被强制退出。</p>
+        </Modal>
+      ) : null}
     </div>
   );
 }
@@ -597,7 +647,7 @@ function Dash({ learners, ai, onPair, onImpersonate, onPick, onOpenUsage, onOpen
               </div>
               <div className="action-row">
                 <button className="btn ghost mini" disabled={l.disabled} title={l.disabled ? '账号已禁用' : '在新标签页打开孩子端'} onClick={() => onImpersonate(l.id)}>孩子视角</button>
-                <button className="btn ghost mini" disabled={l.disabled} title={l.disabled ? '账号已禁用' : ''} onClick={() => onPair(l.id)}>生成配对码</button>
+                <button className="btn ghost mini" disabled={l.disabled} title={l.disabled ? '账号已禁用' : '查看长期有效的配对码'} onClick={() => onPair(l.id)}>查看配对码</button>
               </div>
             </article>
           );
@@ -821,6 +871,93 @@ function GroupManager({ groups, onClose, onChanged }) {
 
 /* ---------------- 用户管理 ---------------- */
 /** 一个孩子/学生都没有时的引导页：给出明确的创建入口，页面不能是空的。 */
+function PairCodeInline({ learner, noun = '孩子端', large = false }) {
+  const toast = useToast();
+  const [code, setCode] = useState('');
+  const [loading, setLoading] = useState(!learner.disabled);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
+
+  const load = useCallback(async () => {
+    if (learner.disabled) { setCode(''); setLoading(false); setError(''); return; }
+    setLoading(true);
+    setError('');
+    try {
+      const out = await api.learnerPairCode(learner.id);
+      setCode(out.code || '');
+    } catch (e) {
+      setError(e.message || '配对码读取失败');
+    } finally { setLoading(false); }
+  }, [learner.id, learner.disabled]);
+
+  useEffect(() => { load(); }, [load]);
+
+  useEffect(() => {
+    const onChange = (event) => {
+      if (event.detail?.learnerId !== learner.id || !event.detail?.code) return;
+      setCode(event.detail.code);
+      setLoading(false);
+      setError('');
+    };
+    window.addEventListener(PAIR_CODE_EVENT, onChange);
+    return () => window.removeEventListener(PAIR_CODE_EVENT, onChange);
+  }, [learner.id]);
+
+  async function copy() {
+    const ok = await copyPairCode(code);
+    toast(ok ? '配对码已复制' : '复制失败，请手动选择配对码');
+  }
+
+  async function reset() {
+    setBusy(true);
+    try {
+      const out = await api.resetLearnerPairCode(learner.id);
+      setCode(out.code || '');
+      broadcastPairCode(learner.id, out.code || '');
+      setConfirmReset(false);
+      toast('配对码已重置，旧码立即失效');
+    } catch (e) { toast(e.message); }
+    finally { setBusy(false); }
+  }
+
+  const shown = code ? `${code.slice(0, 3)} ${code.slice(3)}` : '';
+
+  return (
+    <div className={`pair-code-inline${large ? ' large' : ''}${learner.disabled ? ' disabled' : ''}`}>
+      <div className="pair-code-main">
+        <span className="pair-code-label">{noun}配对码{!learner.disabled ? <em>长期有效</em> : null}</span>
+        {learner.disabled ? (
+          <b className="pair-code-disabled">账号已禁用，启用后原配对码继续有效</b>
+        ) : loading ? (
+          <b className="muted">读取中…</b>
+        ) : error ? (
+          <button type="button" className="pair-code-error" onClick={load}>{error}，点击重试</button>
+        ) : (
+          <b className="pair-code-digits" aria-label={`配对码 ${code}`}>{shown}</b>
+        )}
+      </div>
+      {!learner.disabled && code && !loading && !error ? (
+        <div className="pair-code-actions">
+          <button type="button" className="btn ghost mini" onClick={copy}><IconCopy size={13} />复制</button>
+          <button type="button" className="btn ghost mini" onClick={() => setConfirmReset(true)} disabled={busy}>
+            <IconRefresh size={13} />重置
+          </button>
+        </div>
+      ) : null}
+      {confirmReset ? (
+        <ConfirmDialog
+          title="重置配对码"
+          message={`重新生成「${learner.name}」的配对码？旧码会立即失效，已经登录的设备不受影响。`}
+          confirmText="重置" danger busy={busy}
+          onCancel={() => { if (!busy) setConfirmReset(false); }}
+          onConfirm={reset}
+        />
+      ) : null}
+    </div>
+  );
+}
+
 function LearnerEmpty({ mode = 'family', onCreated }) {
   const toast = useToast();
   const isFamily = mode !== 'school';
@@ -1103,6 +1240,7 @@ function Learners({ learners, groups, learner, lid, setLid, onSaved, onGroupsCha
                 shownSchools.find((s) => s.id === learner.schoolId)?.name,
                 shownGroups.find((g) => g.id === learner.groupId)?.name,
               ].filter(Boolean).join(' · ')}</p>
+              <PairCodeInline learner={learner} noun={isFamily ? '孩子端' : '学生端'} />
               <p className="hint">头像支持 PNG、JPG、WebP、GIF，上传时可拖拽裁剪为正方形，孩子端会同步更新。</p>
               <div className="action-row avatar-actions">
                 <button type="button" className="btn ghost mini" disabled={avatarBusy}
@@ -1229,23 +1367,25 @@ function Learners({ learners, groups, learner, lid, setLid, onSaved, onGroupsCha
             </div>
             <p className="hint">
               {learner.disabled
-                ? '孩子端账号已停用，无法配对或登录。学习记录仍然保留，可随时重新启用。'
-                : '禁用后孩子端会立即退出，已有配对码失效。删除会同时移除这个孩子的学习记录。'}
+                ? '孩子端账号已停用，无法配对或登录。学习记录与配对码仍然保留，启用后原配对码继续有效。'
+                : '禁用后孩子端会立即退出；重新启用后原配对码继续有效。删除会同时移除这个孩子的学习记录。'}
             </p>
           </div>
           <div className="account-actions">
-            <button
-              type="button"
-              className="btn ghost mini"
-              onClick={async () => {
-                try {
-                  const out = await api.pairCode(learner.id, 'guardian');
-                  toast(`家长查看码 ${out.code}（10 分钟内有效）`);
-                } catch (e) { toast(e.message); }
-              }}
-            >
-              家长码
-            </button>
+            {!isFamily ? (
+              <button
+                type="button"
+                className="btn ghost mini"
+                onClick={async () => {
+                  try {
+                    const out = await api.learnerPairCode(learner.id, 'guardian');
+                    toast(`家长查看码 ${out.code}，长期有效`);
+                  } catch (e) { toast(e.message); }
+                }}
+              >
+                家长码
+              </button>
+            ) : null}
             <span className="muted">{learner.disabled ? '启用账号' : '禁用账号'}</span>
             <button
               type="button"
@@ -1606,6 +1746,7 @@ function QA({ learner, learners, groups, lid, setLid }) {
   const [dates, setDates] = useState([]);
   const [date, setDate] = useState(dayKey());
   const [subject, setSubject] = useState('');
+  const [kind, setKind] = useState('');
   const [detail, setDetail] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -1616,7 +1757,7 @@ function QA({ learner, learners, groups, lid, setLid }) {
     let alive = true;
     setLoading(true);
     setError(null);
-    api.qaList(learner.id, date)
+    api.qaList(learner.id, date, kind)
       .then((out) => {
         if (!alive) return;
         setRows(out.items || []);
@@ -1630,7 +1771,7 @@ function QA({ learner, learners, groups, lid, setLid }) {
       })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
-  }, [learner.id, date, tick]);
+  }, [learner.id, date, kind, tick]);
 
   const dateOptions = [];
   if (!dates.some((d) => d.date === today)) dateOptions.push({ value: today, label: '今天' });
@@ -1639,18 +1780,22 @@ function QA({ learner, learners, groups, lid, setLid }) {
 
   const subjects = [...new Set(rows.map((r) => r.subject).filter(Boolean))];
   const shown = subject ? rows.filter((r) => r.subject === subject) : rows;
-  const emptyTitle = date === ''
-    ? '还没有提问记录'
-    : date === today
-      ? '今天还没有提问'
-      : '这一天没有提问记录';
+  const emptyTitle = kind === 'homework'
+    ? (date === '' ? '还没有作业辅导记录' : '这个时间没有作业辅导记录')
+    : kind === 'textbook'
+      ? (date === '' ? '还没有课本辅导记录' : '这个时间没有课本辅导记录')
+      : date === ''
+        ? '还没有提问记录'
+        : date === today
+          ? '今天还没有提问'
+          : '这一天没有提问记录';
 
   return (
     <>
       <PageHead
         icon={IconMessages}
         title="问答记录"
-        desc="按孩子管理问答记录。左侧选择孩子，右侧默认查看今天，可按日期与科目筛选，点击记录查看完整答复。"
+        desc="按孩子管理问答记录。左侧选择孩子，右侧默认查看今天，可按日期、类型与科目筛选，点击记录查看完整答复。"
       />
 
       <div className="learner-workspace">
@@ -1672,14 +1817,22 @@ function QA({ learner, learners, groups, lid, setLid }) {
             menuWidth={250}
           />
         </div>
+        <div className="chips qa-kind-chips">
+          <button className={!kind ? 'on' : ''} onClick={() => { setKind(''); setSubject(''); }}>全部类型</button>
+          <button className={kind === 'textbook' ? 'on' : ''} onClick={() => { setKind('textbook'); setSubject(''); }}>课本辅导</button>
+          <button className={kind === 'homework' ? 'on' : ''} onClick={() => { setKind('homework'); setSubject(''); }}>作业辅导</button>
+        </div>
+        <span className="spacer" />
+        <span className="pill pen">{shown.length} 条</span>
+      </div>
+      <div className="qa-subject-filter">
+        <span className="qa-filter-label">科目</span>
         <div className="chips">
           <button className={!subject ? 'on' : ''} onClick={() => setSubject('')}>全部科目</button>
           {subjects.map((s) => (
             <button key={s} className={subject === s ? 'on' : ''} onClick={() => setSubject(s)}>{s}</button>
           ))}
         </div>
-        <span className="spacer" />
-        <span className="pill pen">{shown.length} 条</span>
       </div>
 
       {error ? <ErrBox error={error} onRetry={() => setTick((x) => x + 1)} /> : null}
@@ -1689,7 +1842,7 @@ function QA({ learner, learners, groups, lid, setLid }) {
         <div className="card empty-state">
           <span className="empty-icon"><IconMessages size={22} /></span>
           <b>{emptyTitle}</b>
-          <p className="muted">可以切换日期，或等孩子在「问老师」里提问后再查看。</p>
+          <p className="muted">{kind === 'homework' ? '家长打开某次作业的 AI 辅导后，孩子请教的内容会出现在这里。' : '可以切换日期，或等孩子在「问老师」里提问后再查看。'}</p>
         </div>
       ) : null}
 
@@ -1704,9 +1857,12 @@ function QA({ learner, learners, groups, lid, setLid }) {
                 </span>
                 <span className="qa-card-preview">{plainAnswer(q.answer?.html)}</span>
                 <span className="qa-card-meta">
+                  <span className={`pill qa-kind ${q.kind === 'homework' ? 'hw' : ''}`}>{q.kind === 'homework' ? '作业辅导' : '课本辅导'}</span>
                   {q.subject ? <span className="pill pen">{q.subject}</span> : null}
                   <span>{new Date(q.createdAt).toLocaleString('zh-CN', { hour12: false })}</span>
-                  <span>{q.lessonTitle ? `课时 · ${q.lessonTitle}` : '自由提问'}</span>
+                  <span>{q.kind === 'homework'
+                    ? `作业 · ${q.homeworkTitle || '未命名作业'}${q.aiTeacherName ? ` · ${q.aiTeacherName}` : ''}`
+                    : (q.lessonTitle ? `课时 · ${q.lessonTitle}` : '自由提问')}</span>
                 </span>
               </span>
               <IconChevronRight size={16} className="qa-card-arrow" />
@@ -1724,8 +1880,11 @@ function QA({ learner, learners, groups, lid, setLid }) {
         >
           <div className="qa-detail-meta">
             <span className="pill pen">{learner.name}</span>
+            <span className={`pill qa-kind ${detail.kind === 'homework' ? 'hw' : ''}`}>{detail.kind === 'homework' ? '作业辅导' : '课本辅导'}</span>
             {detail.subject ? <span className="pill">{detail.subject}</span> : null}
-            <span className="muted">{detail.lessonTitle ? `课时 · ${detail.lessonTitle}` : '自由提问'}</span>
+            <span className="muted">{detail.kind === 'homework'
+              ? `作业 · ${detail.homeworkTitle || '未命名作业'}${detail.aiTeacherName ? ` · AI 老师 ${detail.aiTeacherName}` : ''}`
+              : (detail.lessonTitle ? `课时 · ${detail.lessonTitle}` : '自由提问')}</span>
             <span className="muted">{new Date(detail.createdAt).toLocaleString('zh-CN', { hour12: false })}</span>
           </div>
           <div className="qa-turn question">
@@ -1733,7 +1892,7 @@ function QA({ learner, learners, groups, lid, setLid }) {
             <p className="qa-question-full">{detail.question}</p>
           </div>
           <div className="qa-turn answer">
-            <div className="qa-turn-head"><span className="qa-role">老师答</span></div>
+            <div className="qa-turn-head"><span className="qa-role">{detail.kind === 'homework' ? 'AI 老师答' : '老师答'}</span></div>
             <div className="qa-answer-body" dangerouslySetInnerHTML={{ __html: detail.answer?.html || '' }} />
             {detail.answer?.cite ? <span className="cite">引用：{detail.answer.cite}</span> : null}
           </div>
@@ -1807,7 +1966,7 @@ function Reports({ learner, learners, groups, lid, setLid }) {
       <PageHead
         icon={IconReport}
         title="教学报告"
-        desc="按天、周、月或学期汇总课时、练习、错题与课外阅读情况。"
+        desc="按天、周、月或学期汇总课时、练习、错题、作业与课外阅读情况。"
       />
 
       <div className="learner-workspace">
@@ -1890,6 +2049,13 @@ function Reports({ learner, learners, groups, lid, setLid }) {
                 <div className="stat"><span>课外阅读</span><b>{metrics.readingChapters} 章</b><span>提问 {metrics.questionsAsked} 次</span></div>
               </div>
 
+              <div className="overview-strip report-stats homework">
+                <div className="stat"><span>作业</span><b>{metrics.homeworkTotal} 份</b><span>已批改 {metrics.homeworkReviewed} 份</span></div>
+                <div className="stat"><span>作业完成率</span><b>{metrics.homeworkCompletionRate == null ? '暂无' : `${metrics.homeworkCompletionRate}%`}</b><span>按已批改统计</span></div>
+                <div className="stat"><span>作业均分</span><b>{metrics.homeworkAvgScore == null ? '暂无' : `${metrics.homeworkAvgScore} 分`}</b><span>已打分作业</span></div>
+                <div className="stat"><span>AI 辅导</span><b>{metrics.homeworkTutorQuestions || 0} 次</b><span>辅导中 {metrics.homeworkTutoring || 0} 份</span></div>
+              </div>
+
               {selectedGroup ? (
                 <>
                   <section className="card">
@@ -1900,7 +2066,7 @@ function Reports({ learner, learners, groups, lid, setLid }) {
                     <div style={{ overflowX: 'auto' }}>
                       <table className="tb report-class-table">
                         <thead>
-                          <tr><th>学生</th><th>完成课时</th><th>练习</th><th>正确率</th><th>错题</th><th>课外阅读</th><th>提问</th></tr>
+                          <tr><th>学生</th><th>完成课时</th><th>练习</th><th>正确率</th><th>错题</th><th>课外阅读</th><th>作业</th><th>已批改</th><th>作业均分</th><th>AI 问答</th><th>提问</th></tr>
                         </thead>
                         <tbody>
                           {(data.students || []).map((student) => (
@@ -1911,11 +2077,15 @@ function Reports({ learner, learners, groups, lid, setLid }) {
                               <td>{student.accuracy == null ? '暂无' : `${student.accuracy}%`}</td>
                               <td>{student.mistakesOpen}</td>
                               <td>{student.readingChapters} 章</td>
+                              <td>{student.homeworkTotal} 份</td>
+                              <td>{student.homeworkReviewed} 份</td>
+                              <td>{student.homeworkAvgScore == null ? '暂无' : `${student.homeworkAvgScore} 分`}</td>
+                              <td>{student.homeworkTutorQuestions || 0} 次</td>
                               <td>{student.questionsAsked} 次</td>
                             </tr>
                           ))}
                           {!(data.students || []).length ? (
-                            <tr><td colSpan={7} className="muted">这个班级还没有学生。</td></tr>
+                            <tr><td colSpan={11} className="muted">这个班级还没有学生。</td></tr>
                           ) : null}
                         </tbody>
                       </table>
@@ -2231,12 +2401,12 @@ function SystemSettings({ mode = 'family', onSwitchMode, otherLabel = '', initia
                     {isFamily ? <span className="mode-current"><IconCheckCircle size={13} />当前使用</span> : null}
                   </div>
                   <p className="mode-card-desc">
-                    面向一个家庭。家长管理孩子档案、每日时长、备课、问答记录和教学报告，
+                    面向一个家庭。家长管理孩子档案、每日时长、备课、作业、AI 老师和教学报告，
                     内容库与孩子端只属于自己的家庭。
                   </p>
                   <ul className="mode-feature-list">
                     <li><IconCheck size={14} /><span>孩子档案与学习时长</span></li>
-                    <li><IconCheck size={14} /><span>备课、问答记录、教学报告</span></li>
+                    <li><IconCheck size={14} /><span>备课、作业、问答记录、教学报告</span></li>
                     <li><IconCheck size={14} /><span>家庭独立教材库与影音库</span></li>
                   </ul>
                   <div className="mode-card-foot">

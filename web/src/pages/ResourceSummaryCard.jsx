@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
 import {
-  IconArrowRight, IconBookMarked, IconLibrary, IconMessages, IconMusic, IconNotebook,
-  IconSparkles, IconTarget, IconVideo,
+  IconArrowRight, IconBookMarked, IconHomework, IconLibrary, IconMessages, IconMusic, IconNotebook,
+  IconSparkles, IconTarget, IconTeacher, IconVideo,
 } from '../icons.jsx';
 
 function fmtSize(bytes) {
@@ -22,7 +22,7 @@ function fmtDuration(seconds) {
   return `${hours} 小时${mins ? ` ${mins} 分` : ''}`;
 }
 
-/** 概览页的资源摘要：教材、课外书、音视频、专项、AI 应用、备课与问答。 */
+/** 概览页的资源摘要：教材、课外书、音视频、专项、AI 应用、作业、AI 老师与教学记录。 */
 export default function ResourceSummaryCard({ onOpen, showTeaching = true }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -47,6 +47,8 @@ export default function ResourceSummaryCard({ onOpen, showTeaching = true }) {
     const a = data.apps || {};
     const p = data.prep || {};
     const q = data.qa || {};
+    const hw = data.homework || {};
+    const teachers = data.aiTeachers || {};
     const list = [
       { key: 'content', icon: IconBookMarked, label: '教材', value: `${t.books || 0} 本`, note: `${t.lessons || 0} 课时 · ${t.grades || 0} 个年级` },
       { key: 'readinglib', icon: IconLibrary, label: '课外书', value: `${r.books || 0} 本`, note: `${r.chapters || 0} 章 · ${r.ready || 0} 本可读` },
@@ -57,6 +59,8 @@ export default function ResourceSummaryCard({ onOpen, showTeaching = true }) {
     ];
     if (showTeaching) {
       list.push(
+        { key: 'homework', icon: IconHomework, label: '作业', value: `${hw.total || 0} 份`, note: `今日 ${hw.today || 0} 份 · 待批改 ${hw.open || 0} 份` },
+        { key: 'aiteachers', icon: IconTeacher, label: 'AI 老师', value: `${teachers.total || 0} 位`, note: `${teachers.subjects || 0} 个学科 · ${teachers.stages || 0} 个学段 · ${teachers.enabled || 0} 位启用` },
         { key: 'prep', icon: IconNotebook, label: '备课卡', value: `${p.cards || 0} 张`, note: `已核对 ${p.verified || 0} · 待核对 ${p.drafts || 0}` },
         { key: 'qa', icon: IconMessages, label: '问答记录', value: `${q.total || 0} 条`, note: `近 7 天 ${q.week || 0} 条` },
       );
@@ -69,7 +73,7 @@ export default function ResourceSummaryCard({ onOpen, showTeaching = true }) {
       <div className="resource-summary-head">
         <div>
           <h3>内容与教学资源</h3>
-          <p>教材、课外书、音视频、专项、AI 应用与教学记录都汇总在这里，点击可进入对应模块。</p>
+          <p>教材、课外书、音视频、专项、AI 应用、作业与教学记录都汇总在这里，点击可进入对应模块。</p>
         </div>
         {error ? (
           <button type="button" className="btn ghost mini" onClick={() => setTick((x) => x + 1)}>重新统计</button>
@@ -82,7 +86,7 @@ export default function ResourceSummaryCard({ onOpen, showTeaching = true }) {
         <p className="muted">资源统计读取失败：{error}</p>
       ) : (
         <div className="resource-grid">
-          {(tiles.length ? tiles : Array.from({ length: showTeaching ? 8 : 6 })).map((tile, idx) => {
+          {(tiles.length ? tiles : Array.from({ length: showTeaching ? 10 : 6 })).map((tile, idx) => {
             if (!tile) {
               return <div className="resource-tile skeleton" key={idx}><span /><b>…</b><small>正在统计</small></div>;
             }

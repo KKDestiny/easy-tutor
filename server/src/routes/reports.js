@@ -37,6 +37,35 @@ function addDays(dateStr, days) {
   return localDayKey(d);
 }
 
+function homeworkStats(learnerId, fromDate, toDate) {
+  const row = db.prepare(
+    `SELECT COUNT(*) AS total,
+            COALESCE(SUM(CASE WHEN status='reviewed' THEN 1 ELSE 0 END),0) AS reviewed,
+            COALESCE(SUM(CASE WHEN status='tutoring' THEN 1 ELSE 0 END),0) AS tutoring,
+            AVG(CASE WHEN score IS NOT NULL THEN score END) AS avg_score,
+            COALESCE(SUM(CASE WHEN score IS NOT NULL THEN score END),0) AS score_sum,
+            COUNT(score) AS score_count
+       FROM homework_assignments
+      WHERE learner_id=? AND due_date<=? AND due_end>=?`,
+  ).get(learnerId, toDate, fromDate);
+  const asked = db.prepare(
+    `SELECT COUNT(*) AS c FROM qa WHERE learner_id=? AND kind='homework'
+       AND date(created_at,'localtime')>=? AND date(created_at,'localtime')<=?`,
+  ).get(learnerId, fromDate, toDate).c;
+  const total = Number(row.total) || 0;
+  const reviewed = Number(row.reviewed) || 0;
+  return {
+    total,
+    reviewed,
+    tutoring: Number(row.tutoring) || 0,
+    avgScore: row.avg_score == null ? null : Math.round(Number(row.avg_score)),
+    completionRate: total ? Math.round((reviewed / total) * 100) : null,
+    tutorQuestions: Number(asked) || 0,
+    scoreSum: Number(row.score_sum) || 0,
+    scoreCount: Number(row.score_count) || 0,
+  };
+}
+
 function termRowOf(dateStr) {
   if (dateStr) {
     return db.prepare('SELECT * FROM terms WHERE start_date<=? AND end_date>=? ORDER BY start_date DESC LIMIT 1').get(dateStr, dateStr)
@@ -144,12 +173,14 @@ r.get('/learners/:id/report', familyOnly, (req, res) => {
   const total = Number(att.total) || 0;
   const right = Number(att.right) || 0;
   const accuracy = total ? Math.round((right / total) * 100) : null;
+  const homework = homeworkStats(id, since.slice(0, 10), until.slice(0, 10));
   const summary = [
     checkins ? `本周期完成 ${checkins} 节课` : '本周期还没有完成课本课时',
     total ? `练习 ${total} 题、正确率 ${accuracy}%` : '本周期没有练习记录',
     wrongNew ? `新增 ${wrongNew} 道错题` : '没有新增错题',
     reading ? `读完 ${reading} 章课外书` : '本周期没有阅读记录',
     asks ? `向老师提问 ${asks} 次` : '',
+    homework.total ? `作业 ${homework.total} 份，已批改 ${homework.reviewed} 份${homework.avgScore == null ? '' : `，平均 ${homework.avgScore} 分`}` : '本周期没有作业记录',
   ].filter(Boolean).join(';') + '。';
 
   res.json({
@@ -157,7 +188,11 @@ r.get('/learners/:id/report', familyOnly, (req, res) => {
     metrics: {
       lessonsDone: checkins, practiceTotal: total, practiceCorrect: right,
       accuracy, wrongNew, mistakesOpen, readingChapters: reading, questionsAsked: asks,
+      homeworkTotal: homework.total, homeworkReviewed: homework.reviewed,
+      homeworkCompletionRate: homework.completionRate, homeworkAvgScore: homework.avgScore,
+      homeworkTutoring: homework.tutoring, homeworkTutorQuestions: homework.tutorQuestions,
     },
+    homework,
     books,
     summary,
     note: '统计来自本机记录,供家长参考,不构成正式测评。',
@@ -207,6 +242,7 @@ r.get('/learner-groups/:id/report', familyOnly, requireParent, (req, res) => {
     const right = Number(att.right) || 0;
     const wrongNew = Number(wrongStmt.get(learner.id, since, until)?.c) || 0;
     const mistakesOpen = Number(openStmt.get(learner.id)?.c) || 0;
+    const homework = homeworkStats(learner.id, since.slice(0, 10), until.slice(0, 10));
     return {
       id: learner.id,
       name: learner.name,
@@ -220,6 +256,13 @@ r.get('/learner-groups/:id/report', familyOnly, requireParent, (req, res) => {
       mistakesOpen,
       readingChapters: reading,
       questionsAsked: asks,
+      homeworkTotal: homework.total,
+      homeworkReviewed: homework.reviewed,
+      homeworkAvgScore: homework.avgScore,
+      homeworkTutoring: homework.tutoring,
+      homeworkTutorQuestions: homework.tutorQuestions,
+      homeworkScoreSum: homework.scoreSum,
+      homeworkScoreCount: homework.scoreCount,
     };
   });
 
@@ -231,9 +274,16 @@ r.get('/learner-groups/:id/report', familyOnly, requireParent, (req, res) => {
     mistakesOpen: acc.mistakesOpen + student.mistakesOpen,
     readingChapters: acc.readingChapters + student.readingChapters,
     questionsAsked: acc.questionsAsked + student.questionsAsked,
+    homeworkTotal: acc.homeworkTotal + student.homeworkTotal,
+    homeworkReviewed: acc.homeworkReviewed + student.homeworkReviewed,
+    homeworkTutoring: acc.homeworkTutoring + student.homeworkTutoring,
+    homeworkTutorQuestions: acc.homeworkTutorQuestions + student.homeworkTutorQuestions,
+    homeworkScoreSum: acc.homeworkScoreSum + student.homeworkScoreSum,
+    homeworkScoreCount: acc.homeworkScoreCount + student.homeworkScoreCount,
   }), {
     lessonsDone: 0, practiceTotal: 0, practiceCorrect: 0,
     wrongNew: 0, mistakesOpen: 0, readingChapters: 0, questionsAsked: 0,
+    homeworkTotal: 0, homeworkReviewed: 0, homeworkTutoring: 0, homeworkTutorQuestions: 0, homeworkScoreSum: 0, homeworkScoreCount: 0,
   });
   const accuracy = metrics.practiceTotal
     ? Math.round((metrics.practiceCorrect / metrics.practiceTotal) * 100)
@@ -245,6 +295,7 @@ r.get('/learner-groups/:id/report', familyOnly, requireParent, (req, res) => {
     metrics.wrongNew ? `新增 ${metrics.wrongNew} 道错题` : '没有新增错题',
     metrics.readingChapters ? `读完 ${metrics.readingChapters} 章课外书` : '本周期没有阅读记录',
     metrics.questionsAsked ? `向老师提问 ${metrics.questionsAsked} 次` : '',
+    metrics.homeworkTotal ? `作业 ${metrics.homeworkTotal} 份，已批改 ${metrics.homeworkReviewed} 份` : '',
   ].filter(Boolean).join(';') + '。';
 
   res.json({
@@ -256,7 +307,14 @@ r.get('/learner-groups/:id/report', familyOnly, requireParent, (req, res) => {
     since,
     until,
     memberCount: students.length,
-    metrics: { ...metrics, accuracy },
+    metrics: {
+      ...metrics,
+      accuracy,
+      homeworkAvgScore: metrics.homeworkScoreCount
+        ? Math.round(metrics.homeworkScoreSum / metrics.homeworkScoreCount) : null,
+      homeworkCompletionRate: metrics.homeworkTotal
+        ? Math.round((metrics.homeworkReviewed / metrics.homeworkTotal) * 100) : null,
+    },
     students,
     summary,
     note: '班级统计来自本机学习记录，供家长和教师参考，不构成正式测评。',

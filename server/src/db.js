@@ -281,6 +281,87 @@ CREATE TABLE IF NOT EXISTS qa (
   created_at  TEXT NOT NULL
 );
 
+-- AI 老师 Skill：按学科存放可编辑的辅导提示词；内置项可重置，自定义项可克隆/导入。
+CREATE TABLE IF NOT EXISTS ai_teacher_skills (
+  id            TEXT PRIMARY KEY,
+  subject       TEXT NOT NULL DEFAULT '',
+  stage         TEXT NOT NULL DEFAULT 'all',
+  name          TEXT NOT NULL,
+  profession    TEXT NOT NULL DEFAULT '',
+  description   TEXT NOT NULL DEFAULT '',
+  system_prompt TEXT NOT NULL,
+  expertise     TEXT NOT NULL DEFAULT '{}',
+  source        TEXT NOT NULL DEFAULT 'custom',
+  builtin_key   TEXT NOT NULL DEFAULT '',
+  version       TEXT NOT NULL DEFAULT '1.0',
+  enabled       INTEGER NOT NULL DEFAULT 1,
+  created_at    TEXT NOT NULL,
+  updated_at    TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_ai_teacher_builtin
+  ON ai_teacher_skills(builtin_key) WHERE builtin_key <> '';
+CREATE INDEX IF NOT EXISTS idx_ai_teacher_subject ON ai_teacher_skills(subject, enabled);
+
+-- 作业：按孩子、日期或周布置；AI 辅导开关按每条作业控制。
+CREATE TABLE IF NOT EXISTS homework_assignments (
+  id             TEXT PRIMARY KEY,
+  learner_id     TEXT NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+  subject        TEXT NOT NULL DEFAULT '',
+  title          TEXT NOT NULL,
+  scope          TEXT NOT NULL DEFAULT 'day',
+  due_date       TEXT NOT NULL,
+  week_start     TEXT NOT NULL,
+  due_end        TEXT NOT NULL,
+  source         TEXT NOT NULL DEFAULT 'parent',
+  teacher_name   TEXT NOT NULL DEFAULT '',
+  ai_teacher_id  TEXT NOT NULL DEFAULT '',
+  ai_help_enabled INTEGER NOT NULL DEFAULT 0,
+  status         TEXT NOT NULL DEFAULT 'assigned',
+  score          INTEGER,
+  parent_comment TEXT NOT NULL DEFAULT '',
+  parent_note    TEXT NOT NULL DEFAULT '',
+  original_file  TEXT NOT NULL DEFAULT '',
+  file_type      TEXT NOT NULL DEFAULT '',
+  parsed_text    TEXT NOT NULL DEFAULT '',
+  created_at     TEXT NOT NULL,
+  updated_at     TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_homework_learner_date ON homework_assignments(learner_id, due_date);
+CREATE INDEX IF NOT EXISTS idx_homework_week ON homework_assignments(learner_id, week_start);
+
+CREATE TABLE IF NOT EXISTS homework_questions (
+  id          TEXT PRIMARY KEY,
+  homework_id TEXT NOT NULL REFERENCES homework_assignments(id) ON DELETE CASCADE,
+  seq         INTEGER NOT NULL DEFAULT 1,
+  text        TEXT NOT NULL,
+  answer      TEXT NOT NULL DEFAULT '',
+  status      TEXT NOT NULL DEFAULT 'open',
+  created_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_homework_question ON homework_questions(homework_id, seq);
+
+-- 家长提交的孩子作业照片与 AI 老师评价：仅家长后台可见，孩子端不返回。
+CREATE TABLE IF NOT EXISTS homework_evaluations (
+  id             TEXT PRIMARY KEY,
+  homework_id    TEXT NOT NULL REFERENCES homework_assignments(id) ON DELETE CASCADE,
+  learner_id     TEXT NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+  files          TEXT NOT NULL DEFAULT '[]',
+  extracted_text TEXT NOT NULL DEFAULT '',
+  submitter_role TEXT NOT NULL DEFAULT 'parent',
+  submitter_name TEXT NOT NULL DEFAULT '家长',
+  status         TEXT NOT NULL DEFAULT 'evaluated',
+  ai_teacher_id  TEXT NOT NULL DEFAULT '',
+  ai_teacher_name TEXT NOT NULL DEFAULT '',
+  score          INTEGER,
+  difficulty     TEXT NOT NULL DEFAULT '',
+  completion     TEXT NOT NULL DEFAULT '',
+  result         TEXT NOT NULL DEFAULT '{}',
+  created_at     TEXT NOT NULL,
+  evaluated_at   TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_homework_evaluation ON homework_evaluations(homework_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_homework_evaluation_learner ON homework_evaluations(learner_id, created_at);
+
 CREATE TABLE IF NOT EXISTS sessions (
   token      TEXT PRIMARY KEY,
   role       TEXT NOT NULL,
@@ -675,8 +756,27 @@ ensureColumn('learners', 'school_id', "TEXT NOT NULL DEFAULT 'school_default'");
 ensureColumn('learner_groups', 'school_id', "TEXT NOT NULL DEFAULT 'school_default'");
 ensureColumn('sessions', 'user_id', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('pair_codes', 'kind', "TEXT NOT NULL DEFAULT 'learner'");
+// 配对码改为长期有效：清掉旧的临时码，并保证每个学习者/角色只有一条长期码。
+db.exec(`
+  DELETE FROM pair_codes WHERE expires_at <> '';
+  DELETE FROM pair_codes WHERE rowid NOT IN (
+    SELECT MAX(rowid) FROM pair_codes GROUP BY learner_id, kind
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_pair_codes_learner_kind ON pair_codes(learner_id, kind);
+`);
 ensureColumn('media_items', 'cover', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('media_jobs', 'playlist_all', 'INTEGER NOT NULL DEFAULT 0');
+ensureColumn('ai_teacher_skills', 'stage', "TEXT NOT NULL DEFAULT 'all'");
+ensureColumn('ai_teacher_skills', 'expertise', "TEXT NOT NULL DEFAULT '{}'");
+db.exec('CREATE INDEX IF NOT EXISTS idx_ai_teacher_stage ON ai_teacher_skills(subject, stage, enabled);');
+ensureColumn('homework_evaluations', 'submitter_role', "TEXT NOT NULL DEFAULT 'parent'");
+ensureColumn('homework_evaluations', 'submitter_name', "TEXT NOT NULL DEFAULT '家长'");
+ensureColumn('homework_evaluations', 'status', "TEXT NOT NULL DEFAULT 'evaluated'");
+ensureColumn('homework_evaluations', 'evaluated_at', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('qa', 'kind', "TEXT NOT NULL DEFAULT 'textbook'");
+ensureColumn('qa', 'homework_id', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('qa', 'question_id', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('qa', 'ai_teacher_id', "TEXT NOT NULL DEFAULT ''");
 
 // 学校版默认学校与当前学期。旧数据自动归入默认学校，家庭版不受影响。
 const defaultNow = new Date();
@@ -1008,4 +1108,5 @@ export const paths = {
   IMPORTS_DIR: path.join(DATA_DIR, 'imports'),
   RESEARCH_DIR: path.join(DATA_DIR, 'research'),
   MEDIA_DIR: path.join(DATA_DIR, 'media'),
+  HOMEWORK_DIR: path.join(DATA_DIR, 'homework'),
 };

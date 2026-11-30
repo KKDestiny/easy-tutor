@@ -79,13 +79,18 @@ r.get('/learners/:id/qa', (req, res) => {
     return res.status(400).json({ error: 'bad_date', message: '日期格式不正确' });
   }
   const subject = req.query.subject ? String(req.query.subject) : '';
+  const kind = ['textbook', 'homework'].includes(String(req.query.kind)) ? String(req.query.kind) : '';
   const clauses = ['qa.learner_id=?'];
   const params = [req.params.id];
   if (date) { clauses.push("date(qa.created_at,'localtime')=?"); params.push(date); }
   if (subject) { clauses.push('qa.subject=?'); params.push(subject); }
+  if (kind) { clauses.push('qa.kind=?'); params.push(kind); }
   const rows = db.prepare(
-    `SELECT qa.*, l.title AS lesson_title FROM qa
+    `SELECT qa.*, l.title AS lesson_title, h.title AS homework_title, t.name AS ai_teacher_name
+       FROM qa
        LEFT JOIN lessons l ON l.id = qa.context
+       LEFT JOIN homework_assignments h ON h.id = qa.homework_id
+       LEFT JOIN ai_teacher_skills t ON t.id = qa.ai_teacher_id
       WHERE ${clauses.join(' AND ')}
       ORDER BY qa.created_at DESC LIMIT 100`,
   ).all(...params);
@@ -97,6 +102,8 @@ r.get('/learners/:id/qa', (req, res) => {
   res.json({
     items: rows.map((q) => ({
       id: q.id, subject: q.subject, context: q.context, lessonTitle: q.lesson_title || '',
+      kind: q.kind || 'textbook', homeworkId: q.homework_id || '',
+      homeworkTitle: q.homework_title || '', aiTeacherName: q.ai_teacher_name || '',
       question: q.question, answer: JSON.parse(q.answer), citations: JSON.parse(q.citations),
       createdAt: q.created_at,
     })),

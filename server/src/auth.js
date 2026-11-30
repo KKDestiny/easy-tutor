@@ -165,19 +165,48 @@ export function canAccessLearner(req, learnerId) {
   return req.session?.role === 'learner' && req.session.learner_id === learnerId;
 }
 
-export function issuePairCode(learnerId, ttlMinutes = 10, kind = 'learner') {
-  const code = String(Math.floor(100000 + Math.random() * 900000));
-  const expires = new Date(Date.now() + ttlMinutes * 60_000).toISOString();
-  db.prepare('INSERT INTO pair_codes(code, learner_id, kind, expires_at) VALUES(?,?,?,?)').run(
-    code, learnerId, kind === 'guardian' ? 'guardian' : 'learner', expires,
-  );
-  return { code, expires, learnerId, kind: kind === 'guardian' ? 'guardian' : 'learner' };
+function pairKind(kind) {
+  return kind === 'guardian' ? 'guardian' : 'learner';
+}
+
+function newPairCode() {
+  for (let i = 0; i < 30; i += 1) {
+    const code = String(crypto.randomInt(100000, 1000000));
+    if (!db.prepare('SELECT 1 FROM pair_codes WHERE code=?').get(code)) return code;
+  }
+  throw new Error('无法生成唯一配对码');
+}
+
+/** 读取或创建长期有效的配对码；只要家长不重置就一直不变。 */
+export function ensurePairCode(learnerId, kind = 'learner') {
+  const k = pairKind(kind);
+  const existing = db.prepare('SELECT * FROM pair_codes WHERE learner_id=? AND kind=?').get(learnerId, k);
+  if (existing) {
+    return { code: existing.code, expires: null, learnerId, kind: k, persistent: true, created: false };
+  }
+  const code = newPairCode();
+  db.prepare('INSERT INTO pair_codes(code,learner_id,kind,expires_at) VALUES(?,?,?,\'\')')
+    .run(code, learnerId, k);
+  return { code, expires: null, learnerId, kind: k, persistent: true, created: true };
+}
+
+/** 家长主动重置：旧码立即失效，新码长期有效。 */
+export function resetPairCode(learnerId, kind = 'learner') {
+  const k = pairKind(kind);
+  const code = newPairCode();
+  db.prepare('DELETE FROM pair_codes WHERE learner_id=? AND kind=?').run(learnerId, k);
+  db.prepare('INSERT INTO pair_codes(code,learner_id,kind,expires_at) VALUES(?,?,?,\'\')')
+    .run(code, learnerId, k);
+  return { code, expires: null, learnerId, kind: k, persistent: true, created: true };
 }
 
 export function consumePairCode(code, kind = 'learner') {
   const row = db.prepare('SELECT * FROM pair_codes WHERE code = ?').get(String(code || ''));
   if (!row) return null;
-  if (new Date(row.expires_at).getTime() < Date.now()) return null;
+  if (row.expires_at) {
+    const expires = new Date(row.expires_at).getTime();
+    if (!Number.isFinite(expires) || expires < Date.now()) return null;
+  }
   if ((row.kind || 'learner') !== kind) return null;
   return row;
 }

@@ -2,7 +2,7 @@ import React from 'react';
 import {
   Activity, AlertCircle, ArrowRight, ArrowUpRight, Atom, Ban, BarChart3, BookMarked, BookOpen,
   BookText, Bot, Calculator, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight,
-  ClipboardList, Clock3, Code2, Copy, Dna, Download, Eye, EyeOff, FileText, FlaskConical, Gauge, Globe2, GraduationCap, GripVertical, Hourglass, RefreshCw, Rocket, Server, ShieldCheck,
+  ClipboardCheck, ClipboardList, Clock3, Code2, Copy, Dna, Download, Eye, EyeOff, FileText, FlaskConical, Gauge, Globe2, GraduationCap, GripVertical, Hourglass, RefreshCw, Rocket, Server, ShieldCheck,
   LayoutGrid, List, Table2,
   House, KeyRound, Lamp, Landmark, Languages, Library, LibraryBig, Link2, ListTree, LogOut, School,
   Medal, MessageCircle, MessagesSquare, Monitor, Moon, Music, NotebookPen, Palette, PencilLine,
@@ -24,6 +24,7 @@ export const IconLibrary = wrap(Library);
 export const IconNotebook = wrap(NotebookPen);
 export const IconMessages = wrap(MessagesSquare);
 export const IconReport = wrap(ClipboardList);
+export const IconHomework = wrap(ClipboardCheck);
 export const IconUsage = wrap(Gauge);
 export const IconModel = wrap(Bot);
 export const IconAudit = wrap(ScrollText);

@@ -250,7 +250,7 @@ function parseText(protocol, data) {
  *
  * trace 用于 AI 用量统计:feature(qa/prep/...)、learnerId、learnerName、meta。
  */
-export async function chat({ system, user, temperature = 0.3, timeoutMs = 60000, trace = null, providerId = '', modelId = '' }) {
+export async function chat({ system, user, images = [], temperature = 0.3, timeoutMs = 60000, trace = null, providerId = '', modelId = '' }) {
   const started = Date.now();
   const cfg = readConfig();
   const enabled = cfg.providers.filter((x) => x.enabled !== false);
@@ -262,6 +262,7 @@ export async function chat({ system, user, temperature = 0.3, timeoutMs = 60000,
   const custom = buildRequestHeaders(p.headers, p.apiKey);
   const modelConf = (p.models || []).find((m) => m.id === model);
   const maxOut = Math.min(8192, Math.max(256, Number(modelConf?.maxTokens) || 8192));
+  const imageUrls = (Array.isArray(images) ? images : []).filter((url) => /^data:image\/[a-z0-9.+-]+;base64,/i.test(String(url || '')));
   let url;
   let headers;
   let body;
@@ -273,17 +274,35 @@ export async function chat({ system, user, temperature = 0.3, timeoutMs = 60000,
       'anthropic-version': '2023-06-01',
       ...custom,
     };
+    const content = imageUrls.length ? [
+      { type: 'text', text: user },
+      ...imageUrls.map((url) => {
+        const match = url.match(/^data:([^;]+);base64,(.*)$/s);
+        return { type: 'image', source: { type: 'base64', media_type: match?.[1] || 'image/jpeg', data: match?.[2] || '' } };
+      }),
+    ] : user;
     body = {
       model,
       max_tokens: maxOut,
       temperature,
       system,
-      messages: [{ role: 'user', content: user }],
+      messages: [{ role: 'user', content }],
     };
   } else if (p.protocol === 'openai-responses') {
     url = `${base}/responses`;
     headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${p.apiKey}`, ...custom };
-    body = { model, instructions: system, input: user, max_output_tokens: maxOut };
+    body = {
+      model,
+      instructions: system,
+      input: imageUrls.length ? [{
+        role: 'user',
+        content: [
+          { type: 'input_text', text: user },
+          ...imageUrls.map((url) => ({ type: 'input_image', image_url: url })),
+        ],
+      }] : user,
+      max_output_tokens: maxOut,
+    };
   } else {
     url = `${base}/chat/completions`;
     headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${p.apiKey}`, ...custom };
@@ -293,7 +312,13 @@ export async function chat({ system, user, temperature = 0.3, timeoutMs = 60000,
       max_tokens: maxOut,
       messages: [
         { role: 'system', content: system },
-        { role: 'user', content: user },
+        {
+          role: 'user',
+          content: imageUrls.length ? [
+            { type: 'text', text: user },
+            ...imageUrls.map((url) => ({ type: 'image_url', image_url: { url } })),
+          ] : user,
+        },
       ],
     };
   }

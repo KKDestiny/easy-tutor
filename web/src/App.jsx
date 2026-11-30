@@ -23,7 +23,7 @@ function KidGate() {
     if (!auth.token || auth.role !== 'learner') return setOk(false);
     api.me().then((me) => {
       if (me.role !== 'learner') return setOk(false);
-      auth.set({ learner: me.learner });
+      auth.set({ learner: me.learner, mode: me.mode });
       setOk(true);
     }).catch(() => setOk(false));
   }, []);
@@ -76,7 +76,7 @@ function GuardianGate() {
     if (!auth.token || auth.role !== 'guardian') return setOk(false);
     api.me().then((me) => {
       if (me.role !== 'guardian') return setOk(false);
-      auth.set({ learner: me.learner });
+      auth.set({ learner: me.learner, mode: me.mode });
       setOk(true);
     }).catch(() => setOk(false));
   }, []);
