@@ -263,7 +263,8 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
         if (!alive) return;
         setJob(next);
         if (next.status === 'done') {
-          toast(next.playlistAll
+          const collection = next.playlistAll || (next.playlistIndices || []).length > 0;
+          toast(collection
             ? (next.message || `剧集已导入：${next.title || ''}`)
             : `已下载并保存：${next.title || '媒体文件'}`);
           setJob(null);
@@ -1072,56 +1073,187 @@ function DownloadModal({ kind, meta, groupOptions, defaultGroup, available, onCl
   const [title, setTitle] = useState('');
   const [groupId, setGroupId] = useState(defaultGroup || '');
   const [busy, setBusy] = useState(false);
+  const [phase, setPhase] = useState('input'); // input | single | playlist | select
+  const [singleInfo, setSingleInfo] = useState(null);
   const [playlist, setPlaylist] = useState(null);
+  const [selectedEpisodes, setSelectedEpisodes] = useState([]);
 
-  async function submit(choice = '') {
+  function resetCheck() {
+    setPhase('input');
+    setSingleInfo(null);
+    setPlaylist(null);
+    setSelectedEpisodes([]);
+  }
+
+  function changeUrl(value) {
+    setUrl(value);
+    if (phase !== 'input') resetCheck();
+  }
+
+  async function inspectLink() {
     if (!/^https?:\/\//i.test(url.trim())) { toast('请填写 http 或 https 链接'); return; }
+    setBusy(true);
+    setPhase('checking');
+    try {
+      const out = await api.inspectMediaDownload({ kind, url: url.trim() });
+      if (out.type === 'playlist') {
+        setPlaylist(out);
+        setSelectedEpisodes((out.episodes || []).map((episode) => episode.index));
+        setPhase('playlist');
+      } else {
+        setSingleInfo(out);
+        if (!title.trim() && out.title) setTitle(out.title);
+        setPhase('single');
+      }
+    } catch (e) {
+      toast(e.message);
+      setPhase('input');
+    } finally { setBusy(false); }
+  }
+
+  async function submit(choice = 'single', episodeIndexes = []) {
+    if (!/^https?:\/\//i.test(url.trim())) { toast('请填写 http 或 https 链接'); return; }
+    if (choice === 'selected' && !episodeIndexes.length) { toast('请至少选择一集'); return; }
     setBusy(true);
     try {
       const created = await api.mediaDownload({
         kind, url: url.trim(), mode, title: title.trim(), groupId,
-        ...(choice ? { playlistChoice: choice } : {}),
+        playlistChoice: choice,
+        ...(choice === 'selected' ? { episodeIndexes } : {}),
       });
-      toast('已开始导入，进度会显示在页面上');
+      toast('已开始导入，进度会显示在右下角');
       onDone(created);
     } catch (e) {
       if (e.status === 409 && e.data?.error === 'playlist_detected' && e.data.playlist) {
-        setPlaylist(e.data.playlist);
+        const next = e.data.playlist;
+        setPlaylist(next);
+        setSelectedEpisodes((next.episodes || []).map((episode) => episode.index));
+        setPhase('playlist');
       } else {
         toast(e.message);
       }
     } finally { setBusy(false); }
   }
 
+  const episodeIndexes = (playlist?.episodes || []).map((episode) => episode.index);
+  const selectedSet = new Set(selectedEpisodes);
+  const selectedCount = selectedSet.size;
+
+  function toggleEpisode(index) {
+    setSelectedEpisodes((current) => (
+      current.includes(index) ? current.filter((value) => value !== index) : [...current, index].sort((a, b) => a - b)
+    ));
+  }
+
+  function selectAllEpisodes() { setSelectedEpisodes(episodeIndexes); }
+  function invertEpisodes() {
+    setSelectedEpisodes(episodeIndexes.filter((index) => !selectedSet.has(index)));
+  }
+
+  let footer;
+  if (phase === 'playlist') {
+    footer = (
+      <div className="modal-actions">
+        <button type="button" className="btn ghost mini" onClick={onClose} disabled={busy}>取消</button>
+        <button type="button" className="btn ghost mini" onClick={() => submit('single')} disabled={busy}>
+          下载当前{meta.noun}
+        </button>
+        <button type="button" className="btn ghost mini" onClick={() => setPhase('select')} disabled={busy}>
+          选择下载内容
+        </button>
+        <button type="button" className="btn pri mini" onClick={() => submit('all')} disabled={busy}>
+          {busy ? '提交中…' : `下载全部 ${playlist.count} 集`}
+        </button>
+      </div>
+    );
+  } else if (phase === 'select') {
+    footer = (
+      <div className="modal-actions">
+        <button type="button" className="btn ghost mini" onClick={onClose} disabled={busy}>取消</button>
+        <button type="button" className="btn ghost mini" onClick={() => setPhase('playlist')} disabled={busy}>返回</button>
+        <button type="button" className="btn pri mini" disabled={busy || !selectedCount}
+          onClick={() => submit('selected', selectedEpisodes)}>
+          {busy ? '提交中…' : `开始下载所选（${selectedCount} 集）`}
+        </button>
+      </div>
+    );
+  } else if (phase === 'single') {
+    footer = (
+      <div className="modal-actions">
+        <button type="button" className="btn ghost mini" onClick={onClose} disabled={busy}>取消</button>
+        <button type="button" className="btn ghost mini" onClick={inspectLink} disabled={busy}>重新检查</button>
+        <button type="button" className="btn pri mini" onClick={() => submit('single')} disabled={busy}>
+          {busy ? '提交中…' : `开始下载${meta.noun}`}
+        </button>
+      </div>
+    );
+  } else {
+    footer = (
+      <div className="modal-actions">
+        <button type="button" className="btn ghost mini" onClick={onClose}>取消</button>
+        <button type="button" className="btn pri mini" onClick={inspectLink} disabled={busy}>
+          {busy || phase === 'checking' ? '检查中…' : '检查链接'}
+        </button>
+      </div>
+    );
+  }
+
   return (
-    <Modal title="智能导入" onClose={onClose}
-      footer={playlist ? (
-        <div className="modal-actions">
-          <button type="button" className="btn ghost mini" onClick={onClose}>取消</button>
-          <button type="button" className="btn ghost mini" onClick={() => submit('single')} disabled={busy}>
-            仅当前视频
-          </button>
-          <button type="button" className="btn pri mini" onClick={() => submit('all')} disabled={busy}>
-            {busy ? '提交中…' : `下载全部 ${playlist.count} 集`}
-          </button>
-        </div>
-      ) : (
-        <div className="modal-actions">
-          <button type="button" className="btn ghost mini" onClick={onClose}>取消</button>
-          <button type="button" className="btn pri mini" onClick={() => submit()} disabled={busy}>{busy ? '查询中…' : '开始下载'}</button>
-        </div>
-      )}>
+    <Modal wide title="智能导入" onClose={onClose} footer={footer}>
       {!available ? <div className="callout warn"><b>服务器未安装 yt-dlp</b><p>直链文件仍可下载；B 站等网页地址需要服务器安装 yt-dlp 与 ffmpeg。</p></div> : null}
-      {playlist ? (
-        <div className="callout warn playlist-choice">
-          <b>发现 B 站剧集</b>
-          <p>《{playlist.title}》共 {playlist.count} 集。要只导入当前视频，还是把整部剧集逐集导入？</p>
-          <p className="muted">全部导入会保存到当前文件夹，集数较多时需要较长时间。</p>
+
+      {phase === 'single' && singleInfo ? (
+        <div className="import-result">
+          <span className="import-result-icon"><IconCloudDownload size={18} /></span>
+          <div className="import-result-copy">
+            <b>已识别为单个{meta.noun}</b>
+            <span>{singleInfo.title || '将按当前链接导入'} {singleInfo.duration ? `· ${fmtDuration(singleInfo.duration)}` : ''}</span>
+            {singleInfo.message ? <p>{singleInfo.message}</p> : null}
+          </div>
+          <span className="pill ok">单个</span>
         </div>
       ) : null}
+
+      {phase === 'playlist' && playlist ? (
+        <div className="import-result playlist">
+          <span className="import-result-icon"><IconPlay size={18} /></span>
+          <div className="import-result-copy">
+            <b>发现剧集：{playlist.title}</b>
+            <span>共 {playlist.count} 集。可以下载全部、只下载当前{meta.noun}，或自己选择要导入的集数。</span>
+          </div>
+          <span className="pill pen">{playlist.count} 集</span>
+        </div>
+      ) : null}
+
+      {phase === 'select' && playlist ? (
+        <section className="import-episodes">
+          <div className="import-episodes-head">
+            <div>
+              <b>{playlist.title}</b>
+              <span>已选 {selectedCount} / {playlist.count} 集</span>
+            </div>
+            <div className="import-episodes-actions">
+              <button type="button" className="btn ghost mini" onClick={selectAllEpisodes}>全选</button>
+              <button type="button" className="btn ghost mini" onClick={invertEpisodes}>反选</button>
+            </div>
+          </div>
+          <div className="import-episode-list">
+            {playlist.episodes.map((episode) => (
+              <label className={`import-episode${selectedSet.has(episode.index) ? ' on' : ''}`} key={episode.index}>
+                <input type="checkbox" checked={selectedSet.has(episode.index)}
+                  onChange={() => toggleEpisode(episode.index)} />
+                <span className="import-episode-no">{String(episode.index).padStart(2, '0')}</span>
+                <span className="import-episode-title" title={episode.title}>{episode.title || `第 ${episode.index} 集`}</span>
+                {episode.duration ? <span className="import-episode-duration">{fmtDuration(episode.duration)}</span> : null}
+              </label>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
       <label className="f"><span>地址</span>
         <input className="i" value={url} maxLength={2000} placeholder="网页地址或直接文件地址"
-          onChange={(e) => { setUrl(e.target.value); setPlaylist(null); }} />
+          onChange={(e) => changeUrl(e.target.value)} />
       </label>
       {kind === 'video' ? (
         <label className="f"><span>保存为</span>
@@ -1141,7 +1273,7 @@ function DownloadModal({ kind, meta, groupOptions, defaultGroup, available, onCl
       <label className="f"><span>分组</span>
         <Select value={groupId} onChange={setGroupId} ariaLabel="分组" options={groupOptions} />
       </label>
-      <p className="hint">直链（.mp3/.mp4 等）直接导入；网页地址（如 B 站）交给 yt-dlp 解析。B 站剧集会先询问是否整部导入。请确保下载内容拥有合法使用权。</p>
+      <p className="hint">先检查链接。直链（.mp3/.mp4 等）直接导入；网页地址交给 yt-dlp 解析。剧集可选全部、当前或指定集数。请确保下载内容拥有合法使用权。</p>
     </Modal>
   );
 }

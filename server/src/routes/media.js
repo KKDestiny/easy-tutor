@@ -9,7 +9,7 @@ import { buildCoverForItem } from '../mediaCover.js';
 import { canLearnerSeeItem, grantSummary, grantsForSource, learnerMediaScope, replaceGrants } from '../mediaAccess.js';
 import { isUsageBlocked } from '../screenTime.js';
 import {
-  AUDIO_EXT, VIDEO_EXT, inspectBilibiliPlaylist, isBilibiliUrl, mediaFilePath, mediaJobView, runMediaJob, ytdlpStatus,
+  AUDIO_EXT, VIDEO_EXT, inspectMediaPlaylist, isBilibiliUrl, mediaFilePath, mediaJobView, runMediaJob, ytdlpStatus,
 } from '../mediaDownload.js';
 
 const r = Router();
@@ -416,28 +416,95 @@ r.post('/items/:id/cover', async (req, res) => {
 });
 
 /* ---------- 智能导入（下载后入库） ---------- */
+function looksLikeDirectMedia(url, kind) {
+  try {
+    const ext = extOf(new URL(url).pathname);
+    if (!ext) return false;
+    return kind === 'music' ? AUDIO_EXT.has(ext) : (VIDEO_EXT.has(ext) || AUDIO_EXT.has(ext));
+  } catch {
+    return false;
+  }
+}
+
+/** 只检查链接：不创建下载任务，让前端先决定下载当前、全部或选择剧集。 */
+r.post('/items/inspect', async (req, res) => {
+  const kind = kindOf(req.body?.kind);
+  const url = String(req.body?.url || '').trim().slice(0, 2000);
+  if (!kind) return res.status(400).json({ error: 'bad_kind', message: '媒体类型不正确' });
+  if (!urlOk(url)) return res.status(400).json({ error: 'bad_url', message: '请填写 http 或 https 链接' });
+  if (looksLikeDirectMedia(url, kind)) {
+    return res.json({ type: 'single', direct: true, title: '', duration: 0 });
+  }
+  if (!ytdlpStatus().available) {
+    return res.status(503).json({
+      error: 'ytdlp_unavailable',
+      message: '服务器未安装 yt-dlp，无法检查网页链接；直链文件仍可直接下载。',
+    });
+  }
+  const info = await inspectMediaPlaylist(url);
+  if (!info) {
+    return res.json({
+      type: 'single', checked: false,
+      message: '没有读取到剧集目录，将按单个内容导入；如果地址无效，下载时会提示失败。',
+    });
+  }
+  if (info.isPlaylist) {
+    return res.json({
+      type: 'playlist',
+      site: info.site || '',
+      title: info.title,
+      count: info.count,
+      episodes: info.episodes.map((episode) => ({
+        index: episode.index, title: episode.title, duration: episode.duration,
+      })),
+    });
+  }
+  return res.json({
+    type: 'single', checked: true, site: info.site || '',
+    title: info.title || '', duration: info.duration || 0,
+  });
+});
+
 r.post('/items/download', async (req, res) => {
   const kind = kindOf(req.body?.kind);
   const url = String(req.body?.url || '').trim().slice(0, 2000);
   const mode = kind === 'music' ? 'audio' : (req.body?.mode === 'audio' ? 'audio' : 'video');
   const title = String(req.body?.title || '').trim().slice(0, 160);
   const groupId = String(req.body?.groupId || '').trim();
-  const playlistChoice = req.body?.playlistChoice === 'all'
-    ? 'all'
-    : (req.body?.playlistChoice === 'single' ? 'single' : '');
+  const rawChoice = String(req.body?.playlistChoice || '');
+  const playlistChoice = ['all', 'single', 'selected'].includes(rawChoice) ? rawChoice : '';
+  const episodeIndexes = [...new Set(
+    (Array.isArray(req.body?.episodeIndexes) ? req.body.episodeIndexes : [])
+      .map((value) => Number(value))
+      .filter((value) => Number.isInteger(value) && value > 0),
+  )].sort((a, b) => a - b).slice(0, 2000);
   if (!kind) return res.status(400).json({ error: 'bad_kind', message: '媒体类型不正确' });
   if (!urlOk(url)) return res.status(400).json({ error: 'bad_url', message: '请填写 http 或 https 链接' });
+  if (playlistChoice === 'selected' && !episodeIndexes.length) {
+    return res.status(400).json({ error: 'no_episodes', message: '请至少选择一集' });
+  }
   if (groupId) {
     const g = groupOr404(groupId);
     if (!g || g.kind !== kind) return res.status(400).json({ error: 'bad_group', message: '分组不存在' });
   }
 
-  // B 站剧集：先只读目录，发现多集时先询问，不直接创建下载任务。
+  // 合集先只读目录；单个内容按当前地址下载。
   let playlistInfo = null;
   let downloadUrl = url;
-  if (isBilibiliUrl(url)) {
-    playlistInfo = await inspectBilibiliPlaylist(url);
-    if (playlistInfo?.isPlaylist && !playlistChoice) {
+  const collectionChoice = playlistChoice === 'all' || playlistChoice === 'selected';
+  if (collectionChoice || isBilibiliUrl(url)) {
+    playlistInfo = await inspectMediaPlaylist(url);
+    if (collectionChoice) {
+      if (!playlistInfo?.isPlaylist) {
+        return res.status(400).json({ error: 'not_playlist', message: '没有识别到剧集，请重新检查链接' });
+      }
+      if (playlistChoice === 'selected') {
+        const validIndexes = new Set(playlistInfo.episodes.map((episode) => episode.index));
+        if (episodeIndexes.some((index) => !validIndexes.has(index))) {
+          return res.status(400).json({ error: 'bad_episodes', message: '选择的剧集已变化，请重新检查链接' });
+        }
+      }
+    } else if (playlistInfo?.isPlaylist && !playlistChoice) {
       return res.status(409).json({
         error: 'playlist_detected',
         message: `检测到《${playlistInfo.title}》共 ${playlistInfo.count} 集`,
@@ -457,22 +524,29 @@ r.post('/items/download', async (req, res) => {
     }
   }
   const playlistAll = playlistChoice === 'all' && playlistInfo?.isPlaylist;
+  const playlistIndices = playlistChoice === 'selected' ? episodeIndexes : [];
+  const episodeCount = playlistAll
+    ? playlistInfo.count
+    : (playlistIndices.length || 1);
 
   const id = uid('mj_');
   const now = nowIso();
   db.prepare(
-    `INSERT INTO media_jobs(id,kind,mode,url,title,group_id,playlist_all,status,progress,message,created_at,updated_at)
-     VALUES(?,?,?,?,?,?,?,'queued',0,'排队中',?,?)`,
-  ).run(id, kind, mode, downloadUrl, title, groupId, playlistAll ? 1 : 0, now, now);
+    `INSERT INTO media_jobs(id,kind,mode,url,title,group_id,playlist_all,playlist_indices,status,progress,message,created_at,updated_at)
+     VALUES(?,?,?,?,?,?,?,?,'queued',0,'排队中',?,?)`,
+  ).run(id, kind, mode, downloadUrl, title, groupId, playlistAll ? 1 : 0, playlistIndices.join(','), now, now);
   logEvent({
     actor: 'parent', type: 'media.download.start',
     payload: {
-      id, kind, mode, url, downloadUrl, playlistAll,
-      episodeCount: playlistAll ? playlistInfo.count : 1,
+      id, kind, mode, url, downloadUrl, playlistAll, playlistIndices,
+      episodeCount,
     },
   });
   // 绑定任务发起时的数据库连接：下载过程中管理员切换模式也不会写错空间
-  runMediaJob(id, { url: downloadUrl, kind, mode, title, groupId, playlistAll, playlistInfo }, getActiveDb()).catch(() => {});
+  runMediaJob(id, {
+    url: downloadUrl, kind, mode, title, groupId,
+    playlistAll, playlistInfo, playlistIndices,
+  }, getActiveDb()).catch(() => {});
   res.status(201).json(mediaJobView(db.prepare('SELECT * FROM media_jobs WHERE id=?').get(id)));
 });
 

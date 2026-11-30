@@ -179,7 +179,7 @@ input[type="file"].i { padding: 6px 8px; font-size: .78rem; }
 .field-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .field-pair label.f { margin: 0; }
 .form-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
-.modal-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.modal-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
 .confirm-message { margin: 0; color: var(--ink2); font-size: .86rem; line-height: 1.7; }
 .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 
@@ -1927,6 +1927,51 @@ html[data-theme='dark'] .ReactCrop__crop-selection { border-color: var(--pen); }
 .media-card-top .muted { font-size: .66rem; }
 .media-desc { margin: 0; color: var(--ink2); font-size: .72rem; line-height: 1.6; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .media-card-foot { display: flex; gap: 6px; flex-wrap: wrap; margin-top: auto; }
+/* 智能导入：链接检查结果与剧集选择 */
+.import-result {
+  display: flex; align-items: flex-start; gap: 11px; margin: 0 0 12px; padding: 12px 13px;
+  border: 1px solid var(--rule); border-radius: 13px; background: var(--card-2);
+}
+.import-result.playlist {
+  border-color: color-mix(in srgb, var(--pen) 25%, var(--rule));
+  background: color-mix(in srgb, var(--pen-tint) 62%, var(--card));
+}
+.import-result-icon {
+  flex: none; width: 36px; height: 36px; display: grid; place-items: center;
+  border-radius: 11px; color: var(--pen-deep); background: var(--pen-tint);
+}
+.import-result-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.import-result-copy b { font-size: .84rem; line-height: 1.4; }
+.import-result-copy span { color: var(--ink2); font-size: .72rem; line-height: 1.55; }
+.import-result-copy p { margin: 2px 0 0; color: var(--ink3); font-size: .68rem; line-height: 1.55; }
+.import-result > .pill { flex: none; margin-top: 2px; }
+.import-episodes { margin: 0 0 12px; overflow: hidden; border: 1px solid var(--rule); border-radius: 13px; }
+.import-episodes-head {
+  display: flex; align-items: center; gap: 12px; padding: 10px 12px;
+  border-bottom: 1px solid var(--rule); background: var(--card-2);
+}
+.import-episodes-head > div:first-child { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.import-episodes-head b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .82rem; }
+.import-episodes-head span { color: var(--ink3); font-size: .69rem; }
+.import-episodes-actions { display: flex; flex: none; gap: 6px; }
+.import-episode-list { max-height: 310px; overflow-y: auto; overscroll-behavior: contain; }
+.import-episode {
+  display: flex; align-items: center; gap: 10px; padding: 8px 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--rule) 72%, transparent);
+  cursor: pointer; transition: background .12s ease;
+}
+.import-episode:last-child { border-bottom: 0; }
+.import-episode:hover { background: var(--paper-2); }
+.import-episode.on { background: color-mix(in srgb, var(--pen-tint) 55%, transparent); }
+.import-episode input { flex: none; width: 15px; height: 15px; accent-color: var(--pen); }
+.import-episode-no { flex: none; width: 25px; color: var(--ink3); font: .68rem var(--mono); }
+.import-episode-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .78rem; }
+.import-episode-duration { flex: none; color: var(--ink3); font: .66rem var(--mono); }
+@media (max-width: 640px) {
+  .import-result > .pill { display: none; }
+  .import-episode-list { max-height: 260px; }
+}
+
 /* 智能导入进度：悬浮在右下角，不占用文件列表高度 */
 .media-progress {
   position: fixed; right: max(22px, env(safe-area-inset-right)); bottom: max(22px, env(safe-area-inset-bottom));

@@ -617,6 +617,8 @@ CREATE TABLE IF NOT EXISTS media_jobs (
   progress   REAL NOT NULL DEFAULT 0,
   message    TEXT NOT NULL DEFAULT '',
   item_id    TEXT NOT NULL DEFAULT '',
+  playlist_all INTEGER NOT NULL DEFAULT 0,
+  playlist_indices TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
@@ -778,6 +780,7 @@ db.exec(`
 `);
 ensureColumn('media_items', 'cover', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('media_jobs', 'playlist_all', 'INTEGER NOT NULL DEFAULT 0');
+ensureColumn('media_jobs', 'playlist_indices', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('ai_teacher_skills', 'stage', "TEXT NOT NULL DEFAULT 'all'");
 ensureColumn('ai_teacher_skills', 'expertise', "TEXT NOT NULL DEFAULT '{}'");
 db.exec('CREATE INDEX IF NOT EXISTS idx_ai_teacher_stage ON ai_teacher_skills(subject, stage, enabled);');

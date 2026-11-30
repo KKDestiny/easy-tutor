@@ -205,6 +205,7 @@ export const api = {
   patchMediaItem: (id, body) => request(`/media/items/${id}`, { method: 'PATCH', body }),
   deleteMediaItem: (id) => request(`/media/items/${id}`, { method: 'DELETE' }),
   mediaFileUrl: (id) => `/api/media/items/${id}/file?token=${encodeURIComponent(auth.token)}`,
+  inspectMediaDownload: (body) => request('/media/items/inspect', { method: 'POST', body }),
   mediaDownload: (body) => request('/media/items/download', { method: 'POST', body }),
   mediaJob: (id) => request(`/media/jobs/${id}`),
   mediaJobs: () => request('/media/jobs'),

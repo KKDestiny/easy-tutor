@@ -58,9 +58,14 @@ function updateJob(conn, id, patch) {
 
 export function mediaJobView(row) {
   if (!row) return null;
+  const playlistIndices = String(row.playlist_indices || '')
+    .split(',')
+    .map((value) => Number(value))
+    .filter((value) => Number.isInteger(value) && value > 0);
   return {
     id: row.id, kind: row.kind, mode: row.mode, url: row.url, title: row.title,
     groupId: row.group_id, playlistAll: Boolean(row.playlist_all),
+    playlistIndices,
     status: row.status, progress: Number(row.progress) || 0,
     message: row.message, itemId: row.item_id,
     createdAt: row.created_at, updatedAt: row.updated_at,
@@ -208,12 +213,83 @@ function runYtdlpCapture(args, timeoutMs = 60000) {
   });
 }
 
+function bvidFromUrl(value) {
+  try {
+    const u = new URL(String(value || ''));
+    const m = u.pathname.match(/\/video\/(BV[0-9A-Za-z]+)/i);
+    return m ? m[1] : '';
+  } catch {
+    return '';
+  }
+}
+
+/** B 站多 P 视频用官方 view 接口拿完整分 P 名称；yt-dlp 的 flat 目录只有 URL。 */
+async function inspectBilibiliInfo(url) {
+  let target = url;
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    if (host === 'b23.tv' || host.endsWith('.b23.tv')) {
+      const res = await fetch(url, {
+        method: 'HEAD', redirect: 'follow', signal: AbortSignal.timeout(8000),
+        headers: { 'User-Agent': 'Mozilla/5.0' },
+      });
+      target = res.url || target;
+    }
+  } catch { /* 短链解析失败时继续用原地址尝试 */ }
+  const bvid = bvidFromUrl(target);
+  if (!bvid) return null;
+  try {
+    const res = await fetch(`https://api.bilibili.com/x/web-interface/view?bvid=${encodeURIComponent(bvid)}`, {
+      signal: AbortSignal.timeout(15000),
+      headers: { 'User-Agent': 'Mozilla/5.0', Referer: 'https://www.bilibili.com/' },
+    });
+    if (!res.ok) return null;
+    const json = await res.json();
+    const data = json?.code === 0 ? json.data : null;
+    const pages = Array.isArray(data?.pages) ? data.pages : [];
+    if (!pages.length) return null;
+    const title = String(data.title || '').trim();
+    const canonicalBvid = String(data.bvid || bvid);
+    const thumb = String(data.pic || '').trim();
+    const episodes = pages.map((page, idx) => {
+      const no = Number(page.page) || idx + 1;
+      const part = String(page.part || '').trim();
+      const label = part && part !== String(no)
+        ? `P${no} · ${part}`
+        : `第 ${no} 集`;
+      return {
+        index: idx + 1,
+        title: label,
+        url: `https://www.bilibili.com/video/${canonicalBvid}?p=${no}`,
+        duration: Number(page.duration) || 0,
+        thumbnail: thumb,
+      };
+    });
+    if (episodes.length < 2) {
+      return {
+        isPlaylist: false, site: 'bilibili', title,
+        duration: episodes[0]?.duration || 0,
+      };
+    }
+    return {
+      isPlaylist: true, site: 'bilibili', title: title || 'B 站剧集',
+      count: episodes.length, episodes, totalReported: episodes.length,
+    };
+  } catch {
+    return null;
+  }
+}
+
 /**
- * 识别 B 站地址是否是剧集/合集。
- * 用 flat-playlist 只取目录，不下载；单视频返回 null。
+ * 用 flat-playlist 只读目录，不下载。
+ * 多集返回剧集信息；单个视频返回 { isPlaylist:false, title }；无法识别返回 null。
  */
-export async function inspectBilibiliPlaylist(url) {
-  if (!isBilibiliUrl(url) || !ytdlpStatus().available) return null;
+export async function inspectMediaPlaylist(url) {
+  if (isBilibiliUrl(url)) {
+    const bili = await inspectBilibiliInfo(url);
+    if (bili) return bili;
+  }
+  if (!ytdlpStatus().available) return null;
   const args = [
     '--flat-playlist', '--dump-single-json', '--skip-download',
     '--no-warnings', '--yes-playlist',
@@ -229,22 +305,37 @@ export async function inspectBilibiliPlaylist(url) {
   const episodes = rawEntries
     .map((entry, idx) => ({
       index: idx + 1,
-      title: String(entry.title || '').trim(),
+      title: String(entry.title || '').trim() || `第 ${idx + 1} 集`,
       url: String(entry.webpage_url || entry.url || '').trim(),
       duration: Number(entry.duration) || 0,
       thumbnail: String(entry.thumbnail || '').trim(),
     }))
     .filter((entry) => /^https?:\/\//i.test(entry.url))
     .slice(0, 2000);
-  if (episodes.length < 2) return null;
+  const site = String(info?.extractor_key || info?.extractor || '').trim().toLowerCase();
+  if (episodes.length < 2) {
+    return {
+      isPlaylist: false,
+      site,
+      title: String(info?.title || episodes[0]?.title || '').trim(),
+      duration: Number(info?.duration || episodes[0]?.duration) || 0,
+    };
+  }
   return {
     isPlaylist: true,
-    site: 'bilibili',
-    title: String(info.title || '').trim() || 'B 站剧集',
+    site,
+    title: String(info.title || '').trim() || '未命名剧集',
     count: episodes.length,
     episodes,
     totalReported: Number(info.playlist_count) || episodes.length,
   };
+}
+
+/** 兼容旧调用：只把 B 站剧集当作合集。 */
+export async function inspectBilibiliPlaylist(url) {
+  if (!isBilibiliUrl(url)) return null;
+  const info = await inspectMediaPlaylist(url);
+  return info?.isPlaylist ? info : null;
 }
 
 function runYtdlp(args, { conn, jobId, lastPctRef, timeoutMs = 45 * 60 * 1000, progressBase = 0, progressSpan = 100 }) {
@@ -436,7 +527,10 @@ async function downloadPlaylistCollection(job, { kind, mode, groupId, playlist }
 
   for (let i = 0; i < total; i += 1) {
     const episode = episodes[i];
-    const title = episode.title || `${playlist.title} · 第 ${i + 1} 集`;
+    const episodeTitle = episode.title || `第 ${i + 1} 集`;
+    const title = playlist.title && !episodeTitle.includes(playlist.title)
+      ? `${playlist.title} · ${episodeTitle}`
+      : episodeTitle;
     const progressBase = Math.round((i / total) * 95);
     const progressSpan = Math.max(1, Math.floor(95 / total));
     updateJob(conn, job.id, {
@@ -492,7 +586,7 @@ async function downloadPlaylistCollection(job, { kind, mode, groupId, playlist }
  * 任务状态写库，前端轮询；单条落一条 media_items，剧集逐集落多条。
  */
 export async function runMediaJob(jobId, {
-  url, kind, mode, title, groupId, playlistAll = false, playlistInfo = null,
+  url, kind, mode, title, groupId, playlistAll = false, playlistInfo = null, playlistIndices = [],
 }, conn = getActiveDb()) {
   const job = conn.prepare('SELECT * FROM media_jobs WHERE id=?').get(jobId);
   if (!job) return;
@@ -500,20 +594,28 @@ export async function runMediaJob(jobId, {
   updateJob(conn, jobId, { status: 'running', progress: 0, message: '正在解析地址…' });
   const fileBase = `media_${jobId}`;
   try {
-    if (playlistAll) {
-      const playlist = playlistInfo?.isPlaylist ? playlistInfo : await inspectBilibiliPlaylist(url);
-      if (playlist?.isPlaylist) {
-        const result = await downloadPlaylistCollection(job, { kind, mode, groupId, playlist }, conn);
-        const message = result.failures.length
-          ? `已保存 ${result.items.length}/${playlist.count} 集，${result.failures.length} 集失败`
-          : `已保存全部 ${result.items.length} 集`;
-        updateJob(conn, jobId, {
-          status: 'done', progress: 100, message,
-          itemId: result.items[0].id, title: result.title,
-        });
-        return;
+    const selectedIndices = Array.isArray(playlistIndices)
+      ? [...new Set(playlistIndices.map((n) => Number(n)).filter((n) => Number.isInteger(n) && n > 0))]
+      : [];
+    if (playlistAll || selectedIndices.length) {
+      const playlist = playlistInfo?.isPlaylist ? playlistInfo : await inspectMediaPlaylist(url);
+      if (!playlist?.isPlaylist) {
+        throw new Error(selectedIndices.length ? '没有识别到所选的剧集，请重新检查链接' : '没有识别到剧集，请重新检查链接');
       }
-      updateJob(conn, jobId, { message: '没有识别到剧集，改为导入当前视频…' });
+      const episodes = selectedIndices.length
+        ? playlist.episodes.filter((episode) => selectedIndices.includes(episode.index))
+        : playlist.episodes;
+      if (!episodes.length) throw new Error('所选剧集不存在，请重新检查链接');
+      const selectedPlaylist = { ...playlist, episodes, count: episodes.length };
+      const result = await downloadPlaylistCollection(job, { kind, mode, groupId, playlist: selectedPlaylist }, conn);
+      const message = result.failures.length
+        ? `已保存 ${result.items.length}/${episodes.length} 集，${result.failures.length} 集失败`
+        : `已保存${selectedIndices.length ? '所选' : '全部'} ${result.items.length} 集`;
+      updateJob(conn, jobId, {
+        status: 'done', progress: 100, message,
+        itemId: result.items[0].id, title: result.title,
+      });
+      return;
     }
     const probe = await probeDirect(url);
     const wantsAudio = kind === 'music' || mode === 'audio';
