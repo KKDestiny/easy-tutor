@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import './pixel-lamp-bg.css';
 
 /**
  * 登录/配对页的全屏灯场背景。
