@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { api, auth } from '../api.js';
 import { ThemeToggle } from '../components.jsx';
 import { BrandLockup } from '../brand/BrandLogo.jsx';
+import AuthScene from '../components/AuthScene.jsx';
 
 export default function TeacherLogin() {
   const nav = useNavigate();
@@ -27,7 +28,8 @@ export default function TeacherLogin() {
   }
 
   return (
-    <div className="center">
+    <AuthScene>
+      <div className="center">
       <div style={{ position: 'fixed', top: 14, right: 14 }}><ThemeToggle /></div>
       <form className="gatecard" onSubmit={submit}>
         <div className="logo" style={{ justifyContent: 'center' }}><BrandLockup size={34} /></div>
@@ -49,6 +51,7 @@ export default function TeacherLogin() {
           管理员?<a href="/parent/login"> 进入管理后台</a>
         </p>
       </form>
-    </div>
+      </div>
+    </AuthScene>
   );
 }

@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api, auth } from '../api.js';
 import { ThemeToggle } from '../components.jsx';
 import { BrandLockup } from '../brand/BrandLogo.jsx';
+import AuthScene from '../components/AuthScene.jsx';
 
 export default function Pair() {
   const nav = useNavigate();
@@ -40,7 +41,8 @@ export default function Pair() {
   }, [initialCode]);
 
   return (
-    <div className="center">
+    <AuthScene>
+      <div className="center">
       <div style={{ position: 'fixed', top: 14, right: 14 }}><ThemeToggle /></div>
       <form className="gatecard" onSubmit={submit}>
         <div className="logo" style={{ justifyContent: 'center' }}><BrandLockup size={34} /></div>
@@ -68,6 +70,7 @@ export default function Pair() {
           <a href="/parent/login">管理员入口</a>
         </p>
       </form>
-    </div>
+      </div>
+    </AuthScene>
   );
 }

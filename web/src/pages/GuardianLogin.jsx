@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { api, auth } from '../api.js';
 import { ThemeToggle } from '../components.jsx';
 import { BrandLockup } from '../brand/BrandLogo.jsx';
+import AuthScene from '../components/AuthScene.jsx';
 
 export default function GuardianLogin() {
   const nav = useNavigate();
@@ -26,7 +27,8 @@ export default function GuardianLogin() {
   }
 
   return (
-    <div className="center">
+    <AuthScene>
+      <div className="center">
       <div style={{ position: 'fixed', top: 14, right: 14 }}><ThemeToggle /></div>
       <form className="gatecard" onSubmit={submit}>
         <div className="logo" style={{ justifyContent: 'center' }}><BrandLockup size={34} /></div>
@@ -46,6 +48,7 @@ export default function GuardianLogin() {
           教师?<a href="/teacher/login"> 进入教师工作台</a>
         </p>
       </form>
-    </div>
+      </div>
+    </AuthScene>
   );
 }

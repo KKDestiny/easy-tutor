@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { api, auth } from '../api.js';
 import { ThemeToggle } from '../components.jsx';
 import { BrandLockup } from '../brand/BrandLogo.jsx';
+import AuthScene from '../components/AuthScene.jsx';
 
 const LAST_USER_KEY = 'et_admin_user';
 
@@ -29,7 +30,8 @@ export default function ParentLogin() {
   }
 
   return (
-    <div className="center">
+    <AuthScene>
+      <div className="center">
       <div style={{ position: 'fixed', top: 14, right: 14 }}><ThemeToggle /></div>
       <form className="gatecard" onSubmit={submit}>
         <div className="logo" style={{ justifyContent: 'center' }}><BrandLockup size={34} /></div>
@@ -51,6 +53,7 @@ export default function ParentLogin() {
         </button>
         <p style={{ marginTop: 12, fontSize: '.76rem' }}>孩子使用?<a href="/pair"> 用配对码进入学习台</a></p>
       </form>
-    </div>
+      </div>
+    </AuthScene>
   );
 }
