@@ -3,7 +3,7 @@ import {
   Activity, AlertCircle, ArrowRight, ArrowUpRight, Atom, Ban, BarChart3, BookMarked, BookOpen,
   BookText, Bot, Calculator, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight,
   ClipboardCheck, ClipboardList, Clock3, Code2, Copy, Dna, Download, Eye, EyeOff, FileText, FlaskConical, Gauge, Globe2, GraduationCap, GripVertical, Hourglass, RefreshCw, Rocket, Server, ShieldCheck,
-  LayoutGrid, List, Table2,
+  LayoutGrid, List, Table2, Mail,
   House, KeyRound, Lamp, Landmark, Languages, Library, LibraryBig, Link2, ListTree, LogOut, School,
   Medal, MessageCircle, MessagesSquare, Monitor, Moon, Music, NotebookPen, Palette, PencilLine,
   Plus, Scale, ScrollText, Send, Settings2, SlidersHorizontal, Sparkles, Sun, Target, Trash2, Upload,
@@ -50,6 +50,7 @@ export const IconAlert = wrap(AlertCircle);
 export const IconClock = wrap(Clock3);
 export const IconTeacher = wrap(GraduationCap);
 export const IconSend = wrap(Send);
+export const IconMail = wrap(Mail);
 export const IconAsk = wrap(MessageCircle);
 export const IconSparkles = wrap(Sparkles);
 export const IconUpload = wrap(Upload);

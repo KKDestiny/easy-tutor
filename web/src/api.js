@@ -156,6 +156,12 @@ export const api = {
   heartbeat: (id, body = {}) => request(`/learners/${id}/heartbeat`, { method: 'POST', body }),
   learnerUsage: (id) => request(`/learners/${id}/usage`),
   resetLearnerUsage: (id, category = '') => request(`/learners/${id}/usage/reset`, { method: 'POST', body: { category } }),
+  requestMoreTime: (id, category, minutes) => request(`/learners/${id}/usage/request`, {
+    method: 'POST', body: { category, ...(minutes ? { minutes } : {}) },
+  }),
+  mailSettings: () => request('/parent/mail'),
+  saveMailSettings: (body) => request('/parent/mail', { method: 'PUT', body }),
+  testMail: (toEmail = '') => request('/parent/mail/test', { method: 'POST', body: { toEmail } }),
   curriculum: (id) => request(`/learners/${id}/curriculum`),
   library: (edition) => request(`/library?edition=${encodeURIComponent(edition || '人教版')}`),
   textbookDetail: (id) => request(`/textbooks/${id}`),

@@ -38,6 +38,8 @@ export default function BookReaderPage() {
   const [labels, setLabels] = useState(new Map());
   const [chapterIdx, setChapterIdx] = useState(0);
   const [chapter, setChapter] = useState(null);
+  const [requestingMore, setRequestingMore] = useState(false);
+  const [requestMsg, setRequestMsg] = useState('');
 
   const learnerId = auth.role === 'learner' ? auth.learner?.id || '' : '';
   const pageVisible = usePageVisible();
@@ -166,6 +168,20 @@ export default function BookReaderPage() {
       </style></head><body>${chapter.html || ''}</body></html>`;
   }, [chapter]);
 
+  async function requestReadingMore() {
+    if (!learnerId || requestingMore) return;
+    setRequestingMore(true);
+    setRequestMsg('');
+    try {
+      const out = await api.requestMoreTime(learnerId, 'reading');
+      setRequestMsg(`已发送：本次 ${out.requestedMinutes} 分钟，今天累计申请 ${out.cumulativeRequestedMinutes} 分钟`);
+    } catch (e) {
+      setRequestMsg(e.message);
+    } finally {
+      setRequestingMore(false);
+    }
+  }
+
   if (!authed) return <Navigate to="/parent/login" replace />;
 
   return (
@@ -173,8 +189,14 @@ export default function BookReaderPage() {
       {readingBlocked ? (
         <div className="br-limit-overlay">
           <b>今天的课外阅读时间已经用完</b>
-          <p>请让家长在后台重置阅读时长，或明天再继续。</p>
-          <button type="button" className="btn pri" onClick={closeTab}>关闭阅读</button>
+          <p>可以向家长申请更多时间，或明天再继续。</p>
+          <div className="modal-actions" style={{ justifyContent: 'center' }}>
+            <button type="button" className="btn ghost" onClick={closeTab}>关闭阅读</button>
+            <button type="button" className="btn pri" disabled={requestingMore} onClick={requestReadingMore}>
+              {requestingMore ? '发送中…' : '申请更多时间'}
+            </button>
+          </div>
+          {requestMsg ? <p className="muted">{requestMsg}</p> : null}
         </div>
       ) : null}
       <header className="br-head">

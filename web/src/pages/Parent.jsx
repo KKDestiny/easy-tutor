@@ -8,7 +8,7 @@ import ProviderLogo from '../ProviderLogo.jsx';
 import { fmtInt, shortTokens } from '../usageFormat.js';
 import {
   IconArrowRight, IconArrowUpRight, IconAudit, IconBookMarked, IconCalendar, IconCheck, IconCheckCircle, IconChevronDown,
-  IconChevronRight, IconDashboard, IconEye, IconEyeOff, IconHome, IconKey, IconLibrary, IconLogout, IconMessages, IconModel, IconServer, IconShield,
+  IconChevronRight, IconDashboard, IconEye, IconEyeOff, IconHome, IconKey, IconLibrary, IconLogout, IconMail, IconMessages, IconModel, IconServer, IconShield,
   IconCopy, IconDownload, IconHomework, IconMonitor, IconMusic, IconNotebook, IconPlus, IconRefresh, IconReport, IconSchool, IconSettings, IconSparkles, IconTarget, IconTeacher, IconTrash, IconUpload, IconUsage, IconUsers, IconVideo, SubjectIcon,
 } from '../icons.jsx';
 import ModelSettings from './ModelSettings.jsx';
@@ -24,6 +24,7 @@ import McpSettings from './McpSettings.jsx';
 import McpSummaryCard from './McpSummaryCard.jsx';
 import Homework from './Homework.jsx';
 import AiTeachers from './AiTeachers.jsx';
+import MailSettings from './MailSettings.jsx';
 import AppCredentialSummaryCard from './AppCredentialSummaryCard.jsx';
 import { BrandLockup } from '../brand/BrandLogo.jsx';
 import AppCredentialSettings from './AppCredentialSettings.jsx';
@@ -136,7 +137,7 @@ export default function Parent() {
   const [navRestored, setNavRestored] = useState(false);
   const [section, setSection] = useState('dash');
   const [settingsSection, setSettingsSection] = useUiState('parent:settings', 'model', {
-    validate: (value) => ['model', 'mcp', 'app', 'password', 'mode'].includes(value),
+    validate: (value) => ['model', 'mcp', 'app', 'mail', 'password', 'mode'].includes(value),
   });
   const [adminProfile, setAdminProfile] = useState({ username: 'admin', nickname: '管理员' });
   const [learners, setLearners] = useState([]);
@@ -2430,7 +2431,7 @@ function Audit() {
 function SystemSettings({ mode = 'family', onSwitchMode, otherLabel = '', initialSection = 'model', onSectionChange, adminProfile, onNicknameChanged }) {
   const toast = useToast();
   const [section, setSection] = useUiState('parent:settings', initialSection, {
-    validate: (value) => ['model', 'mcp', 'app', 'password', 'mode'].includes(value),
+    validate: (value) => ['model', 'mcp', 'app', 'mail', 'password', 'mode'].includes(value),
   });
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
@@ -2446,6 +2447,9 @@ function SystemSettings({ mode = 'family', onSwitchMode, otherLabel = '', initia
   const modeName = isFamily ? '家庭模式' : '学校模式';
 
   useEffect(() => { setSection(initialSection); }, [initialSection]);
+  useEffect(() => {
+    if (!isFamily && section === 'mail') setSection('model');
+  }, [isFamily, section]);
   useEffect(() => { onSectionChange?.(section); }, [section, onSectionChange]);
   useEffect(() => { setNicknameDraft(adminProfile?.nickname || '管理员'); }, [adminProfile?.nickname]);
 
@@ -2493,6 +2497,7 @@ function SystemSettings({ mode = 'family', onSwitchMode, otherLabel = '', initia
     { key: 'model', label: '大模型设置', desc: '供应商与模型', icon: IconModel },
     { key: 'mcp', label: 'MCP Server', desc: 'Agent Token 管理', icon: IconServer },
     { key: 'app', label: 'AppId / AppKey', desc: '接口凭证与授权', icon: IconShield },
+    ...(isFamily ? [{ key: 'mail', label: '邮件通知', desc: '超时提醒与加时申请', icon: IconMail }] : []),
     { key: 'password', label: '管理员', desc: '昵称与登录密码', icon: IconKey },
     { key: 'mode', label: '运行模式', desc: '家庭 / 学校空间', icon: IconHome },
   ];
@@ -2502,7 +2507,9 @@ function SystemSettings({ mode = 'family', onSwitchMode, otherLabel = '', initia
       <PageHead
         icon={IconSettings}
         title="系统设置"
-        desc="管理大模型、MCP Server、AppId / AppKey、管理员信息与运行模式。"
+        desc={isFamily
+          ? '管理大模型、MCP Server、AppId / AppKey、邮件通知、管理员信息与运行模式。'
+          : '管理大模型、MCP Server、AppId / AppKey、管理员信息与运行模式。'}
       />
 
       <div className="settings-workspace">
@@ -2608,6 +2615,8 @@ function SystemSettings({ mode = 'family', onSwitchMode, otherLabel = '', initia
           {section === 'mcp' ? <McpSettings /> : null}
 
           {section === 'app' ? <AppCredentialSettings /> : null}
+
+          {isFamily && section === 'mail' ? <MailSettings /> : null}
 
           {section === 'password' ? (
             <>

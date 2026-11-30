@@ -48,6 +48,7 @@ export default function Kid() {
   const [learner, setLearner] = useState(() => auth.learner);
   const pageVisible = usePageVisible();
   const { usage, refresh: refreshUsage, report: reportUsage } = useLearnerUsage(learner?.id);
+  const [requestingUsage, setRequestingUsage] = useState('');
   const [homeworkTutorActive, setHomeworkTutorActive] = useState(false);
   const [mediaPlaying, setMediaPlaying] = useState(false);
   const mediaElRef = useRef(null);
@@ -286,6 +287,20 @@ export default function Kid() {
   useActiveUsage({ learnerId: learner?.id, category: 'ai', active: aiActive, report: reportUsage });
   useActiveUsage({ learnerId: learner?.id, category: mediaCategory, active: mediaActive, report: reportUsage });
   useActiveUsage({ learnerId: learner?.id, category: 'reading', active: readingActive, report: reportUsage });
+
+  async function requestMoreTime(category) {
+    if (!learner?.id || requestingUsage) return;
+    setRequestingUsage(category);
+    try {
+      const out = await api.requestMoreTime(learner.id, category);
+      toast(`已发送申请：本次 ${out.requestedMinutes} 分钟，今天累计申请 ${out.cumulativeRequestedMinutes} 分钟`);
+      await refreshUsage();
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      setRequestingUsage('');
+    }
+  }
 
   useEffect(() => {
     if (!aiBlocked) return;
@@ -658,7 +673,11 @@ export default function Kid() {
                 <div className="usage-limit-overlay">
                   <IconClock size={22} />
                   <b>今天的课外阅读时间已经用完</b>
-                  <span>请让家长重置阅读时长，或明天再继续。</span>
+                  <span>可以请家长重置阅读时长，或发送一次加时申请。</span>
+                  <button type="button" className="btn ghost mini" disabled={Boolean(requestingUsage)}
+                    onClick={() => requestMoreTime('reading')}>
+                    {requestingUsage === 'reading' ? '发送中…' : '申请更多时间'}
+                  </button>
                 </div>
               ) : null}
               <div className="card-head">
@@ -810,6 +829,16 @@ export default function Kid() {
               <button className={mediaKind === 'music' ? 'on' : ''} onClick={() => setMediaKind('music')}><IconMusic size={14} />音乐</button>
               <button className={mediaKind === 'video' ? 'on' : ''} onClick={() => setMediaKind('video')}><IconVideo size={14} />视频</button>
             </div>
+            {(mediaKind === 'video' && videoBlocked) || (mediaKind === 'music' && audioBlocked) ? (
+              <div className="usage-request-banner">
+                <span><IconClock size={16} />今天的{mediaKind === 'video' ? '看视频' : '听音频'}时间已经用完</span>
+                <button type="button" className="btn ghost mini"
+                  disabled={Boolean(requestingUsage)}
+                  onClick={() => requestMoreTime(mediaKind === 'video' ? 'video' : 'audio')}>
+                  {requestingUsage === (mediaKind === 'video' ? 'video' : 'audio') ? '发送中…' : '申请更多时间'}
+                </button>
+              </div>
+            ) : null}
             {items.length ? (
               <div className="kid-media-grid">
                 {items.map((item) => (
@@ -893,6 +922,14 @@ export default function Kid() {
                         : (info.limitMinutes == null
                           ? <span className="pill ok">不限</span>
                           : <Meter value={info.limitSeconds ? pct : 100} tone={info.blocked ? 'warn' : 'ok'} />)}
+                      {info?.blocked ? (
+                        <button type="button" className="kid-usage-request"
+                          disabled={Boolean(requestingUsage)}
+                          onClick={() => requestMoreTime(cat.key)}>
+                          <IconSend size={13} />
+                          {requestingUsage === cat.key ? '发送中…' : `申请更多 ${cat.short} 时间`}
+                        </button>
+                      ) : null}
                     </div>
                   );
                 })}

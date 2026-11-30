@@ -12,6 +12,9 @@ import { aiAppsForLearner } from '../aiApps.js';
 import {
   addUsage, normalizeUsageCategory, normalizeUsageLimits, resetUsage, usageSummary,
 } from '../screenTime.js';
+import {
+  clearUsageMailNotices, notifyUsageExhausted, notifyUsageRequest,
+} from '../mail.js';
 
 const r = Router();
 r.use(auth);
@@ -102,11 +105,19 @@ r.post('/:id/heartbeat', (req, res) => {
   if (!learner) return res.status(404).json({ error: 'not_found' });
   const category = normalizeUsageCategory(req.body?.category);
   const seconds = Number(req.body?.seconds) || 0;
+  const learnerReport = category && seconds > 0
+    && req.session.role === 'learner' && req.session.learner_id === learner.id;
   let summary;
-  if (category && seconds > 0 && req.session.role === 'learner' && req.session.learner_id === learner.id) {
+  if (learnerReport) {
     summary = addUsage(db, learner.id, category, seconds);
   } else {
     summary = usageSummary(db, learner.id);
+  }
+  const categoryInfo = summary?.categories?.find((item) => item.key === category);
+  if (learnerReport && categoryInfo?.blocked) {
+    notifyUsageExhausted({
+      learner, category, categoryInfo, date: summary.date,
+    }).catch((e) => console.warn(`[mail] 用量耗尽通知发送失败: ${e.message}`));
   }
   const usedMinutes = Math.floor((summary?.totalUsedSeconds || 0) / 60);
   res.json({
@@ -128,12 +139,44 @@ r.get('/:id/usage', (req, res) => {
 r.post('/:id/usage/reset', requireParent, (req, res) => {
   const learner = db.prepare('SELECT id FROM learners WHERE id = ?').get(req.params.id);
   if (!visibleToAdmin(learner)) return res.status(404).json({ error: 'not_found' });
-  const summary = resetUsage(db, learner.id, String(req.body?.category || ''));
+  const category = normalizeUsageCategory(req.body?.category);
+  const summary = resetUsage(db, learner.id, category);
+  clearUsageMailNotices(learner.id, category);
   logEvent({
     learnerId: learner.id, actor: 'parent', type: 'learner.usage.reset',
-    payload: { category: normalizeUsageCategory(req.body?.category) || 'all' },
+    payload: { category: category || 'all' },
   });
   res.json(summary);
+});
+
+/** 孩子申请更多时间：只允许孩子本人、且该模块确实已耗尽。 */
+r.post('/:id/usage/request', async (req, res) => {
+  if (req.session.role !== 'learner' || req.session.learner_id !== req.params.id) {
+    return res.status(403).json({ error: 'forbidden', message: '只有孩子本人可以申请加时' });
+  }
+  const learner = db.prepare('SELECT * FROM learners WHERE id=?').get(req.params.id);
+  if (!learner) return res.status(404).json({ error: 'not_found' });
+  const category = normalizeUsageCategory(req.body?.category);
+  if (!category) return res.status(400).json({ error: 'bad_category', message: '使用模块不正确' });
+  const summary = usageSummary(db, learner.id);
+  const categoryInfo = summary?.categories?.find((item) => item.key === category);
+  if (!categoryInfo?.blocked) {
+    return res.status(400).json({ error: 'not_blocked', message: '这个模块今天还没有用完' });
+  }
+  try {
+    const out = await notifyUsageRequest({
+      learner, category, categoryInfo, minutes: req.body?.minutes,
+    });
+    res.json({ ok: true, ...out });
+  } catch (e) {
+    const notConfigured = e.status === 400;
+    res.status(e.status || 502).json({
+      error: notConfigured ? 'mail_not_configured' : 'mail_failed',
+      message: notConfigured
+        ? '家长还没有配置邮件通知，暂时无法发送申请'
+        : '加时申请邮件发送失败，请稍后再试',
+    });
+  }
 });
 
 r.patch('/:id', requireParent, (req, res) => {

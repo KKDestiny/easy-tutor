@@ -381,6 +381,30 @@ CREATE TABLE IF NOT EXISTS learner_usage_daily (
 );
 CREATE INDEX IF NOT EXISTS idx_learner_usage_date ON learner_usage_daily(date, category);
 
+-- 用量耗尽邮件：同一孩子、同一天、同一模块、同一限额只发一次；家长重置用量时清除
+CREATE TABLE IF NOT EXISTS usage_mail_notices (
+  learner_id    TEXT NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+  date          TEXT NOT NULL,
+  category      TEXT NOT NULL,
+  limit_seconds INTEGER NOT NULL DEFAULT 0,
+  created_at    TEXT NOT NULL,
+  PRIMARY KEY (learner_id, date, category, limit_seconds)
+);
+CREATE INDEX IF NOT EXISTS idx_usage_mail_notice_date ON usage_mail_notices(date, category);
+
+-- 孩子申请加时：每次申请都留一条，用于累计申请时长和次数
+CREATE TABLE IF NOT EXISTS usage_time_requests (
+  id                TEXT PRIMARY KEY,
+  learner_id        TEXT NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+  date              TEXT NOT NULL,
+  category          TEXT NOT NULL,
+  requested_minutes INTEGER NOT NULL DEFAULT 0,
+  used_seconds      INTEGER NOT NULL DEFAULT 0,
+  limit_seconds     INTEGER NOT NULL DEFAULT 0,
+  created_at        TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_usage_time_request_day ON usage_time_requests(learner_id, date, category);
+
 CREATE TABLE IF NOT EXISTS pair_codes (
   code       TEXT PRIMARY KEY,
   learner_id TEXT NOT NULL REFERENCES learners(id) ON DELETE CASCADE,

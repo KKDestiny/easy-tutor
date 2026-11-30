@@ -1,8 +1,11 @@
 import { Router } from 'express';
 import { db, getSchoolDb, getSystemDb, logEvent, logSystemEvent, setSystemSetting } from '../db.js';
-import { adminNickname, adminUsername, auth, checkParentPassword, requireParent } from '../auth.js';
+import {
+  adminNickname, adminUsername, auth, checkParentPassword, requireMode, requireParent,
+} from '../auth.js';
 import { hashPassword } from '../passwords.js';
 import { getLlmSettings, saveLlmSettings, testLlmProvider } from '../llm.js';
+import { getMailSettings, saveMailSettings, sendTestMail } from '../mail.js';
 import { AUDIT_CATEGORIES, categoryOfEvent } from '../audit.js';
 import { networkAddresses } from '../network.js';
 
@@ -24,6 +27,33 @@ r.post('/models/test', async (req, res) => {
     res.json(await testLlmProvider(req.body));
   } catch (e) {
     res.status(e.status || 400).json({ error: 'test_failed', message: e.message });
+  }
+});
+
+/* 邮件通知：家庭模式专用；SMTP 密码只保存在本机数据库，不向前端回显。 */
+const familyOnly = requireMode('family');
+
+r.get('/mail', familyOnly, (req, res) => {
+  res.json(getMailSettings());
+});
+
+r.put('/mail', familyOnly, (req, res) => {
+  try {
+    res.json(saveMailSettings(req.body));
+  } catch (e) {
+    res.status(e.status || 400).json({ error: 'bad_mail_settings', message: e.message });
+  }
+});
+
+r.post('/mail/test', familyOnly, async (req, res) => {
+  try {
+    const out = await sendTestMail(String(req.body?.toEmail || '').trim());
+    res.json({ ok: true, ...out });
+  } catch (e) {
+    res.status(e.status || 502).json({
+      error: e.status === 400 ? 'mail_not_configured' : 'mail_failed',
+      message: e.message,
+    });
   }
 });
 
