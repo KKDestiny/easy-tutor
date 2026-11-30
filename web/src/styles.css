@@ -3904,3 +3904,18 @@ html[data-theme='dark'] .kid-wrap[data-stage='senior'] {
 }
 
 .quick-actions button:disabled { opacity: .45; cursor: not-allowed; transform: none; filter: grayscale(.25); }
+
+/* 后台侧栏首页入口 */
+.side-brand { min-width: 0; }
+.side-home {
+  flex: none; display: inline-flex; align-items: center; gap: 4px;
+  margin-left: auto; min-height: 28px; padding: 0 8px;
+  border: 1px solid var(--rule); border-radius: 999px;
+  background: var(--card); color: var(--ink2);
+  font-size: .68rem; font-weight: 600; text-decoration: none; white-space: nowrap;
+  transition: color .15s ease, border-color .15s ease, background .15s ease;
+}
+.side-home:hover { color: var(--pen-deep); border-color: var(--pen); background: var(--pen-tint); }
+@media (max-width: 900px) {
+  .side-brand .side-home { margin-left: auto; }
+}

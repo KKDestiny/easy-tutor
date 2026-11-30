@@ -324,6 +324,10 @@ export default function Parent() {
       <aside className="pside">
         <div className="side-brand">
           <BrandLockup size={34} sub={currentMode.brandSub} />
+          <a className="side-home" href="/" title="返回易启学首页" aria-label="返回首页">
+            <IconHome size={15} />
+            <span>首页</span>
+          </a>
         </div>
 
         <nav className="side-nav" aria-label={`${currentMode.modeLabel}导航`}>
