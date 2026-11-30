@@ -97,7 +97,7 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
   const [error, setError] = useState('');
   const [downloadsAvailable, setDownloadsAvailable] = useState(false);
 
-  const [contextMenu, setContextMenu] = useState(null); // { x, y, folderId }
+  const [contextMenu, setContextMenu] = useState(null); // { x, y, kind, folderId, folder, item }
   const [addTarget, setAddTarget] = useState('');
   const [groupModal, setGroupModal] = useState(null); // { mode:'create'|'edit', id?, name, parentId }
   const [deleteGroup, setDeleteGroup] = useState(null);
@@ -384,13 +384,21 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
     setContextMenu(null);
   }
 
-  function openContextMenu(e) {
+  function openContextMenu(e, target = null) {
     e.preventDefault();
-    const folderId = viewMode === 'folders' ? selectedGroup : '';
+    e.stopPropagation();
+    const kind = target?.kind === 'folder' ? 'folder' : (target?.kind === 'item' ? 'item' : 'blank');
+    const menuHeight = kind === 'folder' ? 360 : (kind === 'item' ? 220 : 230);
+    const folderId = kind === 'folder'
+      ? target.folder.id
+      : (viewMode === 'folders' ? selectedGroup : '');
     setContextMenu({
       x: Math.max(8, Math.min(e.clientX, window.innerWidth - 232)),
-      y: Math.max(8, Math.min(e.clientY, window.innerHeight - 214)),
+      y: Math.max(8, Math.min(e.clientY, window.innerHeight - menuHeight)),
+      kind,
       folderId,
+      folder: kind === 'folder' ? target.folder : null,
+      item: kind === 'item' ? target.item : null,
     });
   }
 
@@ -419,9 +427,13 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
 
   const dragging = Boolean(dragGroupId || dragItemId);
   const hasContent = childGroups.length > 0 || items.length > 0;
-  const contextFolderName = contextMenu?.folderId
-    ? (groupMap.get(contextMenu.folderId)?.name || '当前文件夹')
-    : `全部${meta.label}`;
+  const contextFolderName = contextMenu?.kind === 'folder'
+    ? contextMenu.folder?.name || '文件夹'
+    : contextMenu?.kind === 'item'
+      ? contextMenu.item?.title || '文件'
+      : (contextMenu?.folderId
+        ? (groupMap.get(contextMenu.folderId)?.name || '当前文件夹')
+        : `全部${meta.label}`);
 
   const folderTile = (g) => (
     <div key={g.id}
@@ -436,6 +448,7 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
       onDragOver={(e) => onDragOverTarget(e, g.id)}
       onDragLeave={() => setDropTarget((cur) => (cur === g.id ? '' : cur))}
       onDrop={(e) => onDropTo(e, g.id)}
+      onContextMenu={(e) => openContextMenu(e, { kind: 'folder', folder: g })}
       onClick={() => openFolder(g.id)}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openFolder(g.id); } }}>
       <span className="media-tile-thumb folder"><IconFolderTree size={40} /></span>
@@ -468,6 +481,7 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
         e.dataTransfer.effectAllowed = 'move';
       }}
       onDragEnd={() => { setDragItemId(''); setDropTarget(''); }}
+      onContextMenu={(e) => openContextMenu(e, { kind: 'item', item })}
       onClick={() => openItem(item)}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openItem(item); } }}>
       <span className={`media-tile-thumb ${item.kind}`}>
@@ -635,6 +649,7 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
                 onDragOver={(e) => onDragOverTarget(e, g.id)}
                 onDragLeave={() => setDropTarget((cur) => (cur === g.id ? '' : cur))}
                 onDrop={(e) => onDropTo(e, g.id)}
+                onContextMenu={(e) => openContextMenu(e, { kind: 'folder', folder: g })}
                 onClick={() => openFolder(g.id)}
                 onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openFolder(g.id); } }}>
                 <span className="finder-folder-icon"><IconFolderTree size={21} /></span>
@@ -671,6 +686,7 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
                   e.dataTransfer.effectAllowed = 'move';
                 }}
                 onDragEnd={() => { setDragItemId(''); setDropTarget(''); }}
+                onContextMenu={(e) => openContextMenu(e, { kind: 'item', item })}
                 onClick={() => openItem(item)}
                 onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openItem(item); } }}>
                 <span className={`media-cover finder-cover ${item.kind}`}>
@@ -746,30 +762,92 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
       </div>
 
       {contextMenu ? (
-        <div className="media-context-menu" role="menu" aria-label="当前文件夹操作"
+        <div className="media-context-menu" role="menu"
+          aria-label={contextMenu.kind === 'folder' ? '文件夹操作' : (contextMenu.kind === 'item' ? '文件操作' : '当前文件夹操作')}
           style={{ left: contextMenu.x, top: contextMenu.y }}
           onMouseDown={(e) => e.stopPropagation()}
-          onContextMenu={(e) => e.preventDefault()}>
+          onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); }}>
           <div className="media-context-head">
-            <IconFolderTree size={13} />
+            {contextMenu.kind === 'folder'
+              ? <IconFolderTree size={13} />
+              : contextMenu.kind === 'item'
+                ? (contextMenu.item?.source === 'link' ? <IconExternal size={13} /> : <IconPlay size={13} />)
+                : <IconFolderTree size={13} />}
             <span title={contextFolderName}>{contextFolderName}</span>
           </div>
-          <button type="button" role="menuitem"
-            onClick={() => {
-              setGroupModal({ mode: 'create', name: '', parentId: contextMenu.folderId });
-              setContextMenu(null);
-            }}>
-            <IconFolderPlus size={15} />新建文件夹
-          </button>
-          <button type="button" role="menuitem" onClick={() => openAddModal('upload', contextMenu.folderId)}>
-            <IconUpload size={15} />上传文件
-          </button>
-          <button type="button" role="menuitem" onClick={() => openAddModal('link', contextMenu.folderId)}>
-            <IconLink size={15} />添加链接
-          </button>
-          <button type="button" role="menuitem" onClick={() => openAddModal('download', contextMenu.folderId)}>
-            <IconCloudDownload size={15} />智能导入
-          </button>
+
+          {contextMenu.kind === 'folder' ? (
+            <>
+              <button type="button" role="menuitem" onClick={() => { const id = contextMenu.folder.id; setContextMenu(null); openFolder(id); }}>
+                <IconFolderTree size={15} />打开文件夹
+              </button>
+              <button type="button" role="menuitem"
+                onClick={() => { const id = contextMenu.folder.id; setGroupModal({ mode: 'create', name: '', parentId: id }); setContextMenu(null); }}>
+                <IconFolderPlus size={15} />新建子文件夹
+              </button>
+              <button type="button" role="menuitem" onClick={() => openAddModal('upload', contextMenu.folder.id)}>
+                <IconUpload size={15} />上传到此文件夹
+              </button>
+              <button type="button" role="menuitem" onClick={() => openAddModal('link', contextMenu.folder.id)}>
+                <IconLink size={15} />添加链接到此文件夹
+              </button>
+              {downloadsAvailable ? (
+                <button type="button" role="menuitem" onClick={() => openAddModal('download', contextMenu.folder.id)}>
+                  <IconCloudDownload size={15} />智能导入到此文件夹
+                </button>
+              ) : null}
+              <button type="button" role="menuitem"
+                onClick={() => { setGrantSource({ type: 'group', id: contextMenu.folder.id, name: contextMenu.folder.name }); setContextMenu(null); }}>
+                <IconKey size={15} />授权给孩子/班级
+              </button>
+              <button type="button" role="menuitem"
+                onClick={() => { setGroupModal({ mode: 'edit', id: contextMenu.folder.id, name: contextMenu.folder.name, parentId: contextMenu.folder.parentId }); setContextMenu(null); }}>
+                <IconPencil size={15} />重命名文件夹
+              </button>
+              <button type="button" role="menuitem" className="danger"
+                onClick={() => { setDeleteGroup({ ...contextMenu.folder, count: folderCounts.get(contextMenu.folder.id) || 0 }); setContextMenu(null); }}>
+                <IconTrash size={15} />删除文件夹
+              </button>
+            </>
+          ) : contextMenu.kind === 'item' ? (
+            <>
+              <button type="button" role="menuitem"
+                onClick={() => { const item = contextMenu.item; setContextMenu(null); openItem(item); }}>
+                {contextMenu.item.source === 'link' ? <IconExternal size={15} /> : <IconPlay size={15} />}
+                {contextMenu.item.source === 'link' ? '打开链接' : '播放文件'}
+              </button>
+              <button type="button" role="menuitem"
+                onClick={() => { setGrantSource({ type: 'item', id: contextMenu.item.id, name: contextMenu.item.title }); setContextMenu(null); }}>
+                <IconKey size={15} />授权给孩子/班级
+              </button>
+              <button type="button" role="menuitem"
+                onClick={() => { setEditItem(contextMenu.item); setContextMenu(null); }}>
+                <IconPencil size={15} />编辑信息
+              </button>
+              <button type="button" role="menuitem" className="danger"
+                onClick={() => { setDeleteItem(contextMenu.item); setContextMenu(null); }}>
+                <IconTrash size={15} />删除文件
+              </button>
+            </>
+          ) : (
+            <>
+              <button type="button" role="menuitem"
+                onClick={() => { setGroupModal({ mode: 'create', name: '', parentId: contextMenu.folderId }); setContextMenu(null); }}>
+                <IconFolderPlus size={15} />新建文件夹
+              </button>
+              <button type="button" role="menuitem" onClick={() => openAddModal('upload', contextMenu.folderId)}>
+                <IconUpload size={15} />上传文件
+              </button>
+              <button type="button" role="menuitem" onClick={() => openAddModal('link', contextMenu.folderId)}>
+                <IconLink size={15} />添加链接
+              </button>
+              {downloadsAvailable ? (
+                <button type="button" role="menuitem" onClick={() => openAddModal('download', contextMenu.folderId)}>
+                  <IconCloudDownload size={15} />智能导入
+                </button>
+              ) : null}
+            </>
+          )}
         </div>
       ) : null}
 

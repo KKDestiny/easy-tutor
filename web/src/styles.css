@@ -3488,3 +3488,7 @@ html[data-theme='dark'] .home-hero h1 em::after { background: color-mix(in srgb,
 @media (max-width: 620px) {
   .expertise-groups { grid-template-columns: 1fr; }
 }
+
+.media-context-menu > button.danger { color: var(--mark); }
+.media-context-menu > button.danger:hover { background: var(--mark-tint); color: var(--mark); }
+.media-context-menu > button.danger svg { color: var(--mark); }
