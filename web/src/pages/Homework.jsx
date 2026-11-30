@@ -902,7 +902,6 @@ function HomeworkAiEvaluateModal({ assignment, learner, onClose }) {
           )}
         </article>
       ))}
-      ))}
     </Modal>
   );
 }
