@@ -307,6 +307,7 @@ export default function Home({ mode }) {
   const current = MODE_META[currentMode];
   const view = MODE_META[viewMode];
   const session = currentSession(currentMode);
+  const year = new Date().getFullYear();
 
   return (
     <div className="home">
@@ -444,17 +445,8 @@ export default function Home({ mode }) {
       <footer className="home-foot">
         <div className="home-inner home-foot-inner">
           <span className="home-foot-brand"><BrandMark /><b>易启学</b><small>EasyTutor</small></span>
-          <span className="home-foot-motto home-foot-note">
-            <span className="home-foot-heart" aria-hidden="true">♥</span>用心做好产品
-          </span>
-          <a
-            className="home-foot-copy home-foot-domain"
-            href="https://linxiaozhou.com"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            linxiaozhou.com
-          </a>
+          <span className="home-foot-copy home-foot-note">课本学习 · 作业辅导 · 家校协同 · 数据私有</span>
+          <span className="home-foot-copy">© {year}</span>
         </div>
       </footer>
     </div>
