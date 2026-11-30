@@ -125,7 +125,7 @@ export default function Parent() {
   const [mode, setMode] = useState('family');
   const [modeLoaded, setModeLoaded] = useState(false);
   const [section, setSection] = useState('dash');
-  const [settingsSection, setSettingsSection] = useState('mode');
+  const [settingsSection, setSettingsSection] = useState('model');
   const [adminProfile, setAdminProfile] = useState({ username: 'admin', nickname: '管理员' });
   const [learners, setLearners] = useState([]);
   const [groups, setGroups] = useState([]);
@@ -2284,7 +2284,7 @@ function Audit() {
 }
 
 /* ---------------- 系统设置 ---------------- */
-function SystemSettings({ mode = 'family', onSwitchMode, otherLabel = '', initialSection = 'mode', adminProfile, onNicknameChanged }) {
+function SystemSettings({ mode = 'family', onSwitchMode, otherLabel = '', initialSection = 'model', adminProfile, onNicknameChanged }) {
   const toast = useToast();
   const [section, setSection] = useState(initialSection);
   const [current, setCurrent] = useState('');
@@ -2344,11 +2344,11 @@ function SystemSettings({ mode = 'family', onSwitchMode, otherLabel = '', initia
   }
 
   const navItems = [
-    { key: 'mode', label: '运行模式', desc: '家庭 / 学校空间', icon: IconHome },
     { key: 'model', label: '大模型设置', desc: '供应商与模型', icon: IconModel },
     { key: 'mcp', label: 'MCP Server', desc: 'Agent Token 管理', icon: IconServer },
     { key: 'app', label: 'AppId / AppKey', desc: '接口凭证与授权', icon: IconShield },
     { key: 'password', label: '管理员', desc: '昵称与登录密码', icon: IconKey },
+    { key: 'mode', label: '运行模式', desc: '家庭 / 学校空间', icon: IconHome },
   ];
 
   return (
@@ -2356,7 +2356,7 @@ function SystemSettings({ mode = 'family', onSwitchMode, otherLabel = '', initia
       <PageHead
         icon={IconSettings}
         title="系统设置"
-        desc="管理运行模式、大模型、MCP Server、AppId / AppKey 与管理员信息。"
+        desc="管理大模型、MCP Server、AppId / AppKey、管理员信息与运行模式。"
       />
 
       <div className="settings-workspace">
