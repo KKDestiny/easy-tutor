@@ -1,50 +1,22 @@
-import { AsyncLocalStorage } from 'node:async_hooks';
 import { db, getSetting, setSetting } from './db.js';
-
-const CURRENT_SCHOOL_KEY = 'current_school_id';
-
-/** 请求级学校上下文：家庭模式用它固定绑定家庭空间，不影响其他请求。 */
-const schoolScope = new AsyncLocalStorage();
-
-export function runWithSchoolScope(schoolId, fn) {
-  return schoolScope.run(String(schoolId || ''), fn);
-}
-
-export function schoolScopeId() {
-  return schoolScope.getStore() || '';
-}
 
 export function schoolById(id) {
   return db.prepare('SELECT * FROM schools WHERE id=?').get(String(id || '')) || null;
 }
 
 /**
- * 管理员当前正在维护的学校。教师、学生、家长查看不走这个设置：
+ * 未显式指定学校时的兜底学校：家庭空间即内置家庭学校，
+ * 学校空间取最早创建的学校。教师、学生、家长查看不走这里，
  * 他们始终从自己的 staff_users.school_id / learners.school_id 取学校。
  */
 export function currentSchool() {
-  const scoped = schoolById(schoolScopeId());
-  if (scoped) return scoped;
-  const saved = schoolById(getSetting(CURRENT_SCHOOL_KEY, ''));
-  if (saved) return saved;
   return db.prepare('SELECT * FROM schools ORDER BY created_at LIMIT 1').get()
     || { id: 'school_default', name: '本校', code: '' };
 }
 
-/**
- * 管理端学校上下文：家庭部署由请求头固定绑定家庭学校；
- * 学校部署为空，管理员全局管理所有学校，数据行各自带 school_id。
- */
-export function adminSchoolScope() {
-  return schoolScopeId();
-}
-
-/** 管理端数据可见性守卫：带上下文时只允许该学校；全局管理员允许所有学校。 */
+/** 管理端数据可见性守卫：管理员全局管理，行存在即可见。 */
 export function visibleToAdmin(row) {
-  if (!row) return false;
-  const scope = schoolScopeId();
-  if (!scope) return true;
-  return String(row.school_id || 'school_default') === scope;
+  return Boolean(row);
 }
 
 /** 学校规模计数：学生 / 在职教师 / 班级。学校卡片、区域视图与总览共用同一口径。 */
@@ -57,7 +29,7 @@ export function schoolCounts(schoolId) {
   };
 }
 
-/** 每个学校有自己的当前学期，避免切换学校后教师与学生落到别的学期。 */
+/** 每个学校有自己的当前学期；教师任课、评语与评教都按所属学校的学期进行。 */
 export function currentTerm(schoolId = currentSchool().id) {
   const id = String(schoolId || currentSchool().id);
   return db.prepare('SELECT * FROM terms WHERE school_id=? AND is_current=1 ORDER BY created_at DESC LIMIT 1').get(id)
@@ -67,10 +39,6 @@ export function currentTerm(schoolId = currentSchool().id) {
 
 export function schoolOfStaff(staff) {
   return schoolById(staff?.school_id) || currentSchool();
-}
-
-export function schoolOfLearner(learner) {
-  return schoolById(learner?.school_id) || currentSchool();
 }
 
 /** 教研员/督导被授权的学校；未配置时退回账号所属学校。 */

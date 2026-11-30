@@ -307,6 +307,8 @@ ok(studentForbidden.status === 403, '学生不能访问教师工作台接口');
 /* ---------- 部署模式门禁：学校模式禁用家庭专属管理接口 ---------- */
 const prepBlocked = await request(`/learners/${learner.id}/prep`, { token: adminToken, expect: null });
 ok(prepBlocked.status === 403, '学校模式禁用家庭备课接口');
+const gradePrepBlocked = await request('/prep/lessons?grade=一年级&term=上&edition=人教版', { token: adminToken, expect: null });
+ok(gradePrepBlocked.status === 403, '学校模式禁用年级备课接口');
 const reportBlocked = await request(`/learners/${learner.id}/report?period=week`, { token: adminToken, expect: null });
 ok(reportBlocked.status === 403, '学校模式禁用家庭教学报告接口');
 
@@ -337,13 +339,6 @@ const learnersB = (await request(`/learners?schoolId=${schoolBId}`, { token: adm
 ok(learnersB.length === 1 && learnersB[0].id === learnerB.id, '按学校过滤学生列表只含分校学生');
 const groupsB = (await request(`/learner-groups?schoolId=${schoolBId}`, { token: adminToken })).data;
 ok(groupsB.groups.length === 1 && groupsB.groups[0].id === groupB.id, '按学校过滤班级列表只含分校班级');
-const familyScoped = await (async () => {
-  const res = await fetch(`${BASE}/api/learners`, {
-    headers: { Authorization: `Bearer ${adminToken}`, 'x-et-school': 'school_default' },
-  });
-  return res.json();
-})();
-ok(Array.isArray(familyScoped) && familyScoped.length >= 2 && familyScoped.every((l) => l.id !== learnerB.id), '家庭上下文固定返回家庭学生');
 
 const teacherBUsername = `teacher_b_${SUFFIX}`;
 const teacherB = (await request('/school/staff', {
@@ -451,8 +446,281 @@ ok(researcherAGranted.schools?.length === 2, '追加授权后教研员看到两�
 const researcherBGranted = (await request('/researcher/overview', { token: researcherBLogin.token })).data;
 ok(researcherBGranted.schools?.length === 1 && researcherBGranted.schools[0].id === schoolBId, '分校教研员仍只看到授权学校');
 
+/* ---------- 音乐 / 视频媒体库 ---------- */
+const mediaRoot = (await request('/media/groups?kind=music', { token: adminToken })).data;
+ok(Array.isArray(mediaRoot.groups), '媒体库分组接口可用', `yt-dlp=${mediaRoot.downloadsAvailable}`);
+const musicGroup = (await request('/media/groups', {
+  method: 'POST', token: adminToken, body: { kind: 'music', name: '验收音乐' }, expect: 201,
+})).data;
+const musicChild = (await request('/media/groups', {
+  method: 'POST', token: adminToken, body: { kind: 'music', name: '单元一', parentId: musicGroup.id }, expect: 201,
+})).data;
+const mediaCycle = await request(`/media/groups/${musicGroup.id}`, {
+  method: 'PATCH', token: adminToken, body: { parentId: musicChild.id }, expect: null,
+});
+ok(mediaCycle.status === 409, '媒体分组拒绝移动到自身子分组');
+
+const audioForm = new FormData();
+audioForm.append('kind', 'music');
+audioForm.append('title', '验收音频');
+audioForm.append('groupId', musicChild.id);
+audioForm.append('file', new Blob([Buffer.from('ID3\x04\x00\x00\x00\x00\x00\x00', 'binary')], { type: 'audio/mpeg' }), 'accept.mp3');
+const audioItem = (await requestForm('/media/items/upload', { token: adminToken, form: audioForm, expect: 201 })).data;
+ok(Boolean(audioItem.id) && audioItem.hasFile, '上传音频文件到分组');
+const mediaFile = await fetch(`${BASE}/api/media/items/${audioItem.id}/file`, {
+  headers: { Authorization: `Bearer ${adminToken}`, Range: 'bytes=0-7' },
+});
+ok(mediaFile.status === 206, '媒体文件支持 Range 读取');
+
+const mediaLink = (await request('/media/items/link', {
+  method: 'POST', token: adminToken,
+  body: { kind: 'music', title: '验收外链', url: 'https://example.com/music', groupId: musicGroup.id },
+  expect: 201,
+})).data;
+ok(mediaLink.source === 'link' && mediaLink.url.startsWith('https://'), '新增外链媒体');
+
+const pageOne = (await request('/media/items?kind=music&limit=1&offset=0&sort=name&order=asc', { token: adminToken })).data;
+ok(pageOne.total === 2 && pageOne.items.length === 1 && pageOne.limit === 1, '所有文件接口返回分页信息');
+const pageTwo = (await request('/media/items?kind=music&limit=1&offset=1&sort=name&order=asc', { token: adminToken })).data;
+ok(pageTwo.items.length === 1 && pageTwo.items[0].id !== pageOne.items[0].id, '所有文件接口第二页返回不同内容');
+const bySize = (await request('/media/items?kind=music&sort=size&order=desc&limit=10', { token: adminToken })).data;
+ok(bySize.items[0]?.id === audioItem.id, '媒体文件支持按大小排序');
+
+const videoForm = new FormData();
+videoForm.append('kind', 'video');
+videoForm.append('title', '验收视频');
+videoForm.append('file', new Blob([Buffer.from('\x00\x00\x00\x18ftypmp42', 'binary')], { type: 'video/mp4' }), 'accept.mp4');
+const videoItem = (await requestForm('/media/items/upload', { token: adminToken, form: videoForm, expect: 201 })).data;
+ok(videoItem.kind === 'video' && videoItem.hasFile, '上传视频文件');
+
+const audioCover = await requestBinary(`/media/items/${audioItem.id}/cover`, { token: adminToken });
+ok(audioItem.hasCover && audioCover.status === 200 && audioCover.type.startsWith('image/'), '上传后自动生成封面缩略图', audioCover.type);
+const videoCover = await requestBinary(`/media/items/${videoItem.id}/cover`, { token: adminToken });
+ok(videoItem.hasCover && videoCover.status === 200 && videoCover.type.startsWith('image/'), '视频上传后自动生成封面缩略图');
+
+const studentMediaBefore = (await request('/media/my', { token: studentToken })).data;
+ok(Array.isArray(studentMediaBefore.items) && studentMediaBefore.items.length === 0, '未授权时学生看不到媒体');
+const groupGrant = (await request('/media/grants', {
+  method: 'PUT', token: adminToken,
+  body: { sourceType: 'group', sourceId: musicGroup.id, learnerIds: [], classIds: [group.id] },
+})).data;
+ok(groupGrant.classIds?.includes(group.id), '媒体分组按班级授权');
+const studentMediaClass = (await request('/media/my', { token: studentToken })).data;
+ok(studentMediaClass.items.some((x) => x.id === audioItem.id) && studentMediaClass.items.some((x) => x.id === mediaLink.id)
+  && !studentMediaClass.items.some((x) => x.id === videoItem.id), '班级授权含子分组内容且不含未授权视频');
+const deniedVideo = await request(`/media/items/${videoItem.id}/file`, { token: studentToken, expect: null });
+ok(deniedVideo.status === 404, '未授权的媒体文件接口被拒绝');
+await request('/media/grants', {
+  method: 'PUT', token: adminToken,
+  body: { sourceType: 'item', sourceId: videoItem.id, learnerIds: [learner.id], classIds: [] },
+});
+const studentMediaAll = (await request('/media/my', { token: studentToken })).data;
+ok(studentMediaAll.items.some((x) => x.id === videoItem.id), '单个视频按学生授权');
+const mediaSummary = (await request('/media/grant-summary?kind=music', { token: adminToken })).data;
+ok(mediaSummary.groups[musicGroup.id] === 1 && mediaSummary.items[videoItem.id] === undefined, '授权数量按来源分组统计');
+
+await request(`/media/groups/${musicChild.id}`, { method: 'DELETE', token: adminToken });
+const movedItems = (await request(`/media/items?kind=music&groupId=${musicGroup.id}`, { token: adminToken })).data;
+ok(movedItems.items.some((x) => x.id === audioItem.id), '删除分组后内容上移到父分组');
+
+const mediaJobs = (await request('/media/jobs', { token: adminToken })).data;
+ok(Array.isArray(mediaJobs.jobs), '媒体下载任务接口可用');
+
 const aiUsage = (await request('/parent/usage/overview', { token: adminToken })).data;
 ok(Boolean(aiUsage.total), '原有 AI 用量接口仍可用');
+
+/* ---------- 管理员随时切换模式：家庭/学校各用独立数据库 ---------- */
+await request('/auth/mode', { method: 'POST', token: adminToken, body: { mode: 'family' } });
+const meAfterSwitch = (await request('/auth/me', { token: adminToken })).data;
+ok(meAfterSwitch.mode === 'family', '管理员切换到家庭模式');
+const schoolBlockedAfterSwitch = await request('/school', { token: adminToken, expect: null });
+ok(schoolBlockedAfterSwitch.status === 403, '家庭模式下学校接口不可用');
+const familyLearners = (await request('/learners', { token: adminToken })).data;
+ok(Array.isArray(familyLearners) && familyLearners.length === 0, '家庭空间数据独立（无学校学生）');
+const familyMedia = (await request('/media/groups?kind=music', { token: adminToken })).data;
+ok(Array.isArray(familyMedia.groups) && familyMedia.groups.length === 0, '家庭空间媒体库独立（无学校分组）');
+const prepAlive = await request('/learners/space-check/prep', { token: adminToken });
+ok(prepAlive.status === 200, '家庭模式备课接口恢复可用');
+const gradePrep = await request('/prep/lessons?grade=一年级&term=上&edition=人教版', { token: adminToken });
+ok(Array.isArray(gradePrep.data), '年级备课目录无需孩子档案即可读取');
+
+await request('/auth/mode', { method: 'POST', token: adminToken, body: { mode: 'school' } });
+const meAfterBack = (await request('/auth/me', { token: adminToken })).data;
+ok(meAfterBack.mode === 'school', '管理员切回学校模式');
+const schoolAlive = (await request('/school', { token: adminToken })).data;
+ok(Boolean(schoolAlive.school?.id) && schoolAlive.schools.length >= 2, '切回学校模式数据完整保留');
+const schoolMedia = (await request('/media/groups?kind=music', { token: adminToken })).data;
+ok(schoolMedia.groups.some((x) => x.id === musicGroup.id), '切回学校模式媒体库保留');
+const prepBlockedAgain = await request(`/learners/${learner.id}/prep`, { token: adminToken, expect: null });
+ok(prepBlockedAgain.status === 403, '学校模式备课接口重新禁用');
+const adminSurvives = (await request('/auth/me', { token: adminToken })).data;
+ok(Boolean(adminSurvives.role === 'parent'), '管理员会话跨模式保持登录');
+
+const networkInfo = (await request('/parent/network', { token: adminToken })).data;
+ok(networkInfo.addresses?.some((a) => a.host === '127.0.0.1'), '访问地址包含本机地址');
+const contentStats = (await request('/parent/overview/content', { token: adminToken })).data;
+ok(['textbooks', 'reading', 'media', 'specials', 'apps', 'prep', 'qa']
+  .every((key) => contentStats[key] && typeof contentStats[key] === 'object'), '概览资源统计接口可用');
+ok(Number(contentStats.media?.music?.items) >= 1 && Number(contentStats.media?.video?.items) >= 1, '概览统计包含音乐与视频数量');
+
+/* ---------- MCP Token 签发、轮换、禁用 ---------- */
+const mcpInit = async (token) => {
+  const res = await fetch(`${BASE}/mcp`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } }),
+  });
+  const data = await res.json().catch(() => null);
+  return { status: res.status, data };
+};
+const mcpScopes = (await request('/mcp-clients/scopes', { token: adminToken })).data;
+ok(mcpScopes.scopes?.length >= 11, 'MCP 权限目录可用');
+ok(['media:read', 'media:write', 'media:delete', 'media:grant']
+  .every((key) => mcpScopes.scopes?.some((s) => s.key === key)), 'MCP 权限目录包含音乐/视频读写、删除与授权');
+const mcpCreated = (await request('/mcp-clients', {
+  method: 'POST', token: adminToken,
+  body: { name: '验收 MCP Agent', scopes: ['textbook:read'], expiresAt: '', password: ADMIN_PW },
+  expect: 201,
+})).data;
+ok(String(mcpCreated.token || '').startsWith('etm_') && mcpCreated.client?.status === 'active', '签发 MCP Token');
+const mcpList = (await request('/mcp-clients', { token: adminToken })).data;
+ok(mcpList.clients?.length === 1 && !JSON.stringify(mcpList).includes(mcpCreated.token), 'MCP 列表不回显明文 Token');
+const mcpInitCurrent = await mcpInit(mcpCreated.token);
+ok(mcpInitCurrent.status === 200 && mcpInitCurrent.data?.result?.serverInfo?.name === 'easy-tutor', 'MCP 端点接受已签发 Token');
+const mcpRpc = async (token, method, params = {}) => {
+  const res = await fetch(`${BASE}/mcp`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 2, method, params }),
+  });
+  return { status: res.status, data: await res.json().catch(() => null) };
+};
+const mcpTools = await mcpRpc(mcpCreated.token, 'tools/list');
+const toolNames = (mcpTools.data?.result?.tools || []).map((tool) => tool.name);
+ok(['textbook_library_overview', 'textbook_get', 'textbook_pages'].every((name) => toolNames.includes(name)), 'MCP 按权限返回教材只读工具');
+const mcpOverview = await mcpRpc(mcpCreated.token, 'tools/call', { name: 'textbook_library_overview', arguments: {} });
+let mcpOverviewBody = null;
+try { mcpOverviewBody = JSON.parse(mcpOverview.data?.result?.content?.[0]?.text || 'null'); } catch { mcpOverviewBody = null; }
+ok(mcpOverview.status === 200 && mcpOverviewBody?.coverage && Array.isArray(mcpOverviewBody.books), 'MCP 教材库概览工具可调用');
+const mcpDenied = await mcpRpc(mcpCreated.token, 'tools/call', { name: 'textbook_delete', arguments: { bookId: 'none', confirm: true } });
+ok(mcpDenied.data?.result?.isError === true, 'MCP 工具按 scope 拒绝未授权调用');
+const bundleRes = await fetch(`${BASE}/api/mcp-clients/${mcpCreated.client.id}/bundle`, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+  body: JSON.stringify({ endpoint: 'http://127.0.0.1:8098/mcp', token: mcpCreated.token }),
+});
+const bundleBuf = Buffer.from(await bundleRes.arrayBuffer());
+ok(bundleRes.status === 200 && /application\/zip/.test(bundleRes.headers.get('content-type') || '')
+  && bundleBuf.slice(0, 2).toString() === 'PK', 'MCP 配置包包含 Token 并可下载');
+const emptyBundleRes = await fetch(`${BASE}/api/mcp-clients/${mcpCreated.client.id}/bundle`, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+  body: JSON.stringify({ endpoint: 'http://127.0.0.1:8098/mcp' }),
+});
+ok(emptyBundleRes.status === 200 && /attachment/.test(emptyBundleRes.headers.get('content-disposition') || ''), 'MCP 配置包可下载空 Token 版本');
+const mcpRotated = (await request(`/mcp-clients/${mcpCreated.client.id}/rotate`, {
+  method: 'POST', token: adminToken,
+  body: { password: ADMIN_PW, graceHours: 24 },
+})).data;
+ok(String(mcpRotated.token || '').startsWith('etm_') && Boolean(mcpRotated.graceUntil), '平滑轮换 MCP Token');
+const mcpOldInGrace = await mcpInit(mcpCreated.token);
+const mcpNewWorks = await mcpInit(mcpRotated.token);
+ok(mcpOldInGrace.status === 200 && mcpNewWorks.status === 200, '轮换后新 Token 生效且旧 Token 处于宽限期');
+await request(`/mcp-clients/${mcpCreated.client.id}/disable`, { method: 'POST', token: adminToken, body: {} });
+const mcpDisabledOld = await mcpInit(mcpCreated.token);
+const mcpDisabledNew = await mcpInit(mcpRotated.token);
+ok(mcpDisabledOld.status === 401 && mcpDisabledNew.status === 401, '禁用后所有 MCP Token 立即失效');
+await request(`/mcp-clients/${mcpCreated.client.id}/enable`, { method: 'POST', token: adminToken, body: {} });
+ok((await mcpInit(mcpRotated.token)).status === 200, '重新启用 MCP 客户端');
+await request(`/mcp-clients/${mcpCreated.client.id}/revoke-old`, { method: 'POST', token: adminToken, body: {} });
+ok((await mcpInit(mcpCreated.token)).status === 401 && (await mcpInit(mcpRotated.token)).status === 200, '旧 Token 可提前结束宽限期');
+await request(`/mcp-clients/${mcpCreated.client.id}`, { method: 'DELETE', token: adminToken });
+ok((await mcpInit(mcpRotated.token)).status === 401, '删除 MCP 客户端后 Token 永久失效');
+
+/* ---------- AppId / AppKey 签发、授权范围与重置 ---------- */
+const openCall = async (appId, appKey, path) => {
+  const res = await fetch(`${BASE}/api/open${path}`, {
+    headers: { 'X-App-Id': appId, 'X-App-Key': appKey },
+  });
+  const data = await res.json().catch(() => null);
+  return { status: res.status, data };
+};
+const appScopes = (await request('/app-credentials/scopes', { token: adminToken })).data;
+ok(appScopes.scopes?.some((s) => s.key === '*') && appScopes.scopes?.some((s) => s.key === 'media:read'), 'AppId 权限目录包含全部权限与模块权限');
+const appCreated = (await request('/app-credentials', {
+  method: 'POST', token: adminToken,
+  body: { name: '验收接口脚本', scopes: ['textbook:read'], password: ADMIN_PW },
+  expect: 201,
+})).data;
+ok(String(appCreated.appKey || '').startsWith('ak_') && String(appCreated.credential?.appId || '').startsWith('app_'), '签发 AppId / AppKey');
+const appList = (await request('/app-credentials', { token: adminToken })).data;
+ok(appList.credentials?.length === 1 && !JSON.stringify(appList).includes(appCreated.appKey), 'AppId 列表不回显 AppKey 明文');
+const appMe = await openCall(appCreated.credential.appId, appCreated.appKey, '/me');
+ok(appMe.status === 200 && appMe.data?.appId === appCreated.credential.appId, 'X-App-Id / X-App-Key 鉴权可用');
+const appTextbook = await openCall(appCreated.credential.appId, appCreated.appKey, '/textbooks');
+const appLearnerDenied = await openCall(appCreated.credential.appId, appCreated.appKey, '/learners');
+ok(appTextbook.status === 200 && appLearnerDenied.status === 403, 'AppId 按 scope 放行与拒绝');
+await request(`/app-credentials/${appCreated.credential.appId}`, {
+  method: 'PUT', token: adminToken,
+  body: { scopes: ['learner:read'], password: ADMIN_PW },
+});
+const appTextbookDenied = await openCall(appCreated.credential.appId, appCreated.appKey, '/textbooks');
+const appLearner = await openCall(appCreated.credential.appId, appCreated.appKey, '/learners');
+ok(appTextbookDenied.status === 403 && appLearner.status === 200, '修改授权范围立即生效');
+const appReset = (await request(`/app-credentials/${appCreated.credential.appId}/reset`, {
+  method: 'POST', token: adminToken, body: { password: ADMIN_PW },
+})).data;
+const oldAppCall = await openCall(appCreated.credential.appId, appCreated.appKey, '/me');
+const newAppCall = await openCall(appCreated.credential.appId, appReset.appKey, '/me');
+ok(oldAppCall.status === 401 && newAppCall.status === 200, '重置 AppKey 后旧 Key 立即失效');
+const appLogs = (await request(`/app-credentials/${appCreated.credential.appId}/logs`, { token: adminToken })).data;
+ok(Number(appLogs.total) >= 5 && appLogs.logs?.length >= 1, 'AppId 调用日志可查询');
+await request(`/app-credentials/${appCreated.credential.appId}`, { method: 'DELETE', token: adminToken });
+ok((await openCall(appCreated.credential.appId, appReset.appKey, '/me')).status === 401, '删除 AppId 后凭证永久失效');
+
+/* ---------- 管理员昵称 ---------- */
+const profileBefore = (await request('/parent/profile', { token: adminToken })).data;
+ok(profileBefore.username === ADMIN_USER && Boolean(profileBefore.nickname), '管理员资料包含账号和昵称');
+const profileUpdated = (await request('/parent/profile', {
+  method: 'PUT', token: adminToken, body: { nickname: '验收管理员' },
+})).data;
+const meAfterNickname = (await request('/auth/me', { token: adminToken })).data;
+ok(profileUpdated.nickname === '验收管理员' && meAfterNickname.nickname === '验收管理员', '管理员昵称修改后跨接口生效');
+const auditNickname = (await request('/parent/audit?category=settings&limit=10', { token: adminToken })).data;
+ok(auditNickname.items?.some((item) => item.type === 'admin.nickname.change' && item.actorName === '验收管理员'), '审计日志显示管理员昵称');
+
+/* ---------- 审计日志分类 ---------- */
+const auditAll = (await request('/parent/audit?limit=1', { token: adminToken })).data;
+ok(auditAll.categories?.length === 8, '审计日志提供八类筛选');
+const auditAuth = (await request('/parent/audit?category=auth&limit=5', { token: adminToken })).data;
+ok(Number(auditAuth.total) >= 1, '审计日志记录用户登录');
+const auditCred = (await request('/parent/audit?category=credentials&limit=5', { token: adminToken })).data;
+ok(Number(auditCred.total) >= 1, '审计日志记录凭证管理');
+const auditMcp = (await request('/parent/audit?category=mcp&limit=5', { token: adminToken })).data;
+ok(Number(auditMcp.total) >= 1, '审计日志记录 MCP 调用');
+const auditApi = (await request('/parent/audit?category=api&limit=5', { token: adminToken })).data;
+ok(Number(auditApi.total) >= 1, '审计日志记录 API Key 调用');
+
+/* ---------- 管理员账号密码跨模式共用 ---------- */
+const nextAdminPw = `${ADMIN_PW}_new`;
+const changedPw = (await request('/parent/password', {
+  method: 'PUT', token: adminToken,
+  body: { currentPassword: ADMIN_PW, newPassword: nextAdminPw },
+})).data;
+ok(changedPw.ok === true, '学校模式下修改管理员密码');
+const oldPwLogin = await request('/auth/parent', {
+  method: 'POST', body: { username: ADMIN_USER, password: ADMIN_PW }, expect: null,
+});
+ok(oldPwLogin.status === 401, '改密后旧密码立即失效');
+const newPwSchool = (await request('/auth/parent', {
+  method: 'POST', body: { username: ADMIN_USER, password: nextAdminPw },
+})).data;
+ok(Boolean(newPwSchool.token), '学校模式使用新密码登录');
+await request('/auth/mode', { method: 'POST', token: adminToken, body: { mode: 'family' } });
+const newPwFamily = (await request('/auth/parent', {
+  method: 'POST', body: { username: ADMIN_USER, password: nextAdminPw },
+})).data;
+ok(Boolean(newPwFamily.token), '家庭模式沿用同一管理员密码');
 
 console.log('');
 console.log(`通过 ${pass} 项，失败 ${fail} 项`);

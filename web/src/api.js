@@ -2,27 +2,73 @@ const TOKEN_KEY = 'et_token';
 const ROLE_KEY = 'et_role';
 const LEARNER_KEY = 'et_learner';
 const STAFF_KEY = 'et_staff';
+const TAB_PREFIX = 'et_tab_';
 
-// 请求级学校上下文：家庭模式固定绑定家庭空间，学校模式不附带（跟随管理端当前学校）。
-let schoolScope = '';
-export function setSchoolScope(id) { schoolScope = String(id || ''); }
+function tabGet(key) {
+  try { return sessionStorage.getItem(TAB_PREFIX + key); } catch { return null; }
+}
 
+function tabSet(key, value) {
+  try { sessionStorage.setItem(TAB_PREFIX + key, value); } catch { /* ignore */ }
+}
+
+function tabRemove(key) {
+  try { sessionStorage.removeItem(TAB_PREFIX + key); } catch { /* ignore */ }
+}
+
+function clearTabSession() {
+  tabRemove('token');
+  tabRemove('role');
+  tabRemove('learner');
+  tabRemove('staff');
+}
+
+function hasTabSession() {
+  return Boolean(tabGet('token') || tabGet('role'));
+}
+
+function parseJson(raw) {
+  try { return JSON.parse(raw || 'null'); } catch { return null; }
+}
+
+/**
+ * 管理员会话固定在 localStorage，跨标签共享；
+ * 孩子、教师、家长查看等非管理员会话写在 sessionStorage，按标签页隔离。
+ * 这样后台打开孩子端/教师端的新标签页时，不会互相覆盖登录身份。
+ */
 export const auth = {
-  get token() { return localStorage.getItem(TOKEN_KEY) || ''; },
-  get role() { return localStorage.getItem(ROLE_KEY) || ''; },
+  get token() {
+    return tabGet('token') || localStorage.getItem(TOKEN_KEY) || '';
+  },
+  get role() {
+    return tabGet('role') || localStorage.getItem(ROLE_KEY) || '';
+  },
   get learner() {
-    try { return JSON.parse(localStorage.getItem(LEARNER_KEY) || 'null'); } catch { return null; }
+    return parseJson(tabGet('learner')) || parseJson(localStorage.getItem(LEARNER_KEY));
   },
   get staff() {
-    try { return JSON.parse(localStorage.getItem(STAFF_KEY) || 'null'); } catch { return null; }
+    return parseJson(tabGet('staff')) || parseJson(localStorage.getItem(STAFF_KEY));
   },
   set({ token, role, learner, staff }) {
-    if (token) localStorage.setItem(TOKEN_KEY, token);
-    if (role) localStorage.setItem(ROLE_KEY, role);
-    if (learner !== undefined) localStorage.setItem(LEARNER_KEY, JSON.stringify(learner));
-    if (staff !== undefined) localStorage.setItem(STAFF_KEY, JSON.stringify(staff));
+    const parentStored = localStorage.getItem(ROLE_KEY) === 'parent'
+      && Boolean(localStorage.getItem(TOKEN_KEY));
+    const tabScoped = role ? (role !== 'parent' && parentStored) : hasTabSession();
+    // 管理员登录、或独立设备登录孩子/教师端时写本地存储；从管理员后台打开的新标签页用 sessionStorage 隔离。
+    if (role === 'parent' || (role && !tabScoped)) clearTabSession();
+    const set = (shortKey, localKey, value) => {
+      if (tabScoped) tabSet(shortKey, value);
+      else localStorage.setItem(localKey, value);
+    };
+    if (token) set('token', TOKEN_KEY, token);
+    if (role) set('role', ROLE_KEY, role);
+    if (learner !== undefined) set('learner', LEARNER_KEY, JSON.stringify(learner));
+    if (staff !== undefined) set('staff', STAFF_KEY, JSON.stringify(staff));
   },
   clear() {
+    if (hasTabSession()) {
+      clearTabSession();
+      return;
+    }
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(ROLE_KEY);
     localStorage.removeItem(LEARNER_KEY);
@@ -31,10 +77,7 @@ export const auth = {
 };
 
 async function request(path, { method = 'GET', body, form } = {}) {
-  const headers = {
-    ...(auth.token ? { Authorization: `Bearer ${auth.token}` } : {}),
-    ...(schoolScope ? { 'x-et-school': schoolScope } : {}),
-  };
+  const headers = { ...(auth.token ? { Authorization: `Bearer ${auth.token}` } : {}) };
   if (!form) headers['Content-Type'] = 'application/json';
   const res = await fetch(`/api${path}`, {
     method,
@@ -56,10 +99,7 @@ async function request(path, { method = 'GET', body, form } = {}) {
 
 async function requestBlob(path) {
   const res = await fetch(`/api${path}`, {
-    headers: {
-      ...(auth.token ? { Authorization: `Bearer ${auth.token}` } : {}),
-      ...(schoolScope ? { 'x-et-school': schoolScope } : {}),
-    },
+    headers: { ...(auth.token ? { Authorization: `Bearer ${auth.token}` } : {}) },
   });
   if (!res.ok) {
     const text = await res.text();
@@ -91,6 +131,7 @@ export const api = {
   setupMath: () => request('/setup/math', { method: 'POST', body: {} }),
   pair: (code) => request('/auth/pair', { method: 'POST', body: { code } }),
   parentLogin: (username, password) => request('/auth/parent', { method: 'POST', body: { username, password } }),
+  switchMode: (mode) => request('/auth/mode', { method: 'POST', body: { mode } }),
   staffLogin: (username, password) => request('/auth/staff', { method: 'POST', body: { username, password } }),
   guardianLogin: (code) => request('/auth/guardian', { method: 'POST', body: { code } }),
   switchLearner: (learnerId) => request('/auth/switch', { method: 'POST', body: { learnerId } }),
@@ -146,6 +187,70 @@ export const api = {
   readingInfo: (bookId) => request(`/reading/${bookId}`),
   readingFileUrl: (bookId) => `/api/reading/${bookId}/file?token=${encodeURIComponent(auth.token)}`,
   readingLibrary: (band = '') => request(`/reading-library${band ? `?band=${encodeURIComponent(band)}` : ''}`),
+  mediaGroups: (kind) => request(`/media/groups?kind=${encodeURIComponent(kind)}`),
+  createMediaGroup: (body) => request('/media/groups', { method: 'POST', body }),
+  patchMediaGroup: (id, body) => request(`/media/groups/${id}`, { method: 'PATCH', body }),
+  deleteMediaGroup: (id) => request(`/media/groups/${id}`, { method: 'DELETE' }),
+  mediaItems: (q = {}) => request(`/media/items?${new URLSearchParams(q)}`),
+  createMediaLink: (body) => request('/media/items/link', { method: 'POST', body }),
+  uploadMedia: (form) => request('/media/items/upload', { method: 'POST', form }),
+  patchMediaItem: (id, body) => request(`/media/items/${id}`, { method: 'PATCH', body }),
+  deleteMediaItem: (id) => request(`/media/items/${id}`, { method: 'DELETE' }),
+  mediaFileUrl: (id) => `/api/media/items/${id}/file?token=${encodeURIComponent(auth.token)}`,
+  mediaDownload: (body) => request('/media/items/download', { method: 'POST', body }),
+  mediaJob: (id) => request(`/media/jobs/${id}`),
+  mediaJobs: () => request('/media/jobs'),
+  mediaCoverUrl: (id) => `/api/media/items/${id}/cover?token=${encodeURIComponent(auth.token)}`,
+  myMedia: () => request('/media/my'),
+  mediaGrants: (sourceType, sourceId) => request(`/media/grants?sourceType=${encodeURIComponent(sourceType)}&sourceId=${encodeURIComponent(sourceId)}`),
+  saveMediaGrants: (body) => request('/media/grants', { method: 'PUT', body }),
+  mediaGrantSummary: (kind) => request(`/media/grant-summary?kind=${encodeURIComponent(kind)}`),
+  regenerateMediaCover: (id) => request(`/media/items/${id}/cover`, { method: 'POST', body: {} }),
+
+  mcpClients: () => request('/mcp-clients'),
+  mcpScopes: () => request('/mcp-clients/scopes'),
+  createMcpClient: (body) => request('/mcp-clients', { method: 'POST', body }),
+  rotateMcpClient: (id, body) => request(`/mcp-clients/${id}/rotate`, { method: 'POST', body }),
+  revokeOldMcpToken: (id) => request(`/mcp-clients/${id}/revoke-old`, { method: 'POST', body: {} }),
+  setMcpClientDisabled: (id, disabled) => request(`/mcp-clients/${id}/${disabled ? 'disable' : 'enable'}`, { method: 'POST', body: {} }),
+  deleteMcpClient: (id) => request(`/mcp-clients/${id}`, { method: 'DELETE' }),
+  downloadMcpBundle: async (id, body = {}) => {
+    const res = await fetch(`/api/mcp-clients/${id}/bundle`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(auth.token ? { Authorization: `Bearer ${auth.token}` } : {}),
+      },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => null);
+      if (res.status === 401) auth.clear();
+      throw new Error(data?.message || data?.error || `下载失败（HTTP ${res.status}）`);
+    }
+    const blob = await res.blob();
+    const disposition = res.headers.get('content-disposition') || '';
+    const match = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+    const filename = match ? decodeURIComponent(match[1]) : 'easy-tutor-mcp.zip';
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = filename;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    return filename;
+  },
+
+  appCredentials: () => request('/app-credentials'),
+  appCredentialScopes: () => request('/app-credentials/scopes'),
+  createAppCredential: (body) => request('/app-credentials', { method: 'POST', body }),
+  updateAppCredential: (appId, body) => request(`/app-credentials/${appId}`, { method: 'PUT', body }),
+  resetAppCredentialKey: (appId, body) => request(`/app-credentials/${appId}/reset`, { method: 'POST', body }),
+  deleteAppCredential: (appId) => request(`/app-credentials/${appId}`, { method: 'DELETE' }),
+  appCredentialLogs: (appId, q = {}) => request(`/app-credentials/${appId}/logs?${new URLSearchParams(q)}`),
+
   specials: () => request('/specials'),
   createSpecial: (body) => request('/specials', { method: 'POST', body }),
   patchSpecial: (id, body) => request(`/specials/${id}`, { method: 'PATCH', body }),
@@ -197,25 +302,33 @@ export const api = {
   ask: (id, text, lessonId) => request(`/learners/${id}/ask`, { method: 'POST', body: { text, lessonId } }),
   qaList: (id, date) => request(`/learners/${id}/qa${date ? `?date=${encodeURIComponent(date)}` : ''}`),
 
-  prepLessons: (id, subject) => request(`/learners/${id}/prep${subject ? `?subject=${encodeURIComponent(subject)}` : ''}`),
-  prepCard: (id, lessonId) => request(`/learners/${id}/prep/${lessonId}`),
-  prepGenerate: (id, lessonId) => request(`/learners/${id}/prep/${lessonId}/generate`, { method: 'POST', body: {} }),
-  prepNote: (id, lessonId, note) => request(`/learners/${id}/prep/${lessonId}/note`, { method: 'PUT', body: { note } }),
+  prepLessons: (q = {}) => {
+    const params = new URLSearchParams();
+    for (const [k, v] of Object.entries(q)) if (v) params.set(k, v);
+    return request(`/prep/lessons${params.toString() ? `?${params}` : ''}`);
+  },
+  prepCard: (lessonId) => request(`/prep/lessons/${lessonId}`),
+  prepGenerate: (lessonId, body) => request(`/prep/lessons/${lessonId}/generate`, { method: 'POST', body }),
+  prepNote: (lessonId, note) => request(`/prep/lessons/${lessonId}/note`, { method: 'PUT', body: { note } }),
 
-  report: (id, period = 'week') => request(`/learners/${id}/report?period=${period}`),
-  groupReport: (id, period = 'week') => request(`/learner-groups/${id}/report?period=${period}`),
+  report: (id, period = 'week', q = {}) => request(`/learners/${id}/report?period=${period}&${new URLSearchParams(q)}`),
+  groupReport: (id, period = 'week', q = {}) => request(`/learner-groups/${id}/report?period=${period}&${new URLSearchParams(q)}`),
 
   changeParentPassword: (currentPassword, newPassword) => request('/parent/password', { method: 'PUT', body: { currentPassword, newPassword } }),
   models: () => request('/parent/models'),
   saveModels: (body) => request('/parent/models', { method: 'PUT', body }),
   testModel: (body) => request('/parent/models/test', { method: 'POST', body }),
   usageOverview: (q = {}) => request(`/parent/usage/overview?${new URLSearchParams(q)}`),
+  contentOverview: () => request('/parent/overview/content'),
+  networkAddresses: () => request('/parent/network'),
+  adminProfile: () => request('/parent/profile'),
+  updateAdminProfile: (body) => request('/parent/profile', { method: 'PUT', body }),
   usageEntities: (q = {}) => request(`/parent/usage/entities?${new URLSearchParams(q)}`),
   usageApps: (q = {}) => request(`/parent/usage/apps?${new URLSearchParams(q)}`),
   usageOptions: () => request('/parent/usage/options'),
   usageDaily: (days = 365) => request(`/parent/usage/daily?days=${days}`),
   usageEntity: (q = {}) => request(`/parent/usage/entity?${new URLSearchParams(q)}`),
-  audit: () => request('/parent/audit?limit=50'),
+  audit: (q = {}) => request(`/parent/audit?${new URLSearchParams(q)}`),
   school: () => request('/school'),
   createSchool: (body) => request('/school', { method: 'POST', body }),
   updateSchool: (body) => request('/school', { method: 'PATCH', body }),

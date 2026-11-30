@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { db, logEvent, nowIso, uid } from '../db.js';
 import { auth, requireParent } from '../auth.js';
-import { adminSchoolScope, currentSchool, schoolById, visibleToAdmin } from '../school.js';
+import { currentSchool, schoolById, visibleToAdmin } from '../school.js';
 import { GRADES } from '../subjects.js';
 
 const r = Router();
@@ -24,9 +24,8 @@ function duplicate(name, grade, schoolId, excludeId = '') {
 }
 
 r.get('/', (req, res) => {
-  // 学校部署返回所有学校的班级（带 schoolId），支持 ?schoolId= 过滤；家庭部署只有内置学校。
-  const scope = adminSchoolScope();
-  const schoolFilter = String(req.query.schoolId || scope || '');
+  // 返回所有学校的班级（带 schoolId），支持 ?schoolId= 过滤；家庭空间只有家庭班级。
+  const schoolFilter = String(req.query.schoolId || '');
   const rows = schoolFilter
     ? db.prepare(
       `SELECT g.*, s.name AS school_name,
@@ -58,7 +57,7 @@ r.get('/', (req, res) => {
 r.post('/', (req, res, next) => {
   try {
     const data = normalized(req.body || {});
-    // 学校部署显式指定所属学校；家庭部署回退到上下文学校。
+    // 学校空间显式指定所属学校；家庭空间回退到内置家庭学校。
     const school = schoolById(req.body?.schoolId) || currentSchool();
     if (!school) throw Object.assign(new Error('请选择所属学校'), { status: 400 });
     if (duplicate(data.name, data.grade, school.id)) {
@@ -109,6 +108,7 @@ r.delete('/:id', (req, res) => {
   db.exec('BEGIN');
   try {
     db.prepare("UPDATE learners SET group_id='' WHERE group_id=?").run(cur.id);
+    db.prepare("DELETE FROM media_grants WHERE target_type='class' AND target_id=?").run(cur.id);
     db.prepare('DELETE FROM learner_groups WHERE id=?').run(cur.id);
     db.exec('COMMIT');
   } catch (e) {

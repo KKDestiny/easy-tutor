@@ -1,12 +1,13 @@
 import React from 'react';
 import {
-  Activity, AlertCircle, ArrowRight, ArrowUpRight, Atom, BarChart3, BookMarked, BookOpen,
+  Activity, AlertCircle, ArrowRight, ArrowUpRight, Atom, Ban, BarChart3, BookMarked, BookOpen,
   BookText, Bot, Calculator, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight,
-  ClipboardList, Clock3, Code2, Dna, Download, Eye, EyeOff, FileText, FlaskConical, Gauge, Globe2, GraduationCap, GripVertical, Hourglass, Rocket,
+  ClipboardList, Clock3, Code2, Copy, Dna, Download, Eye, EyeOff, FileText, FlaskConical, Gauge, Globe2, GraduationCap, GripVertical, Hourglass, RefreshCw, Rocket, Server, ShieldCheck,
+  LayoutGrid, List, Table2,
   House, KeyRound, Lamp, Landmark, Languages, Library, LibraryBig, Link2, ListTree, LogOut, School,
   Medal, MessageCircle, MessagesSquare, Monitor, Moon, Music, NotebookPen, Palette, PencilLine,
   Plus, Scale, ScrollText, Send, Settings2, SlidersHorizontal, Sparkles, Sun, Target, Trash2, Upload,
-  Users, X,
+  Users, X, Image as ImageIcon, Video as VideoIcon, FolderTree, FolderPlus, Play, Pause, ExternalLink, DownloadCloud, Link2 as LinkIcon,
 } from 'lucide-react';
 
 /* 全站统一图标尺寸与线宽，避免同一界面出现粗细不一的图标。 */
@@ -51,6 +52,14 @@ export const IconSend = wrap(Send);
 export const IconAsk = wrap(MessageCircle);
 export const IconSparkles = wrap(Sparkles);
 export const IconUpload = wrap(Upload);
+export const IconImage = wrap(ImageIcon);
+export const IconVideo = wrap(VideoIcon);
+export const IconMusic = wrap(Music);
+export const IconFolderTree = wrap(FolderTree);
+export const IconFolderPlus = wrap(FolderPlus);
+export const IconPlay = wrap(Play);
+export const IconExternal = wrap(ExternalLink);
+export const IconCloudDownload = wrap(DownloadCloud);
 export const IconDownload = wrap(Download);
 export const IconLink = wrap(Link2);
 export const IconFile = wrap(FileText);
@@ -68,6 +77,14 @@ export const IconRocket = wrap(Rocket);
 export const IconSliders = wrap(SlidersHorizontal);
 export const IconKey = wrap(KeyRound);
 export const IconMonitor = wrap(Monitor);
+export const IconServer = wrap(Server);
+export const IconCopy = wrap(Copy);
+export const IconRefresh = wrap(RefreshCw);
+export const IconBan = wrap(Ban);
+export const IconShield = wrap(ShieldCheck);
+export const IconGrid = wrap(LayoutGrid);
+export const IconList = wrap(List);
+export const IconDetails = wrap(Table2);
 
 const SUBJECT_ICONS = {
   语文: wrap(BookText),

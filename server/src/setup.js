@@ -1,6 +1,7 @@
 import {
-  db, getSetting, logEvent, setSetting, uid,
+  applyModeDb, getSchoolDb, getSystemDb, getSystemSetting, logEvent, setSystemSetting, uid,
 } from './db.js';
+import { db } from './db.js';
 import { hashPassword } from './passwords.js';
 import { GRADES, SUBJECTS, applies } from './subjects.js';
 import { resolveSmeduLink } from './smedu.js';
@@ -9,12 +10,12 @@ import { saveBookPdf } from './files.js';
 
 /** 首次初始化只做一次:选择部署模式 + 设置管理员账号密码。家庭模式再建一个孩子。 */
 export function needsSetup() {
-  return getSetting('setup_complete', false) !== true;
+  return getSystemSetting('setup_complete', false) !== true;
 }
 
 /** 部署模式在初始化时确定：family / school。旧库默认 family。 */
 export function deploymentMode() {
-  return getSetting('mode', 'family') === 'school' ? 'school' : 'family';
+  return getSystemSetting('mode', 'family') === 'school' ? 'school' : 'family';
 }
 
 function publicLearner(l) {
@@ -74,7 +75,7 @@ export function initialSetup({ username, password, mode, childName, grade, term,
         .map((s) => ({ key: s.key, label: s.label, icon: '', on: true }));
 
       const id = uid('learner_');
-      db.prepare(
+      getSystemDb().prepare(
         `INSERT INTO learners(id,name,initial,grade,term,edition,daily_limit,used_minutes,hours,flags,subjects,created_at)
          VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
       ).run(
@@ -85,26 +86,29 @@ export function initialSetup({ username, password, mode, childName, grade, term,
         JSON.stringify(subjects),
         new Date().toISOString(),
       );
-      learnerRow = db.prepare('SELECT * FROM learners WHERE id=?').get(id);
+      learnerRow = getSystemDb().prepare('SELECT * FROM learners WHERE id=?').get(id);
       importAvailable = g.key === '一年级' && t === '上';
     } else {
       // 学校模式：不建孩子档案，把内置学校改成管理员命名的学校，班级学生进后台再建。
-      const school = db.prepare("SELECT * FROM schools WHERE id='school_default'").get();
+      const school = getSchoolDb().prepare("SELECT * FROM schools WHERE id='school_default'").get();
       if (school) {
         const name = String(schoolName || '').trim().slice(0, 80) || '本校';
-        db.prepare('UPDATE schools SET name=? WHERE id=?').run(name, 'school_default');
+        getSchoolDb().prepare('UPDATE schools SET name=? WHERE id=?').run(name, 'school_default');
       }
     }
 
-    setSetting('admin_username', admin);
-    setSetting('admin_password', hashPassword(pw));
-    setSetting('mode', deployMode);
-    setSetting('setup_complete', true);
+    setSystemSetting('admin_username', admin);
+    setSystemSetting('admin_password', hashPassword(pw));
+    setSystemSetting('mode', deployMode);
+    setSystemSetting('setup_complete', true);
     db.exec('COMMIT');
   } catch (e) {
     try { db.exec('ROLLBACK'); } catch { /* ignore */ }
     throw e;
   }
+
+  // 事务提交后再切换活动库（事务不能跨连接）。
+  applyModeDb(deployMode);
 
   logEvent({
     actor: 'parent',

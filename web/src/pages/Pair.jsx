@@ -1,20 +1,24 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useEffect, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api, auth } from '../api.js';
 import { ThemeToggle } from '../components.jsx';
-import { IconLamp } from '../icons.jsx';
+import BrandMark from '../BrandMark.jsx';
 
 export default function Pair() {
   const nav = useNavigate();
-  const [code, setCode] = useState('');
+  const [params] = useSearchParams();
+  const initialCode = String(params.get('code') || '').replace(/\D/g, '').slice(0, 6);
+  const [code, setCode] = useState(initialCode);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const autoTried = useRef(false);
 
-  async function submit(e) {
-    e?.preventDefault();
+  async function connect(raw) {
+    const value = String(raw || '').trim();
+    if (!value) return;
     setErr(''); setBusy(true);
     try {
-      const out = await api.pair(code.trim());
+      const out = await api.pair(value);
       auth.set({ token: out.token, role: out.role, learner: out.learner });
       nav('/kid', { replace: true });
     } catch (e2) {
@@ -24,11 +28,22 @@ export default function Pair() {
     }
   }
 
+  async function submit(e) {
+    e?.preventDefault();
+    await connect(code);
+  }
+
+  useEffect(() => {
+    if (autoTried.current || !/^\d{6}$/.test(initialCode)) return;
+    autoTried.current = true;
+    connect(initialCode);
+  }, [initialCode]);
+
   return (
     <div className="center">
       <div style={{ position: 'fixed', top: 14, right: 14 }}><ThemeToggle /></div>
       <form className="gatecard" onSubmit={submit}>
-        <div className="logo" style={{ justifyContent: 'center' }}><span className="brandmark"><IconLamp size={18} /></span>小灯学习台</div>
+        <div className="logo" style={{ justifyContent: 'center' }}><BrandMark />易启学</div>
         <h1>连接你的学习台</h1>
         <p>输入管理员或家长给你的 6 位配对码</p>
         <input

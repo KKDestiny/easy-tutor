@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, auth } from '../api.js';
 import { Loading, Modal, PageHead, ThemeToggle } from '../components.jsx';
-import { IconBookOpen, IconLamp, IconLogout, IconSchool, IconUsers } from '../icons.jsx';
+import { IconBookOpen, IconLogout, IconSchool, IconUsers } from '../icons.jsx';
+import BrandMark from '../BrandMark.jsx';
 
 export default function Researcher() {
   const nav = useNavigate();
@@ -34,7 +35,7 @@ export default function Researcher() {
   return (
     <div className="wrap researcher-wrap">
       <header className="kid-top">
-        <div className="logo"><span className="brandmark"><IconLamp size={19} /></span>小灯学习台</div>
+        <div className="logo"><BrandMark />易启学</div>
         <span className="grade"><IconSchool size={14} />区域教研</span>
         <div className="spacer" />
         <ThemeToggle />

@@ -10,30 +10,100 @@ r.use(auth);
 // 教学报告按孩子出具，属于家庭模式功能；逐路由门禁（路由器挂在 /api 下）。
 const familyOnly = [requireMode('family')];
 
-function rangeOf(period) {
-  const now = new Date();
-  const start = new Date(now);
-  if (period === 'day') {
-    start.setHours(0, 0, 0, 0);
-  } else if (period === 'week') {
-    const day = (start.getDay() + 6) % 7; // 周一为一周开始
-    start.setDate(start.getDate() - day);
-    start.setHours(0, 0, 0, 0);
-  } else if (period === 'month') {
-    start.setDate(1);
-    start.setHours(0, 0, 0, 0);
-  } else {
-    start.setDate(start.getDate() - 180);
-    start.setHours(0, 0, 0, 0);
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const localDayKey = (d = new Date()) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+function dayStart(dateStr) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return new Date(y, m - 1, d, 0, 0, 0, 0);
+}
+
+function dayEnd(dateStr) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return new Date(y, m - 1, d, 23, 59, 59, 999);
+}
+
+function mondayOf(dateStr) {
+  const d = dayStart(dateStr);
+  const offset = (d.getDay() + 6) % 7; // 周一为一周开始
+  d.setDate(d.getDate() - offset);
+  return localDayKey(d);
+}
+
+function addDays(dateStr, days) {
+  const d = dayStart(dateStr);
+  d.setDate(d.getDate() + days);
+  return localDayKey(d);
+}
+
+function termRowOf(dateStr) {
+  if (dateStr) {
+    return db.prepare('SELECT * FROM terms WHERE start_date<=? AND end_date>=? ORDER BY start_date DESC LIMIT 1').get(dateStr, dateStr)
+      || db.prepare('SELECT * FROM terms ORDER BY created_at DESC LIMIT 1').get();
   }
-  return { since: start.toISOString(), until: now.toISOString(), label: period };
+  return db.prepare('SELECT * FROM terms WHERE is_current=1 ORDER BY created_at DESC LIMIT 1').get()
+    || db.prepare('SELECT * FROM terms ORDER BY created_at DESC LIMIT 1').get();
+}
+
+/**
+ * 报告时间范围解析：
+ *   按天/周/月   以 date（YYYY-MM-DD）为锚点，缺省为今天；
+ *   按学期       取包含 date 的学期（缺省为当前学期），学期未设日期时退回近 180 天；
+ *   自定义范围   from/to（YYYY-MM-DD）都必填且 from<=to。
+ */
+function resolveRange(query = {}) {
+  const period = ['day', 'week', 'month', 'term', 'range'].includes(String(query.period))
+    ? String(query.period) : 'week';
+  const date = DATE_RE.test(String(query.date || '')) ? String(query.date) : localDayKey();
+  const from = DATE_RE.test(String(query.from || '')) ? String(query.from) : '';
+  const to = DATE_RE.test(String(query.to || '')) ? String(query.to) : '';
+
+  if (period === 'range') {
+    if (!from || !to || from > to) {
+      throw Object.assign(new Error('请选择有效的开始与结束日期'), { status: 400, error: 'bad_range' });
+    }
+    return { period, since: dayStart(from).toISOString(), until: dayEnd(to).toISOString(),
+      rangeLabel: `${from} ~ ${to}` };
+  }
+
+  if (period === 'day') {
+    return { period, since: dayStart(date).toISOString(), until: dayEnd(date).toISOString(), rangeLabel: date };
+  }
+
+  if (period === 'week') {
+    const begin = mondayOf(date);
+    const end = addDays(begin, 6);
+    return { period, since: dayStart(begin).toISOString(), until: dayEnd(end).toISOString(),
+      rangeLabel: `${begin} ~ ${end}` };
+  }
+
+  if (period === 'month') {
+    const [y, m] = date.split('-').map(Number);
+    const first = new Date(y, m - 1, 1);
+    const last = new Date(y, m, 0);
+    const key = (d) => localDayKey(d);
+    return { period, since: first.toISOString(), until: dayEnd(key(last)).toISOString(),
+      rangeLabel: `${date.slice(0, 7)}` };
+  }
+
+  // 学期：优先取包含锚点的学期；未配置日期时退回近 180 天
+  const row = termRowOf(date);
+  if (row?.start_date && row?.end_date) {
+    return { period, since: dayStart(row.start_date).toISOString(), until: dayEnd(row.end_date).toISOString(),
+      rangeLabel: row.name || `${row.start_date} ~ ${row.end_date}` };
+  }
+  const begin = addDays(date, -179);
+  return { period, since: dayStart(begin).toISOString(), until: dayEnd(date).toISOString(),
+    rangeLabel: `近 180 天` };
 }
 
 r.get('/learners/:id/report', familyOnly, (req, res) => {
   if (!canAccessLearner(req, req.params.id)) return res.status(403).json({ error: 'forbidden' });
-  const period = ['day', 'week', 'month', 'term'].includes(String(req.query.period))
-    ? String(req.query.period) : 'week';
-  const { since, until, label } = rangeOf(period);
+  let range;
+  try { range = resolveRange(req.query); }
+  catch (e) { return res.status(e.status || 400).json({ error: e.error || 'bad_request', message: e.message }); }
+  const { since, until, rangeLabel } = range;
   const id = req.params.id;
 
   const checkins = db.prepare(
@@ -83,7 +153,7 @@ r.get('/learners/:id/report', familyOnly, (req, res) => {
   ].filter(Boolean).join(';') + '。';
 
   res.json({
-    learnerId: id, period: label, since, until,
+    learnerId: id, period: range.period, rangeLabel, since, until,
     metrics: {
       lessonsDone: checkins, practiceTotal: total, practiceCorrect: right,
       accuracy, wrongNew, mistakesOpen, readingChapters: reading, questionsAsked: asks,
@@ -101,9 +171,10 @@ r.get('/learner-groups/:id/report', familyOnly, requireParent, (req, res) => {
   if (!visibleToAdmin(group)) {
     return res.status(404).json({ error: 'not_found', message: '班级不存在' });
   }
-  const period = ['day', 'week', 'month', 'term'].includes(String(req.query.period))
-    ? String(req.query.period) : 'week';
-  const { since, until, label } = rangeOf(period);
+  let range;
+  try { range = resolveRange(req.query); }
+  catch (e) { return res.status(e.status || 400).json({ error: e.error || 'bad_request', message: e.message }); }
+  const { since, until, rangeLabel } = range;
   const learners = db.prepare('SELECT * FROM learners WHERE group_id=? ORDER BY name').all(group.id);
 
   const checkinStmt = db.prepare(
@@ -180,7 +251,8 @@ r.get('/learner-groups/:id/report', familyOnly, requireParent, (req, res) => {
     groupId: group.id,
     groupName: group.name,
     groupGrade: group.grade || '',
-    period: label,
+    period: range.period,
+    rangeLabel,
     since,
     until,
     memberCount: students.length,

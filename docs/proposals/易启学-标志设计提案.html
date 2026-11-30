@@ -1,0 +1,1120 @@
+<!doctype html>
+<html lang="zh-CN" data-zcode-design>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="以 01 灯下为母版的易启学标志方案，另附页语、叠页、书签、屋檐四枚备选。">
+<title>易启学 · 标志设计提案</title>
+<script>document.documentElement.classList.add('js');</script>
+<style>
+:root{
+  --paper:#F3EFE6;
+  --paper-2:#ECE5D6;
+  --card:#FBF8F0;
+  --ink:#1B1A16;
+  --ink-2:#5F5A4D;
+  --ink-3:#6E6859;
+  --line:#D8D0BE;
+  --line-strong:#BCB29B;
+  --accent:#A8442E;
+  --sans:"PingFang SC","Hiragino Sans GB","Noto Sans SC","Microsoft YaHei",system-ui,sans-serif;
+  --serif:"Songti SC","STSong","Noto Serif SC","Source Han Serif SC",serif;
+  --mono:"SF Mono","JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --max:1240px;
+  --pad:clamp(20px,4vw,48px);
+}
+*,*::before,*::after{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:24px}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.75;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+::selection{background:var(--ink);color:var(--paper)}
+h1,h2,h3,p,figure,dl,dd{margin:0}
+a{color:inherit}
+button{font:inherit;color:inherit}
+svg{display:block}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.sprite{position:absolute;width:0;height:0;overflow:hidden}
+.wrap{max-width:var(--max);margin:0 auto;padding:0 var(--pad)}
+.eyebrow{font-family:var(--mono);font-size:12px;line-height:1.6;letter-spacing:.18em;text-transform:uppercase;color:var(--ink-3)}
+.mark{display:block}
+.no-tile{--tile:transparent}
+.nw{white-space:nowrap}
+
+/* ---------- top bar ---------- */
+.topbar{display:flex;justify-content:space-between;align-items:center;gap:20px;padding:17px 0;border-bottom:1px solid var(--line);font-family:var(--mono);font-size:12px;letter-spacing:.14em;color:var(--ink-3)}
+.tbrand{display:flex;align-items:baseline;gap:9px;padding:5px 0;color:var(--ink);text-decoration:none}
+.tbrand b{font-family:var(--sans);font-size:12px;font-weight:600;letter-spacing:.04em}
+.tbrand span{font-size:12px;letter-spacing:.22em;color:var(--ink-3)}
+.tdate{white-space:nowrap}
+
+/* ---------- masthead ---------- */
+.masthead{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:64px;align-items:end;padding:58px 0 52px}
+.kicker{display:flex;align-items:center;gap:12px;margin-bottom:26px}
+.kicker i{display:block;width:42px;height:1px;background:var(--ink)}
+.masthead h1{font-family:var(--serif);font-weight:600;font-size:clamp(64px,9.5vw,116px);line-height:.94;letter-spacing:-.015em}
+.h1sub{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap;margin-top:20px}
+.h1sub .t{font-family:var(--serif);font-weight:400;font-size:clamp(19px,2.2vw,27px);letter-spacing:.03em}
+.h1sub .n{font-family:var(--mono);font-size:12px;letter-spacing:.16em;color:var(--ink-3)}
+.lede{margin-top:26px;max-width:58ch;font-size:16px;line-height:1.85;color:var(--ink-2)}
+.lede + .lede{margin-top:12px}
+.brief{border-top:1px solid var(--line-strong);padding-top:14px}
+.brief .bt{font-family:var(--mono);font-size:12px;letter-spacing:.18em;color:var(--ink-3);margin-bottom:13px}
+.brief dl{display:grid;grid-template-columns:54px 1fr;gap:8px 14px}
+.brief dt{font-family:var(--mono);font-size:12px;letter-spacing:.1em;color:var(--ink-3);padding-top:3px}
+.brief dd{font-size:12.5px;line-height:1.65;color:var(--ink)}
+
+/* ---------- colour strip ---------- */
+.strip{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;height:252px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);overflow-x:auto;overflow-y:hidden;scrollbar-width:none;scroll-snap-type:x mandatory}
+.strip::-webkit-scrollbar{display:none}
+.strip a{position:relative;display:flex;flex-direction:column;justify-content:flex-end;min-width:0;padding:20px 24px;background:var(--bg);color:var(--on);text-decoration:none;scroll-snap-align:start}
+.strip a + a{box-shadow:inset 1px 0 0 rgba(255,255,255,.13)}
+.strip .s-mark{position:absolute;left:0;right:0;top:0;bottom:56px;display:grid;place-items:center}
+.strip .s-mark svg{width:clamp(64px,6vw,92px);height:auto;aspect-ratio:1;transition:transform .45s cubic-bezier(.16,1,.3,1)}
+.strip a:hover .s-mark svg,.strip a:focus-visible .s-mark svg{transform:translateY(-6px)}
+.strip .s-no{font-family:var(--mono);font-size:12px;letter-spacing:.16em;opacity:.82}
+.strip .s-name{font-family:var(--serif);font-size:18px;line-height:1.35;letter-spacing:.05em;margin-top:1px}
+.strip .s-arrow{position:absolute;right:18px;bottom:24px;width:16px;height:16px;opacity:.7;transition:transform .3s ease,opacity .3s ease}
+.strip a:hover .s-arrow,.strip a:focus-visible .s-arrow{transform:translateX(3px);opacity:.9}
+.strip a:focus-visible{outline:2px solid var(--paper);outline-offset:-4px}
+.rail a:focus-visible{outline-offset:-2px}
+
+/* ---------- shell + rail ---------- */
+.shell{display:grid;grid-template-columns:196px minmax(0,1fr);gap:56px;padding-top:52px;padding-bottom:20px}
+.rail{position:sticky;top:24px;align-self:start}
+.rail .rt{font-family:var(--mono);font-size:12px;letter-spacing:.18em;color:var(--ink-3);margin-bottom:11px}
+.rail a{display:grid;grid-template-columns:24px minmax(0,1fr) 24px;align-items:center;gap:8px;padding:8px 10px;margin:0 -10px;border-radius:3px;color:var(--ink-2);text-decoration:none;transition:background .18s ease,color .18s ease}
+.rail a:hover{background:var(--paper-2);color:var(--ink)}
+.rail a .rn{font-family:var(--mono);font-size:12px;letter-spacing:.08em;color:var(--ink-3)}
+.rail a .rname{font-size:13px;letter-spacing:.02em}
+.rail .rtag{font-family:var(--mono);font-style:normal;font-size:12px;letter-spacing:.06em;color:var(--accent);margin-left:6px}
+.rail a svg{width:22px;height:22px;opacity:.68}
+.rail a.on{background:var(--paper-2);color:var(--ink)}
+.rail a.on .rn{color:var(--accent)}
+.rail a.on svg{opacity:1}
+.rail .rnote{margin-top:22px;font-family:var(--mono);font-size:12px;line-height:1.9;letter-spacing:.04em;color:var(--ink-3)}
+.rail .rnote b{display:block;font-weight:400;color:var(--ink-2)}
+
+/* ---------- direction ---------- */
+.dir{border-top:1px solid var(--line);padding:56px 0 68px;scroll-margin-top:24px}
+.dir:first-child{border-top:0;padding-top:2px}
+.dir-head{display:grid;grid-template-columns:54px minmax(0,1fr) 360px;gap:24px;align-items:start;margin-bottom:34px}
+.dir-num{font-family:var(--mono);font-size:12px;letter-spacing:.14em;color:var(--accent);padding-top:11px}
+.mtag{font-family:var(--mono);font-size:12px;letter-spacing:.16em;color:var(--accent);margin-top:5px}
+.dir h2{font-family:var(--serif);font-weight:600;font-size:clamp(34px,3.6vw,46px);line-height:1.05;letter-spacing:-.01em}
+.dir .idea{margin-top:7px;font-size:15px;line-height:1.7;color:var(--ink-2);text-align:right;text-wrap:balance}
+.dir-body{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:48px;align-items:start}
+
+.poster{position:relative;aspect-ratio:1;background:var(--bg);color:var(--on);display:grid;place-items:center;overflow:hidden;container-type:inline-size}
+.poster .p-lab{position:absolute;top:21px;left:24px;font-family:var(--mono);font-size:12px;letter-spacing:.16em;opacity:.88}
+.poster .p-lock{display:flex;flex-direction:column;align-items:center;gap:24px;gap:5cqi;padding-top:10px;width:100%}
+.poster .p-lock .mark{width:44%;max-width:240px;height:auto;aspect-ratio:1}
+.poster .p-cn{font-family:var(--serif);font-weight:600;font-size:clamp(32px,3.8vw,48px);font-size:clamp(30px,9.4cqi,50px);line-height:1;letter-spacing:.06em}
+.poster .p-en{font-family:var(--mono);font-size:12px;letter-spacing:.3em;opacity:.8;margin-top:12px;text-align:center}
+
+.notes{display:flex;flex-direction:column;gap:23px}
+.note .nh{font-family:var(--mono);font-size:12px;letter-spacing:.18em;color:var(--ink-3);margin-bottom:8px}
+.note p{font-size:14px;line-height:1.85;color:var(--ink-2)}
+.note p + p{margin-top:10px}
+.spec{list-style:none;margin:0;padding:0}
+.spec li{display:grid;grid-template-columns:86px 1fr;gap:12px;padding:7px 0;border-top:1px solid var(--line);font-size:12px;line-height:1.6}
+.spec li:last-child{border-bottom:1px solid var(--line)}
+.spec b{font-weight:400;font-family:var(--mono);font-size:12px;letter-spacing:.1em;color:var(--ink-3);padding-top:2px}
+.spec span{color:var(--ink)}
+
+.palette{display:flex;gap:16px;flex-wrap:wrap}
+.palette-4{display:grid;grid-template-columns:1fr 1fr;gap:10px 18px;max-width:250px}
+.sw{display:flex;align-items:center;gap:8px}
+.sw i{display:block;width:26px;height:26px;flex:none;border:1px solid rgba(27,26,22,.14)}
+.sw div{display:flex;flex-direction:column;line-height:1.4}
+.sw b{font-family:var(--sans);font-size:12px;font-weight:500;letter-spacing:0;color:var(--ink)}
+.sw span{font-family:var(--mono);font-size:12px;letter-spacing:.03em;color:var(--ink-3)}
+
+.actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:8px 13px;border:1px solid var(--line-strong);border-radius:3px;background:transparent;font-size:12px;letter-spacing:.02em;cursor:pointer;transition:background .18s ease,border-color .18s ease,color .18s ease,transform .12s ease}
+.btn svg{width:14px;height:14px;flex:none}
+.btn:hover{background:var(--paper-2);border-color:var(--ink-2)}
+.btn.pri{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.btn.pri:hover{background:#000;border-color:#000}
+.btn:active{transform:translateY(1px)}
+.btn[disabled]{opacity:.6;cursor:wait}
+.fmt{font-family:var(--mono);font-size:12px;letter-spacing:.06em;color:var(--ink-3)}
+
+.variants{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:34px}
+.variant{position:relative;min-height:148px;padding:16px 16px 36px;border:1px solid var(--line);border-radius:3px;background:var(--card);display:flex;align-items:center;justify-content:center;overflow:hidden}
+.variant .cap{position:absolute;left:13px;bottom:10px;font-family:var(--mono);font-size:12px;letter-spacing:.13em;color:var(--ink-3)}
+.variant .mark{width:64px;height:64px}
+.variant .v-lockinner{display:flex;align-items:center;gap:11px}
+.v-lockinner .mark{width:44px;height:44px}
+.v-lockinner .wcn{font-family:var(--serif);font-weight:600;font-size:22px;line-height:1;letter-spacing:.04em}
+.v-lockinner .wen{font-family:var(--mono);font-size:12px;letter-spacing:.18em;color:var(--ink-3);margin-top:6px}
+.variant.v-color{background:var(--bg);border-color:transparent;color:var(--on)}
+.variant.v-color .cap{color:var(--on);opacity:.82}
+.variant.v-color .mark{width:64px;height:64px}
+
+/* ---------- shared bands ---------- */
+.band{border-top:1px solid var(--line);padding:64px 0;scroll-margin-top:24px}
+.band-head{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:48px;align-items:end;margin-bottom:34px}
+.band-head .eyebrow{margin-bottom:10px}
+.band-head h2{font-family:var(--serif);font-weight:600;font-size:clamp(30px,3.2vw,40px);line-height:1.16;letter-spacing:-.01em;text-wrap:balance}
+.band-head .bintro{justify-self:end;max-width:52ch;font-size:14px;line-height:1.8;color:var(--ink-2);text-wrap:balance}
+
+.stable{width:100%;border-collapse:collapse}
+.stable th,.stable td{border-bottom:1px solid var(--line);padding:10px 6px;text-align:center}
+.stable thead th{font-family:var(--mono);font-size:12px;font-weight:400;letter-spacing:.16em;color:var(--ink-3);padding-bottom:9px}
+.stable tbody tr:first-child td{padding-top:14px}
+.stable td:first-child,.stable th:first-child{text-align:left;width:30%}
+.stable .tn{font-size:13px;color:var(--ink)}
+.stable .tn em{font-family:var(--mono);font-style:normal;font-size:12px;letter-spacing:.1em;color:var(--ink-3);margin-right:9px}
+.stable td svg{margin:0 auto}
+.tnote{margin-top:14px;max-width:72ch;font-size:12px;line-height:1.75;color:var(--ink-3)}
+
+.toggle{display:inline-flex;align-items:center;gap:9px;padding:8px 13px;border:1px solid var(--line-strong);border-radius:3px;background:transparent;font-size:12px;letter-spacing:.04em;cursor:pointer;transition:border-color .18s ease,background .18s ease}
+.toggle:hover{background:var(--paper-2);border-color:var(--ink-2)}
+.toggle .dot{width:7px;height:7px;border-radius:50%;background:var(--line-strong);transition:background .2s ease}
+.toggle[aria-pressed="true"] .dot{background:var(--accent)}
+.toggle .st{font-family:var(--mono);font-size:12px;letter-spacing:.1em;color:var(--ink-3)}
+.band-head .side{justify-self:end;display:flex;flex-direction:column;align-items:flex-end;gap:14px}
+.plates{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+.plate{position:relative;aspect-ratio:1;background:var(--bg);overflow:hidden}
+.plate .mark{position:absolute;inset:0;width:100%;height:100%}
+.plate .g{position:absolute;inset:0;opacity:0;transition:opacity .28s ease;pointer-events:none;background-image:linear-gradient(to right,rgba(255,255,255,.17) 1px,transparent 1px),linear-gradient(to bottom,rgba(255,255,255,.17) 1px,transparent 1px);background-size:12.5% 100%,100% 12.5%}
+.plate .g::before,.plate .g::after{content:"";position:absolute;background:rgba(255,255,255,.34)}
+.plate .g::before{left:50%;top:0;bottom:0;width:1px}
+.plate .g::after{top:50%;left:0;right:0;height:1px}
+.construct.on .plate .g{opacity:1}
+.plate .pc{position:absolute;left:9px;bottom:7px;font-family:var(--mono);font-size:12px;letter-spacing:.13em;color:rgba(255,255,255,.86)}
+.plate-note{margin-top:12px;font-family:var(--mono);font-size:12px;letter-spacing:.06em;color:var(--ink-3)}
+
+.rec{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:56px;border-top:1px solid var(--line);padding:56px 0;scroll-margin-top:24px}
+.rec .rmark{width:78px;height:78px;margin-bottom:22px}
+.rec h2{font-family:var(--serif);font-weight:600;font-size:clamp(32px,3.4vw,42px);line-height:1.1;letter-spacing:-.01em;margin-top:6px;text-wrap:balance}
+.rec .rsub{margin-top:12px;max-width:34ch;font-size:14px;line-height:1.75;color:var(--ink-2);text-wrap:pretty}
+.rec-list{display:grid;grid-template-columns:1fr 1fr;gap:0 28px;margin-top:2px;border-bottom:1px solid var(--line)}
+.rec-item{display:grid;grid-template-columns:28px 1fr;gap:12px;padding:14px 0;border-top:1px solid var(--line)}
+.rec-item .i{font-family:var(--mono);font-size:12px;letter-spacing:.1em;color:var(--accent);padding-top:3px}
+.rec-item h3{font-size:14px;font-weight:500;letter-spacing:.01em;margin-bottom:3px}
+.rec-item p{font-size:14px;line-height:1.7;color:var(--ink-2)}
+.alts{grid-column:1/-1;margin-top:4px}
+.alts-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:24px;margin-top:11px}
+.alt{display:block;border-top:1px solid var(--line);padding-top:9px;color:inherit;text-decoration:none}
+.alt:hover{border-top-color:var(--ink-2)}
+.alt:focus-visible{outline-offset:2px}
+.alt .an{font-family:var(--mono);font-size:12px;letter-spacing:.08em;color:var(--accent);margin-right:7px}
+.alt b{font-size:13px;font-weight:500;color:var(--ink)}
+.alt p{margin-top:4px;font-size:12px;line-height:1.65;color:var(--ink-2);text-wrap:pretty}
+
+.specs{display:grid;grid-template-columns:1fr 1fr;gap:42px 56px}
+.spec-block{border-top:1px solid var(--line);padding-top:16px}
+.spec-block h3{font-family:var(--mono);font-size:12px;font-weight:400;letter-spacing:.16em;color:var(--ink-3);margin-bottom:14px}
+.spec-block p{max-width:42ch;margin-top:10px;font-size:14px;line-height:1.75;color:var(--ink-2)}
+.clear{position:relative;width:180px;height:180px;border:1px dashed var(--line-strong);display:grid;place-items:center;margin:2px 0 4px}
+.clear .mark{width:120px;height:120px}
+.clear .cl{position:absolute;font-family:var(--mono);font-size:12px;letter-spacing:.1em;color:var(--ink-3)}
+.clear .cl.t{top:4px;left:50%;transform:translateX(-50%)}
+.clear .cl.l{left:6px;top:50%;transform:translateY(-50%)}
+.minrow{display:flex;align-items:flex-end;gap:26px;height:66px;margin:2px 0 4px}
+.minrow .m{text-align:center}
+.minrow .m svg{margin:0 auto 6px}
+.minrow .m span{font-family:var(--mono);font-size:12px;letter-spacing:.1em;color:var(--ink-3)}
+.lockmini{display:flex;align-items:center;gap:11px;margin:2px 0 4px}
+.lockmini .mark{width:40px;height:40px}
+.lockmini .wcn{font-family:var(--serif);font-weight:600;font-size:22px;line-height:1;letter-spacing:.04em}
+.lockmini .wen{font-family:var(--mono);font-size:12px;letter-spacing:.18em;color:var(--ink-3);margin-top:5px}
+.donts{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:2px}
+.dont{position:relative;aspect-ratio:1.5;border:1px solid var(--line);border-radius:3px;background:var(--card);display:grid;place-items:center;overflow:hidden}
+.dont .mark{width:50px;height:50px}
+.dont .x{position:absolute;top:8px;right:8px;width:15px;height:15px;border-radius:50%;background:var(--accent)}
+.dont .x::before,.dont .x::after{content:"";position:absolute;left:4px;right:4px;top:7px;height:1.2px;background:var(--paper)}
+.dont .x::before{transform:rotate(45deg)}
+.dont .x::after{transform:rotate(-45deg)}
+.dont .cap{position:absolute;left:10px;bottom:7px;font-family:var(--mono);font-size:12px;letter-spacing:.12em;color:var(--ink-3)}
+.d1 .mark{transform:scaleX(1.4)}
+.d2 .mark{transform:rotate(-12deg)}
+.d3 .mark{filter:drop-shadow(3px 4px 0 rgba(27,26,22,.28))}
+.d4 .mark{filter:hue-rotate(135deg) saturate(1.15)}
+.next{grid-column:1/-1;margin-top:6px;border-top:1px solid var(--line);padding-top:16px;display:grid;grid-template-columns:180px 1fr;gap:24px;font-size:12px;line-height:1.75;color:var(--ink-2)}
+.next b{font-family:var(--mono);font-size:12px;font-weight:400;letter-spacing:.15em;color:var(--ink-3);padding-top:2px}
+
+/* ---------- footer ---------- */
+.foot{border-top:1px solid var(--line);padding:22px 0 40px;display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap;font-family:var(--mono);font-size:12px;letter-spacing:.08em;color:var(--ink-3)}
+
+/* ---------- toast ---------- */
+.toast{position:fixed;left:50%;bottom:26px;z-index:100;transform:translate(-50%,12px);opacity:0;pointer-events:none;background:var(--ink);color:var(--paper);font-size:13px;line-height:1.4;padding:10px 16px;border-radius:4px;transition:opacity .22s ease,transform .22s ease;max-width:calc(100vw - 40px)}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+
+/* ---------- motion ---------- */
+.js [data-reveal]{opacity:0;transform:translateY(16px);transition:opacity .6s cubic-bezier(.16,1,.3,1),transform .6s cubic-bezier(.16,1,.3,1);transition-delay:calc(var(--i,0) * 60ms)}
+.js [data-reveal].in{opacity:1;transform:none}
+
+/* ---------- responsive ---------- */
+@media (max-width:1100px){
+  .shell{grid-template-columns:minmax(0,1fr);gap:0;padding-top:0;padding-bottom:8px}
+  .shell > main{min-width:0}
+  .rail{position:sticky;top:0;z-index:40;display:flex;align-items:center;gap:4px;overflow-x:auto;background:var(--paper);border-bottom:1px solid var(--line);margin:0 calc(var(--pad) * -1);padding:9px var(--pad);scrollbar-width:none}
+  .rail::-webkit-scrollbar{display:none}
+  .rail .rt,.rail .rnote{display:none}
+  .rail a{display:flex;align-items:center;gap:7px;margin:0;padding:6px 10px;border:1px solid transparent;border-radius:3px;white-space:nowrap;flex:none}
+  .rail a .rn{font-size:12px}
+  .rail a svg{width:20px;height:20px;opacity:.72}
+  .rail a.on{border-color:var(--ink);background:transparent}
+  .dir,.band,.rec,.construct{scroll-margin-top:66px}
+  .dir:first-child{padding-top:34px}
+  .dir-head{grid-template-columns:44px minmax(0,1fr) 280px}
+}
+@media (max-width:820px){
+  .dir-body{grid-template-columns:1fr;gap:30px}
+  .poster{max-width:560px}
+  .notes{max-width:620px}
+  .variants{max-width:640px}
+  .variant{min-height:138px}
+}
+@media (max-width:900px){
+  .masthead{grid-template-columns:1fr;gap:30px;padding:44px 0 38px}
+  .brief{max-width:430px}
+  .strip{height:214px}
+  .strip a{padding:16px 17px}
+  .strip .s-mark{bottom:48px}
+  .strip .s-name{font-size:16px}
+  .band-head,.rec{grid-template-columns:1fr;gap:24px}
+  .band-head .bintro{justify-self:start}
+  .band-head .side{justify-self:start;align-items:flex-start}
+  .rec{gap:30px;padding:44px 0}
+  .rec .rmark{width:64px;height:64px;margin-bottom:18px}
+  .specs{grid-template-columns:1fr;gap:34px}
+  .next{grid-template-columns:1fr;gap:8px}
+}
+@media (max-width:800px){
+  .dir-head{grid-template-columns:1fr;gap:8px}
+  .dir-num{padding-top:0}
+  .dir .idea{text-align:left;max-width:46ch}
+  .plates{grid-template-columns:repeat(2,1fr);gap:8px}
+  .donts{grid-template-columns:1fr 1fr}
+}
+@media (max-width:700px){
+  .strip{grid-auto-columns:min(56vw,280px)}
+  .variants{grid-template-columns:1fr 1fr;gap:8px}
+  .variant{min-height:128px}
+  .variant.v-color{grid-column:span 2}
+  .stable .tn{font-size:12px}
+  .stable .tn em{display:block;margin:0 0 2px}
+  .rec-list{grid-template-columns:1fr}
+  .alts-grid{grid-template-columns:1fr 1fr;gap:18px}
+}
+@media (max-width:560px){
+  .rail{position:static;top:auto}
+  .dir,.band,.rec,.construct{scroll-margin-top:24px}
+  .topbar{font-size:12px}
+  .tbrand span{display:none}
+  .h1sub{margin-top:14px}
+  .lede{font-size:15px}
+  .brief dl{grid-template-columns:50px 1fr}
+  .strip{height:200px}
+  .strip .s-mark svg{width:66px}
+  .strip .s-name{font-size:15px}
+  .strip .s-arrow{display:none}
+  .poster{max-width:none}
+  .poster .p-lab{top:16px;left:17px}
+  .poster .p-cn{font-size:30px}
+  .variants{grid-template-columns:1fr;gap:8px}
+  .variant.v-color{grid-column:auto}
+  .variant{min-height:124px}
+  .stable th,.stable td{padding:9px 3px}
+  .stable td:first-child,.stable th:first-child{width:30%}
+  .stable td svg{max-width:100%;height:auto}
+  .clear{width:160px;height:160px}
+  .clear .mark{width:104px;height:104px}
+  .spec-block .palette{display:grid;grid-template-columns:1fr 1fr;gap:10px 18px;max-width:250px}
+  .minrow{gap:20px}
+  .donts{gap:8px}
+  .dont .mark{width:42px;height:42px}
+  .foot{font-size:12px}
+}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  .js [data-reveal]{opacity:1;transform:none;transition:none}
+  .strip .s-mark svg,.strip .s-arrow,.btn,.rail a{transition:none}
+}
+</style>
+</head>
+<body>
+<svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="m01" viewBox="0 0 64 64">
+    <rect width="64" height="64" rx="14.5" fill="var(--tile,#0E2626)"/>
+    <path d="M32 28.5V46" stroke="#F4EAD6" stroke-opacity=".78" stroke-width="2.8" stroke-linecap="round"/>
+    <path d="M23 47.2H41" stroke="#F4EAD6" stroke-width="2.8" stroke-linecap="round"/>
+    <path d="M26.5 15.5h11l7 12h-25Z" fill="#F4EAD6" stroke="#F4EAD6" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M20.7 25.8h22.6l1.2 2.7h-25Z" fill="#EDB24C"/>
+    <path d="M26 49.8h12" stroke="#EDB24C" stroke-width="1.8" stroke-linecap="round" opacity=".9"/>
+    <path d="M46.5 9.8c.4 2.7 1.45 3.75 4.15 4.15-2.7.4-3.75 1.45-4.15 4.15-.4-2.7-1.45-3.75-4.15-4.15 2.7-.4 3.75-1.45 4.15-4.15Z" fill="#EDB24C"/>
+  </symbol>
+  <symbol id="m01l" viewBox="0 0 64 64">
+    <path d="M32 28.5V46" stroke="#0E2626" stroke-opacity=".78" stroke-width="2.8" stroke-linecap="round"/>
+    <path d="M23 47.2H41" stroke="#0E2626" stroke-width="2.8" stroke-linecap="round"/>
+    <path d="M26.5 15.5h11l7 12h-25Z" fill="#0E2626" stroke="#0E2626" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M20.7 25.8h22.6l1.2 2.7h-25Z" fill="#A96F12"/>
+    <path d="M26 49.8h12" stroke="#A96F12" stroke-width="1.8" stroke-linecap="round" opacity=".9"/>
+    <path d="M46.5 9.8c.4 2.7 1.45 3.75 4.15 4.15-2.7.4-3.75 1.45-4.15 4.15-.4-2.7-1.45-3.75-4.15-4.15 2.7-.4 3.75-1.45 4.15-4.15Z" fill="#A96F12"/>
+  </symbol>
+  <symbol id="m02" viewBox="0 0 64 64">
+    <rect width="64" height="64" rx="14.5" fill="var(--tile,#1F3A4D)"/>
+    <path d="M23 12h18l12 12v12a11 11 0 0 1-11 11h-5l-10 7.5 3.5-7.5h-7.5a11 11 0 0 1-11-11V23a11 11 0 0 1 11-11Z" fill="#F7F1E4"/>
+    <path d="M41 12l12 12H41Z" fill="#C9603F"/>
+    <path d="M21 27h21M21 35h12.5" stroke="#1F3A4D" stroke-width="3.4" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="m03" viewBox="0 0 64 64">
+    <rect width="64" height="64" rx="14.5" fill="var(--tile,#1C1B18)"/>
+    <rect x="17" y="16" width="7.6" height="32" rx="2.2" fill="#F3EDE0"/>
+    <path d="M19.2 16h24.5l5.5 5.5v1.2a1.5 1.5 0 0 1-1.5 1.5H17V18.2a2.2 2.2 0 0 1 2.2-2.2Z" fill="#F3EDE0"/>
+    <path d="M43.7 16l5.5 5.5h-5.5Z" fill="#B4462F"/>
+    <rect x="17" y="27.9" width="24" height="8.2" rx="2.2" fill="#F3EDE0"/>
+    <rect x="17" y="39.8" width="32" height="8.2" rx="2.2" fill="#F3EDE0"/>
+  </symbol>
+  <symbol id="m04" viewBox="0 0 64 64">
+    <rect width="64" height="64" rx="14.5" fill="var(--tile,#7A3229)"/>
+    <rect x="15" y="13" width="34" height="38" rx="3" fill="#F4E9D4"/>
+    <path d="M22 13v38" stroke="#7A3229" stroke-width="1.4" opacity=".35"/>
+    <path d="M26 27h10M26 35h8M26 43h6" stroke="#7A3229" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M37.5 9h7v25l-3.5-4.6L37.5 34Z" fill="#E8A64A"/>
+  </symbol>
+  <symbol id="m05" viewBox="0 0 64 64">
+    <rect width="64" height="64" rx="14.5" fill="var(--tile,#123B34)"/>
+    <path d="M14 32 29.4 16.8M34.6 16.8 50 32" stroke="#F2E8D5" stroke-width="4.4" stroke-linecap="round"/>
+    <path d="M18.5 29v18M45.5 29v18" stroke="#F2E8D5" stroke-width="4.4" stroke-linecap="round"/>
+    <path d="M23 33c3.5-.5 6.4.5 7.6 1.5v9c-1-.9-4.1-1.9-7.6-1.5Z" fill="#E5A93F"/>
+    <path d="M41 33c-3.5-.5-6.4.5-7.6 1.5v9c1-.9 4.1-1.9 7.6-1.5Z" fill="#E5A93F"/>
+  </symbol>
+</svg>
+
+<header class="wrap">
+  <div class="topbar">
+    <a class="tbrand" href="#top"><b>易启学</b><span>EASYTUTOR</span></a>
+    <div class="tdate">视觉识别提案 · 2026.11</div>
+  </div>
+
+  <div class="masthead" id="top">
+    <div>
+      <div class="kicker"><i></i><span class="eyebrow">视觉识别 / 一枚母版 · 四枚备选</span></div>
+      <h1>易启学</h1>
+      <div class="h1sub"><span class="t">标志设计提案</span><span class="n">EASYTUTOR · 2026</span></div>
+      <p class="lede">一台放在家里的 AI 家教。孩子按课本目录学习、提问、练习、读课外书；家长在后台看记录。数据留在自己家的一台电脑上。</p>
+      <p class="lede">以「陪伴」的 01 灯下为母版；另外四枚从「问答」「体系」「标记」「在家」出发，作为不同基调的备选。五枚回答同一个问题：怎样让「在家学」被一眼认出。</p>
+    </div>
+    <aside class="brief" aria-label="项目信息">
+      <div class="bt">BRIEF</div>
+      <dl>
+        <dt>产品</dt><dd>易启学 / EasyTutor</dd>
+        <dt>形态</dt><dd>家庭私有化 AI 家教</dd>
+        <dt>场景</dt><dd>家庭 · 学校双模式</dd>
+        <dt>载体</dt><dd>应用图标 · 横向锁定 · 浅底</dd>
+      </dl>
+    </aside>
+  </div>
+</header>
+
+<nav class="strip" aria-label="五个标志方向" data-full-bleed>
+  <a href="#d01" data-full-bleed style="--bg:#0E2626;--on:#F4EAD6" aria-label="查看方向 01 灯下">
+    <span class="s-mark"><svg class="mark no-tile" viewBox="0 0 64 64" aria-hidden="true"><use href="#m01"/></svg></span>
+    <span class="s-no">01 · 母版</span><span class="s-name">灯下</span>
+    <svg class="s-arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h10M8.8 4.2 12.6 8l-3.8 3.8" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </a>
+  <a href="#d02" data-full-bleed style="--bg:#1F3A4D;--on:#F7F1E4" aria-label="查看方向 02 页语">
+    <span class="s-mark"><svg class="mark no-tile" viewBox="0 0 64 64" aria-hidden="true"><use href="#m02"/></svg></span>
+    <span class="s-no">02</span><span class="s-name">页语</span>
+    <svg class="s-arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h10M8.8 4.2 12.6 8l-3.8 3.8" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </a>
+  <a href="#d03" data-full-bleed style="--bg:#1C1B18;--on:#F3EDE0" aria-label="查看方向 03 叠页">
+    <span class="s-mark"><svg class="mark no-tile" viewBox="0 0 64 64" aria-hidden="true"><use href="#m03"/></svg></span>
+    <span class="s-no">03</span><span class="s-name">叠页</span>
+    <svg class="s-arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h10M8.8 4.2 12.6 8l-3.8 3.8" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </a>
+  <a href="#d04" data-full-bleed style="--bg:#7A3229;--on:#F4E9D4" aria-label="查看方向 04 书签">
+    <span class="s-mark"><svg class="mark no-tile" viewBox="0 0 64 64" aria-hidden="true"><use href="#m04"/></svg></span>
+    <span class="s-no">04</span><span class="s-name">书签</span>
+    <svg class="s-arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h10M8.8 4.2 12.6 8l-3.8 3.8" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </a>
+  <a href="#d05" data-full-bleed style="--bg:#123B34;--on:#F2E8D5" aria-label="查看方向 05 屋檐">
+    <span class="s-mark"><svg class="mark no-tile" viewBox="0 0 64 64" aria-hidden="true"><use href="#m05"/></svg></span>
+    <span class="s-no">05</span><span class="s-name">屋檐</span>
+    <svg class="s-arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h10M8.8 4.2 12.6 8l-3.8 3.8" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </a>
+</nav>
+
+<div class="wrap">
+  <div class="shell">
+    <nav class="rail" aria-label="方向目录">
+      <div class="rt">目录 / CONTENTS</div>
+      <a href="#d01" data-nav="d01"><span class="rn">01</span><span class="rname">灯下<i class="rtag">母版</i></span><svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><use href="#m01"/></svg></a>
+      <a href="#d02" data-nav="d02"><span class="rn">02</span><span class="rname">页语</span><svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><use href="#m02"/></svg></a>
+      <a href="#d03" data-nav="d03"><span class="rn">03</span><span class="rname">叠页</span><svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><use href="#m03"/></svg></a>
+      <a href="#d04" data-nav="d04"><span class="rn">04</span><span class="rname">书签</span><svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><use href="#m04"/></svg></a>
+      <a href="#d05" data-nav="d05"><span class="rn">05</span><span class="rname">屋檐</span><svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><use href="#m05"/></svg></a>
+      <div class="rnote"><b>五枚方向</b>全部为手绘 SVG 路径<br>64 × 64 / 8 单位网格</div>
+    </nav>
+
+    <main>
+      <section class="dir" id="d01" data-variant="dengxia" style="--bg:#0E2626;--on:#F4EAD6">
+        <header class="dir-head">
+          <span class="dir-num">01</span>
+          <div class="dh-main">
+            <h2>灯下</h2>
+            <div class="mtag">母版 / MASTER</div>
+          </div>
+          <p class="idea">一盏开着的台灯，照亮书页，也照亮一个问题。</p>
+        </header>
+        <div class="dir-body">
+          <figure class="poster" data-reveal>
+            <span class="p-lab">01 / 灯下</span>
+            <div class="p-lock">
+              <svg class="mark no-tile" viewBox="13.8 9.4 41.6 41.6" aria-hidden="true"><use href="#m01" width="64" height="64"/></svg>
+              <div>
+                <div class="p-cn">易启学</div>
+                <div class="p-en">EASYTUTOR</div>
+              </div>
+            </div>
+          </figure>
+          <div class="notes" data-reveal>
+            <div class="note">
+              <div class="nh">概念 / IDEA</div>
+              <p>台灯是「一对一」最具体的物件：不喧哗，只在旁边亮着。灯罩下沿压进一条更厚的琥珀灯带，灯座落在一道浅书页边上——光不画出来，只把灯点亮。</p>
+              <p>深底用暖瓷灯体 + 灯火；浅底换成夜松 + 深琥珀。同一盏灯在白纸上也成立，孩子端和家长端看到的是同一枚。</p>
+            </div>
+            <div class="note">
+              <div class="nh">构成 / BUILD</div>
+              <ul class="spec">
+                <li><b>灯罩</b><span>顶 11 / 底 25 / 高 12</span></li>
+                <li><b>灯杆</b><span>2.8，灯座 18</span></li>
+                <li><b>灯带</b><span>2.7，书页边 12</span></li>
+                <li><b>星光</b><span>四角星 ⌀ 8.3</span></li>
+              </ul>
+            </div>
+            <div class="palette palette-4" aria-label="配色">
+              <div class="sw"><i style="background:#0E2626"></i><div><b>夜松</b><span>#0E2626</span></div></div>
+              <div class="sw"><i style="background:#F4EAD6"></i><div><b>暖瓷</b><span>#F4EAD6</span></div></div>
+              <div class="sw"><i style="background:#EDB24C"></i><div><b>灯火</b><span>#EDB24C</span></div></div>
+              <div class="sw"><i style="background:#A96F12"></i><div><b>深琥珀</b><span>#A96F12</span></div></div>
+            </div>
+            <div class="actions">
+              <button class="btn pri" type="button" data-copy="m01" data-name="灯下 · 深底">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="5.6" y="5.6" width="8" height="8.6" rx="1.1"/><path d="M10.4 3.4H4.4A1.4 1.4 0 0 0 3 4.8v7.2"/></svg>
+                复制深底
+              </button>
+              <button class="btn" type="button" data-copy="m01l" data-name="灯下 · 浅底">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="5.6" y="5.6" width="8" height="8.6" rx="1.1"/><path d="M10.4 3.4H4.4A1.4 1.4 0 0 0 3 4.8v7.2"/></svg>
+                复制浅底
+              </button>
+              <button class="btn" type="button" data-download="m01" data-name="灯下" data-slug="dengxia">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M8 2.4v8.2M4.6 7.4 8 10.8l3.4-3.4M2.6 13.4h10.8"/></svg>
+                下载
+              </button>
+              <span class="fmt">64 × 64 · 纯路径</span>
+            </div>
+          </div>
+        </div>
+        <div class="variants" data-reveal>
+          <div class="variant">
+            <svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><use href="#m01"/></svg>
+            <span class="cap">应用图标 / APP ICON</span>
+          </div>
+          <div class="variant">
+            <div class="v-lockinner">
+              <svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><use href="#m01"/></svg>
+              <div><div class="wcn">易启学</div><div class="wen">EASYTUTOR</div></div>
+            </div>
+            <span class="cap">横向锁定 / LOCKUP</span>
+          </div>
+          <div class="variant">
+            <svg class="mark" viewBox="13.8 9.4 41.6 41.6" aria-hidden="true"><use href="#m01l" width="64" height="64"/></svg>
+            <span class="cap">浅底版 / LIGHT</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="dir" id="d02" data-variant="yeyu" style="--bg:#1F3A4D;--on:#F7F1E4">
+        <header class="dir-head">
+          <span class="dir-num">02</span>
+          <h2>页语</h2>
+          <p class="idea">一句话问出去，回来是一页书。</p>
+        </header>
+        <div class="dir-body">
+          <figure class="poster" data-reveal>
+            <span class="p-lab">02 / 页语</span>
+            <div class="p-lock">
+              <svg class="mark no-tile" viewBox="10.75 11.5 43.5 43.5" aria-hidden="true"><use href="#m02" width="64" height="64"/></svg>
+              <div>
+                <div class="p-cn">易启学</div>
+                <div class="p-en">EASYTUTOR</div>
+              </div>
+            </div>
+          </figure>
+          <div class="notes" data-reveal>
+            <div class="note">
+              <div class="nh">概念 / IDEA</div>
+              <p>把孩子最常做的两件事叠在一起：提问，和翻页。气泡右上角折起一角，说明它不是普通聊天气泡，而是一页纸；两行字用底色反切，是问题，也是答案。</p>
+              <p>五枚里它最贴近产品机制——问答始终围绕课本展开，而不是飘在聊天记录里。</p>
+            </div>
+            <div class="note">
+              <div class="nh">构成 / BUILD</div>
+              <ul class="spec">
+                <li><b>气泡</b><span>41 × 35，圆角 11</span></li>
+                <li><b>折角</b><span>12 × 12，朱砂</span></li>
+                <li><b>反切</b><span>行宽 21 / 12.5，尾巴 6.5 × 7.5</span></li>
+              </ul>
+            </div>
+            <div class="palette" aria-label="配色">
+              <div class="sw"><i style="background:#1F3A4D"></i><div><b>墨蓝</b><span>#1F3A4D</span></div></div>
+              <div class="sw"><i style="background:#F7F1E4"></i><div><b>米纸</b><span>#F7F1E4</span></div></div>
+              <div class="sw"><i style="background:#C9603F"></i><div><b>朱砂</b><span>#C9603F</span></div></div>
+            </div>
+            <div class="actions">
+              <button class="btn pri" type="button" data-copy="m02" data-name="页语">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="5.6" y="5.6" width="8" height="8.6" rx="1.1"/><path d="M10.4 3.4H4.4A1.4 1.4 0 0 0 3 4.8v7.2"/></svg>
+                复制图形 SVG
+              </button>
+              <button class="btn" type="button" data-download="m02" data-name="页语" data-slug="yeyu">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M8 2.4v8.2M4.6 7.4 8 10.8l3.4-3.4M2.6 13.4h10.8"/></svg>
+                下载
+              </button>
+              <span class="fmt">64 × 64 · 纯路径</span>
+            </div>
+          </div>
+        </div>
+        <div class="variants" data-reveal>
+          <div class="variant">
+            <svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><use href="#m02"/></svg>
+            <span class="cap">应用图标 / APP ICON</span>
+          </div>
+          <div class="variant">
+            <div class="v-lockinner">
+              <svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><use href="#m02"/></svg>
+              <div><div class="wcn">易启学</div><div class="wen">EASYTUTOR</div></div>
+            </div>
+            <span class="cap">横向锁定 / LOCKUP</span>
+          </div>
+          <div class="variant v-color">
+            <svg class="mark no-tile" viewBox="0 0 64 64" aria-hidden="true"><use href="#m02"/></svg>
+            <span class="cap">主色背景 / PRIMARY</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="dir" id="d03" data-variant="dieye" style="--bg:#1C1B18;--on:#F3EDE0">
+        <header class="dir-head">
+          <span class="dir-num">03</span>
+          <h2>叠页</h2>
+          <p class="idea">三页纸叠成一个 E，知识是一层层加上去的。</p>
+        </header>
+        <div class="dir-body">
+          <figure class="poster" data-reveal>
+            <span class="p-lab">03 / 叠页</span>
+            <div class="p-lock">
+              <svg class="mark no-tile" viewBox="15.9 14.8 34.4 34.4" aria-hidden="true"><use href="#m03" width="64" height="64"/></svg>
+              <div>
+                <div class="p-cn">易启学</div>
+                <div class="p-en">EASYTUTOR</div>
+              </div>
+            </div>
+          </figure>
+          <div class="notes" data-reveal>
+            <div class="note">
+              <div class="nh">概念 / IDEA</div>
+              <p>取 EasyTutor 的首字母，用三张纸页搭出来。三条横臂不等长，像目录里长短不一的章节；右上角折起一页，提醒它仍是纸。</p>
+              <p>它比具象的书本更克制，适合和学校端的表格、报告并置；把 E 的三条横臂拆开，就是分页、进度、层级。</p>
+            </div>
+            <div class="note">
+              <div class="nh">构成 / BUILD</div>
+              <ul class="spec">
+                <li><b>网格</b><span>64 × 64，8 单位一格</span></li>
+                <li><b>骨架</b><span>竖脊 7.6 / 横臂 8.2 / 间隙 3.8</span></li>
+                <li><b>折角</b><span>5.5，朱砂</span></li>
+              </ul>
+            </div>
+            <div class="palette" aria-label="配色">
+              <div class="sw"><i style="background:#1C1B18"></i><div><b>墨</b><span>#1C1B18</span></div></div>
+              <div class="sw"><i style="background:#F3EDE0"></i><div><b>米纸</b><span>#F3EDE0</span></div></div>
+              <div class="sw"><i style="background:#B4462F"></i><div><b>朱砂</b><span>#B4462F</span></div></div>
+            </div>
+            <div class="actions">
+              <button class="btn pri" type="button" data-copy="m03" data-name="叠页">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="5.6" y="5.6" width="8" height="8.6" rx="1.1"/><path d="M10.4 3.4H4.4A1.4 1.4 0 0 0 3 4.8v7.2"/></svg>
+                复制图形 SVG
+              </button>
+              <button class="btn" type="button" data-download="m03" data-name="叠页" data-slug="dieye">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M8 2.4v8.2M4.6 7.4 8 10.8l3.4-3.4M2.6 13.4h10.8"/></svg>
+                下载
+              </button>
+              <span class="fmt">64 × 64 · 纯路径</span>
+            </div>
+          </div>
+        </div>
+        <div class="variants" data-reveal>
+          <div class="variant">
+            <svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><use href="#m03"/></svg>
+            <span class="cap">应用图标 / APP ICON</span>
+          </div>
+          <div class="variant">
+            <div class="v-lockinner">
+              <svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><use href="#m03"/></svg>
+              <div><div class="wcn">易启学</div><div class="wen">EASYTUTOR</div></div>
+            </div>
+            <span class="cap">横向锁定 / LOCKUP</span>
+          </div>
+          <div class="variant v-color">
+            <svg class="mark no-tile" viewBox="0 0 64 64" aria-hidden="true"><use href="#m03"/></svg>
+            <span class="cap">主色背景 / PRIMARY</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="dir" id="d04" data-variant="shuqian" style="--bg:#7A3229;--on:#F4E9D4">
+        <header class="dir-head">
+          <span class="dir-num">04</span>
+          <h2>书签</h2>
+          <p class="idea">把今天读到的地方夹住，明天接着来。</p>
+        </header>
+        <div class="dir-body">
+          <figure class="poster" data-reveal>
+            <span class="p-lab">04 / 书签</span>
+            <div class="p-lock">
+              <svg class="mark no-tile" viewBox="10 8 44 44" aria-hidden="true"><use href="#m04" width="64" height="64"/></svg>
+              <div>
+                <div class="p-cn">易启学</div>
+                <div class="p-en">EASYTUTOR</div>
+              </div>
+            </div>
+          </figure>
+          <div class="notes" data-reveal>
+            <div class="note">
+              <div class="nh">概念 / IDEA</div>
+              <p>一本合上的书，夹着一枚书签。书签是产品里最小的动作——读到哪、学到哪，都被记住；对家长来说，这也是「进度」的隐喻。</p>
+              <p>封面上的三行字用底色反切，近看是文字，远看是纸的纹理。书红取自旧书布面，和暖黄书签凑成一对旧纸颜色。</p>
+            </div>
+            <div class="note">
+              <div class="nh">构成 / BUILD</div>
+              <ul class="spec">
+                <li><b>封面</b><span>34 × 38，书脊留 7</span></li>
+                <li><b>书签</b><span>7 × 25，燕尾 4.6</span></li>
+                <li><b>反切</b><span>三行 10 / 8 / 6，行距 8</span></li>
+              </ul>
+            </div>
+            <div class="palette" aria-label="配色">
+              <div class="sw"><i style="background:#7A3229"></i><div><b>书红</b><span>#7A3229</span></div></div>
+              <div class="sw"><i style="background:#F4E9D4"></i><div><b>米纸</b><span>#F4E9D4</span></div></div>
+              <div class="sw"><i style="background:#E8A64A"></i><div><b>蜜黄</b><span>#E8A64A</span></div></div>
+            </div>
+            <div class="actions">
+              <button class="btn pri" type="button" data-copy="m04" data-name="书签">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="5.6" y="5.6" width="8" height="8.6" rx="1.1"/><path d="M10.4 3.4H4.4A1.4 1.4 0 0 0 3 4.8v7.2"/></svg>
+                复制图形 SVG
+              </button>
+              <button class="btn" type="button" data-download="m04" data-name="书签" data-slug="shuqian">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M8 2.4v8.2M4.6 7.4 8 10.8l3.4-3.4M2.6 13.4h10.8"/></svg>
+                下载
+              </button>
+              <span class="fmt">64 × 64 · 纯路径</span>
+            </div>
+          </div>
+        </div>
+        <div class="variants" data-reveal>
+          <div class="variant">
+            <svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><use href="#m04"/></svg>
+            <span class="cap">应用图标 / APP ICON</span>
+          </div>
+          <div class="variant">
+            <div class="v-lockinner">
+              <svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><use href="#m04"/></svg>
+              <div><div class="wcn">易启学</div><div class="wen">EASYTUTOR</div></div>
+            </div>
+            <span class="cap">横向锁定 / LOCKUP</span>
+          </div>
+          <div class="variant v-color">
+            <svg class="mark no-tile" viewBox="0 0 64 64" aria-hidden="true"><use href="#m04"/></svg>
+            <span class="cap">主色背景 / PRIMARY</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="dir" id="d05" data-variant="wuyan" style="--bg:#123B34;--on:#F2E8D5">
+        <header class="dir-head">
+          <span class="dir-num">05</span>
+          <h2>屋檐</h2>
+          <p class="idea">屋檐下，一扇亮着书的窗。</p>
+        </header>
+        <div class="dir-body">
+          <figure class="poster" data-reveal>
+            <span class="p-lab">05 / 屋檐</span>
+            <div class="p-lock">
+              <svg class="mark no-tile" viewBox="11.5 11.8 41 41" aria-hidden="true"><use href="#m05" width="64" height="64"/></svg>
+              <div>
+                <div class="p-cn">易启学</div>
+                <div class="p-en">EASYTUTOR</div>
+              </div>
+            </div>
+          </figure>
+          <div class="notes" data-reveal>
+            <div class="note">
+              <div class="nh">概念 / IDEA</div>
+              <p>房子是「数据留在家里」最直接的说法。墙与屋顶都不封口，避免变成一枚房地产图标；屋里的窗是一本摊开的书，远看只是亮着的两格窗。</p>
+              <p>家庭与学校两种模式都能用，不偏向某一种角色。</p>
+            </div>
+            <div class="note">
+              <div class="nh">构成 / BUILD</div>
+              <ul class="spec">
+                <li><b>屋顶</b><span>两笔 4.4，脊缝 5.2</span></li>
+                <li><b>墙体</b><span>外挑 4.5，屋底不封口</span></li>
+                <li><b>书窗</b><span>18 × 10.5，中缝 2.8</span></li>
+              </ul>
+            </div>
+            <div class="palette" aria-label="配色">
+              <div class="sw"><i style="background:#123B34"></i><div><b>深青</b><span>#123B34</span></div></div>
+              <div class="sw"><i style="background:#F2E8D5"></i><div><b>米纸</b><span>#F2E8D5</span></div></div>
+              <div class="sw"><i style="background:#E5A93F"></i><div><b>琥珀</b><span>#E5A93F</span></div></div>
+            </div>
+            <div class="actions">
+              <button class="btn pri" type="button" data-copy="m05" data-name="屋檐">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="5.6" y="5.6" width="8" height="8.6" rx="1.1"/><path d="M10.4 3.4H4.4A1.4 1.4 0 0 0 3 4.8v7.2"/></svg>
+                复制图形 SVG
+              </button>
+              <button class="btn" type="button" data-download="m05" data-name="屋檐" data-slug="wuyan">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M8 2.4v8.2M4.6 7.4 8 10.8l3.4-3.4M2.6 13.4h10.8"/></svg>
+                下载
+              </button>
+              <span class="fmt">64 × 64 · 纯路径</span>
+            </div>
+          </div>
+        </div>
+        <div class="variants" data-reveal>
+          <div class="variant">
+            <svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><use href="#m05"/></svg>
+            <span class="cap">应用图标 / APP ICON</span>
+          </div>
+          <div class="variant">
+            <div class="v-lockinner">
+              <svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><use href="#m05"/></svg>
+              <div><div class="wcn">易启学</div><div class="wen">EASYTUTOR</div></div>
+            </div>
+            <span class="cap">横向锁定 / LOCKUP</span>
+          </div>
+          <div class="variant v-color">
+            <svg class="mark no-tile" viewBox="0 0 64 64" aria-hidden="true"><use href="#m05"/></svg>
+            <span class="cap">主色背景 / PRIMARY</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="band" id="size" aria-labelledby="size-title">
+        <div class="band-head">
+          <div>
+            <div class="eyebrow">尺度 / SIZE</div>
+            <h2 id="size-title">24px 时还认得出吗</h2>
+          </div>
+          <p class="bintro">界面里最小的位置是应用栏的 24px。下面按实际像素排了一遍，不放大、不补细节。</p>
+        </div>
+        <table class="stable" aria-label="五个方向在 48、32、24、16 像素下的图标对照">
+          <thead>
+            <tr><th scope="col">方案 / MARK</th><th scope="col">48</th><th scope="col">32</th><th scope="col">24</th><th scope="col">16</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row" class="tn"><em>01</em>灯下</th>
+              <td><svg class="mark" width="48" height="48" viewBox="0 0 64 64" aria-hidden="true"><use href="#m01"/></svg></td>
+              <td><svg class="mark" width="32" height="32" viewBox="0 0 64 64" aria-hidden="true"><use href="#m01"/></svg></td>
+              <td><svg class="mark" width="24" height="24" viewBox="0 0 64 64" aria-hidden="true"><use href="#m01"/></svg></td>
+              <td><svg class="mark" width="16" height="16" viewBox="0 0 64 64" aria-hidden="true"><use href="#m01"/></svg></td>
+            </tr>
+            <tr>
+              <th scope="row" class="tn"><em>02</em>页语</th>
+              <td><svg class="mark" width="48" height="48" viewBox="0 0 64 64" aria-hidden="true"><use href="#m02"/></svg></td>
+              <td><svg class="mark" width="32" height="32" viewBox="0 0 64 64" aria-hidden="true"><use href="#m02"/></svg></td>
+              <td><svg class="mark" width="24" height="24" viewBox="0 0 64 64" aria-hidden="true"><use href="#m02"/></svg></td>
+              <td><svg class="mark" width="16" height="16" viewBox="0 0 64 64" aria-hidden="true"><use href="#m02"/></svg></td>
+            </tr>
+            <tr>
+              <th scope="row" class="tn"><em>03</em>叠页</th>
+              <td><svg class="mark" width="48" height="48" viewBox="0 0 64 64" aria-hidden="true"><use href="#m03"/></svg></td>
+              <td><svg class="mark" width="32" height="32" viewBox="0 0 64 64" aria-hidden="true"><use href="#m03"/></svg></td>
+              <td><svg class="mark" width="24" height="24" viewBox="0 0 64 64" aria-hidden="true"><use href="#m03"/></svg></td>
+              <td><svg class="mark" width="16" height="16" viewBox="0 0 64 64" aria-hidden="true"><use href="#m03"/></svg></td>
+            </tr>
+            <tr>
+              <th scope="row" class="tn"><em>04</em>书签</th>
+              <td><svg class="mark" width="48" height="48" viewBox="0 0 64 64" aria-hidden="true"><use href="#m04"/></svg></td>
+              <td><svg class="mark" width="32" height="32" viewBox="0 0 64 64" aria-hidden="true"><use href="#m04"/></svg></td>
+              <td><svg class="mark" width="24" height="24" viewBox="0 0 64 64" aria-hidden="true"><use href="#m04"/></svg></td>
+              <td><svg class="mark" width="16" height="16" viewBox="0 0 64 64" aria-hidden="true"><use href="#m04"/></svg></td>
+            </tr>
+            <tr>
+              <th scope="row" class="tn"><em>05</em>屋檐</th>
+              <td><svg class="mark" width="48" height="48" viewBox="0 0 64 64" aria-hidden="true"><use href="#m05"/></svg></td>
+              <td><svg class="mark" width="32" height="32" viewBox="0 0 64 64" aria-hidden="true"><use href="#m05"/></svg></td>
+              <td><svg class="mark" width="24" height="24" viewBox="0 0 64 64" aria-hidden="true"><use href="#m05"/></svg></td>
+              <td><svg class="mark" width="16" height="16" viewBox="0 0 64 64" aria-hidden="true"><use href="#m05"/></svg></td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="tnote">16px 只用于收藏夹图标或装饰；再小，03 的折角和 02 的尾巴会先消失。01 的星在 16px 时只剩一个暖点，这也是它成立的原因。</p>
+      </section>
+
+      <section class="band construct" id="construction" aria-labelledby="grid-title">
+        <div class="band-head">
+          <div>
+            <div class="eyebrow">构造 / GRID</div>
+            <h2 id="grid-title">同一张 64 网格</h2>
+          </div>
+          <div class="side">
+            <p class="bintro">五个方向共用 64 × 64、8 单位一格的底稿，<span class="nw">圆角 14.5</span>。打开网格，可以看到每个转折落在哪一格。</p>
+            <button class="toggle" id="gridToggle" type="button" aria-pressed="false"><span class="dot" aria-hidden="true"></span>构造网格<span class="st">关</span></button>
+          </div>
+        </div>
+        <div class="plates">
+          <div class="plate" style="--bg:#0E2626">
+            <svg class="mark no-tile" viewBox="0 0 64 64" aria-hidden="true"><use href="#m01"/></svg>
+            <div class="g" aria-hidden="true"></div><span class="pc">01 灯下</span>
+          </div>
+          <div class="plate" style="--bg:#1F3A4D">
+            <svg class="mark no-tile" viewBox="0 0 64 64" aria-hidden="true"><use href="#m02"/></svg>
+            <div class="g" aria-hidden="true"></div><span class="pc">02 页语</span>
+          </div>
+          <div class="plate" style="--bg:#1C1B18">
+            <svg class="mark no-tile" viewBox="0 0 64 64" aria-hidden="true"><use href="#m03"/></svg>
+            <div class="g" aria-hidden="true"></div><span class="pc">03 叠页</span>
+          </div>
+          <div class="plate" style="--bg:#7A3229">
+            <svg class="mark no-tile" viewBox="0 0 64 64" aria-hidden="true"><use href="#m04"/></svg>
+            <div class="g" aria-hidden="true"></div><span class="pc">04 书签</span>
+          </div>
+          <div class="plate" style="--bg:#123B34">
+            <svg class="mark no-tile" viewBox="0 0 64 64" aria-hidden="true"><use href="#m05"/></svg>
+            <div class="g" aria-hidden="true"></div><span class="pc">05 屋檐</span>
+          </div>
+        </div>
+        <p class="plate-note">64 × 64 / 8 单位一格 / 圆角 14.5</p>
+      </section>
+
+      <section class="rec" id="pick" aria-labelledby="pick-title">
+        <div>
+          <div class="eyebrow">为什么是灯下 / WHY</div>
+          <svg class="mark rmark" viewBox="13.8 9.4 41.6 41.6" aria-hidden="true"><use href="#m01l" width="64" height="64"/></svg>
+          <h2 id="pick-title">以灯下为母版</h2>
+          <p class="rsub">灯不解释、不打扰，只在旁边亮着——这是「一对一」最具体的姿势。</p>
+        </div>
+        <div>
+          <div class="rec-list">
+            <div class="rec-item"><span class="i">01</span><div><h3>最像一对一</h3><p>台灯不喧哗，只在旁边亮着；这是家教最具体的姿势，也是家长每天看到的那盏灯。</p></div></div>
+            <div class="rec-item"><span class="i">02</span><div><h3>小尺寸最稳</h3><p>灯带加厚、灯杆与灯座加粗后，24px 仍能读出灯罩、灯杆、灯座与一点星光；书签的三行字会先消失。</p></div></div>
+            <div class="rec-item"><span class="i">03</span><div><h3>深浅底都能用</h3><p>深底是暖瓷 + 灯火，浅底是夜松 + 深琥珀；同一套路径覆盖应用图标、印刷和说明卡。</p></div></div>
+            <div class="rec-item"><span class="i">04</span><div><h3>可延展</h3><p>灯带、书页边与星可以拆成界面里的加载、进度与提示，不需要第二个图形。</p></div></div>
+          </div>
+        </div>
+        <div class="alts">
+          <div class="eyebrow">如果基调不同 / ALTERNATIVES</div>
+          <div class="alts-grid">
+            <a class="alt" href="#d02"><span class="an">02</span><b>页语</b><p>想把「问答」放在第一位</p></a>
+            <a class="alt" href="#d03"><span class="an">03</span><b>叠页</b><p>更中性、进学校端</p></a>
+            <a class="alt" href="#d04"><span class="an">04</span><b>书签</b><p>强调阅读与课外书</p></a>
+            <a class="alt" href="#d05"><span class="an">05</span><b>屋檐</b><p>强调数据留在家里</p></a>
+          </div>
+        </div>
+      </section>
+
+      <section class="band" id="spec" aria-labelledby="spec-title">
+        <div class="band-head">
+          <div>
+            <div class="eyebrow">使用 / SPEC</div>
+            <h2 id="spec-title">落地前的硬规则</h2>
+          </div>
+          <p class="bintro">以下按 01 灯下 · 深底示意；浅底数值相同，备选方向按同一数值等比换算。</p>
+        </div>
+        <div class="specs">
+          <div class="spec-block">
+            <h3>安全边距 / CLEAR SPACE</h3>
+            <div class="clear">
+              <svg class="mark" width="120" height="120" viewBox="0 0 64 64" aria-hidden="true"><use href="#m01"/></svg>
+              <span class="cl t">≥ 1/4</span>
+            </div>
+            <p>四周留出图标边长的 1/4。64 的图标，边距至少 16。</p>
+          </div>
+          <div class="spec-block">
+            <h3>最小尺寸 / MINIMUM</h3>
+            <div class="minrow">
+              <div class="m"><svg class="mark" width="32" height="32" viewBox="0 0 64 64" aria-hidden="true"><use href="#m01"/></svg><span>32</span></div>
+              <div class="m"><svg class="mark" width="24" height="24" viewBox="0 0 64 64" aria-hidden="true"><use href="#m01"/></svg><span>24</span></div>
+              <div class="m"><svg class="mark" width="16" height="16" viewBox="0 0 64 64" aria-hidden="true"><use href="#m01"/></svg><span>16</span></div>
+            </div>
+            <p>数字界面不小于 24px；印刷不小于 10mm。再小，灯带与书页边会糊在一起。</p>
+          </div>
+          <div class="spec-block">
+            <h3>颜色 / COLOUR</h3>
+            <div class="palette" aria-label="灯下配色">
+              <div class="sw"><i style="background:#0E2626"></i><div><b>夜松</b><span>#0E2626</span></div></div>
+              <div class="sw"><i style="background:#F4EAD6"></i><div><b>暖瓷</b><span>#F4EAD6</span></div></div>
+              <div class="sw"><i style="background:#EDB24C"></i><div><b>灯火</b><span>#EDB24C</span></div></div>
+              <div class="sw"><i style="background:#A96F12"></i><div><b>深琥珀</b><span>#A96F12</span></div></div>
+            </div>
+            <p>深底：暖瓷灯体 + 灯火；浅底：夜松 + 深琥珀；单色：全部夜松。四个色值之外不加色。</p>
+          </div>
+          <div class="spec-block">
+            <h3>字标 / WORDMARK</h3>
+            <div class="lockmini">
+              <svg class="mark" viewBox="13.8 9.4 41.6 41.6" aria-hidden="true"><use href="#m01l" width="64" height="64"/></svg>
+              <div><div class="wcn">易启学</div><div class="wen">EASYTUTOR</div></div>
+            </div>
+            <p>易启学用宋体，EasyTutor 用无衬线大写；正式使用前需转曲或另做字标。</p>
+          </div>
+          <div class="donts" aria-label="禁止的用法">
+            <div class="dont d1">
+              <svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><use href="#m01"/></svg>
+              <span class="x" aria-hidden="true"></span><span class="cap">拉伸 / STRETCH</span>
+            </div>
+            <div class="dont d2">
+              <svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><use href="#m01"/></svg>
+              <span class="x" aria-hidden="true"></span><span class="cap">旋转 / TILT</span>
+            </div>
+            <div class="dont d3">
+              <svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><use href="#m01"/></svg>
+              <span class="x" aria-hidden="true"></span><span class="cap">投影 / SHADOW</span>
+            </div>
+            <div class="dont d4">
+              <svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><use href="#m01"/></svg>
+              <span class="x" aria-hidden="true"></span><span class="cap">改色 / RECOLOUR</span>
+            </div>
+          </div>
+          <div class="next">
+            <b>下一步 / NEXT</b>
+            <span>选定母版后还需要：字标转曲与字标设计、单色版导出、应用商店与 favicon 切图、启动与加载动效。本页交付五枚图形、深浅底两版与使用边界。</span>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+  <footer class="foot">
+    <span>易启学 · EasyTutor / 标志设计提案</span>
+    <span>一枚母版 · 四枚备选；图形均为手绘 SVG 路径 · 字标为系统字体排版示意</span>
+    <span>2026.11</span>
+  </footer>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>
+(function(){
+  var links = Array.prototype.slice.call(document.querySelectorAll('.rail a[data-nav]'));
+  var secs = links.map(function(a){ return document.getElementById(a.getAttribute('data-nav')); }).filter(Boolean);
+  function setActive(id){
+    links.forEach(function(a){
+      var on = a.getAttribute('data-nav') === id;
+      a.classList.toggle('on', on);
+      if(on){ a.setAttribute('aria-current','true'); } else { a.removeAttribute('aria-current'); }
+    });
+  }
+  if ('IntersectionObserver' in window && secs.length){
+    var spy = new IntersectionObserver(function(entries){
+      entries.forEach(function(en){ if(en.isIntersecting){ setActive(en.target.id); } });
+    }, {rootMargin:'-35% 0px -55% 0px', threshold:0});
+    secs.forEach(function(s){ spy.observe(s); });
+  }
+  if (!links.some(function(a){ return a.classList.contains('on'); })) { links[0].classList.add('on'); }
+
+  var rev = Array.prototype.slice.call(document.querySelectorAll('[data-reveal]'));
+  if ('IntersectionObserver' in window && rev.length){
+    var rio = new IntersectionObserver(function(entries){
+      entries.forEach(function(en){
+        if(en.isIntersecting){ en.target.classList.add('in'); rio.unobserve(en.target); }
+      });
+    }, {rootMargin:'0px 0px -6% 0px', threshold:0.06});
+    rev.forEach(function(el,i){ el.style.setProperty('--i', i % 4); rio.observe(el); });
+  } else {
+    rev.forEach(function(el){ el.classList.add('in'); });
+  }
+
+  var gridBtn = document.getElementById('gridToggle');
+  var gridSec = document.getElementById('construction');
+  if (gridBtn && gridSec){
+    gridBtn.addEventListener('click', function(){
+      var on = gridBtn.getAttribute('aria-pressed') === 'true';
+      gridBtn.setAttribute('aria-pressed', String(!on));
+      gridBtn.querySelector('.st').textContent = !on ? '开' : '关';
+      gridSec.classList.toggle('on', !on);
+    });
+  }
+
+  var toast = document.getElementById('toast');
+  var timer;
+  function say(msg){
+    toast.textContent = msg;
+    toast.classList.add('show');
+    clearTimeout(timer);
+    timer = setTimeout(function(){ toast.classList.remove('show'); }, 2000);
+  }
+
+  function svgFor(id){
+    var sym = document.getElementById(id);
+    if(!sym) return '';
+    var inner = sym.innerHTML.replace(/var\(--tile,(#[0-9a-fA-F]{6})\)/g, '$1');
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">' + inner + '</svg>';
+  }
+
+  function legacyCopy(text){
+    try{
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly','');
+      ta.style.position = 'fixed';
+      ta.style.top = '0';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      return ok;
+    }catch(e){ return false; }
+  }
+  function copyText(text){
+    if (navigator.clipboard && navigator.clipboard.writeText){
+      return navigator.clipboard.writeText(text).catch(function(){
+        if (legacyCopy(text)) return;
+        throw new Error('copy failed');
+      });
+    }
+    return new Promise(function(resolve, reject){
+      if (legacyCopy(text)) resolve(); else reject(new Error('copy failed'));
+    });
+  }
+
+  document.addEventListener('click', function(e){
+    var copyBtn = e.target.closest ? e.target.closest('[data-copy]') : null;
+    if (copyBtn){
+      var id = copyBtn.getAttribute('data-copy');
+      var name = copyBtn.getAttribute('data-name') || '';
+      var svg = svgFor(id);
+      if(!svg) return;
+      copyBtn.disabled = true;
+      copyText(svg).then(function(){
+        say('已复制「' + name + '」的图形 SVG');
+      }).catch(function(){
+        say('复制失败，请改用「下载」');
+      }).then(function(){
+        copyBtn.disabled = false;
+      });
+      return;
+    }
+    var dlBtn = e.target.closest ? e.target.closest('[data-download]') : null;
+    if (dlBtn){
+      var id2 = dlBtn.getAttribute('data-download');
+      var name2 = dlBtn.getAttribute('data-name') || '';
+      var slug = dlBtn.getAttribute('data-slug') || 'mark';
+      var svg2 = svgFor(id2);
+      if(!svg2) return;
+      var blob = new Blob([svg2], {type:'image/svg+xml;charset=utf-8'});
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = 'easy-tutor-' + id2.replace('m','') + '-' + slug + '.svg';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
+      say('已下载「' + name2 + '」的图形 SVG');
+    }
+  });
+})();
+</script>
+</body>
+</html>

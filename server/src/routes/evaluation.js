@@ -3,13 +3,13 @@ import { db, logEvent, nowIso } from '../db.js';
 import { auth, requireParent } from '../auth.js';
 import { currentSchool, currentTerm, schoolById, schoolCounts, visibleToAdmin } from '../school.js';
 import { metricsForLearner } from '../schoolAnalytics.js';
-import { publicQuestions, summarizeFeedback } from '../feedback.js';
+import { feedbackCampaignView as feedbackAdminRow, publicQuestions, summarizeFeedback } from '../feedback.js';
 import { commentAdminView as commentRow } from '../commentView.js';
 
 const r = Router();
 r.use(auth, requireParent);
 
-/** 学校部署支持 ?schoolId= 指定学校；家庭部署固定上下文学校。 */
+/** 支持 ?schoolId= 指定学校；缺省为兜底学校（家庭空间即内置家庭学校）。 */
 function targetSchool(req) {
   const explicit = schoolById(req.query?.schoolId);
   return explicit || currentSchool();
@@ -126,17 +126,6 @@ r.patch('/comments/:id', (req, res) => {
        LEFT JOIN staff_users s ON s.id=c.author_id WHERE c.id=?`,
   ).get(row.id)));
 });
-
-function feedbackAdminRow(row) {
-  return {
-    id: row.id, title: row.title, teacherId: row.teacher_id, teacherName: row.teacher_name || '',
-    groupId: row.group_id, groupName: row.group_name || '', subject: row.subject || '',
-    schoolId: row.school_id || 'school_default',
-    status: row.status, minResponses: Number(row.min_responses) || 5,
-    responseCount: Number(row.response_count) || 0, createdAt: row.created_at,
-    startsAt: row.starts_at || '', endsAt: row.ends_at || '',
-  };
-}
 
 r.get('/feedback', (req, res) => {
   const school = targetSchool(req);

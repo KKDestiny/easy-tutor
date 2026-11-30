@@ -18,6 +18,9 @@ ENV NODE_ENV=production \
     TZ=Asia/Shanghai \
     NODE_OPTIONS=--experimental-sqlite
 
+# 媒体库智能下载依赖：yt-dlp 解析网页视频（B 站等），ffmpeg 处理音视频分离流与转码
+RUN apk add --no-cache yt-dlp ffmpeg
+
 COPY server/package*.json ./server/
 RUN npm config set registry $NPM_REGISTRY && cd server && npm ci --omit=dev --no-audit --no-fund
 

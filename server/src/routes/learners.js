@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { db, logEvent, nowIso, uid } from '../db.js';
 import { auth, canAccessLearner, issuePairCode, requireParent } from '../auth.js';
 import { deploymentMode } from '../setup.js';
-import { adminSchoolScope, currentSchool, schoolById, visibleToAdmin } from '../school.js';
+import { currentSchool, schoolById, visibleToAdmin } from '../school.js';
 import {
   GRADES, enabledSubjects, learnerSubjects, textbookVisibleTo,
 } from '../subjects.js';
@@ -44,9 +44,8 @@ function textbooksFor(learner, { onlyEnabled = true } = {}) {
 }
 
 r.get('/', requireParent, (req, res) => {
-  // 学校部署返回所有学校的学生（带 schoolId），支持 ?schoolId= 过滤；家庭部署只有内置学校。
-  const scope = adminSchoolScope();
-  const schoolId = String(req.query.schoolId || scope || '');
+  // 返回所有学校的学生（带 schoolId），支持 ?schoolId= 过滤；家庭空间只有家庭孩子。
+  const schoolId = String(req.query.schoolId || '');
   const rows = schoolId
     ? db.prepare('SELECT * FROM learners WHERE school_id=? ORDER BY created_at').all(schoolId)
     : db.prepare('SELECT * FROM learners ORDER BY created_at').all();
@@ -56,7 +55,7 @@ r.get('/', requireParent, (req, res) => {
 r.post('/', requireParent, (req, res) => {
   const { name, grade, dailyLimit = 30 } = req.body || {};
   if (!name || !grade) return res.status(400).json({ error: 'name_and_grade_required' });
-  // 学校部署显式指定所属学校；家庭部署回退到上下文学校。
+  // 学校空间显式指定所属学校；家庭空间回退到内置家庭学校。
   const school = schoolById(req.body?.schoolId) || currentSchool();
   if (!school) return res.status(400).json({ error: 'bad_school', message: '请选择所属学校' });
   const groupId = String(req.body?.groupId || '').trim();
@@ -118,7 +117,7 @@ r.patch('/:id', requireParent, (req, res) => {
   const { dailyLimit, hours, flags, subjects, term, edition, grade, disabled, avatar, aiProfile, groupId, schoolId } = req.body || {};
   if (term && !['上', '下'].includes(term)) return res.status(400).json({ error: 'bad_term' });
   if (grade && !GRADES.some((g) => g.key === grade)) return res.status(400).json({ error: 'bad_grade' });
-  // 学校部署支持调整学生所属学校；换校后原班级若不属于新学校则自动移出。
+  // 支持调整学生所属学校；换校后原班级若不属于新学校则自动移出。
   const nextSchool = schoolId != null ? schoolById(schoolId) : null;
   if (schoolId != null && !nextSchool) {
     return res.status(400).json({ error: 'bad_school', message: '学校不存在' });
@@ -178,11 +177,8 @@ r.delete('/:id', requireParent, (req, res) => {
   if (!visibleToAdmin(learner)) {
     return res.status(404).json({ error: 'not_found' });
   }
-  const count = db.prepare('SELECT COUNT(*) AS c FROM learners').get().c;
-  if (Number(count) <= 1) {
-    return res.status(409).json({ error: 'last_learner', message: '至少保留一个学习者，可以先禁用账号' });
-  }
   db.prepare("DELETE FROM sessions WHERE role='learner' AND learner_id=?").run(req.params.id);
+  db.prepare("DELETE FROM media_grants WHERE target_type='learner' AND target_id=?").run(req.params.id);
   db.prepare('DELETE FROM learners WHERE id=?').run(req.params.id);
   logEvent({
     actor: 'parent',

@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, auth } from '../api.js';
+import BrandMark from '../BrandMark.jsx';
 import {
   ConfirmDialog, ErrBox, LearnerAvatar, Loading, Meter, Modal, PageHead, Select, ThemeToggle, useToast,
 } from '../components.jsx';
 import {
   IconArrowRight, IconBookOpen, IconCalendar, IconCheckCircle, IconChevronRight, IconClock,
-  IconDashboard, IconDownload, IconFile, IconLamp, IconLink, IconLogout, IconMessages,
+  IconDashboard, IconDownload, IconFile, IconLink, IconLogout, IconMessages,
   IconPlus, IconSparkles, IconTarget, IconTeacher, IconTrash, IconUsers,
 } from '../icons.jsx';
 
@@ -932,8 +933,8 @@ export default function Teacher() {
     <div className="admin teacher-admin">
       <aside className="pside">
         <div className="side-brand">
-          <span className="brandmark"><IconTeacher size={20} /></span>
-          <span className="side-brand-text"><b>教师工作台</b><small>{overview?.school?.name || '小灯学习台'}</small></span>
+          <BrandMark />
+          <span className="side-brand-text"><b>教师工作台</b><small>{overview?.school?.name || '易启学'}</small></span>
         </div>
         <nav className="side-nav" aria-label="教师导航">
           {SECTIONS.map((s) => {

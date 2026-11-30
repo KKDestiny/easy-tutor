@@ -4,7 +4,7 @@ import { auth, requireParent } from '../auth.js';
 import { hashPassword } from '../passwords.js';
 import {
   currentSchool, currentTerm, publicStaff, schoolById, schoolCounts,
-  setStaffSchoolAccess, staffSchoolIds, visibleToAdmin, adminSchoolScope,
+  setStaffSchoolAccess, staffSchoolIds, visibleToAdmin,
 } from '../school.js';
 
 const r = Router();
@@ -21,7 +21,6 @@ function schoolCard(s) {
     code: s.code || '',
     createdAt: s.created_at,
     ...schoolCounts(s.id),
-    isCurrent: s.id === currentSchool().id,
   };
 }
 
@@ -72,7 +71,7 @@ r.post('/', (req, res) => {
 });
 
 r.patch('/', (req, res) => {
-  // 支持编辑任意学校：schoolId 缺省时回退到上下文学校（家庭部署固定家庭学校）。
+  // 支持编辑任意学校：schoolId 缺省时回退到兜底学校（家庭空间即内置家庭学校）。
   const school = schoolById(req.body?.schoolId) || currentSchool();
   const name = String(req.body?.name || '').trim().slice(0, 80);
   const code = req.body?.code == null ? (school.code || '') : String(req.body.code).trim().slice(0, 40);
@@ -83,11 +82,10 @@ r.patch('/', (req, res) => {
 });
 
 r.get('/terms', (req, res) => {
-  // 学校部署返回所有学校的学期（带 schoolId），由前端按所选学校过滤；家庭部署只有内置学校。
-  const scope = adminSchoolScope();
-  const rows = scope
-    ? db.prepare('SELECT t.*, s.name AS school_name FROM terms t JOIN schools s ON s.id=t.school_id WHERE t.school_id=? ORDER BY t.created_at DESC').all(scope)
-    : db.prepare('SELECT t.*, s.name AS school_name FROM terms t JOIN schools s ON s.id=t.school_id ORDER BY t.school_id, t.created_at DESC').all();
+  // 返回所有学校的学期（带 schoolId），由前端按所选学校过滤；家庭空间只有内置学校。
+  const rows = db.prepare(
+    'SELECT t.*, s.name AS school_name FROM terms t JOIN schools s ON s.id=t.school_id ORDER BY t.school_id, t.created_at DESC',
+  ).all();
   res.json(rows.map((t) => ({
     id: t.id, schoolId: t.school_id, schoolName: t.school_name, name: t.name,
     startDate: t.start_date, endDate: t.end_date, isCurrent: Boolean(t.is_current),
@@ -172,7 +170,7 @@ r.post('/staff', (req, res) => {
     return res.status(409).json({ error: 'duplicate_username', message: '这个账号已存在' });
   }
   const id = uid('staff_');
-  // 学校部署必须显式指定所属学校；家庭部署回退到上下文学校。
+  // 学校空间必须显式指定所属学校；家庭空间回退到内置家庭学校。
   const school = schoolById(req.body?.schoolId) || currentSchool();
   if (!school) return res.status(400).json({ error: 'bad_school', message: '请选择所属学校' });
   db.prepare(
@@ -239,7 +237,7 @@ r.delete('/staff/:id', (req, res) => {
 });
 
 r.get('/assignments', (req, res) => {
-  // 学校部署返回所有学校的任课（带 schoolId），由前端按教师所属学校过滤。
+  // 返回所有学校的任课（带 schoolId），由前端按教师所属学校过滤。
   const rows = db.prepare(
     `SELECT ta.*, s.name AS teacher_name, s.username, s.school_id AS teacher_school_id,
             g.name AS group_name, g.grade AS group_grade, t.name AS term_name

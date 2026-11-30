@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import { auth, api } from './api.js';
-import { IconLamp } from './icons.jsx';
+import BrandMark from './BrandMark.jsx';
+import Home from './pages/Home.jsx';
 import Pair from './pages/Pair.jsx';
 import Kid from './pages/Kid.jsx';
 import Parent from './pages/Parent.jsx';
@@ -14,28 +15,6 @@ import TeacherLogin from './pages/TeacherLogin.jsx';
 import Guardian from './pages/Guardian.jsx';
 import GuardianLogin from './pages/GuardianLogin.jsx';
 import Researcher from './pages/Researcher.jsx';
-
-function Landing() {
-  const [state, setState] = useState('checking');
-  useEffect(() => {
-    if (!auth.token) return setState('anon');
-    api.me().then((me) => {
-      auth.set({ role: me.role, learner: me.learner || undefined, staff: me.staff || undefined });
-      if (me.role === 'parent') setState('parent');
-      else if (me.role === 'teacher') setState('teacher');
-      else if (['researcher', 'auditor'].includes(me.role)) setState('researcher');
-      else if (me.role === 'guardian') setState('guardian');
-      else setState('kid');
-    }).catch(() => setState('anon'));
-  }, []);
-  if (state === 'checking') return <div className="center muted">正在检查登录状态…</div>;
-  if (state === 'parent') return <Navigate to="/parent" replace />;
-  if (state === 'teacher') return <Navigate to="/teacher" replace />;
-  if (state === 'researcher') return <Navigate to="/researcher" replace />;
-  if (state === 'guardian') return <Navigate to="/guardian" replace />;
-  if (state === 'kid') return <Navigate to="/kid" replace />;
-  return <Navigate to="/pair" replace />;
-}
 
 function KidGate() {
   const nav = useNavigate();
@@ -124,7 +103,7 @@ export default function App() {
     return (
       <div className="center">
         <div className="gatecard">
-          <div className="logo" style={{ justifyContent: 'center' }}><span className="brandmark"><IconLamp size={18} /></span>小灯学习台</div>
+          <div className="logo" style={{ justifyContent: 'center' }}><BrandMark />易启学</div>
           <h1>暂时连不上学习台</h1>
           <p>{statusError}</p>
           <button className="btn pri" onClick={loadStatus}>重试</button>
@@ -137,7 +116,7 @@ export default function App() {
 
   return (
     <Routes>
-      <Route path="/" element={<Landing />} />
+      <Route path="/" element={<Home mode={status.mode} />} />
       <Route path="/pair" element={<Pair />} />
       <Route path="/kid/*" element={<KidGate />} />
       <Route path="/parent/login" element={<ParentLogin />} />
@@ -149,7 +128,7 @@ export default function App() {
       <Route path="/researcher/*" element={<ResearcherGate />} />
       <Route path="/read/:id" element={<ReaderPage />} />
       <Route path="/read-book/:id" element={<BookReaderPage />} />
-      <Route path="*" element={<Landing />} />
+      <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
 }

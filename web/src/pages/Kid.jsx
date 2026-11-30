@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, auth } from '../api.js';
+import BrandMark from '../BrandMark.jsx';
 import { ErrBox, LearnerAvatar, Loading, Meter, Modal, ThemeToggle, useToast } from '../components.jsx';
 import {
   IconArrowRight, IconArrowUpRight, IconAlert, IconAsk, IconBookOpen, IconBooks, IconCheck,
-  IconCheckCircle, IconClock, IconClose, IconHome, IconKey, IconLamp, IconLogout,
-  IconMedal, IconMessages, IconPencil, IconSend, IconTarget, IconTeacher, IconSparkles, TaskIcon, SubjectIcon, SpecialIcon,
+  IconCheckCircle, IconClock, IconClose, IconHome, IconKey, IconLogout,
+  IconMedal, IconMessages, IconPencil, IconPlay, IconSend, IconTarget, IconTeacher, IconSparkles, IconMusic, IconVideo, TaskIcon, SubjectIcon, SpecialIcon,
 } from '../icons.jsx';
 
 const TABS = [
@@ -15,6 +16,7 @@ const TABS = [
   { key: 'practice', icon: IconPencil, label: '练习' },
   { key: 'special', icon: IconTarget, label: '专项' },
   { key: 'apps', icon: IconSparkles, label: '应用' },
+  { key: 'media', icon: IconPlay, label: '影音' },
   { key: 'me', icon: IconMedal, label: '我的' },
 ];
 
@@ -51,6 +53,9 @@ export default function Kid() {
   const [feedbackAnswers, setFeedbackAnswers] = useState({});
   const [feedbackComment, setFeedbackComment] = useState('');
   const [feedbackBusy, setFeedbackBusy] = useState(false);
+  const [myMedia, setMyMedia] = useState({ items: [], groups: [] });
+  const [mediaKind, setMediaKind] = useState('music');
+  const [mediaPlayer, setMediaPlayer] = useState(null);
   const [specialCategory, setSpecialCategory] = useState('');
   const [activeSpecial, setActiveSpecial] = useState(null);
   const [completingSpecial, setCompletingSpecial] = useState(false);
@@ -116,6 +121,16 @@ export default function Kid() {
       if (!alive) return;
       setStudentComments(c.comments || []);
       setFeedbackCampaigns(f.campaigns || []);
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, [view]);
+
+  useEffect(() => {
+    if (view !== 'media') return undefined;
+    let alive = true;
+    api.myMedia().then((out) => {
+      if (!alive) return;
+      setMyMedia({ items: out.items || [], groups: out.groups || [] });
     }).catch(() => {});
     return () => { alive = false; };
   }, [view]);
@@ -267,8 +282,8 @@ export default function Kid() {
     <div className="wrap kid-wrap">
       <header className="kid-top">
         <div className="logo">
-          <span className="brandmark"><IconLamp size={19} /></span>
-          小灯学习台
+          <BrandMark />
+          易启学
         </div>
         <span className="grade"><IconTeacher size={14} />{learner.grade} · {learner.term}学期</span>
         <div className="spacer" />
@@ -685,6 +700,69 @@ export default function Kid() {
           )}
         </>
       )}
+
+      {view === 'media' && (() => {
+        const items = myMedia.items.filter((x) => x.kind === mediaKind);
+        const groupName = new Map(myMedia.groups.map((g) => [g.id, g.name]));
+        return (
+          <>
+            <div className="section-head">
+              <div>
+                <h2>影音</h2>
+                <p>老师或家长授权给你的音乐和视频。</p>
+              </div>
+              <span className="pill pen">{myMedia.items.length} 项</span>
+            </div>
+            <div className="chips" style={{ marginBottom: 12 }}>
+              <button className={mediaKind === 'music' ? 'on' : ''} onClick={() => setMediaKind('music')}><IconMusic size={14} />音乐</button>
+              <button className={mediaKind === 'video' ? 'on' : ''} onClick={() => setMediaKind('video')}><IconVideo size={14} />视频</button>
+            </div>
+            {items.length ? (
+              <div className="kid-media-grid">
+                {items.map((item) => (
+                  <button type="button" className="kid-media-card" key={item.id} onClick={() => setMediaPlayer(item)}>
+                    <span className={`kid-media-cover ${item.kind}`}>
+                      {item.hasCover ? <img src={api.mediaCoverUrl(item.id)} alt="" loading="lazy" /> : (item.kind === 'video' ? <IconVideo size={22} /> : <IconMusic size={22} />)}
+                      <span className="kid-media-play"><IconPlay size={16} /></span>
+                    </span>
+                    <span className="kid-media-copy">
+                      <b>{item.title}</b>
+                      <span className="muted">{[groupName.get(item.groupId), item.source === 'link' ? '外部链接' : ''].filter(Boolean).join(' · ') || '未分组'}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="card empty-state">
+                <span className="empty-icon">{mediaKind === 'video' ? <IconVideo size={22} /> : <IconMusic size={22} />}</span>
+                <b>还没有授权给你的{mediaKind === 'video' ? '视频' : '音乐'}</b>
+                <p className="muted">老师或家长授权后会出现在这里。</p>
+              </div>
+            )}
+          </>
+        );
+      })()}
+
+      {mediaPlayer ? (
+        <Modal wide title={mediaPlayer.title} onClose={() => setMediaPlayer(null)}>
+          <div className="media-player">
+            {mediaPlayer.source === 'link' ? (
+              <div className="kid-media-link">
+                <p className="muted">这是外部链接，点击后在新标签页打开。</p>
+                <button type="button" className="btn pri" onClick={() => window.open(mediaPlayer.url, '_blank', 'noopener')}>打开链接</button>
+              </div>
+            ) : mediaPlayer.kind === 'video' ? (
+              <video controls autoPlay playsInline src={api.mediaFileUrl(mediaPlayer.id)} />
+            ) : (
+              <div className="media-audio-player">
+                <span className="media-audio-icon"><IconMusic size={26} /></span>
+                <audio controls autoPlay src={api.mediaFileUrl(mediaPlayer.id)} />
+              </div>
+            )}
+            <p className="muted">{mediaPlayer.description || (mediaPlayer.source === 'link' ? '外部链接' : '授权内容')}</p>
+          </div>
+        </Modal>
+      ) : null}
 
       {view === 'me' && (
         <>

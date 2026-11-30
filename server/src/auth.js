@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
-import { db, getSetting } from './db.js';
+import { db, getSchoolDb, getSystemDb, getSystemSetting } from './db.js';
 import { verifyPassword } from './passwords.js';
-import { runWithSchoolScope, schoolById, visibleToAdmin } from './school.js';
+import { visibleToAdmin } from './school.js';
 import { deploymentMode } from './setup.js';
 
 const TTL_MS = 24 * 3600 * 1000;
@@ -18,7 +18,7 @@ function safeEqual(a, b) {
 }
 
 export function checkParentPassword(input) {
-  const stored = getSetting('admin_password', null);
+  const stored = getSystemSetting('admin_password', null);
   if (stored) return verifyPassword(input || '', stored);
   // 旧库(已经初始化过、还没设置管理员密码)继续兼容 .env 密码
   return safeEqual(input || '', fallbackParentPassword());
@@ -26,7 +26,12 @@ export function checkParentPassword(input) {
 
 /** 管理员账号：旧库没有记录时回退到 admin，保证升级后仍能登录。 */
 export function adminUsername() {
-  return String(getSetting('admin_username', '') || 'admin');
+  return String(getSystemSetting('admin_username', '') || 'admin');
+}
+
+/** 管理员昵称：只用于后台显示和审计，不参与登录。 */
+export function adminNickname() {
+  return String(getSystemSetting('admin_nickname', '') || '管理员').slice(0, 40);
 }
 
 export function checkParentLogin(username, password) {
@@ -39,9 +44,16 @@ export function checkParentLogin(username, password) {
 export function createSession(role, learnerId = null, userId = '') {
   const token = crypto.randomBytes(24).toString('hex');
   const now = Date.now();
-  db.prepare(
+  const insert = (conn) => conn.prepare(
     'INSERT INTO sessions(token, role, learner_id, user_id, created_at, expires_at) VALUES(?,?,?,?,?,?)',
   ).run(token, role, learnerId, userId || '', new Date(now).toISOString(), new Date(now + TTL_MS).toISOString());
+  if (role === 'parent') {
+    // 管理员会话写入两个空间库：切换模式后无需重新登录。
+    insert(getSystemDb());
+    insert(getSchoolDb());
+    return token;
+  }
+  insert(db);
   return token;
 }
 
@@ -79,8 +91,10 @@ export function resolveSession(token) {
 export function bearer(req) {
   const h = req.headers.authorization || '';
   if (h.startsWith('Bearer ')) return h.slice(7).trim();
-  // iframe 里的原生 PDF 查看器带不了 Authorization 头,只对 PDF 文件路由允许 ?token=
-  if ((String(req.path || '').endsWith('/pdf') || String(req.path || '').endsWith('/file')) && req.query?.token) {
+  // iframe/图片/音视频标签带不了 Authorization 头，只对只读文件与封面路由允许 ?token=
+  if ((String(req.path || '').endsWith('/pdf')
+    || String(req.path || '').endsWith('/file')
+    || String(req.path || '').endsWith('/cover')) && req.query?.token) {
     return String(req.query.token);
   }
   return '';
@@ -92,11 +106,6 @@ export function auth(req, res, next) {
   req.session = session;
   if (session.user_id) {
     req.staff = db.prepare('SELECT * FROM staff_users WHERE id=?').get(session.user_id) || null;
-  }
-  // 管理员的请求级学校上下文（家庭模式用它固定绑定家庭空间，不影响全局设置）
-  const scope = String(req.headers?.['x-et-school'] || '').trim();
-  if (session.role === 'parent' && scope && schoolById(scope)) {
-    return runWithSchoolScope(scope, next);
   }
   next();
 }

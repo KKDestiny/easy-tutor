@@ -1,12 +1,14 @@
 import { Router } from 'express';
-import { db } from '../db.js';
+import { applyModeDb, db, logEvent, logSystemEvent, setSystemSetting } from '../db.js';
 import {
-  auth, checkParentLogin, checkStaffLogin, consumePairCode, createSession, requireParent,
+  adminNickname, adminUsername, auth, checkParentLogin, checkStaffLogin, consumePairCode, createSession, requireParent,
 } from '../auth.js';
 import { deploymentMode, needsSetup } from '../setup.js';
 import { visibleToAdmin } from '../school.js';
 
 const r = Router();
+
+const ipOf = (req) => String(req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim().slice(0, 80);
 
 /** 教师与家长查看属于学校模式的用户层级，家庭模式部署没有这些角色。 */
 function requireSchoolMode(res) {
@@ -25,32 +27,60 @@ const publicLearner = (l) => ({
 
 r.post('/pair', (req, res) => {
   const pair = consumePairCode(req.body?.code, 'learner');
-  if (!pair) return res.status(400).json({ error: 'invalid_code' });
+  if (!pair) {
+    logEvent({ actor: 'system', type: 'auth.learner.login_failed', payload: { ip: ipOf(req) } });
+    return res.status(400).json({ error: 'invalid_code' });
+  }
   const learner = db.prepare('SELECT * FROM learners WHERE id = ?').get(pair.learner_id);
-  if (!learner) return res.status(400).json({ error: 'invalid_code' });
+  if (!learner) {
+    logEvent({ actor: 'system', type: 'auth.learner.login_failed', payload: { ip: ipOf(req) } });
+    return res.status(400).json({ error: 'invalid_code' });
+  }
   if (learner.disabled) {
+    logEvent({ learnerId: learner.id, actor: 'system', type: 'auth.learner.login_failed', payload: { ip: ipOf(req), reason: 'disabled' } });
     return res.status(409).json({ error: 'learner_disabled', message: '学习者已禁用，请联系家长' });
   }
   const token = createSession('learner', learner.id);
+  logEvent({ learnerId: learner.id, actor: 'learner', type: 'auth.learner.login', payload: { ip: ipOf(req), name: learner.name } });
   res.json({ token, role: 'learner', learner: publicLearner(learner) });
 });
 
 r.post('/guardian', (req, res) => {
   if (!requireSchoolMode(res)) return;
   const pair = consumePairCode(req.body?.code, 'guardian');
-  if (!pair) return res.status(400).json({ error: 'invalid_code' });
+  if (!pair) {
+    logEvent({ actor: 'system', type: 'auth.guardian.login_failed', payload: { ip: ipOf(req) } });
+    return res.status(400).json({ error: 'invalid_code' });
+  }
   const learner = db.prepare('SELECT * FROM learners WHERE id = ?').get(pair.learner_id);
-  if (!learner) return res.status(400).json({ error: 'invalid_code' });
-  if (learner.disabled) return res.status(409).json({ error: 'learner_disabled', message: '学生账号已停用' });
+  if (!learner) {
+    logEvent({ actor: 'system', type: 'auth.guardian.login_failed', payload: { ip: ipOf(req) } });
+    return res.status(400).json({ error: 'invalid_code' });
+  }
+  if (learner.disabled) {
+    logEvent({ learnerId: learner.id, actor: 'system', type: 'auth.guardian.login_failed', payload: { ip: ipOf(req), reason: 'disabled' } });
+    return res.status(409).json({ error: 'learner_disabled', message: '学生账号已停用' });
+  }
   const token = createSession('guardian', learner.id);
+  logEvent({ learnerId: learner.id, actor: 'guardian', type: 'auth.guardian.login', payload: { ip: ipOf(req), name: learner.name } });
   res.json({ token, role: 'guardian', learner: publicLearner(learner) });
 });
 
 r.post('/staff', (req, res) => {
   if (!requireSchoolMode(res)) return;
   const staff = checkStaffLogin(req.body?.username, req.body?.password);
-  if (!staff) return res.status(401).json({ error: 'wrong_credentials', message: '账号或密码不正确' });
+  if (!staff) {
+    logEvent({
+      actor: 'system', type: 'auth.staff.login_failed',
+      payload: { username: String(req.body?.username || '').slice(0, 40), ip: ipOf(req) },
+    });
+    return res.status(401).json({ error: 'wrong_credentials', message: '账号或密码不正确' });
+  }
   const token = createSession(staff.role, null, staff.id);
+  logEvent({
+    actor: staff.role, type: 'auth.staff.login',
+    payload: { staffId: staff.id, username: staff.username, role: staff.role, ip: ipOf(req) },
+  });
   res.json({
     token,
     role: staff.role,
@@ -58,14 +88,31 @@ r.post('/staff', (req, res) => {
   });
 });
 
+/** 管理员随时切换家庭/学校空间：两个空间是两套独立数据库，切过去后按那边的数据运行。 */
+r.post('/mode', auth, requireParent, (req, res) => {
+  const target = req.body?.mode === 'school' ? 'school' : 'family';
+  const current = deploymentMode();
+  if (target !== current) {
+    setSystemSetting('mode', target);
+    applyModeDb(target);
+    logEvent({ actor: 'parent', type: 'system.mode.switch', payload: { from: current, to: target } });
+  }
+  res.json({ ok: true, mode: target });
+});
+
 r.post('/parent', (req, res) => {
   if (needsSetup()) {
     return res.status(409).json({ error: 'setup_required', message: '首次使用请先完成初始化' });
   }
   if (!checkParentLogin(req.body?.username, req.body?.password)) {
+    logSystemEvent({
+      actor: 'system', type: 'auth.parent.login_failed',
+      payload: { username: String(req.body?.username || '').slice(0, 40), ip: ipOf(req) },
+    });
     return res.status(401).json({ error: 'wrong_credentials', message: '管理员账号或密码不正确' });
   }
   const token = createSession('parent');
+  logSystemEvent({ actor: 'parent', type: 'auth.parent.login', payload: { ip: ipOf(req) } });
   res.json({ token, role: 'parent' });
 });
 
@@ -78,11 +125,20 @@ r.post('/switch', auth, requireParent, (req, res) => {
     return res.status(409).json({ error: 'learner_disabled', message: '学习者已禁用，请先在用户管理中启用' });
   }
   const token = createSession('learner', learner.id);
+  logEvent({
+    learnerId: learner.id, actor: 'parent', type: 'auth.learner.switch',
+    payload: { name: learner.name, ip: ipOf(req) },
+  });
   res.json({ token, role: 'learner', learner: publicLearner(learner) });
 });
 
 r.get('/me', auth, (req, res) => {
-  if (req.session.role === 'parent') return res.json({ role: 'parent', mode: deploymentMode() });
+  if (req.session.role === 'parent') {
+    return res.json({
+      role: 'parent', mode: deploymentMode(),
+      username: adminUsername(), nickname: adminNickname(),
+    });
+  }
   if (['teacher', 'researcher', 'auditor'].includes(req.session.role)) {
     if (!req.staff) return res.status(401).json({ error: 'staff_not_found' });
     return res.json({

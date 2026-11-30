@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
 
-import { paths } from './db.js';
+import { paths, withEachDb } from './db.js';
+import { recordHost } from './network.js';
 import { requireMode } from './auth.js';
 import { seedRecommended, seedSpecials, seedStatic } from './seed.js';
 import { modelStatus } from './llm.js';
@@ -27,20 +28,29 @@ import textbookPackageRoutes from './routes/textbookPackages.js';
 import readingPackageRoutes from './routes/readingPackages.js';
 import specialPackageRoutes from './routes/specialPackages.js';
 import specialRoutes from './routes/specials.js';
+import mediaRoutes from './routes/media.js';
+import mcpClientRoutes from './routes/mcpClients.js';
+import mcpRoutes from './routes/mcp.js';
+import appCredentialRoutes from './routes/appCredentials.js';
+import openRoutes from './routes/open.js';
 import aiAppRoutes from './routes/aiApps.js';
 
 const PORT = Number(process.env.PORT) || 8080;
 const HOST = process.env.HOST || '0.0.0.0';
 
-const createdStd = seedStatic();
-if (createdStd) console.log(`[seed] 课标条目 ${createdStd} 条`);
-const rec = seedRecommended();
-if (rec) console.log(`[seed] 推荐书单 ${rec} 本`);
-const sp = seedSpecials();
-if (sp) console.log(`[seed] 专项训练 ${sp} 个`);
+// 静态资料写入两个空间库（幂等）：家庭和学校各自有课标、推荐书单与专项训练。
+withEachDb(() => {
+  const createdStd = seedStatic();
+  if (createdStd) console.log(`[seed] 课标条目 ${createdStd} 条`);
+  const rec = seedRecommended();
+  if (rec) console.log(`[seed] 推荐书单 ${rec} 本`);
+  const sp = seedSpecials();
+  if (sp) console.log(`[seed] 专项训练 ${sp} 个`);
+});
 
 const app = express();
 app.disable('x-powered-by');
+app.use((req, res, next) => { recordHost(req.headers.host); next(); });
 app.use(express.json({ limit: '2mb' }));
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -76,6 +86,14 @@ app.use('/api/student', studentRoutes);
 app.use('/api/guardian', requireMode('school'), guardianRoutes);
 app.use('/api/researcher', requireMode('school'), researcherRoutes);
 app.use('/api/admin', requireMode('school'), evaluationRoutes);
+// 媒体库挂载在带全局家长中间件的 /api 路由之前：孩子端文件/封面/我的媒体也走这个路由
+app.use('/api/media', mediaRoutes);
+// MCP 客户端凭证管理与 MCP 端点（Bearer token 独立鉴权）
+app.use('/api/mcp-clients', mcpClientRoutes);
+app.use('/mcp', mcpRoutes);
+// AppId / AppKey：管理端 + 服务端接口调用（X-App-Id / X-App-Key）
+app.use('/api/app-credentials', appCredentialRoutes);
+app.use('/api/open', openRoutes);
 app.use('/api', learnRoutes);
 app.use('/api', qaRoutes);
 app.use('/api', prepRoutes);
@@ -94,7 +112,11 @@ app.use('/api', (req, res) => res.status(404).json({ error: 'not_found' }));
 const dist = path.resolve(paths.ROOT, '..', 'web', 'dist');
 if (fs.existsSync(dist)) {
   app.use(express.static(dist, { index: false, maxAge: '1h' }));
-  app.get('*', (req, res) => res.sendFile(path.join(dist, 'index.html')));
+  // index.html 不缓存：升级后旧页面会引用已删除的旧 bundle，导致接口与页面版本错配
+  app.get('*', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, must-revalidate');
+    res.sendFile(path.join(dist, 'index.html'));
+  });
 } else {
   app.get('/', (req, res) => {
     res.type('html').send(

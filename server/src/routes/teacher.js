@@ -6,7 +6,7 @@ import { db, logEvent, nowIso, paths, uid } from '../db.js';
 import { auth, requireTeacher } from '../auth.js';
 import { currentTerm, schoolOfStaff, teacherAssignments, teacherGroups, teacherCanAccessGroup, teacherCanAccessLearner, teacherCanWriteComment } from '../school.js';
 import { classAnalytics, commentSuggestion, flagsFor, metricsForLearner, studentTimeline } from '../schoolAnalytics.js';
-import { DEFAULT_FEEDBACK_QUESTIONS, publicQuestions, summarizeFeedback } from '../feedback.js';
+import { DEFAULT_FEEDBACK_QUESTIONS, feedbackCampaignView as feedbackRow, publicQuestions, summarizeFeedback } from '../feedback.js';
 import { commentAdminView as commentRow } from '../commentView.js';
 
 const r = Router();
@@ -44,17 +44,6 @@ function resourceRow(row) {
 
 function learnerOr404(id) {
   return db.prepare('SELECT * FROM learners WHERE id=?').get(String(id || ''));
-}
-
-function feedbackRow(row) {
-  if (!row) return null;
-  return {
-    id: row.id, title: row.title, teacherId: row.teacher_id, groupId: row.group_id,
-    groupName: row.group_name || '', subject: row.subject || '', status: row.status,
-    questions: publicQuestions(row.questions), minResponses: Number(row.min_responses) || 5,
-    startsAt: row.starts_at || '', endsAt: row.ends_at || '', createdAt: row.created_at,
-    responseCount: Number(row.response_count) || 0,
-  };
 }
 
 /* ---------- 教师总览 ---------- */
@@ -268,9 +257,11 @@ r.post('/comments/:id/submit', (req, res) => {
 /* ---------- 学生评教 ---------- */
 function campaignWithCount(id) {
   const row = db.prepare(
-    `SELECT c.*, g.name AS group_name,
+    `SELECT c.*, s.name AS teacher_name, g.name AS group_name,
             (SELECT COUNT(*) FROM feedback_responses r WHERE r.campaign_id=c.id) AS response_count
-       FROM feedback_campaigns c JOIN learner_groups g ON g.id=c.group_id
+       FROM feedback_campaigns c
+       LEFT JOIN staff_users s ON s.id=c.teacher_id
+       JOIN learner_groups g ON g.id=c.group_id
       WHERE c.id=?`,
   ).get(id);
   return feedbackRow(row);

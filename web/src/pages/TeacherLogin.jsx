@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, auth } from '../api.js';
 import { ThemeToggle } from '../components.jsx';
-import { IconLamp } from '../icons.jsx';
+import BrandMark from '../BrandMark.jsx';
 
 export default function TeacherLogin() {
   const nav = useNavigate();
@@ -30,7 +30,7 @@ export default function TeacherLogin() {
     <div className="center">
       <div style={{ position: 'fixed', top: 14, right: 14 }}><ThemeToggle /></div>
       <form className="gatecard" onSubmit={submit}>
-        <div className="logo" style={{ justifyContent: 'center' }}><span className="brandmark"><IconLamp size={18} /></span>小灯学习台</div>
+        <div className="logo" style={{ justifyContent: 'center' }}><BrandMark />易启学</div>
         <h1>教师工作台</h1>
         <p>使用学校分配的教师账号登录</p>
         <input className="i" value={username} autoFocus placeholder="教师账号"

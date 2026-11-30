@@ -56,3 +56,25 @@ export function summarizeFeedback(questions, responseRows) {
     comments: responseRows.map((x) => x.comment).filter(Boolean).slice(0, 50),
   };
 }
+
+/** 评教活动对外视图：教师端与管理端共用，序列化口径只保留这一处。 */
+export function feedbackCampaignView(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    title: row.title,
+    teacherId: row.teacher_id,
+    teacherName: row.teacher_name || '',
+    groupId: row.group_id,
+    groupName: row.group_name || '',
+    subject: row.subject || '',
+    schoolId: row.school_id || 'school_default',
+    status: row.status,
+    questions: publicQuestions(row.questions),
+    minResponses: Number(row.min_responses) || 5,
+    startsAt: row.starts_at || '',
+    endsAt: row.ends_at || '',
+    createdAt: row.created_at,
+    responseCount: Number(row.response_count) || 0,
+  };
+}

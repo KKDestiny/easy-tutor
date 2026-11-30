@@ -9,6 +9,8 @@ services:
       TZ: ${TZ:-Asia/Shanghai}
       # 仅旧库兼容；新库在首次初始化页设置管理员密码
       PARENT_PASSWORD: ${PARENT_PASSWORD:-8888}
+      # Docker 内看不到宿主机局域网 IP 时，用逗号分隔显式补充对外地址
+      HOST_IPS: ${HOST_IPS:-}
     volumes:
       - ./data:/data
     logging:

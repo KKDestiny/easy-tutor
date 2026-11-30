@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, auth } from '../api.js';
+import BrandMark from '../BrandMark.jsx';
 import { LearnerAvatar, Loading, ThemeToggle } from '../components.jsx';
 import {
-  IconBookOpen, IconCheckCircle, IconClock, IconLamp, IconLogout, IconTeacher, IconUsers,
+  IconBookOpen, IconCheckCircle, IconClock, IconLogout, IconTeacher, IconUsers,
 } from '../icons.jsx';
 
 const fmt = (d) => (d ? new Date(d).toLocaleString('zh-CN', { hour12: false }) : '暂无');
@@ -43,7 +44,7 @@ export default function Guardian() {
   return (
     <div className="wrap guardian-wrap">
       <header className="kid-top">
-        <div className="logo"><span className="brandmark"><IconLamp size={19} /></span>小灯学习台</div>
+        <div className="logo"><BrandMark />易启学</div>
         <span className="grade"><IconUsers size={14} />家长查看</span>
         <div className="spacer" />
         <ThemeToggle />

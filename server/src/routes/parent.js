@@ -1,8 +1,10 @@
 import { Router } from 'express';
-import { db, logEvent, setSetting } from '../db.js';
-import { auth, checkParentPassword, requireParent } from '../auth.js';
+import { db, getSchoolDb, getSystemDb, logEvent, logSystemEvent, setSystemSetting } from '../db.js';
+import { adminNickname, adminUsername, auth, checkParentPassword, requireParent } from '../auth.js';
 import { hashPassword } from '../passwords.js';
 import { getLlmSettings, saveLlmSettings, testLlmProvider } from '../llm.js';
+import { AUDIT_CATEGORIES, categoryOfEvent } from '../audit.js';
+import { networkAddresses } from '../network.js';
 
 const r = Router();
 r.use(auth, requireParent);
@@ -25,6 +27,25 @@ r.post('/models/test', async (req, res) => {
   }
 });
 
+/** 管理员显示资料：昵称只用于后台顶部和审计日志，不参与登录。 */
+r.get('/profile', (req, res) => {
+  res.json({ username: adminUsername(), nickname: adminNickname() });
+});
+
+r.put('/profile', (req, res) => {
+  const nickname = String(req.body?.nickname || '').trim().slice(0, 40);
+  if (!nickname) {
+    return res.status(400).json({ error: 'bad_request', message: '昵称不能为空' });
+  }
+  const before = adminNickname();
+  setSystemSetting('admin_nickname', nickname);
+  logSystemEvent({
+    actor: 'parent', type: 'admin.nickname.change',
+    payload: { before, nickname },
+  });
+  res.json({ ok: true, username: adminUsername(), nickname });
+});
+
 r.put('/password', (req, res) => {
   const currentPassword = String(req.body?.currentPassword ?? '');
   const newPassword = String(req.body?.newPassword ?? '');
@@ -44,10 +65,13 @@ r.put('/password', (req, res) => {
     return res.status(400).json({ error: 'bad_request', message: '新密码不能与当前密码相同' });
   }
 
-  setSetting('admin_password', hashPassword(newPassword));
-  const revokedSessions = db.prepare(
+  // 管理员凭证是跨模式共用的系统级设置：始终写入系统库，切换模式后仍用同一账号密码登录。
+  setSystemSetting('admin_password', hashPassword(newPassword));
+  // 管理员会话同时存在于两个空间库，改密后要在两边一起吊销其他会话。
+  const revoke = (conn) => conn.prepare(
     "DELETE FROM sessions WHERE role='parent' AND token <> ?",
   ).run(req.session.token).changes;
+  const revokedSessions = revoke(getSystemDb()) + revoke(getSchoolDb());
   logEvent({
     actor: 'parent',
     type: 'admin.password.change',
@@ -56,17 +80,196 @@ r.put('/password', (req, res) => {
   res.json({ ok: true, revokedSessions });
 });
 
-r.get('/audit', (req, res) => {
-  const limit = Math.min(200, Number(req.query.limit) || 50);
-  const rows = db.prepare(
+/** 当前可用的访问地址：本机、环境配置、网卡 IP 与实际访问过的主机名。 */
+r.get('/network', (req, res) => {
+  res.json({ addresses: networkAddresses() });
+});
+
+/** 概览页资源统计：教材、课外书、音视频、专项、AI 应用、备课与问答。 */
+r.get('/overview/content', (req, res) => {
+  const textbook = db.prepare(
+    `SELECT COUNT(*) AS books, COALESCE(SUM(total_lessons),0) AS lessons,
+            COUNT(DISTINCT grade) AS grades, COUNT(DISTINCT subject) AS subjects
+       FROM textbooks`,
+  ).get();
+  const reading = db.prepare(
+    `SELECT COUNT(*) AS books,
+            COALESCE(SUM(CASE WHEN status='ready' THEN 1 ELSE 0 END),0) AS ready,
+            COALESCE(SUM(total),0) AS chapters
+       FROM reading_library`,
+  ).get();
+  const mediaKind = (kind) => {
+    const items = db.prepare(
+      `SELECT COUNT(*) AS items, COALESCE(SUM(file_size),0) AS size,
+              COALESCE(SUM(duration),0) AS duration
+         FROM media_items WHERE kind=?`,
+    ).get(kind);
+    const groups = db.prepare('SELECT COUNT(*) AS c FROM media_groups WHERE kind=?').get(kind);
+    const grants = db.prepare('SELECT COUNT(*) AS c FROM media_grants WHERE kind=?').get(kind);
+    return {
+      items: Number(items.items) || 0,
+      groups: Number(groups.c) || 0,
+      size: Number(items.size) || 0,
+      duration: Number(items.duration) || 0,
+      grants: Number(grants.c) || 0,
+    };
+  };
+  const specials = db.prepare(
+    'SELECT COUNT(*) AS modules, COUNT(DISTINCT category) AS categories FROM special_modules',
+  ).get();
+  const apps = db.prepare(
+    `SELECT COUNT(*) AS total,
+            COALESCE(SUM(CASE WHEN status='online' THEN 1 ELSE 0 END),0) AS online,
+            COALESCE(SUM(CASE WHEN learner_visible=1 THEN 1 ELSE 0 END),0) AS visible
+       FROM ai_apps`,
+  ).get();
+  const prep = db.prepare(
+    `SELECT COUNT(*) AS cards,
+            COALESCE(SUM(CASE WHEN status='verified' THEN 1 ELSE 0 END),0) AS verified,
+            COALESCE(SUM(CASE WHEN status='draft' THEN 1 ELSE 0 END),0) AS drafts
+       FROM lesson_prep_cards`,
+  ).get();
+  const since = new Date(Date.now() - 7 * 86400_000).toISOString();
+  const qa = db.prepare(
+    `SELECT COUNT(*) AS total,
+            COALESCE(SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END),0) AS week
+       FROM qa`,
+  ).get(since);
+
+  res.json({
+    textbooks: {
+      books: Number(textbook.books) || 0,
+      lessons: Number(textbook.lessons) || 0,
+      grades: Number(textbook.grades) || 0,
+      subjects: Number(textbook.subjects) || 0,
+    },
+    reading: {
+      books: Number(reading.books) || 0,
+      ready: Number(reading.ready) || 0,
+      chapters: Number(reading.chapters) || 0,
+    },
+    media: { music: mediaKind('music'), video: mediaKind('video') },
+    specials: {
+      modules: Number(specials.modules) || 0,
+      categories: Number(specials.categories) || 0,
+    },
+    apps: {
+      total: Number(apps.total) || 0,
+      online: Number(apps.online) || 0,
+      visible: Number(apps.visible) || 0,
+    },
+    prep: {
+      cards: Number(prep.cards) || 0,
+      verified: Number(prep.verified) || 0,
+      drafts: Number(prep.drafts) || 0,
+    },
+    qa: { total: Number(qa.total) || 0, week: Number(qa.week) || 0 },
+  });
+});
+
+const AUDIT_MAX = 5000;
+
+function auditEvents(conn, space, allowAll) {
+  const rows = conn.prepare(
     `SELECT e.*, l.name AS learner_name FROM events e
        LEFT JOIN learners l ON l.id = e.learner_id
       ORDER BY e.created_at DESC LIMIT ?`,
-  ).all(limit);
-  res.json(rows.map((e) => ({
-    id: e.id, learnerId: e.learner_id, learnerName: e.learner_name,
-    actor: e.actor, type: e.type, payload: JSON.parse(e.payload || '{}'), createdAt: e.created_at,
-  })));
+  ).all(AUDIT_MAX);
+  return rows
+    .map((e) => {
+      const category = categoryOfEvent(e.type);
+      let payload = {};
+      try { payload = JSON.parse(e.payload || '{}'); } catch { payload = {}; }
+      return {
+        id: e.id,
+        category,
+        source: 'event',
+        space,
+        type: e.type,
+        actor: e.actor,
+        actorName: e.actor === 'parent' ? adminNickname() : (e.actor === 'system' ? '系统' : e.actor),
+        learnerId: e.learner_id || '',
+        learnerName: e.learner_name || '',
+        payload,
+        createdAt: e.created_at,
+      };
+    })
+    .filter((item) => allowAll || ['auth', 'credentials', 'settings'].includes(item.category));
+}
+
+r.get('/audit', (req, res) => {
+  const requested = String(req.query.category || 'all');
+  const category = AUDIT_CATEGORIES.some((c) => c.key === requested) ? requested : 'all';
+  const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 50));
+  const offset = Math.max(0, Number(req.query.offset) || 0);
+
+  const systemDb = getSystemDb();
+  const activeSpace = systemDb === db ? 'family' : 'school';
+  const events = auditEvents(db, activeSpace, true);
+  if (systemDb !== db) events.push(...auditEvents(systemDb, 'system', false));
+  const seen = new Set();
+  const uniqueEvents = events.filter((e) => {
+    if (seen.has(e.id)) return false;
+    seen.add(e.id);
+    return true;
+  });
+
+  const appLogs = systemDb.prepare(
+    `SELECT l.*, c.name AS app_name FROM app_call_logs l
+       LEFT JOIN app_credentials c ON c.app_id = l.app_id
+      ORDER BY l.created_at DESC LIMIT ?`,
+  ).all(AUDIT_MAX).map((log) => ({
+    id: log.id,
+    category: 'api',
+    source: 'api_call',
+    space: 'system',
+    type: 'api.call',
+    actor: `app:${log.app_name || log.app_id}`,
+    actorName: `应用：${log.app_name || log.app_id}`,
+    learnerId: '',
+    learnerName: '',
+    payload: {
+      appId: log.app_id, appName: log.app_name || '', method: log.method,
+      path: log.path, ip: log.ip, statusCode: Number(log.status_code) || 0,
+      durationMs: Number(log.duration_ms) || 0,
+    },
+    createdAt: log.created_at,
+  }));
+
+  const mcpLogs = systemDb.prepare(
+    'SELECT * FROM mcp_call_logs ORDER BY created_at DESC LIMIT ?',
+  ).all(AUDIT_MAX).map((log) => ({
+    id: log.id,
+    category: 'mcp',
+    source: 'mcp_call',
+    space: 'system',
+    type: 'mcp.call',
+    actor: `mcp:${log.client_name || log.client_id}`,
+    actorName: `MCP：${log.client_name || log.client_id}`,
+    learnerId: '',
+    learnerName: '',
+    payload: {
+      clientId: log.client_id, clientName: log.client_name || '',
+      method: log.method, ip: log.ip,
+      statusCode: Number(log.status_code) || 0,
+      durationMs: Number(log.duration_ms) || 0,
+    },
+    createdAt: log.created_at,
+  }));
+
+  const all = [...uniqueEvents, ...appLogs, ...mcpLogs]
+    .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  const counts = Object.fromEntries(AUDIT_CATEGORIES.map((c) => [c.key, 0]));
+  for (const item of all) if (counts[item.category] !== undefined) counts[item.category] += 1;
+  const filtered = category === 'all' ? all : all.filter((item) => item.category === category);
+
+  res.json({
+    categories: AUDIT_CATEGORIES.map((c) => ({ ...c, count: counts[c.key] || 0 })),
+    total: filtered.length,
+    limit,
+    offset,
+    items: filtered.slice(offset, offset + limit),
+  });
 });
 
 export default r;

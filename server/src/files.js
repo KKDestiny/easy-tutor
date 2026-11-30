@@ -36,6 +36,7 @@ export function ensureBookDirs() {
   fs.mkdirSync(paths.READING_DIR, { recursive: true });
   fs.mkdirSync(paths.IMPORTS_DIR, { recursive: true });
   fs.mkdirSync(paths.RESEARCH_DIR, { recursive: true });
+  fs.mkdirSync(paths.MEDIA_DIR, { recursive: true });
 }
 
 export function saveImportPdf(jobId, buffer) {

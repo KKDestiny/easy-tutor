@@ -146,7 +146,7 @@ function ModelDialog({ initial, existingIds, onSave, onClose }) {
   );
 }
 
-export default function ModelSettings() {
+export default function ModelSettings({ embedded = false }) {
   const toast = useToast();
   const [cfg, setCfgState] = useState(null);
   const cfgRef = useRef(null);
@@ -406,7 +406,7 @@ export default function ModelSettings() {
   if (!cfg) {
     return (
       <>
-        <h2>大模型设置</h2>
+        {embedded ? null : <h2>大模型设置</h2>}
         {loadError ? <p className="mp-error">{loadError}</p> : <p className="muted">载入配置…</p>}
       </>
     );
@@ -428,19 +428,33 @@ export default function ModelSettings() {
     return '';
   };
 
+  const statusPill = (
+    <span className={`pill ${active?.usable ? 'ok' : 'warn'}`}>
+      {active
+        ? `当前：${active.providerName}${active.model ? ` · ${active.model}` : ' · 未选模型'}${active.usable ? '' : '（未配置完整）'}`
+        : '未配置模型'}
+    </span>
+  );
+
   return (
     <>
-      <PageHead
-        icon={IconModel}
-        title="大模型设置"
-        desc="支持多个供应商，每个供应商可配置多个模型。改动自动保存，API Key 只存本机 SQLite，接口只回传掩码。"
-      >
-        <span className={`pill ${active?.usable ? 'ok' : 'warn'}`}>
-          {active
-            ? `当前：${active.providerName}${active.model ? ` · ${active.model}` : ' · 未选模型'}${active.usable ? '' : '（未配置完整）'}`
-            : '未配置模型'}
-        </span>
-      </PageHead>
+      {embedded ? (
+        <div className="settings-panel-head model-settings-head">
+          <div>
+            <h3><IconModel size={18} />大模型设置</h3>
+            <p>支持多个供应商，每个供应商可配置多个模型。改动自动保存，API Key 只存本机 SQLite，接口只回传掩码。</p>
+          </div>
+          {statusPill}
+        </div>
+      ) : (
+        <PageHead
+          icon={IconModel}
+          title="大模型设置"
+          desc="支持多个供应商，每个供应商可配置多个模型。改动自动保存，API Key 只存本机 SQLite，接口只回传掩码。"
+        >
+          {statusPill}
+        </PageHead>
+      )}
 
       {!cfg.providers.length ? (
         <div className="card mp-empty">

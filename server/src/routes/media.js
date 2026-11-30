@@ -1,0 +1,485 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { Router } from 'express';
+import multer from 'multer';
+import { db, getActiveDb, logEvent, nowIso, paths, uid } from '../db.js';
+import { auth, requireParent } from '../auth.js';
+import { buildCoverForItem } from '../mediaCover.js';
+import { canLearnerSeeItem, grantSummary, grantsForSource, learnerMediaScope, replaceGrants } from '../mediaAccess.js';
+import {
+  AUDIO_EXT, VIDEO_EXT, inspectBilibiliPlaylist, isBilibiliUrl, mediaFilePath, mediaJobView, runMediaJob, ytdlpStatus,
+} from '../mediaDownload.js';
+
+const r = Router();
+r.use(auth);
+
+const KINDS = new Set(['music', 'video']);
+
+function kindOf(value) {
+  return KINDS.has(String(value)) ? String(value) : '';
+}
+
+function urlOk(value) {
+  try {
+    const u = new URL(String(value || ''));
+    return u.protocol === 'http:' || u.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+function groupOr404(id) {
+  return db.prepare('SELECT * FROM media_groups WHERE id=?').get(String(id || '')) || null;
+}
+
+function itemOr404(id) {
+  return db.prepare('SELECT * FROM media_items WHERE id=?').get(String(id || '')) || null;
+}
+
+function extOf(name = '') {
+  const m = String(name).toLowerCase().match(/\.([a-z0-9]{2,5})$/);
+  return m ? m[1] : '';
+}
+
+function fileAllowed(kind, filename = '', mimetype = '') {
+  const ext = extOf(filename);
+  if (kind === 'music') return AUDIO_EXT.has(ext) || /^audio\//i.test(mimetype);
+  return VIDEO_EXT.has(ext) || /^video\//i.test(mimetype);
+}
+
+function groupView(row) {
+  return {
+    id: row.id, kind: row.kind, parentId: row.parent_id || '', name: row.name,
+    sort: Number(row.sort) || 0, createdAt: row.created_at,
+  };
+}
+
+function itemView(row) {
+  return {
+    id: row.id, kind: row.kind, groupId: row.group_id || '', title: row.title,
+    description: row.description || '', source: row.source, url: row.url || '',
+    fileName: row.file_name || '', fileType: row.file_type || '',
+    fileSize: Number(row.file_size) || 0, duration: Number(row.duration) || 0,
+    hasFile: Boolean(row.file_path), hasCover: Boolean(row.cover),
+    createdAt: row.created_at, updatedAt: row.updated_at,
+  };
+}
+
+function canViewItem(req, row) {
+  if (!row) return false;
+  if (req.session?.role === 'parent') return true;
+  if (req.session?.role === 'learner') return canLearnerSeeItem(req.session.learner_id, row);
+  return false;
+}
+
+function coverPayload(cover) {
+  const m = String(cover || '').match(/^data:([^;]+);base64,(.+)$/);
+  if (!m) return null;
+  return { type: m[1], buffer: Buffer.from(m[2], 'base64') };
+}
+
+/* 孩子端可访问：文件流与封面（音视频标签用 ?token= 直接引用） */
+r.get('/items/:id/file', (req, res) => {
+  const row = itemOr404(req.params.id);
+  if (!row || !canViewItem(req, row)) return res.status(404).json({ error: 'not_found' });
+  const file = mediaFilePath(row);
+  if (!file) return res.status(404).json({ error: 'not_found' });
+  res.setHeader('Cache-Control', 'private, max-age=3600');
+  res.sendFile(path.resolve(file));
+});
+
+r.get('/items/:id/cover', (req, res) => {
+  const row = itemOr404(req.params.id);
+  if (!row || !canViewItem(req, row)) return res.status(404).json({ error: 'not_found' });
+  const payload = coverPayload(row.cover);
+  if (!payload) return res.status(404).json({ error: 'not_found' });
+  res.setHeader('Content-Type', payload.type);
+  res.setHeader('Cache-Control', 'no-store');
+  res.send(payload.buffer);
+});
+
+/** 孩子端媒体库：只返回被授权的内容（直接授权或所在分组授权，含子分组）。 */
+r.get('/my', (req, res) => {
+  if (req.session?.role !== 'learner' || !req.session.learner_id) {
+    return res.status(403).json({ error: 'learner_only' });
+  }
+  const learnerId = req.session.learner_id;
+  const scope = learnerMediaScope(learnerId);
+  const items = db.prepare("SELECT * FROM media_items WHERE kind IN ('music','video') ORDER BY created_at DESC").all()
+    .filter((row) => scope.itemIds.has(row.id) || (row.group_id && scope.groupIds.has(row.group_id)));
+  const groupMap = new Map(db.prepare('SELECT * FROM media_groups').all().map((g) => [g.id, g]));
+  const ids = new Set();
+  for (const item of items) {
+    let gid = item.group_id;
+    while (gid && groupMap.has(gid) && !ids.has(gid)) {
+      ids.add(gid);
+      gid = groupMap.get(gid).parent_id;
+    }
+  }
+  res.json({
+    items: items.map(itemView),
+    groups: Array.from(ids).map((id) => groupView(groupMap.get(id))),
+  });
+});
+
+// 以下是管理端接口，仅管理员可用
+r.use(requireParent);
+
+/* ---------- 分组：不限层级，parent_id 自关联 ---------- */
+r.get('/groups', (req, res) => {
+  const kind = kindOf(req.query.kind);
+  const rows = kind
+    ? db.prepare('SELECT * FROM media_groups WHERE kind=? ORDER BY sort, created_at').all(kind)
+    : db.prepare('SELECT * FROM media_groups ORDER BY kind, sort, created_at').all();
+  const counts = db.prepare(
+    `SELECT group_id, COUNT(*) AS c FROM media_items ${kind ? 'WHERE kind=?' : ''} GROUP BY group_id`,
+  ).all(...(kind ? [kind] : []));
+  const byGroup = Object.fromEntries(counts.map((x) => [x.group_id, Number(x.c)]));
+  res.json({
+    groups: rows.map((row) => ({ ...groupView(row), itemCount: byGroup[row.id] || 0 })),
+    downloadsAvailable: ytdlpStatus().available,
+  });
+});
+
+r.post('/groups', (req, res) => {
+  const kind = kindOf(req.body?.kind);
+  const name = String(req.body?.name || '').trim().slice(0, 60);
+  const parentId = String(req.body?.parentId || '').trim();
+  if (!kind) return res.status(400).json({ error: 'bad_kind', message: '媒体类型不正确' });
+  if (!name) return res.status(400).json({ error: 'bad_request', message: '分组名称不能为空' });
+  if (parentId) {
+    const parent = groupOr404(parentId);
+    if (!parent || parent.kind !== kind) {
+      return res.status(400).json({ error: 'bad_parent', message: '上级分组不存在' });
+    }
+  }
+  const id = uid('mg_');
+  const sort = Number(db.prepare('SELECT COALESCE(MAX(sort),0) AS s FROM media_groups WHERE kind=? AND parent_id=?').get(kind, parentId).s || 0) + 1;
+  db.prepare('INSERT INTO media_groups(id,kind,parent_id,name,sort,created_at) VALUES(?,?,?,?,?,?)')
+    .run(id, kind, parentId, name, sort, nowIso());
+  logEvent({ actor: 'parent', type: 'media.group.create', payload: { id, kind, name, parentId } });
+  res.status(201).json(groupView(db.prepare('SELECT * FROM media_groups WHERE id=?').get(id)));
+});
+
+r.patch('/groups/:id', (req, res) => {
+  const cur = groupOr404(req.params.id);
+  if (!cur) return res.status(404).json({ error: 'not_found' });
+  const name = req.body?.name == null ? cur.name : String(req.body.name).trim().slice(0, 60);
+  if (!name) return res.status(400).json({ error: 'bad_request', message: '分组名称不能为空' });
+  if (req.body?.parentId === undefined) {
+    db.prepare('UPDATE media_groups SET name=? WHERE id=?').run(name, cur.id);
+    return res.json(groupView(db.prepare('SELECT * FROM media_groups WHERE id=?').get(cur.id)));
+  }
+  const parentId = String(req.body.parentId || '').trim();
+  if (parentId) {
+    const parent = groupOr404(parentId);
+    if (!parent || parent.kind !== cur.kind) {
+      return res.status(400).json({ error: 'bad_parent', message: '上级分组不存在' });
+    }
+    // 防环：目标不能是自身或自己的后代
+    let cursor = parent;
+    while (cursor) {
+      if (cursor.id === cur.id) {
+        return res.status(409).json({ error: 'cycle', message: '不能移动到自身或其子分组' });
+      }
+      cursor = cursor.parent_id ? groupOr404(cursor.parent_id) : null;
+    }
+  }
+  db.prepare('UPDATE media_groups SET name=?, parent_id=? WHERE id=?').run(name, parentId, cur.id);
+  logEvent({ actor: 'parent', type: 'media.group.update', payload: { id: cur.id, name, parentId } });
+  res.json(groupView(db.prepare('SELECT * FROM media_groups WHERE id=?').get(cur.id)));
+});
+
+r.delete('/groups/:id', (req, res) => {
+  const cur = groupOr404(req.params.id);
+  if (!cur) return res.status(404).json({ error: 'not_found' });
+  // 删除分组：子分组与条目上移到被删分组的父级，不丢内容
+  db.exec('BEGIN');
+  try {
+    db.prepare('UPDATE media_groups SET parent_id=? WHERE parent_id=?').run(cur.parent_id || '', cur.id);
+    db.prepare('UPDATE media_items SET group_id=? WHERE group_id=?').run(cur.parent_id || '', cur.id);
+    db.prepare("DELETE FROM media_grants WHERE source_type='group' AND source_id=?").run(cur.id);
+    db.prepare('DELETE FROM media_groups WHERE id=?').run(cur.id);
+    db.exec('COMMIT');
+  } catch (e) {
+    try { db.exec('ROLLBACK'); } catch { /* ignore */ }
+    return res.status(500).json({ error: 'delete_failed' });
+  }
+  logEvent({ actor: 'parent', type: 'media.group.delete', payload: { id: cur.id, name: cur.name } });
+  res.json({ ok: true });
+});
+
+/* ---------- 条目 ---------- */
+r.get('/items', (req, res) => {
+  const kind = kindOf(req.query.kind);
+  const groupId = req.query.groupId == null ? null : String(req.query.groupId);
+  const clauses = [];
+  const params = [];
+  if (kind) { clauses.push('kind=?'); params.push(kind); }
+  if (groupId != null) { clauses.push('group_id=?'); params.push(groupId); }
+  const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+
+  // 文件管理器排序：字段白名单，避免把查询参数拼进 SQL。
+  const sortMap = {
+    name: 'title COLLATE NOCASE',
+    created: 'created_at',
+    size: 'file_size',
+    duration: 'duration',
+  };
+  const sortKey = sortMap[String(req.query.sort || 'created')] || sortMap.created;
+  const direction = String(req.query.order || 'desc').toLowerCase() === 'asc' ? 'ASC' : 'DESC';
+  const orderBy = `${sortKey} ${direction}, created_at DESC`;
+
+  const total = Number(db.prepare(`SELECT COUNT(*) AS c FROM media_items ${where}`).get(...params).c) || 0;
+  // limit=0/缺省表示不分页（兼容旧调用）；管理端文件视图传 limit 与 offset。
+  const limit = Math.min(200, Math.max(0, Number(req.query.limit) || 0));
+  const offset = Math.max(0, Number(req.query.offset) || 0);
+  const pageSql = limit > 0 ? ' LIMIT ? OFFSET ?' : '';
+  const pageParams = limit > 0 ? [limit, offset] : [];
+  const rows = db.prepare(
+    `SELECT * FROM media_items ${where} ORDER BY ${orderBy}${pageSql}`,
+  ).all(...params, ...pageParams);
+  res.json({ items: rows.map(itemView), total, limit: limit || total, offset });
+});
+
+r.post('/items/link', (req, res) => {
+  const kind = kindOf(req.body?.kind);
+  const title = String(req.body?.title || '').trim().slice(0, 160);
+  const url = String(req.body?.url || '').trim().slice(0, 2000);
+  const groupId = String(req.body?.groupId || '').trim();
+  const description = String(req.body?.description || '').trim().slice(0, 1000);
+  if (!kind) return res.status(400).json({ error: 'bad_kind', message: '媒体类型不正确' });
+  if (!title) return res.status(400).json({ error: 'bad_request', message: '标题不能为空' });
+  if (!urlOk(url)) return res.status(400).json({ error: 'bad_url', message: '请填写 http 或 https 链接' });
+  if (groupId) {
+    const g = groupOr404(groupId);
+    if (!g || g.kind !== kind) return res.status(400).json({ error: 'bad_group', message: '分组不存在' });
+  }
+  const id = uid('mi_');
+  const now = nowIso();
+  db.prepare(
+    `INSERT INTO media_items(id,kind,group_id,title,description,source,url,created_at,updated_at)
+     VALUES(?,?,?,?,?,?,?,?,?)`,
+  ).run(id, kind, groupId, title, description, 'link', url, now, now);
+  // 外链封面异步抓取，不阻塞保存；绑定当前连接避免切换空间后写错库
+  const conn = getActiveDb();
+  buildCoverForItem({ kind, title, pageUrl: url })
+    .then((cover) => { if (cover) conn.prepare('UPDATE media_items SET cover=? WHERE id=?').run(cover, id); })
+    .catch(() => {});
+  logEvent({ actor: 'parent', type: 'media.item.link', payload: { id, kind, title } });
+  res.status(201).json(itemView(itemOr404(id)));
+});
+
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    fs.mkdirSync(paths.MEDIA_DIR, { recursive: true });
+    cb(null, paths.MEDIA_DIR);
+  },
+  filename: (req, file, cb) => {
+    const safeExt = extOf(file.originalname).replace(/[^.a-z0-9]/g, '');
+    cb(null, `media_${crypto.randomUUID()}${safeExt ? `.${safeExt}` : ''}`);
+  },
+});
+
+const upload = multer({
+  storage,
+  limits: { fileSize: 2 * 1024 * 1024 * 1024, files: 1 },
+});
+
+function uploadOne(req, res, next) {
+  upload.single('file')(req, res, (err) => {
+    if (err) {
+      const message = err.code === 'LIMIT_FILE_SIZE' ? '媒体文件不能超过 2GB' : '媒体文件上传失败';
+      return res.status(400).json({ error: 'upload_failed', message });
+    }
+    next();
+  });
+}
+
+r.post('/items/upload', uploadOne, async (req, res) => {
+  const kind = kindOf(req.body?.kind);
+  const cleanup = () => { try { if (req.file?.path) fs.unlinkSync(req.file.path); } catch { /* ignore */ } };
+  if (!kind) { cleanup(); return res.status(400).json({ error: 'bad_kind', message: '媒体类型不正确' }); }
+  if (!req.file) return res.status(400).json({ error: 'file_required', message: '请选择媒体文件' });
+  if (!fileAllowed(kind, req.file.originalname, req.file.mimetype)) {
+    cleanup();
+    return res.status(400).json({
+      error: 'bad_file_type',
+      message: kind === 'music' ? '请上传音频文件' : '请上传视频文件',
+    });
+  }
+  const groupId = String(req.body?.groupId || '').trim();
+  if (groupId) {
+    const g = groupOr404(groupId);
+    if (!g || g.kind !== kind) { cleanup(); return res.status(400).json({ error: 'bad_group', message: '分组不存在' }); }
+  }
+  const title = String(req.body?.title || '').trim().slice(0, 160)
+    || String(req.file.originalname || '').replace(/\.[^.]+$/, '').slice(0, 160) || '未命名媒体';
+  const description = String(req.body?.description || '').trim().slice(0, 1000);
+  const id = uid('mi_');
+  const now = nowIso();
+  const cover = await buildCoverForItem({ filePath: req.file.path, kind, title });
+  db.prepare(
+    `INSERT INTO media_items(id,kind,group_id,title,description,source,file_path,file_name,file_type,file_size,cover,created_at,updated_at)
+     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+  ).run(
+    id, kind, groupId, title, description, 'upload',
+    req.file.path, String(req.file.originalname || '').slice(0, 200),
+    String(req.file.mimetype || '').slice(0, 100), Number(req.file.size) || 0, cover, now, now,
+  );
+  logEvent({ actor: 'parent', type: 'media.item.upload', payload: { id, kind, title, size: req.file.size } });
+  res.status(201).json(itemView(itemOr404(id)));
+});
+
+r.patch('/items/:id', (req, res) => {
+  const cur = itemOr404(req.params.id);
+  if (!cur) return res.status(404).json({ error: 'not_found' });
+  const title = req.body?.title == null ? cur.title : String(req.body.title).trim().slice(0, 160);
+  if (!title) return res.status(400).json({ error: 'bad_request', message: '标题不能为空' });
+  const description = req.body?.description == null ? cur.description : String(req.body.description).slice(0, 1000);
+  const groupId = req.body?.groupId == null ? cur.group_id : String(req.body.groupId || '').trim();
+  if (groupId) {
+    const g = groupOr404(groupId);
+    if (!g || g.kind !== cur.kind) return res.status(400).json({ error: 'bad_group', message: '分组不存在' });
+  }
+  let url = cur.url;
+  if (req.body?.url != null) {
+    url = String(req.body.url).trim().slice(0, 2000);
+    if (cur.source === 'link' && !urlOk(url)) {
+      return res.status(400).json({ error: 'bad_url', message: '请填写 http 或 https 链接' });
+    }
+  }
+  db.prepare('UPDATE media_items SET title=?, description=?, group_id=?, url=?, updated_at=? WHERE id=?')
+    .run(title, description, groupId, url, nowIso(), cur.id);
+  res.json(itemView(itemOr404(cur.id)));
+});
+
+r.delete('/items/:id', (req, res) => {
+  const cur = itemOr404(req.params.id);
+  if (!cur) return res.status(404).json({ error: 'not_found' });
+  if (cur.file_path) { try { fs.unlinkSync(cur.file_path); } catch { /* ignore */ } }
+  db.prepare("DELETE FROM media_grants WHERE source_type='item' AND source_id=?").run(cur.id);
+  db.prepare('DELETE FROM media_items WHERE id=?').run(cur.id);
+  logEvent({ actor: 'parent', type: 'media.item.delete', payload: { id: cur.id, title: cur.title } });
+  res.json({ ok: true });
+});
+
+/* ---------- 媒体授权 ---------- */
+r.get('/grants', (req, res) => {
+  const sourceType = req.query.sourceType === 'group' ? 'group' : 'item';
+  const sourceId = String(req.query.sourceId || '');
+  const source = sourceType === 'group' ? groupOr404(sourceId) : itemOr404(sourceId);
+  if (!source) return res.status(404).json({ error: 'not_found' });
+  res.json({ ...grantsForSource(sourceType, sourceId) });
+});
+
+r.put('/grants', (req, res) => {
+  const sourceType = req.body?.sourceType === 'group' ? 'group' : 'item';
+  const sourceId = String(req.body?.sourceId || '');
+  const source = sourceType === 'group' ? groupOr404(sourceId) : itemOr404(sourceId);
+  if (!source) return res.status(404).json({ error: 'not_found' });
+  const learnerIds = Array.from(new Set(Array.isArray(req.body?.learnerIds) ? req.body.learnerIds.map(String) : []))
+    .filter((id) => db.prepare('SELECT 1 FROM learners WHERE id=?').get(id));
+  const classIds = Array.from(new Set(Array.isArray(req.body?.classIds) ? req.body.classIds.map(String) : []))
+    .filter((id) => db.prepare('SELECT 1 FROM learner_groups WHERE id=?').get(id));
+  replaceGrants({ kind: source.kind, sourceType, sourceId, learnerIds, classIds });
+  logEvent({
+    actor: 'parent', type: 'media.grant.update',
+    payload: { sourceType, sourceId, learners: learnerIds.length, classes: classIds.length },
+  });
+  res.json({ ok: true, learnerIds, classIds });
+});
+
+r.get('/grant-summary', (req, res) => {
+  const kind = kindOf(req.query.kind);
+  if (!kind) return res.status(400).json({ error: 'bad_kind' });
+  res.json(grantSummary(kind));
+});
+
+r.post('/items/:id/cover', async (req, res) => {
+  const row = itemOr404(req.params.id);
+  if (!row) return res.status(404).json({ error: 'not_found' });
+  const cover = await buildCoverForItem({
+    filePath: row.file_path, kind: row.kind, title: row.title,
+    pageUrl: row.source === 'link' ? row.url : '',
+  });
+  db.prepare('UPDATE media_items SET cover=?, updated_at=? WHERE id=?').run(cover, nowIso(), row.id);
+  res.json({ ok: true, hasCover: Boolean(cover) });
+});
+
+/* ---------- 智能导入（下载后入库） ---------- */
+r.post('/items/download', async (req, res) => {
+  const kind = kindOf(req.body?.kind);
+  const url = String(req.body?.url || '').trim().slice(0, 2000);
+  const mode = kind === 'music' ? 'audio' : (req.body?.mode === 'audio' ? 'audio' : 'video');
+  const title = String(req.body?.title || '').trim().slice(0, 160);
+  const groupId = String(req.body?.groupId || '').trim();
+  const playlistChoice = req.body?.playlistChoice === 'all'
+    ? 'all'
+    : (req.body?.playlistChoice === 'single' ? 'single' : '');
+  if (!kind) return res.status(400).json({ error: 'bad_kind', message: '媒体类型不正确' });
+  if (!urlOk(url)) return res.status(400).json({ error: 'bad_url', message: '请填写 http 或 https 链接' });
+  if (groupId) {
+    const g = groupOr404(groupId);
+    if (!g || g.kind !== kind) return res.status(400).json({ error: 'bad_group', message: '分组不存在' });
+  }
+
+  // B 站剧集：先只读目录，发现多集时先询问，不直接创建下载任务。
+  let playlistInfo = null;
+  let downloadUrl = url;
+  if (isBilibiliUrl(url)) {
+    playlistInfo = await inspectBilibiliPlaylist(url);
+    if (playlistInfo?.isPlaylist && !playlistChoice) {
+      return res.status(409).json({
+        error: 'playlist_detected',
+        message: `检测到《${playlistInfo.title}》共 ${playlistInfo.count} 集`,
+        playlist: {
+          title: playlistInfo.title,
+          count: playlistInfo.count,
+          episodes: playlistInfo.episodes.slice(0, 8).map((e) => ({
+            index: e.index, title: e.title, duration: e.duration,
+          })),
+        },
+      });
+    }
+    // 只下当前一条时，剧集总览页没有“当前集”，落到第 1 集；明确带 ep/p 的地址保持原样。
+    const pointsToEpisode = /\/ep\d+/i.test(url) || /[?&]p=\d+/i.test(url);
+    if (playlistChoice === 'single' && playlistInfo?.isPlaylist && !pointsToEpisode) {
+      downloadUrl = playlistInfo.episodes[0]?.url || url;
+    }
+  }
+  const playlistAll = playlistChoice === 'all' && playlistInfo?.isPlaylist;
+
+  const id = uid('mj_');
+  const now = nowIso();
+  db.prepare(
+    `INSERT INTO media_jobs(id,kind,mode,url,title,group_id,playlist_all,status,progress,message,created_at,updated_at)
+     VALUES(?,?,?,?,?,?,?,'queued',0,'排队中',?,?)`,
+  ).run(id, kind, mode, downloadUrl, title, groupId, playlistAll ? 1 : 0, now, now);
+  logEvent({
+    actor: 'parent', type: 'media.download.start',
+    payload: {
+      id, kind, mode, url, downloadUrl, playlistAll,
+      episodeCount: playlistAll ? playlistInfo.count : 1,
+    },
+  });
+  // 绑定任务发起时的数据库连接：下载过程中管理员切换模式也不会写错空间
+  runMediaJob(id, { url: downloadUrl, kind, mode, title, groupId, playlistAll, playlistInfo }, getActiveDb()).catch(() => {});
+  res.status(201).json(mediaJobView(db.prepare('SELECT * FROM media_jobs WHERE id=?').get(id)));
+});
+
+r.get('/jobs/:id', (req, res) => {
+  const row = db.prepare('SELECT * FROM media_jobs WHERE id=?').get(req.params.id);
+  if (!row) return res.status(404).json({ error: 'not_found' });
+  res.json(mediaJobView(row));
+});
+
+r.get('/jobs', (req, res) => {
+  const rows = db.prepare(
+    "SELECT * FROM media_jobs WHERE status IN ('queued','running') ORDER BY created_at DESC LIMIT 20",
+  ).all();
+  res.json({ jobs: rows.map(mediaJobView), downloadsAvailable: ytdlpStatus().available });
+});
+
+export default r;

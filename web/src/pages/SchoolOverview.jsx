@@ -4,10 +4,13 @@ import { ErrBox, Loading, PageHead, Select, useToast } from '../components.jsx';
 import {
   IconCheckCircle, IconMessages, IconSchool, IconTeacher,
 } from '../icons.jsx';
+import McpSummaryCard from './McpSummaryCard.jsx';
+import AppCredentialSummaryCard from './AppCredentialSummaryCard.jsx';
+import ResourceSummaryCard from './ResourceSummaryCard.jsx';
 
 const pct = (v) => (v == null ? '暂无' : `${v}%`);
 
-export default function SchoolOverview({ onOpenEvaluation, onOpenStaff }) {
+export default function SchoolOverview({ onOpenEvaluation, onOpenStaff, onOpenMcp, onOpenAppCredential, onOpenSection }) {
   const toast = useToast();
   const [schools, setSchools] = useState([]);
   const [schoolId, setSchoolId] = useState('');
@@ -76,6 +79,12 @@ export default function SchoolOverview({ onOpenEvaluation, onOpenStaff }) {
             <div className="stat"><span>课外阅读</span><b>{m.readingChapters} 章</b><span>提问 {m.questionsAsked} 次</span></div>
             <div className="stat"><span>待消化错题</span><b>{m.mistakesOpen}</b><span>全校合计</span></div>
           </div>
+
+          <ResourceSummaryCard onOpen={onOpenSection} showTeaching={false} />
+
+          <McpSummaryCard onOpen={onOpenMcp} />
+
+          <AppCredentialSummaryCard onOpen={onOpenAppCredential} />
 
           <div className="grid2 school-overview-grid">
             <section className="card">

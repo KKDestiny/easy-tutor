@@ -1,0 +1,1194 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { api } from '../api.js';
+import {
+  ConfirmDialog, ErrBox, Loading, Modal, PageHead, Select, useToast,
+} from '../components.jsx';
+import {
+  IconChevronLeft, IconChevronRight, IconCloudDownload, IconExternal, IconFolderPlus, IconKey,
+  IconFolderTree, IconGrid, IconLink, IconList, IconDetails, IconMusic, IconPencil, IconPlay, IconRefresh, IconTrash, IconUpload,
+  IconVideo,
+} from '../icons.jsx';
+
+const KIND_META = {
+  music: { label: '音乐', noun: '音频', icon: IconMusic, accept: 'audio/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus,.wma' },
+  video: { label: '视频', noun: '视频', icon: IconVideo, accept: 'video/*,.mp4,.webm,.mkv,.mov,.m4v,.avi,.flv,.ts' },
+};
+
+const SOURCE_LABEL = { upload: '本地上传', link: '外部链接', download: '智能导入' };
+
+function fmtSize(bytes) {
+  const n = Number(bytes) || 0;
+  if (!n) return '';
+  if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))} KB`;
+  if (n < 1024 * 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`;
+  return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`;
+}
+
+const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('zh-CN') : '');
+
+/** 平铺分组 → 树；孤儿节点挂到根，避免数据异常时内容消失。 */
+function buildTree(groups) {
+  const byParent = new Map();
+  for (const g of groups) {
+    const key = g.parentId || '';
+    if (!byParent.has(key)) byParent.set(key, []);
+    byParent.get(key).push(g);
+  }
+  const known = new Set(groups.map((g) => g.id));
+  for (const g of groups) {
+    if (g.parentId && !known.has(g.parentId)) {
+      if (!byParent.has('')) byParent.set('', []);
+      byParent.get('').push(g);
+    }
+  }
+  for (const list of byParent.values()) list.sort((a, b) => (a.sort - b.sort) || a.name.localeCompare(b.name));
+  return byParent;
+}
+
+function descendantIds(groups, id) {
+  const out = new Set();
+  if (!id) return out;
+  const stack = [id];
+  while (stack.length) {
+    const cur = stack.pop();
+    for (const g of groups) {
+      if (g.parentId === cur && !out.has(g.id)) { out.add(g.id); stack.push(g.id); }
+    }
+  }
+  return out;
+}
+
+const PAGE_SIZE = 30;
+const SORT_OPTIONS = [
+  { value: 'name', label: '名称' },
+  { value: 'created', label: '导入时间' },
+  { value: 'size', label: '文件大小' },
+  { value: 'duration', label: '时长' },
+];
+
+function fmtDuration(seconds) {
+  const n = Number(seconds) || 0;
+  if (!n) return '';
+  const m = Math.floor(n / 60);
+  const sec = Math.round(n % 60);
+  return `${m}:${String(sec).padStart(2, '0')}`;
+}
+
+export default function MediaLibrary({ kind, mode = 'family' }) {
+  const meta = KIND_META[kind] || KIND_META.music;
+  const KindIcon = meta.icon;
+  const toast = useToast();
+
+  const [groups, setGroups] = useState([]);
+  const [items, setItems] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [selectedGroup, setSelectedGroup] = useState('');
+  const [viewMode, setViewMode] = useState('folders'); // folders | all
+  const [layout, setLayout] = useState(() => {
+    const saved = localStorage.getItem('et_media_layout') || '';
+    return ['grid', 'list', 'details'].includes(saved) ? saved : 'details';
+  }); // grid | list | details
+  const [page, setPage] = useState(1);
+  const [sort, setSort] = useState('name');
+  const [order, setOrder] = useState('asc');
+  const [itemsTick, setItemsTick] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [itemsLoading, setItemsLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [downloadsAvailable, setDownloadsAvailable] = useState(false);
+
+  const [contextMenu, setContextMenu] = useState(null); // { x, y, folderId }
+  const [addTarget, setAddTarget] = useState('');
+  const [groupModal, setGroupModal] = useState(null); // { mode:'create'|'edit', id?, name, parentId }
+  const [deleteGroup, setDeleteGroup] = useState(null);
+  const [addModal, setAddModal] = useState(''); // upload | link | download
+  const [editItem, setEditItem] = useState(null);
+  const [deleteItem, setDeleteItem] = useState(null);
+  const [player, setPlayer] = useState(null);
+  const [job, setJob] = useState(null);
+  const [grantSource, setGrantSource] = useState(null);
+  const [grantCounts, setGrantCounts] = useState({ items: {}, groups: {} });
+  const [busy, setBusy] = useState(false);
+  const [dragGroupId, setDragGroupId] = useState('');
+  const [dragItemId, setDragItemId] = useState('');
+  const [dropTarget, setDropTarget] = useState('');
+
+  const groupMap = useMemo(() => new Map(groups.map((g) => [g.id, g])), [groups]);
+  const tree = useMemo(() => buildTree(groups), [groups]);
+  const selected = selectedGroup ? groupMap.get(selectedGroup) : null;
+  const childGroups = useMemo(
+    () => groups.filter((g) => (g.parentId || '') === selectedGroup)
+      .sort((a, b) => (a.sort - b.sort) || a.name.localeCompare(b.name)),
+    [groups, selectedGroup],
+  );
+
+  const pathGroups = useMemo(() => {
+    const chain = [];
+    let cur = selected;
+    let guard = 0;
+    while (cur && guard < 50) {
+      chain.unshift(cur);
+      cur = cur.parentId ? groupMap.get(cur.parentId) : null;
+      guard += 1;
+    }
+    return chain;
+  }, [selected, groupMap]);
+
+  const folderCounts = useMemo(() => {
+    const children = new Map();
+    for (const g of groups) {
+      const parentId = g.parentId || '';
+      if (!children.has(parentId)) children.set(parentId, []);
+      children.get(parentId).push(g);
+    }
+    const counts = new Map();
+    const visiting = new Set();
+    const visit = (id) => {
+      if (counts.has(id)) return counts.get(id);
+      if (visiting.has(id)) return 0;
+      visiting.add(id);
+      let n = Number(groupMap.get(id)?.itemCount) || 0;
+      for (const child of children.get(id) || []) n += visit(child.id);
+      visiting.delete(id);
+      counts.set(id, n);
+      return n;
+    };
+    for (const g of groups) {
+      if (!g.parentId || !groupMap.has(g.parentId)) visit(g.id);
+    }
+    return counts;
+  }, [groups, groupMap]);
+
+  const loadMeta = useCallback(async () => {
+    const [g, summary] = await Promise.all([
+      api.mediaGroups(kind),
+      api.mediaGrantSummary(kind).catch(() => null),
+    ]);
+    const list = g.groups || [];
+    setGroups(list);
+    setDownloadsAvailable(Boolean(g.downloadsAvailable));
+    setGrantCounts({ items: summary?.items || {}, groups: summary?.groups || {} });
+    setSelectedGroup((cur) => (cur && !list.some((x) => x.id === cur) ? '' : cur));
+  }, [kind]);
+
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    setError('');
+    loadMeta()
+      .catch((e) => { if (alive) setError(e.message); })
+      .finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
+  }, [loadMeta]);
+
+  useEffect(() => {
+    try { localStorage.setItem('et_media_layout', layout); } catch { /* ignore */ }
+  }, [layout]);
+
+  const loadActiveJob = useCallback(async () => {
+    try {
+      const out = await api.mediaJobs();
+      const active = (out.jobs || []).filter((j) => j.kind === kind);
+      setJob((cur) => cur || active[0] || null);
+    } catch { /* 保持当前状态 */ }
+  }, [kind]);
+
+  useEffect(() => { loadActiveJob(); }, [loadActiveJob]);
+
+  useEffect(() => {
+    if (!contextMenu) return undefined;
+    const close = () => setContextMenu(null);
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    window.addEventListener('mousedown', close);
+    window.addEventListener('scroll', close, true);
+    window.addEventListener('resize', close);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', close);
+      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('resize', close);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [contextMenu]);
+
+  useEffect(() => {
+    let alive = true;
+    setItemsLoading(true);
+    const params = {
+      kind,
+      limit: PAGE_SIZE,
+      offset: (page - 1) * PAGE_SIZE,
+      sort,
+      order,
+    };
+    if (viewMode === 'folders') params.groupId = selectedGroup;
+    api.mediaItems(params)
+      .then((out) => {
+        if (!alive) return;
+        setItems(out.items || []);
+        setTotal(Number(out.total) || 0);
+      })
+      .catch((e) => { if (alive) setError(e.message); })
+      .finally(() => { if (alive) setItemsLoading(false); });
+    return () => { alive = false; };
+  }, [kind, viewMode, selectedGroup, page, sort, order, itemsTick]);
+
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  useEffect(() => {
+    if (page > pageCount) setPage(pageCount);
+  }, [page, pageCount]);
+
+  // 智能导入任务轮询
+  useEffect(() => {
+    if (!job || !['queued', 'running'].includes(job.status)) return undefined;
+    let alive = true;
+    const timer = setInterval(async () => {
+      try {
+        const next = await api.mediaJob(job.id);
+        if (!alive) return;
+        setJob(next);
+        if (next.status === 'done') {
+          toast(next.playlistAll
+            ? (next.message || `剧集已导入：${next.title || ''}`)
+            : `已下载并保存：${next.title || '媒体文件'}`);
+          setJob(null);
+          refresh();
+          loadActiveJob();
+        } else if (next.status === 'failed') {
+          toast(next.message || '下载失败');
+          setJob(null);
+          loadActiveJob();
+        }
+      } catch { /* 下一次轮询继续 */ }
+    }, 1500);
+    return () => { alive = false; clearInterval(timer); };
+  }, [job, loadActiveJob, toast]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function refresh() {
+    await loadMeta().catch((e) => setError(e.message));
+    setItemsTick((x) => x + 1);
+  }
+
+  function openFolder(id) {
+    setViewMode('folders');
+    setSelectedGroup(id || '');
+    setPage(1);
+  }
+
+  function showAllFiles() {
+    setViewMode('all');
+    setPage(1);
+  }
+
+  function showFolders() {
+    setViewMode('folders');
+    setPage(1);
+  }
+
+  function goBack() {
+    if (viewMode === 'all') { showFolders(); return; }
+    if (selectedGroup) openFolder(selected?.parentId || '');
+  }
+
+  async function moveGroup(id, parentId) {
+    if (!id || id === parentId) return;
+    if (parentId) {
+      const bad = descendantIds(groups, id);
+      if (bad.has(parentId)) { toast('不能移动到自身或其子文件夹'); return; }
+    }
+    try {
+      await api.patchMediaGroup(id, { parentId: parentId || '' });
+      toast('文件夹已移动');
+      refresh();
+    } catch (e) { toast(e.message); }
+  }
+
+  async function moveItem(id, groupId) {
+    try {
+      await api.patchMediaItem(id, { groupId: groupId || '' });
+      toast('文件已移动');
+      refresh();
+    } catch (e) { toast(e.message); }
+  }
+
+  function onDropTo(e, targetId) {
+    e.preventDefault();
+    e.stopPropagation();
+    const gid = e.dataTransfer.getData('application/x-et-media-group') || dragGroupId;
+    const iid = e.dataTransfer.getData('application/x-et-media-item') || dragItemId;
+    setDragGroupId(''); setDragItemId(''); setDropTarget('');
+    if (gid) moveGroup(gid, targetId);
+    else if (iid) moveItem(iid, targetId);
+  }
+
+  function onDragOverTarget(e, targetId) {
+    if (!dragGroupId && !dragItemId) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setDropTarget(targetId);
+  }
+
+  async function saveGroup() {
+    if (!groupModal) return;
+    if (!groupModal.name.trim()) { toast('请填写文件夹名称'); return; }
+    setBusy(true);
+    try {
+      if (groupModal.mode === 'create') {
+        const parentId = groupModal.parentId || '';
+        await api.createMediaGroup({ kind, name: groupModal.name.trim(), parentId });
+        toast('文件夹已创建');
+        setViewMode('folders');
+        setSelectedGroup(parentId);
+        setPage(1);
+      } else {
+        await api.patchMediaGroup(groupModal.id, { name: groupModal.name.trim() });
+        toast('文件夹已重命名');
+      }
+      setGroupModal(null);
+      refresh();
+    } catch (e) { toast(e.message); }
+    finally { setBusy(false); }
+  }
+
+  async function removeGroup() {
+    if (!deleteGroup) return;
+    setBusy(true);
+    try {
+      await api.deleteMediaGroup(deleteGroup.id);
+      if (selectedGroup === deleteGroup.id) setSelectedGroup(deleteGroup.parentId || '');
+      toast('文件夹已删除，内容已上移');
+      setDeleteGroup(null);
+      refresh();
+    } catch (e) { toast(e.message); }
+    finally { setBusy(false); }
+  }
+
+  async function removeItem() {
+    if (!deleteItem) return;
+    setBusy(true);
+    try {
+      await api.deleteMediaItem(deleteItem.id);
+      toast('已删除');
+      setDeleteItem(null);
+      refresh();
+    } catch (e) { toast(e.message); }
+    finally { setBusy(false); }
+  }
+
+  function openAddModal(type, folderId) {
+    const target = folderId === undefined
+      ? (viewMode === 'folders' ? selectedGroup : '')
+      : folderId;
+    setAddTarget(target || '');
+    setAddModal(type);
+    setContextMenu(null);
+  }
+
+  function openContextMenu(e) {
+    e.preventDefault();
+    const folderId = viewMode === 'folders' ? selectedGroup : '';
+    setContextMenu({
+      x: Math.max(8, Math.min(e.clientX, window.innerWidth - 232)),
+      y: Math.max(8, Math.min(e.clientY, window.innerHeight - 214)),
+      folderId,
+    });
+  }
+
+  function openItem(item) {
+    if (item.source === 'link' || !item.hasFile) {
+      if (item.url) window.open(item.url, '_blank', 'noopener');
+      else toast('这条内容没有可播放的文件');
+      return;
+    }
+    setPlayer(item);
+  }
+
+  const groupOptions = (() => {
+    const opts = [{ value: '', label: `全部${meta.label}` }];
+    const walk = (parentId, depth) => {
+      for (const g of tree.get(parentId) || []) {
+        opts.push({ value: g.id, label: `${'　'.repeat(depth)}${g.name}` });
+        walk(g.id, depth + 1);
+      }
+    };
+    walk('', 0);
+    return opts;
+  })();
+
+  if (loading) return <Loading text={`正在读取${meta.label}库…`} />;
+
+  const dragging = Boolean(dragGroupId || dragItemId);
+  const hasContent = childGroups.length > 0 || items.length > 0;
+  const contextFolderName = contextMenu?.folderId
+    ? (groupMap.get(contextMenu.folderId)?.name || '当前文件夹')
+    : `全部${meta.label}`;
+
+  const folderTile = (g) => (
+    <div key={g.id}
+      className={`media-tile folder${dropTarget === g.id ? ' drop' : ''}`}
+      role="button" tabIndex={0} draggable
+      onDragStart={(e) => {
+        setDragGroupId(g.id);
+        e.dataTransfer.setData('application/x-et-media-group', g.id);
+        e.dataTransfer.effectAllowed = 'move';
+      }}
+      onDragEnd={() => { setDragGroupId(''); setDropTarget(''); }}
+      onDragOver={(e) => onDragOverTarget(e, g.id)}
+      onDragLeave={() => setDropTarget((cur) => (cur === g.id ? '' : cur))}
+      onDrop={(e) => onDropTo(e, g.id)}
+      onClick={() => openFolder(g.id)}
+      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openFolder(g.id); } }}>
+      <span className="media-tile-thumb folder"><IconFolderTree size={40} /></span>
+      <span className="media-tile-copy">
+        <b title={g.name}>{g.name}</b>
+        <small>{folderCounts.get(g.id) || 0} 项内容</small>
+      </span>
+      {grantCounts.groups[g.id] ? (
+        <span className="media-grant-badge media-tile-badge"><IconKey size={10} />{grantCounts.groups[g.id]}</span>
+      ) : null}
+      <span className="media-tile-actions" onClick={(e) => e.stopPropagation()}>
+        <button type="button" className="media-act" title="授权给孩子/班级"
+          onClick={() => setGrantSource({ type: 'group', id: g.id, name: g.name })}><IconKey size={13} /></button>
+        <button type="button" className="media-act" title="新建子文件夹"
+          onClick={() => setGroupModal({ mode: 'create', name: '', parentId: g.id })}><IconFolderPlus size={13} /></button>
+        <button type="button" className="media-act" title="重命名"
+          onClick={() => setGroupModal({ mode: 'edit', id: g.id, name: g.name, parentId: g.parentId })}><IconPencil size={13} /></button>
+        <button type="button" className="media-act danger" title="删除文件夹"
+          onClick={() => setDeleteGroup({ ...g, count: folderCounts.get(g.id) || 0 })}><IconTrash size={13} /></button>
+      </span>
+    </div>
+  );
+
+  const fileTile = (item) => (
+    <div key={item.id} className="media-tile file"
+      role="button" tabIndex={0} draggable
+      onDragStart={(e) => {
+        setDragItemId(item.id);
+        e.dataTransfer.setData('application/x-et-media-item', item.id);
+        e.dataTransfer.effectAllowed = 'move';
+      }}
+      onDragEnd={() => { setDragItemId(''); setDropTarget(''); }}
+      onClick={() => openItem(item)}
+      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openItem(item); } }}>
+      <span className={`media-tile-thumb ${item.kind}`}>
+        {item.hasCover
+          ? <img src={api.mediaCoverUrl(item.id)} alt="" loading="lazy" />
+          : (item.source === 'link' ? <IconExternal size={26} /> : <KindIcon size={26} />)}
+      </span>
+      <span className="media-tile-copy">
+        <b title={item.title}>{item.title}</b>
+        <small>
+          {SOURCE_LABEL[item.source] || item.source}
+          {viewMode === 'all' ? ` · ${groupMap.get(item.groupId)?.name || '未分组'}` : ''}
+          {item.fileSize ? ` · ${fmtSize(item.fileSize)}` : ''}
+        </small>
+      </span>
+      {grantCounts.items[item.id] ? (
+        <span className="media-grant-badge media-tile-badge"><IconKey size={10} />{grantCounts.items[item.id]}</span>
+      ) : null}
+      <span className="media-tile-actions" onClick={(e) => e.stopPropagation()}>
+        <button type="button" className="media-act" title={item.source === 'link' ? '打开链接' : '播放'}
+          onClick={() => openItem(item)}>
+          {item.source === 'link' ? <IconExternal size={13} /> : <IconPlay size={13} />}
+        </button>
+        <button type="button" className="media-act" title="授权"
+          onClick={() => setGrantSource({ type: 'item', id: item.id, name: item.title })}><IconKey size={13} /></button>
+        <button type="button" className="media-act" title="编辑"
+          onClick={() => setEditItem(item)}><IconPencil size={13} /></button>
+        <button type="button" className="media-act danger" title="删除"
+          onClick={() => setDeleteItem(item)}><IconTrash size={13} /></button>
+      </span>
+    </div>
+  );
+
+  return (
+    <>
+      <div className="media-page" onContextMenu={openContextMenu}>
+      <PageHead icon={KindIcon} title={`${meta.label}库`}
+        desc={`像文件管理器一样浏览：文件夹在前、文件在后，单击文件夹进入；所有文件可排序并分页。`}
+      >
+        <button type="button" className="iconbtn" title="刷新" aria-label="刷新" onClick={refresh}>
+          <IconRefresh size={15} />
+        </button>
+        {viewMode === 'folders' ? (
+          <button type="button" className="btn ghost mini"
+            onClick={() => setGroupModal({ mode: 'create', name: '', parentId: selectedGroup })}>
+            <IconFolderPlus size={14} />新建文件夹
+          </button>
+        ) : null}
+        <button type="button" className="btn ghost mini" onClick={() => openAddModal('upload')}><IconUpload size={14} />上传文件</button>
+        <button type="button" className="btn ghost mini" onClick={() => openAddModal('link')}><IconLink size={14} />添加链接</button>
+        <button type="button" className="btn pri mini" onClick={() => openAddModal('download')}><IconCloudDownload size={14} />智能导入</button>
+      </PageHead>
+
+      {error ? <ErrBox error={error} onRetry={refresh} /> : null}
+
+      {job ? (
+        <section className="card media-progress">
+          <div className="grow">
+            <b>智能导入：{job.title || job.url}</b>
+            <p className="muted">{job.message || '处理中…'}</p>
+            <div className="bar"><i style={{ width: `${Math.max(2, job.progress || 0)}%` }} /></div>
+          </div>
+          <span className="pill pen">{Math.round(job.progress || 0)}%</span>
+        </section>
+      ) : null}
+
+      <section className={`card media-browser${dragging ? ' dragging' : ''}`}>
+        <div className="media-toolbar">
+          <button type="button" className="iconbtn media-back" title="返回" aria-label="返回"
+            onClick={goBack} disabled={viewMode === 'folders' && !selectedGroup}>
+            <IconChevronLeft size={16} />
+          </button>
+          <nav className="media-crumbs" aria-label="当前位置">
+            <button type="button"
+              className={`media-crumb${!selectedGroup && viewMode === 'folders' ? ' current' : ''}${dropTarget === '__root' ? ' drop' : ''}`}
+              onClick={() => openFolder('')}
+              onDragOver={(e) => onDragOverTarget(e, '__root')}
+              onDragLeave={() => setDropTarget((cur) => (cur === '__root' ? '' : cur))}
+              onDrop={(e) => onDropTo(e, '')}>
+              <IconFolderTree size={14} />全部{meta.label}
+            </button>
+            {viewMode === 'all' ? (
+              <>
+                <IconChevronRight size={12} className="media-crumb-sep" />
+                <span className="media-crumb current">所有文件</span>
+              </>
+            ) : pathGroups.map((g) => (
+              <React.Fragment key={g.id}>
+                <IconChevronRight size={12} className="media-crumb-sep" />
+                <button type="button"
+                  className={`media-crumb${selectedGroup === g.id ? ' current' : ''}${dropTarget === g.id ? ' drop' : ''}`}
+                  onClick={() => openFolder(g.id)}
+                  onDragOver={(e) => onDragOverTarget(e, g.id)}
+                  onDragLeave={() => setDropTarget((cur) => (cur === g.id ? '' : cur))}
+                  onDrop={(e) => onDropTo(e, g.id)}>
+                  {g.name}
+                </button>
+              </React.Fragment>
+            ))}
+          </nav>
+          <span className="pill media-count-pill">
+            {itemsLoading ? '正在读取…' : (viewMode === 'all' ? `${total} 个文件` : `${childGroups.length} 个文件夹 · ${total} 个文件`)}
+          </span>
+          <span className="spacer" />
+          <span className="media-toolbar-break" />
+          <div className="media-seg" role="group" aria-label="视图">
+            <button type="button" className={viewMode === 'folders' ? 'on' : ''} onClick={showFolders}>文件夹</button>
+            <button type="button" className={viewMode === 'all' ? 'on' : ''} onClick={showAllFiles}>所有文件</button>
+          </div>
+          <div className="media-sort">
+            <Select value={sort} onChange={(v) => { setSort(v); setPage(1); }}
+              options={SORT_OPTIONS} ariaLabel="排序方式" menuWidth={150} />
+            <button type="button" className="btn ghost mini media-order"
+              title={order === 'asc' ? '当前升序，点击切换降序' : '当前降序，点击切换升序'}
+              onClick={() => { setOrder((v) => (v === 'asc' ? 'desc' : 'asc')); setPage(1); }}>
+              {order === 'asc' ? '升序 ↑' : '降序 ↓'}
+            </button>
+          </div>
+          <div className="media-view-switch" role="group" aria-label="显示方式">
+            <button type="button" className={layout === 'grid' ? 'on' : ''} title="图标"
+              aria-label="图标视图" aria-pressed={layout === 'grid'} onClick={() => setLayout('grid')}>
+              <IconGrid size={14} /><span>图标</span>
+            </button>
+            <button type="button" className={layout === 'list' ? 'on' : ''} title="列表"
+              aria-label="列表视图" aria-pressed={layout === 'list'} onClick={() => setLayout('list')}>
+              <IconList size={14} /><span>列表</span>
+            </button>
+            <button type="button" className={layout === 'details' ? 'on' : ''} title="详细信息"
+              aria-label="详细信息视图" aria-pressed={layout === 'details'} onClick={() => setLayout('details')}>
+              <IconDetails size={14} /><span>详情</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="media-browser-body">
+        {layout === 'grid' && hasContent ? (
+          <div className="media-tile-wrap">
+            <div className="media-tile-grid">
+              {viewMode === 'folders' ? childGroups.map((g) => folderTile(g)) : null}
+              {items.map((item) => fileTile(item))}
+            </div>
+            {itemsLoading ? <span className="media-tile-loading">正在读取…</span> : null}
+          </div>
+        ) : null}
+
+        {layout === 'details' && hasContent ? (
+          <div className="finder-file-head" aria-hidden="true">
+            <span /><span>名称</span><span>大小</span><span>时长</span><span>导入日期</span><span>操作</span>
+          </div>
+        ) : null}
+
+        {layout !== 'grid' && viewMode === 'folders' && childGroups.length ? (
+          <>
+            {childGroups.map((g) => (
+              <div key={g.id}
+                className={`finder-folder${dropTarget === g.id ? ' drop' : ''}`}
+                role="button" tabIndex={0}
+                draggable
+                onDragStart={(e) => {
+                  setDragGroupId(g.id);
+                  e.dataTransfer.setData('application/x-et-media-group', g.id);
+                  e.dataTransfer.effectAllowed = 'move';
+                }}
+                onDragEnd={() => { setDragGroupId(''); setDropTarget(''); }}
+                onDragOver={(e) => onDragOverTarget(e, g.id)}
+                onDragLeave={() => setDropTarget((cur) => (cur === g.id ? '' : cur))}
+                onDrop={(e) => onDropTo(e, g.id)}
+                onClick={() => openFolder(g.id)}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openFolder(g.id); } }}>
+                <span className="finder-folder-icon"><IconFolderTree size={21} /></span>
+                <span className="finder-folder-copy">
+                  <b>{g.name}</b>
+                  <small>{folderCounts.get(g.id) || 0} 项内容{g.createdAt ? ` · ${fmtDate(g.createdAt)} 创建` : ''}</small>
+                </span>
+                {grantCounts.groups[g.id] ? <span className="media-grant-badge"><IconKey size={10} />{grantCounts.groups[g.id]}</span> : null}
+                <span className="finder-actions" onClick={(e) => e.stopPropagation()}>
+                  <button type="button" className="media-act" title="授权给孩子/班级"
+                    onClick={() => setGrantSource({ type: 'group', id: g.id, name: g.name })}><IconKey size={14} /></button>
+                  <button type="button" className="media-act" title="新建子文件夹"
+                    onClick={() => setGroupModal({ mode: 'create', name: '', parentId: g.id })}><IconFolderPlus size={14} /></button>
+                  <button type="button" className="media-act" title="重命名"
+                    onClick={() => setGroupModal({ mode: 'edit', id: g.id, name: g.name, parentId: g.parentId })}><IconPencil size={14} /></button>
+                  <button type="button" className="media-act danger" title="删除文件夹"
+                    onClick={() => setDeleteGroup({ ...g, count: folderCounts.get(g.id) || 0 })}><IconTrash size={14} /></button>
+                </span>
+                <IconChevronRight size={15} className="finder-folder-go" />
+              </div>
+            ))}
+          </>
+        ) : null}
+
+        {layout !== 'grid' && items.length ? (
+          <>
+            {items.map((item) => (
+              <div key={item.id} className={`finder-file${layout === 'list' ? ' compact' : ''}`}
+                role="button" tabIndex={0}
+                draggable
+                onDragStart={(e) => {
+                  setDragItemId(item.id);
+                  e.dataTransfer.setData('application/x-et-media-item', item.id);
+                  e.dataTransfer.effectAllowed = 'move';
+                }}
+                onDragEnd={() => { setDragItemId(''); setDropTarget(''); }}
+                onClick={() => openItem(item)}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openItem(item); } }}>
+                <span className={`media-cover finder-cover ${item.kind}`}>
+                  {item.hasCover ? <img src={api.mediaCoverUrl(item.id)} alt="" loading="lazy" /> : (item.source === 'link' ? <IconExternal size={17} /> : <KindIcon size={17} />)}
+                </span>
+                <span className="finder-file-copy">
+                  <b title={item.title}>{item.title}</b>
+                  <small>
+                    {SOURCE_LABEL[item.source] || item.source}
+                    {viewMode === 'all' ? ` · ${groupMap.get(item.groupId)?.name || '未分组'}` : ''}
+                    {item.description ? ` · ${item.description}` : ''}
+                  </small>
+                  {grantCounts.items[item.id] ? <span className="media-grant-badge"><IconKey size={10} />{grantCounts.items[item.id]}</span> : null}
+                </span>
+                <span className="finder-cell">{item.fileSize ? fmtSize(item.fileSize) : '—'}</span>
+                <span className="finder-cell">{fmtDuration(item.duration) || '—'}</span>
+                <span className="finder-cell">{fmtDate(item.createdAt) || '—'}</span>
+                <span className="finder-actions" onClick={(e) => e.stopPropagation()}>
+                  <button type="button" className="media-act" title={item.source === 'link' ? '打开链接' : '播放'}
+                    onClick={() => openItem(item)}>
+                    {item.source === 'link' ? <IconExternal size={14} /> : <IconPlay size={14} />}
+                  </button>
+                  <button type="button" className="media-act" title="授权"
+                    onClick={() => setGrantSource({ type: 'item', id: item.id, name: item.title })}><IconKey size={14} /></button>
+                  <button type="button" className="media-act" title="编辑"
+                    onClick={() => setEditItem(item)}><IconPencil size={14} /></button>
+                  <button type="button" className="media-act danger" title="删除"
+                    onClick={() => setDeleteItem(item)}><IconTrash size={14} /></button>
+                </span>
+              </div>
+            ))}
+          </>
+        ) : null}
+
+        {!hasContent && !itemsLoading ? (
+          <div className="media-empty">
+            <span className="empty-icon"><KindIcon size={22} /></span>
+            <b>{viewMode === 'all' ? `还没有${meta.label}文件` : (selected ? '这个文件夹是空的' : `还没有${meta.label}或文件夹`)}</b>
+            <p className="muted">可以新建文件夹，或上传{meta.noun}文件、添加外部链接、从网页地址智能导入。</p>
+            <div className="action-row" style={{ justifyContent: 'center', marginTop: 12 }}>
+              {viewMode === 'folders' ? (
+                <button type="button" className="btn ghost mini"
+                  onClick={() => setGroupModal({ mode: 'create', name: '', parentId: selectedGroup })}>
+                  <IconFolderPlus size={14} />新建文件夹
+                </button>
+              ) : null}
+              <button type="button" className="btn ghost mini" onClick={() => openAddModal('upload')}><IconUpload size={14} />上传文件</button>
+              <button type="button" className="btn ghost mini" onClick={() => openAddModal('link')}><IconLink size={14} />添加链接</button>
+              <button type="button" className="btn pri mini" onClick={() => openAddModal('download')}><IconCloudDownload size={14} />智能导入</button>
+            </div>
+          </div>
+        ) : null}
+        </div>
+
+        <div className="media-pager">
+          <span className="muted">共 {total} 个文件</span>
+          {pageCount > 1 ? (
+            <>
+              <span className="spacer" />
+              <button type="button" className="btn ghost mini" disabled={page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}>
+                <IconChevronLeft size={13} />上一页
+              </button>
+              <span className="media-page-num">第 {page} / {pageCount} 页</span>
+              <button type="button" className="btn ghost mini" disabled={page >= pageCount}
+                onClick={() => setPage((p) => Math.min(pageCount, p + 1))}>
+                下一页<IconChevronRight size={13} />
+              </button>
+            </>
+          ) : null}
+        </div>
+      </section>
+      </div>
+
+      {contextMenu ? (
+        <div className="media-context-menu" role="menu" aria-label="当前文件夹操作"
+          style={{ left: contextMenu.x, top: contextMenu.y }}
+          onMouseDown={(e) => e.stopPropagation()}
+          onContextMenu={(e) => e.preventDefault()}>
+          <div className="media-context-head">
+            <IconFolderTree size={13} />
+            <span title={contextFolderName}>{contextFolderName}</span>
+          </div>
+          <button type="button" role="menuitem"
+            onClick={() => {
+              setGroupModal({ mode: 'create', name: '', parentId: contextMenu.folderId });
+              setContextMenu(null);
+            }}>
+            <IconFolderPlus size={15} />新建文件夹
+          </button>
+          <button type="button" role="menuitem" onClick={() => openAddModal('upload', contextMenu.folderId)}>
+            <IconUpload size={15} />上传文件
+          </button>
+          <button type="button" role="menuitem" onClick={() => openAddModal('link', contextMenu.folderId)}>
+            <IconLink size={15} />添加链接
+          </button>
+          <button type="button" role="menuitem" onClick={() => openAddModal('download', contextMenu.folderId)}>
+            <IconCloudDownload size={15} />智能导入
+          </button>
+        </div>
+      ) : null}
+
+      {groupModal ? (
+        <Modal title={groupModal.mode === 'create' ? '新建文件夹' : '重命名文件夹'} onClose={() => setGroupModal(null)}
+          footer={<div className="modal-actions">
+            <button type="button" className="btn ghost mini" onClick={() => setGroupModal(null)}>取消</button>
+            <button type="button" className="btn pri mini" onClick={saveGroup} disabled={busy}>{busy ? '保存中…' : '保存'}</button>
+          </div>}>
+          <label className="f"><span>文件夹名称</span>
+            <input className="i" value={groupModal.name} maxLength={60} autoFocus
+              onChange={(e) => setGroupModal({ ...groupModal, name: e.target.value })}
+              placeholder={groupModal.mode === 'create' ? '例如：儿歌、历史纪录片' : ''} />
+          </label>
+          {groupModal.mode === 'create' ? (
+            <p className="hint">
+              将创建在：{groupModal.parentId ? (groupMap.get(groupModal.parentId)?.name || '当前文件夹') : `全部${meta.label}`} 下。
+              文件夹可以无限嵌套，也可以把文件夹或文件直接拖进另一个文件夹。
+            </p>
+          ) : <p className="hint">重命名不会影响其中的文件夹和文件。</p>}
+        </Modal>
+      ) : null}
+
+      {deleteGroup ? (
+        <ConfirmDialog title="删除文件夹"
+          message={`删除「${deleteGroup.name}」？其中的 ${deleteGroup.count || 0} 项内容与子文件夹会移动到上一级，不会删除文件。`}
+          confirmText="删除文件夹" danger busy={busy}
+          onCancel={() => setDeleteGroup(null)} onConfirm={removeGroup} />
+      ) : null}
+
+      {addModal === 'upload' ? (
+        <UploadModal kind={kind} meta={meta} groupOptions={groupOptions} defaultGroup={addTarget}
+          onClose={() => setAddModal('')} onDone={() => { setAddModal(''); refresh(); }} />
+      ) : null}
+
+      {addModal === 'link' ? (
+        <LinkModal kind={kind} meta={meta} groupOptions={groupOptions} defaultGroup={addTarget}
+          onClose={() => setAddModal('')} onDone={() => { setAddModal(''); refresh(); }} />
+      ) : null}
+
+      {addModal === 'download' ? (
+        <DownloadModal kind={kind} meta={meta} groupOptions={groupOptions} defaultGroup={addTarget}
+          available={downloadsAvailable}
+          onClose={() => setAddModal('')}
+          onDone={(created) => { setAddModal(''); setJob(created); refresh(); }} />
+      ) : null}
+
+      {grantSource ? (
+        <GrantModal source={grantSource} mode={mode}
+          onClose={() => setGrantSource(null)}
+          onDone={() => { setGrantSource(null); refresh(); }} />
+      ) : null}
+
+      {editItem ? (
+        <EditItemModal item={editItem} groupOptions={groupOptions}
+          onClose={() => setEditItem(null)} onDone={() => { setEditItem(null); refresh(); }} />
+      ) : null}
+
+      {deleteItem ? (
+        <ConfirmDialog title="删除内容"
+          message={`删除「${deleteItem.title}」？${deleteItem.hasFile ? '服务器上的媒体文件也会一并删除。' : ''}此操作不可恢复。`}
+          confirmText="删除" danger busy={busy}
+          onCancel={() => setDeleteItem(null)} onConfirm={removeItem} />
+      ) : null}
+
+      {player ? (
+        <Modal wide title={player.title} onClose={() => setPlayer(null)}>
+          <div className="media-player">
+            {player.kind === 'video' ? (
+              <video controls autoPlay playsInline src={api.mediaFileUrl(player.id)} />
+            ) : (
+              <div className="media-audio-player">
+                <span className="media-audio-icon"><IconMusic size={28} /></span>
+                <audio controls autoPlay src={api.mediaFileUrl(player.id)} />
+              </div>
+            )}
+            <p className="muted">{player.description || `${SOURCE_LABEL[player.source] || player.source}${player.fileSize ? ` · ${fmtSize(player.fileSize)}` : ''}`}</p>
+          </div>
+        </Modal>
+      ) : null}
+    </>
+  );
+}
+
+function UploadModal({ kind, meta, groupOptions, defaultGroup, onClose, onDone }) {
+  const toast = useToast();
+  const [file, setFile] = useState(null);
+  const [title, setTitle] = useState('');
+  const [groupId, setGroupId] = useState(defaultGroup || '');
+  const [description, setDescription] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function submit() {
+    if (!file) { toast(`请选择${meta.noun}文件`); return; }
+    setBusy(true);
+    try {
+      const form = new FormData();
+      form.append('kind', kind);
+      form.append('title', title.trim());
+      form.append('groupId', groupId);
+      form.append('description', description.trim());
+      form.append('file', file);
+      await api.uploadMedia(form);
+      toast('已上传');
+      onDone();
+    } catch (e) { toast(e.message); }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <Modal title={`上传${meta.noun}`} onClose={onClose}
+      footer={<div className="modal-actions">
+        <button type="button" className="btn ghost mini" onClick={onClose}>取消</button>
+        <button type="button" className="btn pri mini" onClick={submit} disabled={busy}>{busy ? '上传中…' : '上传'}</button>
+      </div>}>
+      <label className="f"><span>{meta.noun}文件</span>
+        <input className="i" type="file" accept={meta.accept}
+          onChange={(e) => {
+            const f = e.target.files?.[0] || null;
+            setFile(f);
+            if (f && !title) setTitle(f.name.replace(/\.[^.]+$/, ''));
+          }} />
+      </label>
+      <label className="f"><span>标题</span>
+        <input className="i" value={title} maxLength={160} placeholder="留空则用文件名"
+          onChange={(e) => setTitle(e.target.value)} />
+      </label>
+      <label className="f"><span>分组</span>
+        <Select value={groupId} onChange={setGroupId} ariaLabel="分组" options={groupOptions} />
+      </label>
+      <label className="f"><span>说明</span>
+        <textarea className="i" value={description} maxLength={1000} placeholder="选填"
+          onChange={(e) => setDescription(e.target.value)} />
+      </label>
+      <p className="hint">单个文件最大 2GB。文件保存在本机媒体目录，删除条目时一并删除。</p>
+    </Modal>
+  );
+}
+
+function LinkModal({ kind, meta, groupOptions, defaultGroup, onClose, onDone }) {
+  const toast = useToast();
+  const [title, setTitle] = useState('');
+  const [url, setUrl] = useState('');
+  const [groupId, setGroupId] = useState(defaultGroup || '');
+  const [description, setDescription] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function submit() {
+    if (!title.trim()) { toast('请填写标题'); return; }
+    if (!/^https?:\/\//i.test(url.trim())) { toast('请填写 http 或 https 链接'); return; }
+    setBusy(true);
+    try {
+      await api.createMediaLink({ kind, title: title.trim(), url: url.trim(), groupId, description: description.trim() });
+      toast('已添加');
+      onDone();
+    } catch (e) { toast(e.message); }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <Modal title={`添加${meta.noun}链接`} onClose={onClose}
+      footer={<div className="modal-actions">
+        <button type="button" className="btn ghost mini" onClick={onClose}>取消</button>
+        <button type="button" className="btn pri mini" onClick={submit} disabled={busy}>{busy ? '保存中…' : '添加'}</button>
+      </div>}>
+      <label className="f"><span>标题</span>
+        <input className="i" value={title} maxLength={160} placeholder="例如：央视纪录片《航拍中国》"
+          onChange={(e) => setTitle(e.target.value)} />
+      </label>
+      <label className="f"><span>链接</span>
+        <input className="i" value={url} maxLength={2000} placeholder="https://..."
+          onChange={(e) => setUrl(e.target.value)} />
+      </label>
+      <label className="f"><span>分组</span>
+        <Select value={groupId} onChange={setGroupId} ariaLabel="分组" options={groupOptions} />
+      </label>
+      <label className="f"><span>说明</span>
+        <textarea className="i" value={description} maxLength={1000} placeholder="选填"
+          onChange={(e) => setDescription(e.target.value)} />
+      </label>
+      <p className="hint">外链条目只保存地址，点击后直接打开原网站，不会下载文件。</p>
+    </Modal>
+  );
+}
+
+function DownloadModal({ kind, meta, groupOptions, defaultGroup, available, onClose, onDone }) {
+  const toast = useToast();
+  const [url, setUrl] = useState('');
+  const [mode, setMode] = useState(kind === 'music' ? 'audio' : 'video');
+  const [title, setTitle] = useState('');
+  const [groupId, setGroupId] = useState(defaultGroup || '');
+  const [busy, setBusy] = useState(false);
+  const [playlist, setPlaylist] = useState(null);
+
+  async function submit(choice = '') {
+    if (!/^https?:\/\//i.test(url.trim())) { toast('请填写 http 或 https 链接'); return; }
+    setBusy(true);
+    try {
+      const created = await api.mediaDownload({
+        kind, url: url.trim(), mode, title: title.trim(), groupId,
+        ...(choice ? { playlistChoice: choice } : {}),
+      });
+      toast('已开始导入，进度会显示在页面上');
+      onDone(created);
+    } catch (e) {
+      if (e.status === 409 && e.data?.error === 'playlist_detected' && e.data.playlist) {
+        setPlaylist(e.data.playlist);
+      } else {
+        toast(e.message);
+      }
+    } finally { setBusy(false); }
+  }
+
+  return (
+    <Modal title="智能导入" onClose={onClose}
+      footer={playlist ? (
+        <div className="modal-actions">
+          <button type="button" className="btn ghost mini" onClick={onClose}>取消</button>
+          <button type="button" className="btn ghost mini" onClick={() => submit('single')} disabled={busy}>
+            仅当前视频
+          </button>
+          <button type="button" className="btn pri mini" onClick={() => submit('all')} disabled={busy}>
+            {busy ? '提交中…' : `下载全部 ${playlist.count} 集`}
+          </button>
+        </div>
+      ) : (
+        <div className="modal-actions">
+          <button type="button" className="btn ghost mini" onClick={onClose}>取消</button>
+          <button type="button" className="btn pri mini" onClick={() => submit()} disabled={busy}>{busy ? '查询中…' : '开始下载'}</button>
+        </div>
+      )}>
+      {!available ? <div className="callout warn"><b>服务器未安装 yt-dlp</b><p>直链文件仍可下载；B 站等网页地址需要服务器安装 yt-dlp 与 ffmpeg。</p></div> : null}
+      {playlist ? (
+        <div className="callout warn playlist-choice">
+          <b>发现 B 站剧集</b>
+          <p>《{playlist.title}》共 {playlist.count} 集。要只导入当前视频，还是把整部剧集逐集导入？</p>
+          <p className="muted">全部导入会保存到当前文件夹，集数较多时需要较长时间。</p>
+        </div>
+      ) : null}
+      <label className="f"><span>地址</span>
+        <input className="i" value={url} maxLength={2000} placeholder="网页地址或直接文件地址"
+          onChange={(e) => { setUrl(e.target.value); setPlaylist(null); }} />
+      </label>
+      {kind === 'video' ? (
+        <label className="f"><span>保存为</span>
+          <Select value={mode} onChange={setMode} ariaLabel="保存形式"
+            options={[
+              { value: 'video', label: '视频（含画面）' },
+              { value: 'audio', label: '仅音频（提取声音）' },
+            ]} />
+        </label>
+      ) : (
+        <p className="hint">音乐库只保存音频；提供视频地址时会自动提取声音。</p>
+      )}
+      <label className="f"><span>标题</span>
+        <input className="i" value={title} maxLength={160} placeholder="留空则自动识别"
+          onChange={(e) => setTitle(e.target.value)} />
+      </label>
+      <label className="f"><span>分组</span>
+        <Select value={groupId} onChange={setGroupId} ariaLabel="分组" options={groupOptions} />
+      </label>
+      <p className="hint">直链（.mp3/.mp4 等）直接导入；网页地址（如 B 站）交给 yt-dlp 解析。B 站剧集会先询问是否整部导入。请确保下载内容拥有合法使用权。</p>
+    </Modal>
+  );
+}
+
+
+function GrantModal({ source, mode, onClose, onDone }) {
+  const toast = useToast();
+  const isSchool = mode === 'school';
+  const [learners, setLearners] = useState([]);
+  const [classes, setClasses] = useState([]);
+  const [learnerIds, setLearnerIds] = useState([]);
+  const [classIds, setClassIds] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    Promise.all([
+      api.learners().catch(() => []),
+      isSchool ? api.learnerGroups().catch(() => ({ groups: [] })) : Promise.resolve({ groups: [] }),
+      api.mediaGrants(source.type, source.id).catch(() => ({ learnerIds: [], classIds: [] })),
+    ]).then(([list, groupData, grants]) => {
+      if (!alive) return;
+      setLearners(list || []);
+      setClasses(groupData?.groups || []);
+      setLearnerIds(grants.learnerIds || []);
+      setClassIds(grants.classIds || []);
+    }).finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
+  }, [source.type, source.id, isSchool]);
+
+  function toggle(list, setList, id) {
+    setList(list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
+  }
+
+  async function save() {
+    setBusy(true);
+    try {
+      await api.saveMediaGrants({
+        sourceType: source.type, sourceId: source.id,
+        learnerIds, classIds: isSchool ? classIds : [],
+      });
+      toast('授权已保存');
+      onDone();
+    } catch (e) { toast(e.message); }
+    finally { setBusy(false); }
+  }
+
+  const classOptions = new Map(classes.map((g) => [g.id, g]));
+  return (
+    <Modal title={`授权 · ${source.name}`} onClose={onClose} wide
+      footer={<div className="modal-actions">
+        <button type="button" className="btn ghost mini" onClick={onClose}>取消</button>
+        <button type="button" className="btn pri mini" onClick={save} disabled={busy || loading}>{busy ? '保存中…' : '保存授权'}</button>
+      </div>}>
+      {loading ? <p className="muted">正在读取授权信息…</p> : (
+        <>
+          <p className="hint">
+            授权后，选中的{isSchool ? '孩子或班级' : '孩子'}才能在孩子的「影音」里看到{source.type === 'group' ? '这个分组（含子分组）' : '这条内容'}。
+            分组授权对之后新加入的内容同样生效；未授权的内容不会出现在孩子端。
+          </p>
+          <div className="f">
+            <span>按孩子授权</span>
+            <div className="check-list">
+              {learners.map((l) => {
+                const cls = l.groupId ? classOptions.get(l.groupId) : null;
+                const on = learnerIds.includes(l.id);
+                return (
+                  <button key={l.id} type="button" className={`check-chip${on ? ' on' : ''}`}
+                    onClick={() => toggle(learnerIds, setLearnerIds, l.id)}>
+                    {l.name}{isSchool && cls ? ` · ${cls.name}` : ''}
+                  </button>
+                );
+              })}
+              {!learners.length ? <span className="muted">还没有孩子/学生。</span> : null}
+            </div>
+          </div>
+          {isSchool ? (
+            <div className="f">
+              <span>按班级授权</span>
+              <div className="check-list">
+                {classes.map((g) => {
+                  const on = classIds.includes(g.id);
+                  return (
+                    <button key={g.id} type="button" className={`check-chip${on ? ' on' : ''}`}
+                      onClick={() => toggle(classIds, setClassIds, g.id)}>
+                      {g.grade ? `${g.grade} · ` : ''}{g.name} · {g.learnerCount || 0} 人
+                    </button>
+                  );
+                })}
+                {!classes.length ? <span className="muted">还没有班级。</span> : null}
+              </div>
+            </div>
+          ) : null}
+        </>
+      )}
+    </Modal>
+  );
+}
+
+function EditItemModal({ item, groupOptions, onClose, onDone }) {
+  const toast = useToast();
+  const [title, setTitle] = useState(item.title);
+  const [groupId, setGroupId] = useState(item.groupId || '');
+  const [description, setDescription] = useState(item.description || '');
+  const [url, setUrl] = useState(item.url || '');
+  const [busy, setBusy] = useState(false);
+  const [coverBusy, setCoverBusy] = useState(false);
+
+  async function submit() {
+    if (!title.trim()) { toast('标题不能为空'); return; }
+    setBusy(true);
+    try {
+      await api.patchMediaItem(item.id, {
+        title: title.trim(), groupId, description: description.trim(),
+        ...(item.source === 'link' ? { url: url.trim() } : {}),
+      });
+      toast('已保存');
+      onDone();
+    } catch (e) { toast(e.message); }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <Modal title="编辑内容" onClose={onClose}
+      footer={<div className="modal-actions">
+        <button type="button" className="btn ghost mini" onClick={onClose}>取消</button>
+        <button type="button" className="btn pri mini" onClick={submit} disabled={busy}>{busy ? '保存中…' : '保存'}</button>
+      </div>}>
+      <label className="f"><span>标题</span>
+        <input className="i" value={title} maxLength={160} onChange={(e) => setTitle(e.target.value)} />
+      </label>
+      {item.source === 'link' ? (
+        <label className="f"><span>链接</span>
+          <input className="i" value={url} maxLength={2000} onChange={(e) => setUrl(e.target.value)} />
+        </label>
+      ) : null}
+      <label className="f"><span>分组</span>
+        <Select value={groupId} onChange={setGroupId} ariaLabel="分组" options={groupOptions} />
+      </label>
+      <label className="f"><span>说明</span>
+        <textarea className="i" value={description} maxLength={1000} onChange={(e) => setDescription(e.target.value)} />
+      </label>
+      <div className="form-actions">
+        <button type="button" className="btn ghost mini" disabled={coverBusy}
+          onClick={async () => {
+            setCoverBusy(true);
+            try {
+              await api.regenerateMediaCover(item.id);
+              toast('封面已更新');
+              onDone();
+            } catch (e) { toast(e.message); }
+            finally { setCoverBusy(false); }
+          }}>
+          {coverBusy ? '生成中…' : '重新抓取封面'}
+        </button>
+      </div>
+    </Modal>
+  );
+}

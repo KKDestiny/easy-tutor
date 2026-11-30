@@ -1,13 +1,14 @@
 import { Router } from 'express';
 import { auth, requireParent, createSession } from '../auth.js';
 import { GRADES } from '../subjects.js';
-import { importInitialMath, initialSetup, needsSetup } from '../setup.js';
+import { deploymentMode, importInitialMath, initialSetup, needsSetup } from '../setup.js';
 
 const r = Router();
 
 r.get('/status', (req, res) => {
   res.json({
     needsSetup: needsSetup(),
+    mode: deploymentMode(),
     grades: GRADES.map((g) => g.key),
     defaultGrade: '一年级',
   });

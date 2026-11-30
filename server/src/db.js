@@ -8,9 +8,36 @@ const DB_PATH = process.env.DB_PATH || path.join(DATA_DIR, 'easy-tutor.db');
 
 fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
 
-export const db = new DatabaseSync(DB_PATH);
-db.exec('PRAGMA journal_mode = WAL;');
-db.exec('PRAGMA foreign_keys = ON;');
+function openConn(file) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const conn = new DatabaseSync(file);
+  conn.exec('PRAGMA journal_mode = WAL;');
+  conn.exec('PRAGMA foreign_keys = ON;');
+  return conn;
+}
+
+// 一套部署、两个独立数据库空间：
+//   easy-tutor.db = 家庭空间（孩子学习数据 + 系统级设置）
+//   school.db     = 学校空间（学校、班级、师生、评价教研）
+const SYSTEM_DB_PATH = DB_PATH;
+export const SCHOOL_DB_PATH = process.env.SCHOOL_DB_PATH || path.join(DATA_DIR, 'school.db');
+
+const systemConn = openConn(SYSTEM_DB_PATH);
+const schoolConn = openConn(SCHOOL_DB_PATH);
+
+/** 活动连接：随管理员切换模式指向不同数据库，全部业务代码无感知。 */
+export let db = systemConn;
+
+export function getSystemDb() { return systemConn; }
+export function getSchoolDb() { return schoolConn; }
+export function applyModeDb(mode) { db = mode === 'school' ? schoolConn : systemConn; }
+export function getActiveDb() { return db; }
+export function withEachDb(fn) {
+  for (const conn of [systemConn, schoolConn]) { db = conn; fn(conn); }
+  db = systemConn;
+}
+
+function runAllMigrations() {
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS learner_groups (
@@ -232,6 +259,17 @@ CREATE TABLE IF NOT EXISTS prep_cards (
   PRIMARY KEY (learner_id, lesson_id)
 );
 
+-- 备课按教材课时共享，不绑定具体孩子；同一节课在年级/学期/版本下只有一张卡
+CREATE TABLE IF NOT EXISTS lesson_prep_cards (
+  lesson_id    TEXT PRIMARY KEY REFERENCES lessons(id) ON DELETE CASCADE,
+  card         TEXT NOT NULL,
+  status       TEXT NOT NULL DEFAULT 'draft',
+  citations    TEXT NOT NULL DEFAULT '[]',
+  note         TEXT NOT NULL DEFAULT '',
+  generated_by TEXT NOT NULL DEFAULT '',
+  generated_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS qa (
   id          TEXT PRIMARY KEY,
   learner_id  TEXT NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
@@ -447,6 +485,128 @@ CREATE TABLE IF NOT EXISTS research_resources (
 CREATE INDEX IF NOT EXISTS idx_research_resource_project
   ON research_resources(project_id, created_at);
 
+-- 音乐 / 视频媒体库：分组不限层级（parent_id 指向自身表），条目可上传文件、外链或智能导入
+CREATE TABLE IF NOT EXISTS media_groups (
+  id         TEXT PRIMARY KEY,
+  kind       TEXT NOT NULL,                       -- music / video
+  parent_id  TEXT NOT NULL DEFAULT '',
+  name       TEXT NOT NULL,
+  sort       INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_media_group_kind ON media_groups(kind, parent_id);
+
+CREATE TABLE IF NOT EXISTS media_items (
+  id          TEXT PRIMARY KEY,
+  kind        TEXT NOT NULL,                      -- music / video
+  group_id    TEXT NOT NULL DEFAULT '',
+  title       TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  source      TEXT NOT NULL DEFAULT 'link',       -- upload / link / download
+  url         TEXT NOT NULL DEFAULT '',
+  file_path   TEXT NOT NULL DEFAULT '',
+  file_name   TEXT NOT NULL DEFAULT '',
+  file_type   TEXT NOT NULL DEFAULT '',
+  file_size   INTEGER NOT NULL DEFAULT 0,
+  duration    INTEGER NOT NULL DEFAULT 0,
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_media_item_kind ON media_items(kind, group_id);
+
+CREATE TABLE IF NOT EXISTS media_jobs (
+  id         TEXT PRIMARY KEY,
+  kind       TEXT NOT NULL,
+  mode       TEXT NOT NULL DEFAULT 'video',       -- video / audio
+  url        TEXT NOT NULL,
+  title      TEXT NOT NULL DEFAULT '',
+  group_id   TEXT NOT NULL DEFAULT '',
+  status     TEXT NOT NULL DEFAULT 'queued',      -- queued / running / done / failed
+  progress   REAL NOT NULL DEFAULT 0,
+  message    TEXT NOT NULL DEFAULT '',
+  item_id    TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_media_job_status ON media_jobs(status, created_at);
+
+-- 媒体授权：来源可以是单条内容或整个分组；对象可以是孩子或班级
+CREATE TABLE IF NOT EXISTS media_grants (
+  id          TEXT PRIMARY KEY,
+  kind        TEXT NOT NULL,
+  source_type TEXT NOT NULL,                -- item / group
+  source_id   TEXT NOT NULL,
+  target_type TEXT NOT NULL,                -- learner / class
+  target_id   TEXT NOT NULL,
+  created_at  TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_media_grant_unique
+  ON media_grants(source_type, source_id, target_type, target_id);
+CREATE INDEX IF NOT EXISTS idx_media_grant_target ON media_grants(target_type, target_id);
+
+-- MCP 集成客户端：管理员签发给 AI Agent 的长期凭证。只存 SHA-256 哈希。
+CREATE TABLE IF NOT EXISTS mcp_clients (
+  id              TEXT PRIMARY KEY,
+  name            TEXT NOT NULL,
+  token_hash      TEXT NOT NULL,
+  token_prefix    TEXT NOT NULL DEFAULT '',
+  prev_token_hash TEXT NOT NULL DEFAULT '',
+  prev_expires_at TEXT NOT NULL DEFAULT '',
+  scopes          TEXT NOT NULL DEFAULT '[]',
+  space           TEXT NOT NULL DEFAULT 'family',
+  disabled        INTEGER NOT NULL DEFAULT 0,
+  expires_at      TEXT NOT NULL DEFAULT '',
+  last_used_at    TEXT NOT NULL DEFAULT '',
+  last_used_ip    TEXT NOT NULL DEFAULT '',
+  created_at      TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_mcp_client_disabled ON mcp_clients(disabled);
+
+-- AppId / AppKey：面向服务端接口调用的长期凭证；AppId 公开，AppKey 只存 SHA-256。
+CREATE TABLE IF NOT EXISTS app_credentials (
+  id           TEXT PRIMARY KEY,
+  app_id       TEXT NOT NULL UNIQUE,
+  name         TEXT NOT NULL,
+  key_hash     TEXT NOT NULL,
+  key_prefix   TEXT NOT NULL,
+  scopes       TEXT NOT NULL DEFAULT '["*"]',
+  space        TEXT NOT NULL DEFAULT 'family',
+  last_used_at TEXT NOT NULL DEFAULT '',
+  use_count    INTEGER NOT NULL DEFAULT 0,
+  created_at   TEXT NOT NULL
+);
+
+-- AppId / AppKey 调用审计；保留最近 90 天。
+CREATE TABLE IF NOT EXISTS app_call_logs (
+  id          TEXT PRIMARY KEY,
+  app_id      TEXT NOT NULL,
+  method      TEXT NOT NULL DEFAULT '',
+  path        TEXT NOT NULL DEFAULT '',
+  ip          TEXT NOT NULL DEFAULT '',
+  status_code INTEGER NOT NULL DEFAULT 0,
+  duration_ms INTEGER NOT NULL DEFAULT 0,
+  created_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_app_call_app ON app_call_logs(app_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_app_call_time ON app_call_logs(created_at);
+
+-- MCP Server 调用审计
+CREATE TABLE IF NOT EXISTS mcp_call_logs (
+  id          TEXT PRIMARY KEY,
+  client_id   TEXT NOT NULL,
+  client_name TEXT NOT NULL DEFAULT '',
+  method      TEXT NOT NULL DEFAULT '',
+  ip          TEXT NOT NULL DEFAULT '',
+  status_code INTEGER NOT NULL DEFAULT 0,
+  duration_ms INTEGER NOT NULL DEFAULT 0,
+  created_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_mcp_call_client ON mcp_call_logs(client_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_mcp_call_time ON mcp_call_logs(created_at);
+
+-- 上次进程退出时未完成的下载任务不可能再继续，启动时标记失败
+UPDATE media_jobs SET status='failed', message='服务重启，下载中断' WHERE status IN ('queued','running');
+
 CREATE TABLE IF NOT EXISTS guardian_codes (
   code       TEXT PRIMARY KEY,
   learner_id TEXT NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
@@ -515,6 +675,8 @@ ensureColumn('learners', 'school_id', "TEXT NOT NULL DEFAULT 'school_default'");
 ensureColumn('learner_groups', 'school_id', "TEXT NOT NULL DEFAULT 'school_default'");
 ensureColumn('sessions', 'user_id', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('pair_codes', 'kind', "TEXT NOT NULL DEFAULT 'learner'");
+ensureColumn('media_items', 'cover', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('media_jobs', 'playlist_all', 'INTEGER NOT NULL DEFAULT 0');
 
 // 学校版默认学校与当前学期。旧数据自动归入默认学校，家庭版不受影响。
 const defaultNow = new Date();
@@ -614,25 +776,6 @@ normalizeLearnerSettings();
 
 db.exec('CREATE INDEX IF NOT EXISTS idx_lessons_textbook ON lessons(textbook_id, seq);');
 
-export const nowIso = () => new Date().toISOString();
-export const uid = (prefix = '') =>
-  prefix + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
-
-export function getSetting(key, fallback = null) {
-  const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key);
-  if (!row) return fallback;
-  try {
-    return JSON.parse(row.value);
-  } catch {
-    return row.value;
-  }
-}
-
-export function setSetting(key, value) {
-  db.prepare(
-    'INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
-  ).run(key, JSON.stringify(value));
-}
 
 /**
  * 旧版是单个 settings.model {provider,baseUrl,model,apiKey}。
@@ -759,8 +902,99 @@ function migrateReadingToLibrary() {
 
 migrateReadingToLibrary();
 
+/** 旧备课卡按孩子保存；迁移为按课时共享，每节课保留最近生成的一张。 */
+function migratePrepCardsToShared() {
+  if (getSetting('prep_shared_migrated', false)) return;
+  if (!hasTable('prep_cards')) {
+    setSetting('prep_shared_migrated', true);
+    return;
+  }
+  const rows = db.prepare('SELECT * FROM prep_cards ORDER BY generated_at DESC').all();
+  const insert = db.prepare(
+    `INSERT OR IGNORE INTO lesson_prep_cards(lesson_id,card,status,citations,note,generated_by,generated_at)
+     VALUES(?,?,?,?,?,?,?)`,
+  );
+  if (rows.length) {
+    try {
+      db.exec('BEGIN');
+      for (const row of rows) {
+        insert.run(row.lesson_id, row.card, row.status, row.citations, row.note, row.generated_by, row.generated_at);
+      }
+      db.exec('COMMIT');
+      console.log(`[migrate] prep_cards → lesson_prep_cards (${rows.length} 条)`);
+    } catch (e) {
+      try { db.exec('ROLLBACK'); } catch { /* ignore */ }
+      console.error('[migrate] 共享备课卡迁移失败', e);
+      return;
+    }
+  }
+  setSetting('prep_shared_migrated', true);
+}
+
+migratePrepCardsToShared();
+
+/** AppId 调用日志只保留 90 天。 */
+function pruneAppCallLogs() {
+  const cutoff = new Date(Date.now() - 90 * 86400_000).toISOString();
+  db.prepare('DELETE FROM app_call_logs WHERE created_at < ?').run(cutoff);
+  db.prepare('DELETE FROM mcp_call_logs WHERE created_at < ?').run(cutoff);
+}
+
+pruneAppCallLogs();
+}
+
+// 两个空间各自建表与迁移（幂等，旧库升级安全）
+db = systemConn;
+runAllMigrations();
+db = schoolConn;
+runAllMigrations();
+db = systemConn;
+
+export const nowIso = () => new Date().toISOString();
+export const uid = (prefix = '') =>
+  prefix + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+
+export function getSetting(key, fallback = null) {
+  const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key);
+  if (!row) return fallback;
+  try {
+    return JSON.parse(row.value);
+  } catch {
+    return row.value;
+  }
+}
+
+export function setSetting(key, value) {
+  db.prepare(
+    'INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+  ).run(key, JSON.stringify(value));
+}
+
+/** 系统级设置：只存家庭空间库，跨模式共享（部署模式、管理员身份）。 */
+export function getSystemSetting(key, fallback = null) {
+  const row = systemConn.prepare('SELECT value FROM settings WHERE key = ?').get(key);
+  if (!row) return fallback;
+  try { return JSON.parse(row.value); } catch { return row.value; }
+}
+
+export function setSystemSetting(key, value) {
+  systemConn.prepare(
+    'INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+  ).run(key, JSON.stringify(value));
+}
+
+/** 启动时按上次使用的模式恢复活动库。 */
+if (getSystemSetting('mode', 'family') === 'school') db = schoolConn;
+
 export function logEvent({ learnerId = null, actor = 'system', type, payload = {} }) {
   db.prepare(
+    'INSERT INTO events(id, learner_id, actor, type, payload, created_at) VALUES(?,?,?,?,?,?)',
+  ).run(uid('ev_'), learnerId, actor, type, JSON.stringify(payload), nowIso());
+}
+
+/** 系统级事件（管理员登录、凭证管理）固定写系统库，切换空间后仍能在审计中看到。 */
+export function logSystemEvent({ learnerId = null, actor = 'system', type, payload = {} }) {
+  systemConn.prepare(
     'INSERT INTO events(id, learner_id, actor, type, payload, created_at) VALUES(?,?,?,?,?,?)',
   ).run(uid('ev_'), learnerId, actor, type, JSON.stringify(payload), nowIso());
 }
@@ -773,4 +1007,5 @@ export const paths = {
   READING_DIR: path.join(DATA_DIR, 'reading'),
   IMPORTS_DIR: path.join(DATA_DIR, 'imports'),
   RESEARCH_DIR: path.join(DATA_DIR, 'research'),
+  MEDIA_DIR: path.join(DATA_DIR, 'media'),
 };
