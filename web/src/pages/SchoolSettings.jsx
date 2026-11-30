@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
+import { useUiState } from '../uiState.js';
 import {
   Loading, Modal, PageHead, Select, useToast,
 } from '../components.jsx';
@@ -10,7 +11,7 @@ export default function SchoolSettings({ onSchoolChanged }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   // 页面级选择：正在查看哪一所学校。没有全局“切换学校”状态。
-  const [selectedId, setSelectedId] = useState('');
+  const [selectedId, setSelectedId] = useUiState('schoolsettings:selected', '');
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);

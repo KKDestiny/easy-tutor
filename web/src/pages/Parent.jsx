@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, auth } from '../api.js';
+import { readUiState, useUiState, writeUiState } from '../uiState.js';
 import { USAGE_CATEGORIES, fmtSeconds, usageCategory } from '../screenTime.js';
 import { ConfirmDialog, ErrBox, LearnerAvatar, Loading, Meter, Modal, PageHead, Select, ThemeToggle, useToast } from '../components.jsx';
 import ProviderLogo from '../ProviderLogo.jsx';
@@ -132,8 +133,11 @@ export default function Parent() {
   // 部署模式由服务端在初始化时确定，前端只跟随，不允许浏览器侧切换。
   const [mode, setMode] = useState('family');
   const [modeLoaded, setModeLoaded] = useState(false);
+  const [navRestored, setNavRestored] = useState(false);
   const [section, setSection] = useState('dash');
-  const [settingsSection, setSettingsSection] = useState('model');
+  const [settingsSection, setSettingsSection] = useUiState('parent:settings', 'model', {
+    validate: (value) => ['model', 'mcp', 'app', 'password', 'mode'].includes(value),
+  });
   const [adminProfile, setAdminProfile] = useState({ username: 'admin', nickname: '管理员' });
   const [learners, setLearners] = useState([]);
   const [groups, setGroups] = useState([]);
@@ -148,12 +152,17 @@ export default function Parent() {
       const [list, groupData] = await Promise.all([api.learners(), api.learnerGroups()]);
       setLearners(list);
       setGroups(groupData?.groups || []);
-      setLid((cur) => (list.some((l) => l.id === cur) ? cur : (list[0]?.id || null)));
+      const remembered = readUiState(`parent:${mode}:learner`, '');
+      setLid((cur) => (
+        list.some((l) => l.id === cur)
+          ? cur
+          : (list.some((l) => l.id === remembered) ? remembered : (list[0]?.id || null))
+      ));
     } catch (e) {
       if (e.status === 401) { auth.clear(); nav('/parent/login', { replace: true }); return; }
       setError(e);
     } finally { setLoading(false); }
-  }, [nav]);
+  }, [mode, nav]);
 
   useEffect(() => {
     let alive = true;
@@ -164,11 +173,28 @@ export default function Parent() {
         setAdminProfile({ username: me.username || 'admin', nickname: me.nickname || '管理员' });
       }
       setMode(next);
-      setSection((cur) => (MODES[next].sections.some((s) => s.key === cur) ? cur : MODES[next].homeKey));
     }).catch(() => { /* 未登录时由下面的数据加载统一跳转登录页 */ })
       .finally(() => { if (alive) setModeLoaded(true); });
     return () => { alive = false; };
   }, []);
+
+  // 模式确定后恢复该模式最后一次打开的页面；无效页面回到该模式概览。
+  useEffect(() => {
+    if (!modeLoaded || navRestored) return;
+    const sections = MODES[mode].sections;
+    const saved = readUiState(`parent:${mode}:section`, '');
+    setSection(sections.some((s) => s.key === saved) ? saved : MODES[mode].homeKey);
+    setNavRestored(true);
+  }, [mode, modeLoaded, navRestored]);
+
+  useEffect(() => {
+    if (!navRestored) return;
+    writeUiState(`parent:${mode}:section`, section);
+  }, [mode, navRestored, section]);
+
+  useEffect(() => {
+    if (lid) writeUiState(`parent:${mode}:learner`, lid);
+  }, [lid, mode]);
 
   // 模式确认后再拉数据，避免学校部署先按家庭上下文误取一次。
   useEffect(() => {
@@ -265,10 +291,7 @@ export default function Parent() {
         key={s.key}
         className={section === s.key ? 'on' : ''}
         aria-current={section === s.key ? 'page' : undefined}
-        onClick={() => {
-          if (s.key === 'system') setSettingsSection('model');
-          setSection(s.key);
-        }}
+        onClick={() => setSection(s.key)}
         title={s.label}
       >
         <Icon size={17} />
@@ -394,7 +417,7 @@ export default function Parent() {
           {section === 'aiapps' && <AIApps />}
           {mode === 'family' && section === 'prep' && <Prep />}
           {mode === 'family' && section === 'homework' && (
-            <Homework learner={learner} learners={learners} lid={lid} setLid={setLid} />
+            <Homework key={learner?.id || 'none'} learner={learner} learners={learners} lid={lid} setLid={setLid} />
           )}
           {mode === 'family' && section === 'aiteachers' && <AiTeachers />}
           {mode === 'family' && section === 'qa' && learner && <QA key={learner.id} learner={learner} learners={learners} groups={groups} lid={lid} setLid={setLid} />}
@@ -405,6 +428,7 @@ export default function Parent() {
           {section === 'audit' && <Audit />}
           {mode === 'school' && section === 'school' && <SchoolSettings onSchoolChanged={loadLearners} />}
           {section === 'system' && <SystemSettings mode={mode} onSwitchMode={switchMode} otherLabel={otherLabel} initialSection={settingsSection}
+            onSectionChange={setSettingsSection}
             adminProfile={adminProfile} onNicknameChanged={(nickname) => setAdminProfile((cur) => ({ ...cur, nickname }))} />}
         </main>
       </div>
@@ -1600,8 +1624,8 @@ function Prep() {
   const [term, setTerm] = useState(() => localStorage.getItem('et_prep_term') || currentTerm());
   const [edition, setEdition] = useState(() => localStorage.getItem('et_prep_edition') || '人教版');
   const [lessons, setLessons] = useState([]);
-  const [subject, setSubject] = useState('');
-  const [selected, setSelected] = useState(null);
+  const [subject, setSubject] = useUiState('prep:subject', '');
+  const [selected, setSelected] = useUiState('prep:selected', null);
   const [card, setCard] = useState(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
@@ -1628,7 +1652,11 @@ function Prep() {
     }
   }, [grade, term, edition, subject, toast]);
 
+  const prepFilterRef = useRef(`${grade}|${term}|${edition}`);
   useEffect(() => {
+    const key = `${grade}|${term}|${edition}`;
+    if (prepFilterRef.current === key) return;
+    prepFilterRef.current = key;
     setSelected(null);
     setCard(null);
     setNote('');
@@ -1848,9 +1876,11 @@ function dayOptionLabel(value, count, today) {
 function QA({ learner, learners, groups, lid, setLid }) {
   const [rows, setRows] = useState([]);
   const [dates, setDates] = useState([]);
-  const [date, setDate] = useState(dayKey());
-  const [subject, setSubject] = useState('');
-  const [kind, setKind] = useState('');
+  const [date, setDate] = useUiState(`qa:${learner.id}:date`, dayKey());
+  const [subject, setSubject] = useUiState(`qa:${learner.id}:subject`, '');
+  const [kind, setKind] = useUiState(`qa:${learner.id}:kind`, '', {
+    validate: (value) => ['', 'textbook', 'homework'].includes(value),
+  });
   const [detail, setDetail] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -2010,12 +2040,14 @@ function QA({ learner, learners, groups, lid, setLid }) {
 
 /* ---------------- 教学报告 ---------------- */
 function Reports({ learner, learners, groups, lid, setLid }) {
-  const [period, setPeriod] = useState('week');
-  const [anchor, setAnchor] = useState('');
+  const [period, setPeriod] = useUiState('reports:period', 'week', {
+    validate: (value) => ['day', 'week', 'month', 'term', 'range'].includes(value),
+  });
+  const [anchor, setAnchor] = useUiState('reports:anchor', '');
     // day: 日期；week: 周一日期；month: YYYY-MM-01；range: {from,to}
-  const [rangeFrom, setRangeFrom] = useState('');
-  const [rangeTo, setRangeTo] = useState('');
-  const [groupTarget, setGroupTarget] = useState(null);
+  const [rangeFrom, setRangeFrom] = useUiState('reports:rangeFrom', '');
+  const [rangeTo, setRangeTo] = useUiState('reports:rangeTo', '');
+  const [groupTarget, setGroupTarget] = useUiState('reports:group', null);
   const [data, setData] = useState(null);
   const [error, setError] = useState(false);
   const selectedGroup = groups.find((g) => g.id === groupTarget) || null;
@@ -2047,6 +2079,7 @@ function Reports({ learner, learners, groups, lid, setLid }) {
   })();
 
   useEffect(() => {
+    if (!groups.length) return;
     if (groupTarget && !groups.some((g) => g.id === groupTarget)) setGroupTarget(null);
   }, [groups, groupTarget]);
 
@@ -2274,8 +2307,10 @@ function auditDetail(item) {
 }
 
 function Audit() {
-  const [category, setCategory] = useState('all');
-  const [page, setPage] = useState(0);
+  const [category, setCategory] = useUiState('audit:category', 'all');
+  const [page, setPage] = useUiState('audit:page', 0, {
+    validate: (value) => Number.isInteger(value) && value >= 0,
+  });
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -2296,6 +2331,10 @@ function Audit() {
   const allCount = categories.reduce((sum, c) => sum + (Number(c.count) || 0), 0);
   const current = categories.find((c) => c.key === category);
   const pages = data ? Math.max(1, Math.ceil((data.total || 0) / (data.limit || 50))) : 1;
+
+  useEffect(() => {
+    if (data && page >= pages) setPage(pages - 1);
+  }, [data, page, pages, setPage]);
 
   function pick(key) {
     setCategory(key);
@@ -2388,9 +2427,11 @@ function Audit() {
 }
 
 /* ---------------- 系统设置 ---------------- */
-function SystemSettings({ mode = 'family', onSwitchMode, otherLabel = '', initialSection = 'model', adminProfile, onNicknameChanged }) {
+function SystemSettings({ mode = 'family', onSwitchMode, otherLabel = '', initialSection = 'model', onSectionChange, adminProfile, onNicknameChanged }) {
   const toast = useToast();
-  const [section, setSection] = useState(initialSection);
+  const [section, setSection] = useUiState('parent:settings', initialSection, {
+    validate: (value) => ['model', 'mcp', 'app', 'password', 'mode'].includes(value),
+  });
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -2405,6 +2446,7 @@ function SystemSettings({ mode = 'family', onSwitchMode, otherLabel = '', initia
   const modeName = isFamily ? '家庭模式' : '学校模式';
 
   useEffect(() => { setSection(initialSection); }, [initialSection]);
+  useEffect(() => { onSectionChange?.(section); }, [section, onSectionChange]);
   useEffect(() => { setNicknameDraft(adminProfile?.nickname || '管理员'); }, [adminProfile?.nickname]);
 
   async function saveNickname(e) {
@@ -2688,7 +2730,9 @@ const libOffered = (subject, edition) => {
 
 function Content() {
   const toast = useToast();
-  const [edition, setEdition] = useState('人教版');
+  const [edition, setEdition] = useUiState('content:edition', '人教版', {
+    validate: (value) => EDITION_OPTIONS.some((item) => item.value === value),
+  });
   const [lib, setLib] = useState(null);
   const [detail, setDetail] = useState(null);   // 已导入的教材详情
   const [renaming, setRenaming] = useState(false);

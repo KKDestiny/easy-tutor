@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
+import { useUiState } from '../uiState.js';
 import { AI_TEACHER_STAGES, stageLabel } from '../aiStages.js';
 import {
   ConfirmDialog, ErrBox, Loading, Modal, PageHead, Select, useToast,
@@ -15,8 +16,10 @@ export default function AiTeachers() {
   const toast = useToast();
   const [teachers, setTeachers] = useState(null);
   const [error, setError] = useState('');
-  const [subject, setSubject] = useState('');
-  const [stageFilter, setStageFilter] = useState('');
+  const [subject, setSubject] = useUiState('aiteachers:subject', '');
+  const [stageFilter, setStageFilter] = useUiState('aiteachers:stage', '', {
+    validate: (value) => !value || AI_TEACHER_STAGES.some((stage) => stage.key === value),
+  });
   const [editTarget, setEditTarget] = useState(null); // null | {create:true} | row
   const [importOpen, setImportOpen] = useState(false);
   const [resetTarget, setResetTarget] = useState(null);

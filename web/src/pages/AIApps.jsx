@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
+import { useUiState } from '../uiState.js';
 import {
   ConfirmDialog, Loading, Modal, PageHead, Select, useToast,
 } from '../components.jsx';
@@ -171,7 +172,7 @@ export default function AIApps() {
   const [groups, setGroups] = useState([]);
   const [apps, setApps] = useState([]);
   const [models, setModels] = useState(null);
-  const [selId, setSelId] = useState(null);
+  const [selId, setSelId] = useUiState('aiapps:selected', null);
   const [detail, setDetail] = useState(null);
   const [messages, setMessages] = useState([]);
   const [versions, setVersions] = useState([]);

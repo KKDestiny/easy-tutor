@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useParams } from 'react-router-dom';
 import { api, auth } from '../api.js';
+import { readUiState, writeUiState } from '../uiState.js';
 import { Select } from '../components.jsx';
 import {
   useActiveUsage, useLearnerUsage, usePageVisible, useReadingActivity, usageBlocked,
@@ -119,8 +120,10 @@ export default function BookReaderPage() {
       setSpine(sp);
       setLabels(map);
       if (sp.length) {
-        const ch = await p.loadChapter(sp[0].id);
-        if (alive) { setChapterIdx(0); setChapter(ch || null); }
+        const saved = readUiState(`bookreader:${auth.mode}:${id}:chapter`, 0);
+        const idx = Number.isInteger(saved) && saved >= 0 && saved < sp.length ? saved : 0;
+        const ch = await p.loadChapter(sp[idx].id);
+        if (alive) { setChapterIdx(idx); setChapter(ch || null); }
       }
       setLoading(false);
     })().catch((e) => {
@@ -135,12 +138,13 @@ export default function BookReaderPage() {
       try { parserRef.current?.destroy?.(); } catch { /* ignore */ }
       parserRef.current = null;
     };
-  }, [authed, fileUrl, type]);
+  }, [authed, fileUrl, type, id]);
 
   async function loadChapter(i) {
     if (!parser || !spine[i]) return;
     const ch = await parser.loadChapter(spine[i].id);
     setChapterIdx(i);
+    writeUiState(`bookreader:${auth.mode}:${id}:chapter`, i);
     setChapter(ch || null);
   }
 

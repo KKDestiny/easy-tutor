@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api.js';
+import { useUiState } from '../uiState.js';
 import { stageLabel, stageOfGrade } from '../aiStages.js';
 import {
   ConfirmDialog, ErrBox, LearnerAvatar, Loading, Modal, PageHead, Select, useToast,
@@ -107,8 +108,10 @@ function sourceText(item) {
 
 export default function Homework({ learner, learners, lid, setLid }) {
   const toast = useToast();
-  const [period, setPeriod] = useState('day');
-  const [anchor, setAnchor] = useState(dkey());
+  const [period, setPeriod] = useUiState(`homework:${learner?.id || 'all'}:period`, 'day', {
+    validate: (value) => ['day', 'week', 'calendar', 'heatmap'].includes(value),
+  });
+  const [anchor, setAnchor] = useUiState(`homework:${learner?.id || 'all'}:anchor`, () => dkey());
   const [data, setData] = useState(null);
   const [summary, setSummary] = useState(null);
   const [loading, setLoading] = useState(true);

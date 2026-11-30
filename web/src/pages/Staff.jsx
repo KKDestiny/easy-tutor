@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
+import { useUiState } from '../uiState.js';
 import {
   ConfirmDialog, Loading, Modal, PageHead, Select, useToast,
 } from '../components.jsx';
@@ -24,8 +25,8 @@ export default function Staff() {
   const [schools, setSchools] = useState([]);
   const [terms, setTerms] = useState([]);
   const [assignments, setAssignments] = useState([]);
-  const [schoolFilter, setSchoolFilter] = useState('');
-  const [selectedId, setSelectedId] = useState('');
+  const [schoolFilter, setSchoolFilter] = useUiState('staff:school', '');
+  const [selectedId, setSelectedId] = useUiState('staff:selected', '');
   const [loading, setLoading] = useState(true);
   const [addOpen, setAddOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
@@ -54,6 +55,12 @@ export default function Staff() {
   }, [toast]);
 
   useEffect(() => { load(); }, [load]);
+
+  useEffect(() => {
+    if (schoolFilter && schools.length && !schools.some((s) => s.id === schoolFilter)) {
+      setSchoolFilter('');
+    }
+  }, [schoolFilter, schools, setSchoolFilter]);
 
   const visibleStaff = schoolFilter ? staff.filter((s) => s.schoolId === schoolFilter) : staff;
   const selected = staff.find((s) => s.id === selectedId);

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api, auth } from '../api.js';
+import { readUiState, writeUiState } from '../uiState.js';
 import { Select } from '../components.jsx';
 
 function pageNum(p) {
@@ -19,7 +20,10 @@ export default function TextbookReader({ book, onClose }) {
   const [loading, setLoading] = useState(true);
   const [idx, setIdx] = useState(0);
   const [tocOpen, setTocOpen] = useState(false);
-  const [mode, setMode] = useState('pdf'); // pdf | text
+  const [mode, setMode] = useState(() => {
+    const saved = readUiState(`textbook:${auth.mode}:${book.id}:mode`, 'pdf');
+    return ['pdf', 'text'].includes(saved) ? saved : 'pdf';
+  }); // pdf | text
 
   useEffect(() => {
     let alive = true;
@@ -29,15 +33,28 @@ export default function TextbookReader({ book, onClose }) {
       .then((out) => {
         if (!alive) return;
         setData(out);
-        const first = out.toc?.[0]?.ls?.[0];
-        const start = first ? lessonRange(first).from : 0;
-        const at = out.pages.findIndex((p) => pageNum(p.page) >= start);
-        setIdx(at >= 0 ? at : 0);
+        const saved = readUiState(`textbook:${auth.mode}:${book.id}:page`, null);
+        if (Number.isInteger(saved) && saved >= 0 && saved < out.pages.length) {
+          setIdx(saved);
+        } else {
+          const first = out.toc?.[0]?.ls?.[0];
+          const start = first ? lessonRange(first).from : 0;
+          const at = out.pages.findIndex((p) => pageNum(p.page) >= start);
+          setIdx(at >= 0 ? at : 0);
+        }
       })
       .catch((e) => { if (alive) setError(e.message || '读取教材失败'); })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
   }, [book.id]);
+
+  useEffect(() => {
+    if (data) writeUiState(`textbook:${auth.mode}:${book.id}:page`, idx);
+  }, [book.id, data, idx]);
+
+  useEffect(() => {
+    writeUiState(`textbook:${auth.mode}:${book.id}:mode`, mode);
+  }, [book.id, mode]);
 
   useEffect(() => {
     const prev = document.body.style.overflow;

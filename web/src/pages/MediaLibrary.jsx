@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
+import { useUiState } from '../uiState.js';
 import {
   ConfirmDialog, ErrBox, Loading, Modal, PageHead, Select, useToast,
 } from '../components.jsx';
@@ -81,18 +82,27 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
   const KindIcon = meta.icon;
   const toast = useToast();
 
+  const uiKey = (name) => `media:${mode}:${kind}:${name}`;
   const [groups, setGroups] = useState([]);
   const [items, setItems] = useState([]);
   const [total, setTotal] = useState(0);
-  const [selectedGroup, setSelectedGroup] = useState('');
-  const [viewMode, setViewMode] = useState('folders'); // folders | all
+  const [selectedGroup, setSelectedGroup] = useUiState(uiKey('group'), '');
+  const [viewMode, setViewMode] = useUiState(uiKey('view'), 'folders', {
+    validate: (value) => ['folders', 'all'].includes(value),
+  }); // folders | all
   const [layout, setLayout] = useState(() => {
     const saved = localStorage.getItem('et_media_layout') || '';
     return ['grid', 'list', 'details'].includes(saved) ? saved : 'details';
   }); // grid | list | details
-  const [page, setPage] = useState(1);
-  const [sort, setSort] = useState('name');
-  const [order, setOrder] = useState('asc');
+  const [page, setPage] = useUiState(uiKey('page'), 1, {
+    validate: (value) => Number.isInteger(value) && value >= 1,
+  });
+  const [sort, setSort] = useUiState(uiKey('sort'), 'name', {
+    validate: (value) => SORT_OPTIONS.some((item) => item.value === value),
+  });
+  const [order, setOrder] = useUiState(uiKey('order'), 'asc', {
+    validate: (value) => ['asc', 'desc'].includes(value),
+  });
   const [itemsTick, setItemsTick] = useState(0);
   const [loading, setLoading] = useState(true);
   const [itemsLoading, setItemsLoading] = useState(false);

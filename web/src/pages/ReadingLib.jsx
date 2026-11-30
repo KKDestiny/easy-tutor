@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
+import { useUiState } from '../uiState.js';
 import { ConfirmDialog, Modal, PageHead, Select, useToast } from '../components.jsx';
 import { IconArrowUpRight, IconDownload, IconLibrary, IconUpload } from '../icons.jsx';
 import { ExportPackageModal, ImportPackageModal } from './ContentPackageUI.jsx';
@@ -194,7 +195,9 @@ function UploadBookModal({ seed, onClose, onDone }) {
 /** 课外书按学段公共管理;孩子在哪个学段,就自动看到该学段书库。 */
 export default function ReadingLib() {
   const toast = useToast();
-  const [band, setBand] = useState(BANDS[0]);
+  const [band, setBand] = useUiState('readinglib:band', BANDS[0], {
+    validate: (value) => BANDS.includes(value),
+  });
   const [books, setBooks] = useState([]);
   const [recs, setRecs] = useState([]);
   const [upload, setUpload] = useState(null);

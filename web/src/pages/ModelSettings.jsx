@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
+import { useUiState } from '../uiState.js';
 import { ConfirmDialog, Modal, PageHead, Select, useToast } from '../components.jsx';
 import ProviderLogo from '../ProviderLogo.jsx';
 import { IconArrowUpRight, IconCheck, IconClose, IconGrip, IconModel, IconPlus } from '../icons.jsx';
@@ -150,7 +151,7 @@ export default function ModelSettings({ embedded = false }) {
   const toast = useToast();
   const [cfg, setCfgState] = useState(null);
   const cfgRef = useRef(null);
-  const [selId, setSelId] = useState(null);
+  const [selId, setSelId] = useUiState('modelsettings:provider', null);
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [gallery, setGallery] = useState(false);
@@ -177,7 +178,11 @@ export default function ModelSettings({ embedded = false }) {
         const next = normalizeConfig(out);
         cfgRef.current = next;
         setCfgState(next);
-        setSelId(next.currentId || next.providers[0]?.id || null);
+        setSelId((cur) => (
+          cur && next.providers.some((p) => p.id === cur)
+            ? cur
+            : (next.currentId || next.providers[0]?.id || null)
+        ));
       })
       .catch((e) => { if (alive) setLoadError(e.message || '载入模型配置失败'); });
     return () => { alive = false; };

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
+import { useUiState } from '../uiState.js';
 import {
   ConfirmDialog, Loading, Modal, PageHead, Select, useToast,
 } from '../components.jsx';
@@ -21,7 +22,7 @@ const EMPTY = {
 export default function Specials() {
   const toast = useToast();
   const [modules, setModules] = useState([]);
-  const [category, setCategory] = useState('');
+  const [category, setCategory] = useUiState('specials:category', '');
   const [loading, setLoading] = useState(true);
   const [editor, setEditor] = useState(null);
   const [saving, setSaving] = useState(false);

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, auth } from '../api.js';
+import { readUiState, useUiState, writeUiState } from '../uiState.js';
 import { stageLabel } from '../aiStages.js';
 import { BrandLockup } from '../brand/BrandLogo.jsx';
 import {
@@ -50,8 +51,12 @@ export default function Kid() {
   const [homeworkTutorActive, setHomeworkTutorActive] = useState(false);
   const [mediaPlaying, setMediaPlaying] = useState(false);
   const mediaElRef = useRef(null);
-  const [view, setView] = useState('today');
   const [mode] = useState(() => auth.mode);
+  const kidScope = `kid:${mode}:${learner?.id || 'anon'}`;
+  const allowedViews = TABS.filter((t) => t.key !== 'homework' || mode === 'family').map((t) => t.key);
+  const [view, setView] = useUiState(`${kidScope}:view`, 'today', {
+    validate: (value) => allowedViews.includes(value),
+  });
   const [today, setToday] = useState(null);
   const [curriculum, setCurriculum] = useState([]);
   const [reading, setReading] = useState([]);
@@ -64,16 +69,18 @@ export default function Kid() {
   const [feedbackComment, setFeedbackComment] = useState('');
   const [feedbackBusy, setFeedbackBusy] = useState(false);
   const [myMedia, setMyMedia] = useState({ items: [], groups: [] });
-  const [mediaKind, setMediaKind] = useState('music');
+  const [mediaKind, setMediaKind] = useUiState(`${kidScope}:mediaKind`, 'music', {
+    validate: (value) => ['music', 'video'].includes(value),
+  });
   const [mediaPlayer, setMediaPlayer] = useState(null);
-  const [specialCategory, setSpecialCategory] = useState('');
+  const [specialCategory, setSpecialCategory] = useUiState(`${kidScope}:specialCategory`, '');
   const [activeSpecial, setActiveSpecial] = useState(null);
   const [completingSpecial, setCompletingSpecial] = useState(false);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  const [subject, setSubject] = useState(null);
-  const [lessonId, setLessonId] = useState(null);
+  const [subject, setSubject] = useUiState(`${kidScope}:subject`, null);
+  const [lessonId, setLessonId] = useUiState(`${kidScope}:lesson`, null);
   const [lesson, setLesson] = useState(null);
 
   const [queue, setQueue] = useState([]);
@@ -82,8 +89,9 @@ export default function Kid() {
   const [feedback, setFeedback] = useState(null);
   const [done, setDone] = useState(false);
 
-  const [bookId, setBookId] = useState(null);
+  const [bookId, setBookId] = useUiState(`${kidScope}:book`, null);
   const [chapterIdx, setChapterIdx] = useState(0);
+  const chapterRestoredFor = useRef('');
   const [chapterData, setChapterData] = useState(null);
   const [askOpen, setAskOpen] = useState(false);
   const [msgs, setMsgs] = useState([]);
@@ -105,14 +113,15 @@ export default function Kid() {
         auth.set({ learner: t.learner });
       }
       const firstBook = c.find((b) => b.lessons?.length);
-      if (!subject && firstBook) setSubject(firstBook.id);
-      if (!lessonId && firstBook) {
-        const next = firstBook.lessons.find((l) => !l.done) || firstBook.lessons[0];
+      const book = c.find((b) => b.id === subject) || firstBook;
+      if (firstBook && !c.some((b) => b.id === subject)) setSubject(firstBook.id);
+      if (book && !book.lessons.some((l) => l.id === lessonId)) {
+        const next = book.lessons.find((l) => !l.done) || book.lessons[0];
         if (next) setLessonId(next.id);
       }
-      if (!bookId) {
+      if (!r.some((b) => b.id === bookId && b.status === 'ready')) {
         const ready = r.find((b) => b.status === 'ready');
-        if (ready) setBookId(ready.id);
+        setBookId(ready?.id || null);
       }
     } catch (e) {
       if (e.status === 401) { auth.clear(); nav('/pair', { replace: true }); return; }
@@ -162,16 +171,25 @@ export default function Kid() {
   useEffect(() => {
     const b = reading.find((x) => x.id === bookId);
     if (!b || !b.hasChapters || b.status !== 'ready') { setChapterData(null); return; }
-    const idx = Math.min(Math.max(0, b.chapter), Math.max(0, b.total - 1));
-    setChapterIdx(idx);
+    const max = Math.max(0, b.total - 1);
+    let idx;
+    if (chapterRestoredFor.current !== b.id) {
+      chapterRestoredFor.current = b.id;
+      const saved = readUiState(`${kidScope}:chapter:${b.id}`, null);
+      idx = Number.isInteger(saved) && saved >= 0 && saved <= max ? saved : Math.min(Math.max(0, b.chapter), max);
+      setChapterIdx(idx);
+    } else {
+      idx = chapterIdx;
+    }
     api.readingChapter(b.id, idx).then(setChapterData).catch(() => setChapterData(null));
-  }, [bookId, reading]);
+  }, [bookId, reading]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function openChapter(i) {
     if (!guardReading()) return;
     const b = reading.find((x) => x.id === bookId);
     if (!b) return;
     setChapterIdx(i);
+    writeUiState(`${kidScope}:chapter:${b.id}`, i);
     api.readingChapter(b.id, i).then(setChapterData).catch(() => setChapterData(null));
   }
 
@@ -204,6 +222,9 @@ export default function Kid() {
     if (!guardReading()) return;
     try {
       const out = await api.chapterDone(bookId);
+      const nextIdx = Math.min(Math.max(0, Number(out.chapter) || 0), Math.max(0, (currentReading?.total || 1) - 1));
+      setChapterIdx(nextIdx);
+      writeUiState(`${kidScope}:chapter:${bookId}`, nextIdx);
       toast(`第 ${out.chapter} 章读完了`);
       await load();
     } catch (e) { toast(e.message); }
@@ -1104,8 +1125,11 @@ function kidDateLabel(dateStr, full = false) {
 }
 
 function KidHomework({ learner, aiBlocked = false, onTutorActive }) {
-  const [period, setPeriod] = useState('day');
-  const [anchor, setAnchor] = useState(() => kidDayKey());
+  const homeworkScope = `kid:${auth.mode}:${learner.id}:homework`;
+  const [period, setPeriod] = useUiState(`${homeworkScope}:period`, 'day', {
+    validate: (value) => ['day', 'week'].includes(value),
+  });
+  const [anchor, setAnchor] = useUiState(`${homeworkScope}:anchor`, () => kidDayKey());
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);

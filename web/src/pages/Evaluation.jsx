@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
+import { useUiState } from '../uiState.js';
 import {
   Loading, Modal, PageHead, Select, useToast,
 } from '../components.jsx';
@@ -88,15 +89,19 @@ function AdminFeedbackResults({ campaign, onClose }) {
 
 export default function Evaluation() {
   const toast = useToast();
-  const [tab, setTab] = useState('comments');
+  const [tab, setTab] = useUiState('evaluation:tab', 'comments', {
+    validate: (value) => ['comments', 'feedback', 'research'].includes(value),
+  });
   const [schools, setSchools] = useState([]);
-  const [schoolId, setSchoolId] = useState('');
+  const [schoolId, setSchoolId] = useUiState('evaluation:school', '');
   const [comments, setComments] = useState([]);
   const [counts, setCounts] = useState({});
   const [feedback, setFeedback] = useState([]);
   const [research, setResearch] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [status, setStatus] = useState('submitted');
+  const [status, setStatus] = useUiState('evaluation:status', 'submitted', {
+    validate: (value) => !value || Boolean(STATUS[value]),
+  });
   const [review, setReview] = useState(null);
   const [results, setResults] = useState(null);
 

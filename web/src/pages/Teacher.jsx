@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, auth } from '../api.js';
+import { useUiState } from '../uiState.js';
 import { BrandLockup } from '../brand/BrandLogo.jsx';
 import {
   ConfirmDialog, ErrBox, LearnerAvatar, Loading, Meter, Modal, PageHead, Select, ThemeToggle, useToast,
@@ -378,16 +379,23 @@ function CommentEditor({ comment, classes, onClose, onSaved }) {
   );
 }
 
-function TeacherClasses({ classes, focusClassId, focusStudentId, onClearFocus, onRefreshOverview }) {
-  const [classId, setClassId] = useState(focusClassId || classes[0]?.id || '');
+function TeacherClasses({ classes, focusClassId, focusStudentId, onClearFocus, onClassChange, onRefreshOverview }) {
+  const scope = `teacher:${auth.staff?.id || 'me'}:classes`;
+  const [classId, setClassId] = useUiState(`${scope}:class`, focusClassId || '');
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
-  const [detailId, setDetailId] = useState(null);
+  const [detailId, setDetailId] = useUiState(`${scope}:student`, null);
   const [commentLearner, setCommentLearner] = useState(null);
 
   useEffect(() => {
     if (focusClassId) setClassId(focusClassId);
-  }, [focusClassId]);
+  }, [focusClassId, setClassId]);
+  useEffect(() => {
+    if (!classes.length) return;
+    if (!classes.some((g) => g.id === classId)) {
+      setClassId(focusClassId || classes[0].id);
+    }
+  }, [classes, classId, focusClassId, setClassId]);
   useEffect(() => {
     if (!classId) return;
     setError('');
@@ -398,7 +406,11 @@ function TeacherClasses({ classes, focusClassId, focusStudentId, onClearFocus, o
       setDetailId(focusStudentId);
       onClearFocus?.();
     }
-  }, [focusStudentId, data, onClearFocus]);
+  }, [focusStudentId, data, onClearFocus, setDetailId]);
+  useEffect(() => {
+    if (!detailId || !data) return;
+    if (!(data.students || []).some((s) => s.id === detailId)) setDetailId(null);
+  }, [data, detailId, setDetailId]);
 
   const group = classes.find((g) => g.id === classId);
 
@@ -412,7 +424,7 @@ function TeacherClasses({ classes, focusClassId, focusStudentId, onClearFocus, o
           <div className="learner-rail-head"><div><b>班级</b><span>{classes.length} 个</span></div></div>
           <div className="learner-list">
             {classes.map((g) => (
-              <button key={g.id} type="button" className={`learner-list-item${g.id === classId ? ' on' : ''}`} onClick={() => setClassId(g.id)}>
+              <button key={g.id} type="button" className={`learner-list-item${g.id === classId ? ' on' : ''}`} onClick={() => { setClassId(g.id); onClassChange?.(g.id); }}>
                 <span className="teacher-class-icon sm"><IconUsers size={17} /></span>
                 <span className="learner-list-copy"><b>{g.name}</b><small>{g.grade || '未设置年级'} · {g.studentCount} 人</small></span>
                 <IconChevronRight size={14} />
@@ -474,7 +486,9 @@ function TeacherClasses({ classes, focusClassId, focusStudentId, onClearFocus, o
 }
 
 function TeacherComments({ classes, onRefreshOverview }) {
-  const [status, setStatus] = useState('');
+  const [status, setStatus] = useUiState(`teacher:${auth.staff?.id || 'me'}:comments:status`, '', {
+    validate: (value) => !value || Boolean(COMMENT_STATUS[value]),
+  });
   const [comments, setComments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -765,7 +779,7 @@ function ResourceCreate({ project, onClose, onCreated }) {
 function TeacherResearch() {
   const toast = useToast();
   const [projects, setProjects] = useState([]);
-  const [selectedId, setSelectedId] = useState('');
+  const [selectedId, setSelectedId] = useUiState(`teacher:${auth.staff?.id || 'me'}:research:selected`, '');
   const [detail, setDetail] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -896,12 +910,15 @@ export default function Teacher() {
   const nav = useNavigate();
   const toast = useToast();
   const staff = auth.staff;
-  const [section, setSection] = useState('overview');
+  const teacherScope = `teacher:${staff?.id || 'me'}`;
+  const [section, setSection] = useUiState(`${teacherScope}:section`, 'overview', {
+    validate: (value) => SECTIONS.some((item) => item.key === value),
+  });
   const [overview, setOverview] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [focusClassId, setFocusClassId] = useState(null);
-  const [focusStudentId, setFocusStudentId] = useState(null);
+  const [focusClassId, setFocusClassId] = useUiState(`${teacherScope}:class`, null);
+  const [focusStudentId, setFocusStudentId] = useUiState(`${teacherScope}:student`, null);
 
   const load = useCallback(() => {
     setError('');
@@ -958,7 +975,7 @@ export default function Teacher() {
         </header>
         <main className="admin-content">
           {section === 'overview' ? <TeacherOverview data={overview} loading={loading} error={error} onRefresh={load} onOpenClass={openClass} onOpenStudent={openStudent} /> : null}
-          {section === 'classes' ? <TeacherClasses classes={classes} focusClassId={focusClassId} focusStudentId={focusStudentId} onClearFocus={() => setFocusStudentId(null)} onRefreshOverview={load} /> : null}
+          {section === 'classes' ? <TeacherClasses classes={classes} focusClassId={focusClassId} focusStudentId={focusStudentId} onClearFocus={() => setFocusStudentId(null)} onClassChange={setFocusClassId} onRefreshOverview={load} /> : null}
           {section === 'comments' ? <TeacherComments classes={classes} onRefreshOverview={load} /> : null}
           {section === 'feedback' ? <TeacherFeedback classes={classes} onRefreshOverview={load} /> : null}
           {section === 'research' ? <TeacherResearch /> : null}

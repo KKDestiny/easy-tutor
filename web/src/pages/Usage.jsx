@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
+import { useUiState } from '../uiState.js';
 import { Modal, PageHead, Select } from '../components.jsx';
 import { featureLabel, fmtDuration, fmtInt, shortTokens } from '../usageFormat.js';
 import { IconUsage } from '../icons.jsx';
@@ -268,9 +269,13 @@ function UsageDetail({ entity, onClose }) {
 }
 
 export default function Usage() {
-  const [range, setRange] = useState('30');
-  const [feature, setFeature] = useState('');
-  const [modelFilter, setModelFilter] = useState(null);
+  const [range, setRange] = useUiState('usage:range', '30', {
+    validate: (value) => RANGES.some((item) => item.key === value),
+  });
+  const [feature, setFeature] = useUiState('usage:feature', '', {
+    validate: (value) => FEATURES.some((item) => item.value === value),
+  });
+  const [modelFilter, setModelFilter] = useUiState('usage:model', null);
   const [overview, setOverview] = useState(null);
   const [entities, setEntities] = useState([]);
   const [apps, setApps] = useState([]);
@@ -281,9 +286,10 @@ export default function Usage() {
   const [error, setError] = useState('');
   const [detail, setDetail] = useState(null);
   const [tick, setTick] = useState(0);
-  const [modelSort, setModelSort] = useState({ key: 'totalTokens', dir: 'desc' });
-  const [entitySort, setEntitySort] = useState({ key: 'totalTokens', dir: 'desc' });
-  const [appSort, setAppSort] = useState({ key: 'totalTokens', dir: 'desc' });
+  const sortOk = (value) => value && typeof value.key === 'string' && ['asc', 'desc'].includes(value.dir);
+  const [modelSort, setModelSort] = useUiState('usage:sort:model', { key: 'totalTokens', dir: 'desc' }, { validate: sortOk });
+  const [entitySort, setEntitySort] = useUiState('usage:sort:entity', { key: 'totalTokens', dir: 'desc' }, { validate: sortOk });
+  const [appSort, setAppSort] = useUiState('usage:sort:app', { key: 'totalTokens', dir: 'desc' }, { validate: sortOk });
 
   useEffect(() => {
     let alive = true;
@@ -309,6 +315,13 @@ export default function Usage() {
       .catch(() => { if (alive) setOptions([]); });
     return () => { alive = false; };
   }, [tick]);
+
+  useEffect(() => {
+    if (!modelFilter || !options.length) return;
+    if (!options.some((m) => m.providerId === modelFilter.providerId && m.model === modelFilter.model)) {
+      setModelFilter(null);
+    }
+  }, [modelFilter, options, setModelFilter]);
 
   useEffect(() => {
     let alive = true;
