@@ -3919,3 +3919,59 @@ html[data-theme='dark'] .kid-wrap[data-stage='senior'] {
 @media (max-width: 900px) {
   .side-brand .side-home { margin-left: auto; }
 }
+
+/* 数据迁移 */
+.migration-panel { max-width: 980px; }
+.migration-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 16px; }
+.migration-card {
+  display: flex; flex-direction: column; gap: 11px; padding: 16px;
+  border: 1px solid var(--rule); border-radius: var(--radius); background: var(--card);
+}
+.migration-ic {
+  flex: none; width: 40px; height: 40px; display: grid; place-items: center;
+  border-radius: 12px; color: var(--pen-deep); background: var(--pen-tint);
+}
+.migration-copy { display: flex; flex-direction: column; gap: 6px; flex: 1; }
+.migration-copy h4 { margin: 0; font-size: .92rem; }
+.migration-copy p { margin: 0; color: var(--ink2); font-size: .72rem; line-height: 1.7; }
+.migration-note { display: flex; align-items: flex-start; gap: 5px; color: var(--warn) !important; font-size: .68rem !important; }
+.migration-card > .btn { align-self: flex-start; }
+.migration-file { display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 9px; border: 1px dashed var(--rule-strong); border-radius: var(--radius-sm); background: var(--card-2); cursor: pointer; }
+.migration-file:hover { border-color: var(--pen); background: var(--pen-tint); }
+.migration-file input { display: none; }
+.migration-file span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink2); font-size: .7rem; }
+.migration-file b { flex: none; color: var(--pen-deep); font-size: .68rem; }
+.migration-status, .migration-done { display: flex; align-items: center; gap: 8px; margin-top: 14px; padding: 10px 12px; border-radius: var(--radius-sm); font-size: .72rem; }
+.migration-status { color: var(--ink2); background: var(--paper-2); border: 1px solid var(--rule); }
+.migration-done { color: var(--ok); background: var(--ok-tint); border: 1px solid color-mix(in srgb, var(--ok) 25%, var(--rule)); }
+.migration-error { margin-top: 14px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--mark) 30%, var(--rule)); border-radius: var(--radius-sm); background: var(--mark-tint); }
+.migration-error b { color: var(--mark); font-size: .75rem; }
+.migration-error p { margin: 3px 0 0; color: var(--ink2); font-size: .72rem; line-height: 1.6; }
+.migration-modules { margin-top: 16px; }
+.migration-modules .card-head { align-items: flex-start; }
+.migration-modules .card-head p { margin: 4px 0 0; color: var(--ink3); font-size: .68rem; }
+.migration-module-list { display: flex; flex-direction: column; margin-top: 8px; border: 1px solid var(--rule); border-radius: var(--radius-sm); overflow: hidden; }
+.migration-module {
+  display: flex; align-items: flex-start; gap: 10px; padding: 11px 12px;
+  border-bottom: 1px solid var(--rule); background: var(--card); cursor: pointer;
+}
+.migration-module:last-child { border-bottom: 0; }
+.migration-module:hover { background: var(--paper-2); }
+.migration-module.unavailable { opacity: .5; cursor: not-allowed; }
+.migration-module input { flex: none; width: 15px; height: 15px; margin-top: 2px; accent-color: var(--pen); }
+.migration-module-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.migration-module-copy b { display: flex; align-items: center; gap: 6px; font-size: .78rem; }
+.migration-module-copy > span { color: var(--ink3); font-size: .68rem; line-height: 1.55; }
+.migration-module > .pill { flex: none; }
+.migration-warning { margin-top: 14px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--warn) 30%, var(--rule)); border-radius: var(--radius-sm); background: var(--warn-tint); }
+.migration-warning b { color: var(--warn); font-size: .75rem; }
+.migration-warning p { margin: 3px 0 0; color: var(--ink2); font-size: .7rem; line-height: 1.65; }
+.migration-modules-foot { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-top: 14px; padding-top: 13px; border-top: 1px solid var(--rule); }
+.migration-confirm-note { margin-top: 12px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--mark-tint); color: var(--ink2); font-size: .72rem; line-height: 1.7; }
+.migration-confirm-note b { display: block; color: var(--mark); margin-bottom: 2px; }
+.spin { animation: migration-spin 1s linear infinite; }
+@keyframes migration-spin { to { transform: rotate(360deg); } }
+@media (max-width: 760px) {
+  .migration-grid { grid-template-columns: 1fr; }
+  .migration-modules-foot { align-items: flex-end; flex-direction: column; }
+}

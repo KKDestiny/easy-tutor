@@ -115,15 +115,18 @@ export function bearer(req) {
   // iframe/图片/音视频标签带不了 Authorization 头，只对只读文件与封面路由允许 ?token=
   if ((String(req.path || '').endsWith('/pdf')
     || String(req.path || '').endsWith('/file')
-    || String(req.path || '').endsWith('/cover')) && req.query?.token) {
+    || String(req.path || '').endsWith('/cover')
+    || String(req.originalUrl || '').split('?')[0].endsWith('/migration/export')) && req.query?.token) {
     return String(req.query.token);
   }
   return '';
 }
 
 export function auth(req, res, next) {
-  const session = resolveSession(bearer(req));
+  const token = bearer(req);
+  const session = resolveSession(token);
   if (!session) return res.status(401).json({ error: 'unauthorized' });
+  req.token = token;
   req.session = session;
   if (session.user_id) {
     req.staff = db.prepare('SELECT * FROM staff_users WHERE id=?').get(session.user_id) || null;

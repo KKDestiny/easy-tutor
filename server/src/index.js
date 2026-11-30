@@ -5,6 +5,7 @@ import express from 'express';
 import { paths, withEachDb } from './db.js';
 import { recordHost } from './network.js';
 import { requireMode } from './auth.js';
+import { isMigrationBusy } from './dataMigration.js';
 import { seedRecommended, seedSpecials, seedStatic } from './seed.js';
 import { seedAiTeachers } from './aiTeachers.js';
 import { modelStatus } from './llm.js';
@@ -24,6 +25,7 @@ import prepRoutes from './routes/prep.js';
 import reportRoutes from './routes/reports.js';
 import parentRoutes from './routes/parent.js';
 import messageRoutes from './routes/messages.js';
+import migrationRoutes from './routes/migration.js';
 import usageRoutes from './routes/usage.js';
 import importRoutes from './routes/imports.js';
 import textbookPackageRoutes from './routes/textbookPackages.js';
@@ -56,6 +58,13 @@ const app = express();
 app.disable('x-powered-by');
 app.use((req, res, next) => { recordHost(req.headers.host); next(); });
 app.use(express.json({ limit: '2mb' }));
+
+// 全量导入期间短暂阻止其他业务请求，避免在数据库连接切换时读写。
+app.use('/api', (req, res, next) => {
+  if (!isMigrationBusy()) return next();
+  if (String(req.originalUrl || '').startsWith('/api/migration')) return next();
+  return res.status(503).json({ error: 'migration_busy', message: '正在导入数据，请稍后刷新' });
+});
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   // 开发时 vite 在 5173,生产同源;这里允许局域网内跨端口调试
@@ -100,6 +109,7 @@ app.use('/api/app-credentials', appCredentialRoutes);
 app.use('/api/open', openRoutes);
 // 作业与 AI 老师：家庭模式专属，需挂在带全局家长中间件的 /api 路由之前
 app.use('/api/messages', messageRoutes);
+app.use('/api/migration', migrationRoutes);
 app.use('/api', homeworkRoutes);
 app.use('/api', learnRoutes);
 app.use('/api', qaRoutes);
@@ -144,9 +154,12 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: 'internal_error' });
 });
 
-app.listen(PORT, HOST, () => {
+const server = app.listen(PORT, HOST, () => {
   console.log(`[easy-tutor] http://${HOST}:${PORT}`);
   console.log(`[easy-tutor] db: ${paths.DB_PATH}`);
   const m = modelStatus();
   console.log(`[easy-tutor] model: ${m.model || '(未配置)'} key=${m.hasKey ? 'yes' : 'no'}`);
 });
+// 全量备份/恢复可能持续很久，关闭 Node 的请求总超时。
+server.requestTimeout = 0;
+server.headersTimeout = 0;

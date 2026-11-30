@@ -22,8 +22,8 @@ function openConn(file) {
 const SYSTEM_DB_PATH = DB_PATH;
 export const SCHOOL_DB_PATH = process.env.SCHOOL_DB_PATH || path.join(DATA_DIR, 'school.db');
 
-const systemConn = openConn(SYSTEM_DB_PATH);
-const schoolConn = openConn(SCHOOL_DB_PATH);
+let systemConn = openConn(SYSTEM_DB_PATH);
+let schoolConn = openConn(SCHOOL_DB_PATH);
 
 /** 活动连接：随管理员切换模式指向不同数据库，全部业务代码无感知。 */
 export let db = systemConn;
@@ -1149,6 +1149,28 @@ export function setSystemSetting(key, value) {
 
 /** 启动时按上次使用的模式恢复活动库。 */
 if (getSystemSetting('mode', 'family') === 'school') db = schoolConn;
+
+/** 数据迁移期间关闭两个连接，替换数据库文件后重新打开。 */
+export function closeDatabases() {
+  try { systemConn.close(); } catch { /* ignore */ }
+  try { schoolConn.close(); } catch { /* ignore */ }
+}
+
+export function reopenDatabases() {
+  systemConn = openConn(SYSTEM_DB_PATH);
+  schoolConn = openConn(SCHOOL_DB_PATH);
+  db = systemConn;
+  runAllMigrations();
+  db = schoolConn;
+  runAllMigrations();
+  db = systemConn;
+  if (getSystemSetting('mode', 'family') === 'school') db = schoolConn;
+  return deploymentModeFromDb();
+}
+
+function deploymentModeFromDb() {
+  return getSystemSetting('mode', 'family') === 'school' ? 'school' : 'family';
+}
 
 export function logEvent({ learnerId = null, actor = 'system', type, payload = {} }) {
   db.prepare(
