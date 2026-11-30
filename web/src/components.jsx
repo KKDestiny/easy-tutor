@@ -58,16 +58,20 @@ export function LearnerAvatar({ learner, className = '', title }) {
 }
 
 /* ---------- 弹窗 ---------- */
-export function Modal({ title, onClose, children, footer, wide = false }) {
+export function Modal({
+  title, onClose, children, footer, wide = false,
+  sheetClassName = '', bodyClassName = '', sheetStyle, bodyStyle,
+}) {
   return (
     <div className="sheet-mask" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose?.(); }}>
-      <div className="sheet" style={{ height: 'auto', maxHeight: '86vh', width: wide ? 'min(860px, 96vw)' : 'min(520px, 94vw)' }}>
+      <div className={`sheet${sheetClassName ? ` ${sheetClassName}` : ''}`}
+        style={{ height: 'auto', maxHeight: '86vh', width: wide ? 'min(860px, 96vw)' : 'min(520px, 94vw)', ...sheetStyle }}>
         <div className="sh">
           <b>{title}</b>
           <div className="spacer" />
           <button className="iconbtn" onClick={onClose} aria-label="关闭弹窗"><IconClose size={18} /></button>
         </div>
-        <div style={{ padding: 16, overflowY: 'auto' }}>{children}</div>
+        <div className={bodyClassName} style={{ padding: 16, overflowY: 'auto', ...bodyStyle }}>{children}</div>
         {footer ? <div style={{ padding: 12, borderTop: '1px solid var(--rule)' }}>{footer}</div> : null}
       </div>
     </div>

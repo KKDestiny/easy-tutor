@@ -116,17 +116,64 @@ r.get('/my', (req, res) => {
   const items = db.prepare("SELECT * FROM media_items WHERE kind IN ('music','video') ORDER BY created_at DESC").all()
     .filter((row) => scope.itemIds.has(row.id) || (row.group_id && scope.groupIds.has(row.group_id)));
   const groupMap = new Map(db.prepare('SELECT * FROM media_groups').all().map((g) => [g.id, g]));
-  const ids = new Set();
-  for (const item of items) {
-    let gid = item.group_id;
-    while (gid && groupMap.has(gid) && !ids.has(gid)) {
-      ids.add(gid);
+  const visibleGroupIds = new Set(scope.groupIds);
+  const rootGroupIds = new Set();
+  const rootItemIds = new Set();
+
+  const addAncestors = (groupId) => {
+    let gid = groupId;
+    let guard = 0;
+    while (gid && groupMap.has(gid) && guard < 50) {
+      visibleGroupIds.add(gid);
       gid = groupMap.get(gid).parent_id;
+      guard += 1;
     }
+    return gid;
+  };
+
+  // 直接授权的文件夹作为根目录入口；如果父级也已经授权，则只显示最上层。
+  for (const gid of scope.grantedGroupIds) {
+    if (!groupMap.has(gid)) continue;
+    let parent = groupMap.get(gid).parent_id;
+    let covered = false;
+    let guard = 0;
+    while (parent && groupMap.has(parent) && guard < 50) {
+      if (scope.grantedGroupIds.has(parent)) { covered = true; break; }
+      parent = groupMap.get(parent).parent_id;
+      guard += 1;
+    }
+    if (!covered) rootGroupIds.add(gid);
+    addAncestors(gid);
   }
+
+  // 直接授权的文件：如果在已授权文件夹内，就跟随文件夹；否则把最上层目录作为入口。
+  for (const item of items) {
+    if (!scope.itemIds.has(item.id)) continue;
+    if (item.group_id && scope.groupIds.has(item.group_id)) continue;
+    if (!item.group_id) {
+      rootItemIds.add(item.id);
+      continue;
+    }
+    let top = item.group_id;
+    let parent = groupMap.get(top)?.parent_id;
+    let guard = 0;
+    while (parent && groupMap.has(parent) && guard < 50) {
+      top = parent;
+      parent = groupMap.get(top).parent_id;
+      guard += 1;
+    }
+    addAncestors(item.group_id);
+    rootGroupIds.add(top);
+  }
+
   res.json({
     items: items.map(itemView),
-    groups: Array.from(ids).map((id) => groupView(groupMap.get(id))),
+    groups: Array.from(visibleGroupIds)
+      .map((id) => groupMap.get(id))
+      .filter(Boolean)
+      .map(groupView),
+    rootGroupIds: Array.from(rootGroupIds),
+    rootItemIds: Array.from(rootItemIds),
   });
 });
 

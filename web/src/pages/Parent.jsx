@@ -7,7 +7,7 @@ import { ConfirmDialog, ErrBox, LearnerAvatar, Loading, Meter, Modal, PageHead, 
 import ProviderLogo from '../ProviderLogo.jsx';
 import { fmtInt, shortTokens } from '../usageFormat.js';
 import {
-  IconArrowRight, IconArrowUpRight, IconAudit, IconBookMarked, IconCalendar, IconCheck, IconCheckCircle, IconChevronDown,
+  IconArrowRight, IconArrowUpRight, IconAudit, IconBookMarked, IconCalendar, IconCheck, IconCheckCircle, IconChevronDown, IconClock,
   IconChevronRight, IconDashboard, IconEye, IconEyeOff, IconHome, IconKey, IconLibrary, IconLogout, IconMail, IconMessages, IconModel, IconServer, IconShield,
   IconCopy, IconDownload, IconHomework, IconMonitor, IconMusic, IconNotebook, IconPlus, IconRefresh, IconReport, IconSchool, IconSettings, IconSparkles, IconTarget, IconTeacher, IconTrash, IconUpload, IconUsage, IconUsers, IconVideo, SubjectIcon,
 } from '../icons.jsx';
@@ -2446,6 +2446,9 @@ function SystemSettings({ mode = 'family', onSwitchMode, otherLabel = '', initia
   const [nicknameDraft, setNicknameDraft] = useState(adminProfile?.nickname || '管理员');
   const [profileBusy, setProfileBusy] = useState(false);
   const [profileError, setProfileError] = useState('');
+  const [sessionPolicy, setSessionPolicy] = useState({ adminHours: 12, learnerHours: 168 });
+  const [policyBusy, setPolicyBusy] = useState(false);
+  const [policyError, setPolicyError] = useState('');
   const isFamily = mode !== 'school';
   const modeName = isFamily ? '家庭模式' : '学校模式';
 
@@ -2455,6 +2458,37 @@ function SystemSettings({ mode = 'family', onSwitchMode, otherLabel = '', initia
   }, [isFamily, section]);
   useEffect(() => { onSectionChange?.(section); }, [section, onSectionChange]);
   useEffect(() => { setNicknameDraft(adminProfile?.nickname || '管理员'); }, [adminProfile?.nickname]);
+  useEffect(() => {
+    api.sessionPolicy().then((out) => setSessionPolicy(out)).catch(() => {});
+  }, []);
+
+  async function saveSessionPolicy() {
+    setPolicyError('');
+    const adminHours = Math.round(Number(sessionPolicy.adminHours));
+    const learnerHours = Math.round(Number(sessionPolicy.learnerHours));
+    if (!Number.isFinite(adminHours) || adminHours < 1 || adminHours > 168) {
+      setPolicyError('后台登录有效期需在 1 到 168 小时之间');
+      return;
+    }
+    if (!Number.isFinite(learnerHours) || learnerHours < 24 || learnerHours > 720) {
+      setPolicyError('孩子端登录有效期需在 24 到 720 小时之间');
+      return;
+    }
+    if (adminHours >= learnerHours) {
+      setPolicyError('后台登录有效期应短于孩子端，避免后台长期保持登录');
+      return;
+    }
+    setPolicyBusy(true);
+    try {
+      const out = await api.saveSessionPolicy({ adminHours, learnerHours });
+      setSessionPolicy(out);
+      toast('登录有效期已更新，之后的新登录立即生效');
+    } catch (e) {
+      setPolicyError(e.message);
+    } finally {
+      setPolicyBusy(false);
+    }
+  }
 
   async function saveNickname(e) {
     e.preventDefault();
@@ -2706,6 +2740,43 @@ function SystemSettings({ mode = 'family', onSwitchMode, otherLabel = '', initia
                     <li><IconCheck size={14} /><span>孩子端配对码、学习记录与阅读进度不受影响。</span></li>
                   </ul>
                 </aside>
+              </div>
+            </section>
+
+            <section className="card settings-panel session-policy-panel">
+              <div className="settings-panel-head">
+                <div>
+                  <h3>登录有效期</h3>
+                  <p>全系统统一配置。后台登录建议保持较短，孩子端配对登录至少保留 1 天，避免孩子频繁重新输入配对码。</p>
+                </div>
+                <span className="pill pen"><IconClock size={13} />按小时</span>
+              </div>
+              <div className="session-policy-grid">
+                <label className="f">
+                  <span>后台管理登录保留</span>
+                  <div className="session-policy-input">
+                    <input className="i" type="number" min="1" max="168" value={sessionPolicy.adminHours}
+                      onChange={(e) => setSessionPolicy((cur) => ({ ...cur, adminHours: e.target.value }))} />
+                    <em>小时</em>
+                  </div>
+                  <small className="muted">默认 12 小时。到期后管理员需要重新登录。</small>
+                </label>
+                <label className="f">
+                  <span>孩子端登录保留</span>
+                  <div className="session-policy-input">
+                    <input className="i" type="number" min="24" max="720" value={sessionPolicy.learnerHours}
+                      onChange={(e) => setSessionPolicy((cur) => ({ ...cur, learnerHours: e.target.value }))} />
+                    <em>小时</em>
+                  </div>
+                  <small className="muted">默认 168 小时（7 天），至少 24 小时。</small>
+                </label>
+              </div>
+              <p className="hint">修改只影响之后创建的新登录会话；当前已经登录的设备不会被强制退出。建议后台有效期始终短于孩子端。</p>
+              {policyError ? <div className="err" role="alert">{policyError}</div> : null}
+              <div className="form-actions">
+                <button type="button" className="btn pri mini" onClick={saveSessionPolicy} disabled={policyBusy}>
+                  {policyBusy ? '保存中…' : '保存登录有效期'}
+                </button>
               </div>
             </section>
             </>

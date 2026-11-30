@@ -9,7 +9,7 @@ import { isUsageBlocked } from '../screenTime.js';
 import { builtinTeacher, normalizeStage, stageOfGrade } from '../aiTeachers.js';
 import { chat, modelStatus } from '../llm.js';
 import {
-  addDays, assignmentView, createAssignment, evaluateHomeworkSubmission, extractHomeworkText, fallbackHomeworkTutor,
+  addDays, assignmentView, createAssignment, evaluateHomeworkSubmission, extractHomeworkText,
   homeworkTutorContext, listAssignments, localDayKey, mondayOf, normalizeDate, parseHomeworkFileWithAI, parseHomeworkQuestions, submissionVisionInput, tesseractAvailable,
 } from '../homework.js';
 import { pickAiTeacher } from '../aiTeachers.js';
@@ -346,26 +346,31 @@ r.post('/learners/:id/homework/:homeworkId/tutor', familyOnly, async (req, res, 
     if (!teacher) return res.status(409).json({ error: 'no_ai_teacher', message: '这个学科还没有可用的 AI 老师，请让家长在 AI 老师中启用一个' });
     const context = homeworkTutorContext(db, learner, row, questionText);
 
+    if (!modelStatus().usable) {
+      return res.status(503).json({
+        error: 'model_not_configured',
+        message: '家长还没有配置可用的大模型，AI 作业辅导暂不可用。',
+      });
+    }
+
     let answer;
-    if (modelStatus().usable) {
-      try {
-        const out = await chat({
-          system: `${teacher.system_prompt}\n\n你正在辅导孩子完成当天的真实作业。不要直接代写整份作业；一次只给一个可执行的下一步。如果使用了教材参考，请指出对应页码或小节；没有教材依据时不要编造页码或原文。回答用简单 HTML（可用 <p>、<ul>、<strong>），不要输出 Markdown 代码块。`,
-          user: context,
-          timeoutMs: 180000,
-          trace: {
-            feature: 'homework_tutor', learnerId: learner.id, learnerName: learner.name,
-            refId: learner.id, refTitle: learner.name,
-            meta: { homeworkId: row.id, questionId: questionId || '', teacherId: teacher.id, subject: row.subject },
-          },
-        });
-        answer = { html: out, cite: teacher.name };
-      } catch (e) {
-        answer = fallbackHomeworkTutor(questionText, learner.grade);
-        answer.html += '<br><span style="opacity:.7">(模型调用失败，已回退到本地辅导规则)</span>';
-      }
-    } else {
-      answer = fallbackHomeworkTutor(questionText, learner.grade);
+    try {
+      const out = await chat({
+        system: `${teacher.system_prompt}\n\n你正在辅导孩子完成当天的真实作业。不要直接代写整份作业；一次只给一个可执行的下一步。如果使用了教材参考，请指出对应页码或小节；没有教材依据时不要编造页码或原文。回答用简单 HTML（可用 <p>、<ul>、<strong>），不要输出 Markdown 代码块。`,
+        user: context,
+        timeoutMs: 180000,
+        trace: {
+          feature: 'homework_tutor', learnerId: learner.id, learnerName: learner.name,
+          refId: learner.id, refTitle: learner.name,
+          meta: { homeworkId: row.id, questionId: questionId || '', teacherId: teacher.id, subject: row.subject },
+        },
+      });
+      answer = { html: out, cite: teacher.name };
+    } catch (e) {
+      return res.status(502).json({
+        error: 'model_failed',
+        message: 'AI 老师暂时无法回答，请稍后再试。',
+      });
     }
 
     const id = uid('qa_');

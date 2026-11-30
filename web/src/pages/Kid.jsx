@@ -2,23 +2,24 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, auth } from '../api.js';
 import { readUiState, useUiState, writeUiState } from '../uiState.js';
-import { stageLabel } from '../aiStages.js';
+import { stageLabel, stageOfGrade } from '../aiStages.js';
 import { BrandLockup } from '../brand/BrandLogo.jsx';
+import { VoiceButton } from '../voiceInput.jsx';
 import {
   USAGE_CATEGORIES, fmtLimit, fmtSeconds, usageBlocked, usageCategory,
   useActiveUsage, useLearnerUsage, usePageVisible, useReadingActivity,
 } from '../screenTime.js';
 import { ErrBox, LearnerAvatar, Loading, Meter, Modal, ThemeToggle, useToast } from '../components.jsx';
 import {
-  IconArrowRight, IconArrowUpRight, IconAlert, IconAsk, IconBookOpen, IconBooks, IconCheck,
-  IconCheckCircle, IconClock, IconClose, IconFile, IconHomework, IconHome, IconKey, IconLogout,
-  IconMail, IconMedal, IconMessages, IconPencil, IconPlay, IconSend, IconTarget, IconTeacher, IconSparkles, IconMusic, IconUpload, IconVideo, TaskIcon, SubjectIcon, SpecialIcon,
+  IconArrowRight, IconArrowUpRight, IconAlert, IconAsk, IconBookOpen, IconBooks, IconCheck, IconChevronLeft,
+  IconCheckCircle, IconChevronRight, IconClock, IconClose, IconFile, IconFolder, IconHomework, IconHome, IconKey, IconLogout,
+  IconMail, IconMedal, IconMessages, IconPencil, IconPlay, IconSearch, IconSend, IconTarget, IconTeacher, IconSparkles, IconMusic, IconUpload, IconVideo, TaskIcon, SubjectIcon, SpecialIcon,
 } from '../icons.jsx';
 
 const TABS = [
   { key: 'today', icon: IconHome, label: '今天' },
-  { key: 'homework', icon: IconHomework, label: '作业' },
   { key: 'book', icon: IconBookOpen, label: '课本' },
+  { key: 'homework', icon: IconHomework, label: '作业' },
   { key: 'shelf', icon: IconBooks, label: '书架' },
   { key: 'practice', icon: IconPencil, label: '练习' },
   { key: 'special', icon: IconTarget, label: '专项' },
@@ -26,6 +27,13 @@ const TABS = [
   { key: 'media', icon: IconPlay, label: '影音' },
   { key: 'me', icon: IconMedal, label: '我的' },
 ];
+
+const STAGE_HERO = {
+  primary_low: '每完成一小步，就给自己一个小鼓励。',
+  primary_high: '先完成今天的任务，再去做喜欢的事。',
+  junior: '按自己的节奏推进，卡住时先标记出来。',
+  senior: '先看计划，再专注完成今天最重要的一项。',
+};
 
 function lessonHint(lesson) {
   const p = lesson.pageFrom;
@@ -54,6 +62,7 @@ export default function Kid() {
   const [messageData, setMessageData] = useState({ received: [], sent: [], unread: 0 });
   const [messageDetail, setMessageDetail] = useState(null);
   const [messageLoading, setMessageLoading] = useState(false);
+  const [aiStatus, setAiStatus] = useState({ usable: true, loading: true, message: '' });
   const [homeworkTutorActive, setHomeworkTutorActive] = useState(false);
   const [mediaPlaying, setMediaPlaying] = useState(false);
   const mediaElRef = useRef(null);
@@ -90,6 +99,15 @@ export default function Kid() {
     return () => { alive = false; window.clearInterval(timer); };
   }, [learner?.id, mode, refreshMessages]);
 
+  useEffect(() => {
+    if (!learner?.id) return undefined;
+    let alive = true;
+    api.aiStatus()
+      .then((out) => { if (alive) setAiStatus({ ...out, loading: false }); })
+      .catch(() => { if (alive) setAiStatus({ usable: true, loading: false, message: '' }); });
+    return () => { alive = false; };
+  }, [learner?.id]);
+
   const [today, setToday] = useState(null);
   const [curriculum, setCurriculum] = useState([]);
   const [reading, setReading] = useState([]);
@@ -101,7 +119,9 @@ export default function Kid() {
   const [feedbackAnswers, setFeedbackAnswers] = useState({});
   const [feedbackComment, setFeedbackComment] = useState('');
   const [feedbackBusy, setFeedbackBusy] = useState(false);
-  const [myMedia, setMyMedia] = useState({ items: [], groups: [] });
+  const [myMedia, setMyMedia] = useState({ items: [], groups: [], rootGroupIds: [], rootItemIds: [] });
+  const [mediaFolder, setMediaFolder] = useUiState(`${kidScope}:mediaFolder`, '');
+  const [mediaSearch, setMediaSearch] = useState('');
   const [mediaKind, setMediaKind] = useUiState(`${kidScope}:mediaKind`, 'music', {
     validate: (value) => ['music', 'video'].includes(value),
   });
@@ -178,11 +198,22 @@ export default function Kid() {
   }, [view]);
 
   useEffect(() => {
+    if (!mediaFolder || !myMedia.groups.length) return;
+    const current = myMedia.groups.find((g) => g.id === mediaFolder);
+    if (!current || current.kind !== mediaKind) setMediaFolder('');
+  }, [mediaFolder, mediaKind, myMedia.groups, setMediaFolder]);
+
+  useEffect(() => {
     if (view !== 'media') return undefined;
     let alive = true;
     api.myMedia().then((out) => {
       if (!alive) return;
-      setMyMedia({ items: out.items || [], groups: out.groups || [] });
+      setMyMedia({
+        items: out.items || [],
+        groups: out.groups || [],
+        rootGroupIds: out.rootGroupIds || [],
+        rootItemIds: out.rootItemIds || [],
+      });
     }).catch(() => {});
     return () => { alive = false; };
   }, [view]);
@@ -273,15 +304,22 @@ export default function Kid() {
       const out = await api.ask(learner.id, value, view === 'book' ? lessonId : null);
       setMsgs((m) => [...m, { role: 'ai', text: out.html, cite: out.cite }]);
     } catch (e) {
+      if (e.status === 503) {
+        setAiStatus((cur) => ({ ...cur, usable: false, message: e.message }));
+        toast(e.message);
+      }
       setMsgs((m) => [...m, {
         role: 'ai',
-        text: e.status === 429 ? '今天的 AI 提问时间已经用完，请让家长重置或明天再问。' : '老师这边暂时连不上,过一会儿再试试。',
+        text: e.status === 429
+          ? '今天的 AI 提问时间已经用完，请让家长重置或明天再问。'
+          : (e.status === 503 || e.status === 502 ? e.message : '老师这边暂时连不上，过一会儿再试试。'),
       }]);
     } finally { setAskBusy(false); }
   }
 
   function openAsk() {
     if (aiBlocked) { toast('今天的 AI 提问时间已经用完'); return; }
+    if (aiStatus.usable === false) { toast(aiStatus.message || '家长还没有配置可用的大模型，AI 提问暂不可用'); return; }
     if (!askOpen) {
       setAskOpen(true);
       if (msgs.length === 0) {
@@ -306,6 +344,7 @@ export default function Kid() {
   }
 
   const aiBlocked = usageBlocked(usage, 'ai');
+  const aiUnavailable = aiStatus.usable === false;
   const videoBlocked = usageBlocked(usage, 'video');
   const audioBlocked = usageBlocked(usage, 'audio');
   const readingBlocked = usageBlocked(usage, 'reading');
@@ -436,6 +475,7 @@ export default function Kid() {
   if (!learner) return <div className="center muted">没有学习者信息,请重新配对。<Link to="/pair">返回</Link></div>;
   if (loading) return <div className="center"><Loading text="正在打开你的学习台…" /></div>;
 
+  const stage = stageOfGrade(learner.grade);
   const currentBook = curriculum.find((b) => b.id === subject) || curriculum[0];
   const currentLesson = currentBook?.lessons.find((l) => l.id === lessonId) || currentBook?.lessons[0];
   const currentReading = reading.find((b) => b.id === bookId);
@@ -446,7 +486,7 @@ export default function Kid() {
   const specialsDone = specials.filter((s) => s.done).length;
 
   return (
-    <div className="wrap kid-wrap">
+    <div className="wrap kid-wrap" data-stage={stage}>
       <header className="kid-top">
         <div className="logo">
           <BrandLockup size={30} />
@@ -485,7 +525,7 @@ export default function Kid() {
             <div className="kid-hero-copy">
               <span className="kid-date">{new Date().toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' })}</span>
               <h1>你好，{learner.name}</h1>
-              <p>{learner.grade}{learner.term}学期 · 完成今天的任务就打卡</p>
+              <p>{STAGE_HERO[stage] || '完成今天的任务就打卡'}</p>
             </div>
             <div
               className="progress-ring"
@@ -551,7 +591,8 @@ export default function Kid() {
               </section>
 
               <div className="quick-actions">
-                <button onClick={openAsk}>
+                <button onClick={openAsk} disabled={aiBlocked || aiUnavailable}
+                  title={aiUnavailable ? aiStatus.message : (aiBlocked ? '今天的 AI 提问时间已经用完' : '')}>
                   <span className="qic"><IconAsk size={19} /></span>
                   <b>问老师</b><small>先想再问</small>
                 </button>
@@ -570,7 +611,7 @@ export default function Kid() {
       )}
 
       {view === 'homework' && (
-        <KidHomework learner={learner} aiBlocked={aiBlocked} onTutorActive={setHomeworkTutorActive} />
+        <KidHomework learner={learner} aiBlocked={aiBlocked} aiAvailable={!aiUnavailable} onTutorActive={setHomeworkTutorActive} />
       )}
 
       {view === 'book' && (
@@ -643,7 +684,8 @@ export default function Kid() {
                       {lessonHint(lesson)}
                     </p>
                     <div className="acts">
-                      <button className="btn ghost mini" onClick={openAsk}><IconAsk size={14} />问老师</button>
+                      <button className="btn ghost mini" onClick={openAsk} disabled={aiBlocked || aiUnavailable}
+                        title={aiUnavailable ? aiStatus.message : ''}><IconAsk size={14} />问老师</button>
                       <button className="btn ok mini" onClick={checkin} disabled={lesson.done}>
                         {lesson.done ? <><IconCheck size={14} />本课已打卡</> : <><IconCheck size={14} />本课学完，打卡</>}
                       </button>
@@ -794,7 +836,8 @@ export default function Kid() {
                 <b><IconTeacher size={16} />老师的问题</b>
                 <p style={{ margin: '.4em 0' }}>{currentReading.question || '这一章里，哪一句让你停了一下？先读给老师听，再说说为什么。'}</p>
                 <div className="acts">
-                  <button className="btn ghost mini" onClick={openAsk}><IconAsk size={14} />和老师聊</button>
+                  <button className="btn ghost mini" onClick={openAsk} disabled={aiBlocked || aiUnavailable}
+                    title={aiUnavailable ? aiStatus.message : ''}><IconAsk size={14} />和老师聊</button>
                   <button className="btn ok mini" onClick={chapterDone} disabled={currentReading.chapter >= currentReading.total}>
                     <IconCheck size={14} />本章读完
                   </button>
@@ -891,21 +934,99 @@ export default function Kid() {
       )}
 
       {view === 'media' && (() => {
-        const items = myMedia.items.filter((x) => x.kind === mediaKind);
-        const groupName = new Map(myMedia.groups.map((g) => [g.id, g.name]));
+        const kindItems = myMedia.items.filter((x) => x.kind === mediaKind);
+        const kindGroups = myMedia.groups.filter((g) => g.kind === mediaKind);
+        const groupMap = new Map(kindGroups.map((g) => [g.id, g]));
+        const rootGroupIds = new Set(myMedia.rootGroupIds?.length
+          ? myMedia.rootGroupIds
+          : kindGroups.filter((g) => !g.parentId).map((g) => g.id));
+        const rootItemIds = new Set(myMedia.rootItemIds || []);
+        const query = mediaSearch.trim().toLowerCase();
+        const current = mediaFolder ? groupMap.get(mediaFolder) : null;
+        const folderPath = [];
+        let cursor = current;
+        let guard = 0;
+        while (cursor && guard < 50) {
+          folderPath.unshift(cursor);
+          if (rootGroupIds.has(cursor.id)) break;
+          cursor = groupMap.get(cursor.parentId);
+          guard += 1;
+        }
+        const pathLabel = (groupId) => {
+          if (!groupId) return '未分组';
+          const names = [];
+          let g = groupMap.get(groupId);
+          let depth = 0;
+          while (g && depth < 50) {
+            names.unshift(g.name);
+            if (rootGroupIds.has(g.id) || !g.parentId) break;
+            g = groupMap.get(g.parentId);
+            depth += 1;
+          }
+          return names.join(' / ');
+        };
+        const childGroups = query ? [] : kindGroups.filter((g) => (
+          current ? (g.parentId || '') === current.id : rootGroupIds.has(g.id)
+        ));
+        const itemResults = query
+          ? kindItems.filter((item) => `${item.title} ${item.description || ''}`.toLowerCase().includes(query))
+          : kindItems.filter((item) => (
+            current ? (item.groupId || '') === current.id : (!item.groupId && rootItemIds.has(item.id))
+          ));
+        const switchKind = (kind) => {
+          setMediaKind(kind);
+          setMediaFolder('');
+          setMediaSearch('');
+        };
+        const backId = current ? (rootGroupIds.has(current.id) ? '' : (current.parentId || '')) : '';
+        const emptyTitle = query
+          ? `没有找到“${mediaSearch.trim()}”`
+          : (current ? '这个文件夹还是空的' : `还没有授权给你的${mediaKind === 'video' ? '视频' : '音乐'}`);
         return (
           <>
             <div className="section-head">
               <div>
                 <h2>影音</h2>
-                <p>老师或家长授权给你的音乐和视频。</p>
+                <p>按文件夹浏览老师或家长授权给你的音乐和视频，也可以直接搜索。</p>
               </div>
-              <span className="pill pen">{myMedia.items.length} 项</span>
+              <span className="pill pen">{kindItems.length} 项</span>
             </div>
-            <div className="chips" style={{ marginBottom: 12 }}>
-              <button className={mediaKind === 'music' ? 'on' : ''} onClick={() => setMediaKind('music')}><IconMusic size={14} />音乐</button>
-              <button className={mediaKind === 'video' ? 'on' : ''} onClick={() => setMediaKind('video')}><IconVideo size={14} />视频</button>
+
+            <div className="kid-media-top">
+              <div className="chips">
+                <button className={mediaKind === 'music' ? 'on' : ''} onClick={() => switchKind('music')}><IconMusic size={14} />音乐</button>
+                <button className={mediaKind === 'video' ? 'on' : ''} onClick={() => switchKind('video')}><IconVideo size={14} />视频</button>
+              </div>
+              <label className="kid-media-search">
+                <IconSearch size={16} />
+                <input value={mediaSearch} onChange={(e) => setMediaSearch(e.target.value)}
+                  placeholder={`搜索${mediaKind === 'video' ? '视频' : '音乐'}…`} aria-label="搜索影音" />
+                {mediaSearch ? <button type="button" onClick={() => setMediaSearch('')} aria-label="清空搜索"><IconClose size={14} /></button> : null}
+              </label>
             </div>
+
+            {!query ? (
+              <div className="kid-media-breadcrumb">
+                {current ? (
+                  <button type="button" className="kid-media-back" onClick={() => setMediaFolder(backId)} aria-label="返回上级">
+                    <IconChevronLeft size={15} />
+                  </button>
+                ) : null}
+                <button type="button" className={!current ? 'current' : ''} onClick={() => setMediaFolder('')}>
+                  <IconFolder size={14} />全部{mediaKind === 'video' ? '视频' : '音乐'}
+                </button>
+                {folderPath.map((g) => (
+                  <React.Fragment key={g.id}>
+                    <IconChevronRight size={13} />
+                    <button type="button" className={g.id === current?.id ? 'current' : ''}
+                      onClick={() => setMediaFolder(g.id)}>{g.name}</button>
+                  </React.Fragment>
+                ))}
+              </div>
+            ) : (
+              <div className="kid-media-search-tip">在全部已授权内容中搜索，共找到 {itemResults.length} 项</div>
+            )}
+
             {(mediaKind === 'video' && videoBlocked) || (mediaKind === 'music' && audioBlocked) ? (
               <div className="usage-request-banner">
                 <span><IconClock size={16} />今天的{mediaKind === 'video' ? '看视频' : '听音频'}时间已经用完</span>
@@ -916,9 +1037,30 @@ export default function Kid() {
                 </button>
               </div>
             ) : null}
-            {items.length ? (
+
+            {childGroups.length ? (
+              <div className="kid-folder-grid">
+                {childGroups.map((g) => {
+                  const childCount = kindGroups.filter((x) => (x.parentId || '') === g.id).length;
+                  const fileCount = kindItems.filter((x) => (x.groupId || '') === g.id).length;
+                  return (
+                    <button type="button" className="kid-folder-card" key={g.id}
+                      onClick={() => { setMediaSearch(''); setMediaFolder(g.id); }}>
+                      <span className="kid-folder-icon"><IconFolder size={21} /></span>
+                      <span className="kid-folder-copy">
+                        <b>{g.name}</b>
+                        <span>{childCount ? `${childCount} 个文件夹 · ` : ''}{fileCount} 个文件</span>
+                      </span>
+                      <IconChevronRight size={15} />
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+
+            {itemResults.length ? (
               <div className="kid-media-grid">
-                {items.map((item) => (
+                {itemResults.map((item) => (
                   <button type="button" className="kid-media-card" key={item.id} onClick={() => openMedia(item)}>
                     <span className={`kid-media-cover ${item.kind}`}>
                       {item.hasCover ? <img src={api.mediaCoverUrl(item.id)} alt="" loading="lazy" /> : (item.kind === 'video' ? <IconVideo size={22} /> : <IconMusic size={22} />)}
@@ -926,18 +1068,22 @@ export default function Kid() {
                     </span>
                     <span className="kid-media-copy">
                       <b>{item.title}</b>
-                      <span className="muted">{[groupName.get(item.groupId), item.source === 'link' ? '外部链接' : ''].filter(Boolean).join(' · ') || '未分组'}</span>
+                      <span className="muted">{query ? pathLabel(item.groupId) : (item.source === 'link' ? '外部链接' : '授权内容')}</span>
                     </span>
                   </button>
                 ))}
               </div>
-            ) : (
+            ) : null}
+
+            {!childGroups.length && !itemResults.length ? (
               <div className="card empty-state">
-                <span className="empty-icon">{mediaKind === 'video' ? <IconVideo size={22} /> : <IconMusic size={22} />}</span>
-                <b>还没有授权给你的{mediaKind === 'video' ? '视频' : '音乐'}</b>
-                <p className="muted">老师或家长授权后会出现在这里。</p>
+                <span className="empty-icon">{query ? <IconSearch size={22} /> : (mediaKind === 'video' ? <IconVideo size={22} /> : <IconMusic size={22} />)}</span>
+                <b>{emptyTitle}</b>
+                <p className="muted">{query
+                  ? '换一个关键词试试，搜索范围是家长或老师已授权的全部内容。'
+                  : (current ? '可以让家长把内容放进这个文件夹，或返回上一级看看。' : '老师或家长授权后，会按文件夹出现在这里。')}</p>
               </div>
-            )}
+            ) : null}
           </>
         );
       })()}
@@ -1013,7 +1159,8 @@ export default function Kid() {
               </div>
               <p className="muted" style={{ marginTop: 8 }}>只统计实际提问、播放和阅读时间；打开页面不算。</p>
               <div className="action-row">
-                <button className="btn ghost mini" onClick={openAsk} disabled={aiBlocked}><IconAsk size={14} />问老师</button>
+                <button className="btn ghost mini" onClick={openAsk} disabled={aiBlocked || aiUnavailable}
+                  title={aiUnavailable ? aiStatus.message : ''}><IconAsk size={14} />问老师</button>
                 <button className="btn ghost mini" onClick={exit}><IconLogout size={14} />退出这台设备</button>
               </div>
             </section>
@@ -1190,7 +1337,9 @@ export default function Kid() {
             </div>
             <form className="askbar" onSubmit={(e) => { e.preventDefault(); sendAsk(); }}>
               <input value={askText} onChange={(e) => setAskText(e.target.value)} placeholder="说说不懂的地方…" />
-              <button className="send" type="submit" disabled={askBusy} aria-label="发送问题"><IconSend size={18} /></button>
+              <VoiceButton disabled={askBusy} onError={toast}
+                onText={(text) => setAskText((cur) => (cur ? `${cur} ${text}` : text))} />
+              <button className="send" type="submit" disabled={askBusy || !askText.trim()} aria-label="发送问题"><IconSend size={18} /></button>
             </form>
           </div>
         </div>
@@ -1348,7 +1497,7 @@ function kidDateLabel(dateStr, full = false) {
     : { month: 'long', day: 'numeric', weekday: 'short' });
 }
 
-function KidHomework({ learner, aiBlocked = false, onTutorActive }) {
+function KidHomework({ learner, aiBlocked = false, aiAvailable = true, onTutorActive }) {
   const homeworkScope = `kid:${auth.mode}:${learner.id}:homework`;
   const [period, setPeriod] = useUiState(`${homeworkScope}:period`, 'day', {
     validate: (value) => ['day', 'week'].includes(value),
@@ -1461,9 +1610,9 @@ function KidHomework({ learner, aiBlocked = false, onTutorActive }) {
                         <span>{q.text}</span>
                         {item.aiHelpEnabled ? (
                           <button type="button" className="kid-hw-qask"
-                            disabled={aiBlocked}
-                            title={aiBlocked ? '今天的 AI 提问时间已经用完' : ''}
-                            onClick={() => { if (!aiBlocked) setTutorTarget({ assignment: item, questionId: q.id }); }}>
+                            disabled={aiBlocked || !aiAvailable}
+                            title={!aiAvailable ? '家长还没有配置可用的大模型' : (aiBlocked ? '今天的 AI 提问时间已经用完' : '')}
+                            onClick={() => { if (!aiBlocked && aiAvailable) setTutorTarget({ assignment: item, questionId: q.id }); }}>
                             问这题
                           </button>
                         ) : null}
@@ -1490,9 +1639,10 @@ function KidHomework({ learner, aiBlocked = false, onTutorActive }) {
                     <IconUpload size={14} />{item.submissionCount ? '重新提交作业' : '提交作业'}
                   </button>
                   {item.aiHelpEnabled ? (
-                    <button type="button" className="btn pri mini" disabled={aiBlocked}
-                      onClick={() => { if (!aiBlocked) setTutorTarget({ assignment: item }); }}>
-                      <IconTeacher size={14} />{aiBlocked ? 'AI 提问时间已用完' : '请 AI 老师辅导'}
+                    <button type="button" className="btn pri mini" disabled={aiBlocked || !aiAvailable}
+                      title={!aiAvailable ? '家长还没有配置可用的大模型' : ''}
+                      onClick={() => { if (!aiBlocked && aiAvailable) setTutorTarget({ assignment: item }); }}>
+                      <IconTeacher size={14} />{!aiAvailable ? 'AI 暂不可用' : (aiBlocked ? 'AI 提问时间已用完' : '请 AI 老师辅导')}
                     </button>
                   ) : (
                     <span className="kid-hw-locked"><IconKey size={13} />家长还没有打开这次作业的 AI 辅导</span>
@@ -1510,6 +1660,7 @@ function KidHomework({ learner, aiBlocked = false, onTutorActive }) {
           assignment={tutorTarget.assignment}
           initialQuestionId={tutorTarget.questionId || ''}
           aiBlocked={aiBlocked}
+          aiAvailable={aiAvailable}
           onActiveChange={onTutorActive}
           onClose={() => setTutorTarget(null)}
         />
@@ -1539,7 +1690,7 @@ function KidHomework({ learner, aiBlocked = false, onTutorActive }) {
   );
 }
 
-function KidHomeworkTutor({ learner, assignment, initialQuestionId, aiBlocked = false, onActiveChange, onClose }) {
+function KidHomeworkTutor({ learner, assignment, initialQuestionId, aiBlocked = false, aiAvailable = true, onActiveChange, onClose }) {
   const toast = useToast();
   const teacherName = assignment.aiTeacher?.name || 'AI 老师';
   const [msgs, setMsgs] = useState([{
@@ -1560,10 +1711,14 @@ function KidHomeworkTutor({ learner, assignment, initialQuestionId, aiBlocked = 
   }, [onActiveChange]);
 
   useEffect(() => {
-    if (!aiBlocked) return;
-    toast('今天的 AI 提问时间已经用完');
-    onClose();
-  }, [aiBlocked]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (aiBlocked) {
+      toast('今天的 AI 提问时间已经用完');
+      onClose();
+    } else if (!aiAvailable) {
+      toast('家长还没有配置可用的大模型，AI 老师暂不可用');
+      onClose();
+    }
+  }, [aiBlocked, aiAvailable]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     let alive = true;
@@ -1602,11 +1757,12 @@ function KidHomeworkTutor({ learner, assignment, initialQuestionId, aiBlocked = 
         role: 'ai', html: out.answer?.html || '', teacherName: out.teacher?.name || teacherName,
       }]);
     } catch (e) {
-      setMsgs((cur) => [...cur, {
-        role: 'ai', teacherName,
-        html: `<p>${e.status === 403 ? '家长还没有打开这次作业的 AI 辅导开关，先去问一下爸爸妈妈吧。'
-          : (e.status === 429 ? '今天的 AI 提问时间已经用完，请让家长重置或明天再问。' : '老师这边暂时连不上，过一会儿再试试。')}</p>`,
-      }]);
+      const message = e.status === 403
+        ? '家长还没有打开这次作业的 AI 辅导开关，先去问一下爸爸妈妈吧。'
+        : e.status === 429
+          ? '今天的 AI 提问时间已经用完，请让家长重置或明天再问。'
+          : (e.status === 503 || e.status === 502 ? e.message : '老师这边暂时连不上，过一会儿再试试。');
+      setMsgs((cur) => [...cur, { role: 'ai', teacherName, html: `<p>${message}</p>` }]);
       if (e.status !== 403) toast(e.message);
     } finally { setBusy(false); }
   }
@@ -1623,6 +1779,9 @@ function KidHomeworkTutor({ learner, assignment, initialQuestionId, aiBlocked = 
       wide
       title={`${teacherName} · ${assignment.subject || '作业'}辅导`}
       onClose={onClose}
+      sheetStyle={{ height: 'min(86vh, 760px)' }}
+      bodyClassName="chat-modal-body"
+      bodyStyle={{ padding: 12, overflow: 'hidden', display: 'flex', flexDirection: 'column', minHeight: 0 }}
       footer={<div className="modal-actions"><button type="button" className="btn ghost mini" onClick={onClose}>先自己想想</button></div>}
     >
       <div className="kid-hw-tutor-note">
@@ -1662,6 +1821,8 @@ function KidHomeworkTutor({ learner, assignment, initialQuestionId, aiBlocked = 
       <form className="askbar" onSubmit={(e) => { e.preventDefault(); send(text); }}>
         <input value={text} onChange={(e) => setText(e.target.value)}
           placeholder="说说你卡在哪一步…" aria-label="向 AI 老师提问" />
+        <VoiceButton disabled={busy || loading} onError={toast}
+          onText={(spoken) => setText((cur) => (cur ? `${cur} ${spoken}` : spoken))} />
         <button className="send" type="submit" disabled={busy || loading || !text.trim()} aria-label="发送问题">
           <IconSend size={18} />
         </button>

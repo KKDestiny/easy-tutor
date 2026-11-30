@@ -700,14 +700,3 @@ ${extractedText ? `补充文字（来自 PDF 文字层或 OCR，可能不完整�
   });
   return normalizeHomeworkEvaluation(extractJson(raw));
 }
-
-export function fallbackHomeworkTutor(questionText, grade) {
-  const q = String(questionText || '');
-  if (/答案|直接告诉|帮我写|抄/.test(q)) {
-    return { html: '我可以陪你做，但不能直接代写。先告诉我：这道题已知什么、要求什么？你卡在读题、方法还是计算？', cite: '作业辅导约定' };
-  }
-  return {
-    html: `${grade && String(grade).startsWith('一') ? '我们先慢慢来。' : '先别急着写答案。'}把题目读一遍，然后告诉我：题目里已经知道哪些条件？最后要你求什么？你先说一步，我顺着你的思路往下问。`,
-    cite: '作业辅导 · 先理题意',
-  };
-}

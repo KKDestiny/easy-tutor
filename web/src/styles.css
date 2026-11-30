@@ -3766,3 +3766,141 @@ html[data-theme='dark'] .home-hero h1 em::after { background: color-mix(in srgb,
 }
 .kid-msg-toolbar { margin-bottom: 12px; }
 .msg-detail-title { margin: 0 0 12px; font-size: 1.05rem; line-height: 1.5; }
+
+/* 登录有效期 */
+.session-policy-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 14px; }
+.session-policy-grid .f { margin: 0; }
+.session-policy-input { display: flex; align-items: center; gap: 8px; }
+.session-policy-input .i { flex: 1; min-width: 0; }
+.session-policy-input em { flex: none; color: var(--ink3); font-size: .72rem; font-style: normal; }
+.session-policy-grid small { display: block; margin-top: 5px; font-size: .66rem; }
+@media (max-width: 720px) {
+  .session-policy-grid { grid-template-columns: 1fr; }
+}
+
+/* AI 对话：固定输入区，消息列表单独滚动 */
+.chat-modal-body { flex: 1; min-height: 0; }
+.chat-modal-body .kid-hw-tutor-note { flex: none; margin-bottom: 8px; }
+.chat-modal-body .kid-hw-chat-list {
+  flex: 1 1 auto; min-height: 120px; max-height: none; overflow-y: auto;
+}
+.chat-modal-body .kid-hw-qchips { flex: none; margin: 8px 0 6px; }
+.chat-modal-body .askbar { flex: none; margin: 0; padding: 8px 0 0; background: transparent; border-top: 1px solid var(--rule); border-radius: 0; }
+@media (max-width: 620px) {
+  .chat-modal-body .kid-hw-chat-list { max-height: none; }
+}
+
+/* 语音输入 */
+.voice-btn {
+  flex: none; width: 42px; height: 42px; border-radius: 50%;
+  border: 1px solid var(--rule); background: var(--paper); color: var(--pen-deep);
+  display: grid; place-items: center; cursor: pointer; transition: background .15s ease, border-color .15s ease, color .15s ease;
+}
+.voice-btn:hover:not(:disabled) { border-color: var(--pen); background: var(--pen-tint); }
+.voice-btn.listening { border-color: var(--mark); background: var(--mark-tint); color: var(--mark); animation: voice-pulse 1.2s infinite ease-in-out; }
+.voice-btn:disabled { opacity: .38; cursor: not-allowed; }
+@keyframes voice-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--mark) 28%, transparent); }
+  50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--mark) 0%, transparent); }
+}
+
+/* 孩子端影音：文件夹浏览与搜索 */
+.kid-media-top { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+.kid-media-search {
+  display: flex; align-items: center; gap: 7px; flex: 1; min-width: 180px; max-width: 360px;
+  min-height: 34px; padding: 0 10px; border: 1px solid var(--rule); border-radius: 999px;
+  background: var(--card); color: var(--ink3);
+}
+.kid-media-search:focus-within { border-color: var(--pen); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pen) 13%, transparent); }
+.kid-media-search input { flex: 1; min-width: 0; height: 32px; border: 0; background: transparent; color: var(--ink); outline: none; font-size: .76rem; }
+.kid-media-search button { flex: none; width: 22px; height: 22px; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--paper-2); color: var(--ink3); cursor: pointer; }
+.kid-media-breadcrumb {
+  display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin-bottom: 12px;
+  padding: 7px 9px; border: 1px solid var(--rule); border-radius: var(--radius-sm); background: var(--card);
+  color: var(--ink3); font-size: .7rem;
+}
+.kid-media-breadcrumb > button {
+  display: inline-flex; align-items: center; gap: 4px; max-width: 210px;
+  overflow: hidden; border: 0; border-radius: 6px; background: transparent; color: var(--ink2);
+  padding: 3px 5px; font-size: .7rem; text-overflow: ellipsis; white-space: nowrap; cursor: pointer;
+}
+.kid-media-breadcrumb > button:hover { background: var(--paper-2); color: var(--ink); }
+.kid-media-breadcrumb > button.current { color: var(--pen-deep); font-weight: 700; }
+.kid-media-breadcrumb > button.kid-media-back { width: 26px; justify-content: center; padding: 3px; border: 1px solid var(--rule); }
+.kid-media-search-tip { margin: -2px 0 10px; color: var(--ink3); font-size: .7rem; }
+.kid-folder-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.kid-folder-card {
+  display: flex; align-items: center; gap: 10px; min-width: 0; padding: 12px 13px;
+  border: 1px solid var(--rule); border-radius: var(--radius); background: var(--card);
+  color: var(--ink); text-align: left; cursor: pointer; transition: border-color .15s ease, background .15s ease, transform .15s ease;
+}
+.kid-folder-card:hover { border-color: var(--pen); background: var(--pen-tint); transform: translateY(-1px); }
+.kid-folder-icon { flex: none; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 11px; color: var(--pen-deep); background: var(--pen-tint); }
+.kid-folder-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.kid-folder-copy b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .82rem; }
+.kid-folder-copy span { color: var(--ink3); font-size: .65rem; }
+.kid-folder-card > svg { flex: none; color: var(--ink3); }
+@media (max-width: 620px) {
+  .kid-media-search { max-width: none; flex-basis: 100%; }
+  .kid-folder-grid { grid-template-columns: 1fr; }
+}
+
+/* 孩子端学段风格：低年级暖橙、中高年级青绿、初中靛蓝、高中墨蓝 */
+.kid-wrap[data-stage='primary_low'] {
+  --pen: #b85f24; --pen-deep: #7d3d12; --pen-tint: #fbe9d9;
+  --radius: 16px; --radius-sm: 10px; --radius-lg: 22px;
+  --kid-hero: radial-gradient(circle at 1px 1px, rgba(184,95,36,.10) 1px, transparent 0) 0 0 / 17px 17px,
+    linear-gradient(135deg, #fff5e7, #fffdf9);
+}
+.kid-wrap[data-stage='primary_high'] {
+  --pen: #2e755f; --pen-deep: #1f5645; --pen-tint: #e3f2ec;
+  --radius: 14px; --radius-sm: 9px; --radius-lg: 18px;
+  --kid-hero: radial-gradient(420px 180px at 88% -40px, rgba(46,117,95,.16), transparent 70%),
+    linear-gradient(135deg, #effaf4, #fbfefc);
+}
+.kid-wrap[data-stage='junior'] {
+  --pen: #4566ad; --pen-deep: #2f4a80; --pen-tint: #e8edf9;
+  --radius: 11px; --radius-sm: 7px; --radius-lg: 15px;
+  --kid-hero: linear-gradient(135deg, rgba(69,102,173,.11), transparent 55%),
+    repeating-linear-gradient(135deg, rgba(69,102,173,.035) 0 1px, transparent 1px 13px),
+    linear-gradient(135deg, #f4f7ff, #fcfdff);
+}
+.kid-wrap[data-stage='senior'] {
+  --pen: #3f566b; --pen-deep: #293c4d; --pen-tint: #eaf0f4;
+  --radius: 8px; --radius-sm: 5px; --radius-lg: 12px;
+  --kid-hero: linear-gradient(135deg, rgba(63,86,107,.10), transparent 64%),
+    linear-gradient(135deg, #f2f5f8, #fcfdfe);
+}
+.kid-wrap[data-stage] .kid-hero {
+  background: var(--kid-hero);
+  border-color: color-mix(in srgb, var(--pen) 18%, var(--rule));
+}
+.kid-wrap[data-stage='primary_low'] .kid-hero h1 { letter-spacing: .01em; }
+.kid-wrap[data-stage='senior'] .kid-hero h1,
+.kid-wrap[data-stage='senior'] .section-head h2,
+.kid-wrap[data-stage='senior'] .card-head h3 { font-family: var(--serif); letter-spacing: 0; }
+.kid-wrap[data-stage='primary_low'] .nav button { min-height: 36px; }
+.kid-wrap[data-stage='senior'] .section-head p { max-width: 70ch; }
+html[data-theme='dark'] .kid-wrap[data-stage='primary_low'] {
+  --pen: #e1a45e; --pen-deep: #f0c183; --pen-tint: rgba(225,164,94,.16);
+  --kid-hero: radial-gradient(circle at 1px 1px, rgba(225,164,94,.09) 1px, transparent 0) 0 0 / 17px 17px,
+    linear-gradient(135deg, #1c1812, #14181a);
+}
+html[data-theme='dark'] .kid-wrap[data-stage='primary_high'] {
+  --pen: #75c2a5; --pen-deep: #9dd7c0; --pen-tint: rgba(117,194,165,.14);
+  --kid-hero: radial-gradient(420px 180px at 88% -40px, rgba(117,194,165,.12), transparent 70%),
+    linear-gradient(135deg, #111d19, #12181b);
+}
+html[data-theme='dark'] .kid-wrap[data-stage='junior'] {
+  --pen: #8fb0e8; --pen-deep: #b8d0f5; --pen-tint: rgba(143,176,232,.14);
+  --kid-hero: linear-gradient(135deg, rgba(143,176,232,.11), transparent 55%),
+    repeating-linear-gradient(135deg, rgba(143,176,232,.035) 0 1px, transparent 1px 13px),
+    linear-gradient(135deg, #121722, #11161c);
+}
+html[data-theme='dark'] .kid-wrap[data-stage='senior'] {
+  --pen: #9eb4c7; --pen-deep: #c2d4e2; --pen-tint: rgba(158,180,199,.13);
+  --kid-hero: linear-gradient(135deg, rgba(158,180,199,.10), transparent 64%),
+    linear-gradient(135deg, #151a1e, #111518);
+}
+
+.quick-actions button:disabled { opacity: .45; cursor: not-allowed; transform: none; filter: grayscale(.25); }

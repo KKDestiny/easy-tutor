@@ -3,11 +3,11 @@ import {
   Activity, AlertCircle, ArrowRight, ArrowUpRight, Atom, Ban, BarChart3, BookMarked, BookOpen,
   BookText, Bot, Calculator, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight,
   ClipboardCheck, ClipboardList, Clock3, Code2, Copy, Dna, Download, Eye, EyeOff, FileText, FlaskConical, Gauge, Globe2, GraduationCap, GripVertical, Hourglass, RefreshCw, Rocket, Server, ShieldCheck,
-  LayoutGrid, List, Table2, Mail,
+  LayoutGrid, List, Table2, Mail, Folder, Search,
   House, KeyRound, Lamp, Landmark, Languages, Library, LibraryBig, Link2, ListTree, LogOut, School,
   Medal, MessageCircle, MessagesSquare, Monitor, Moon, Music, NotebookPen, Palette, PencilLine,
   Plus, Scale, ScrollText, Send, Settings2, SlidersHorizontal, Sparkles, Sun, Target, Trash2, Upload,
-  Users, X, Image as ImageIcon, Video as VideoIcon, FolderTree, FolderPlus, Play, Pause, ExternalLink, DownloadCloud, Link2 as LinkIcon,
+  Users, X, Image as ImageIcon, Video as VideoIcon, FolderTree, FolderPlus, Play, Pause, ExternalLink, DownloadCloud, Link2 as LinkIcon, Mic,
 } from 'lucide-react';
 
 /* 全站统一图标尺寸与线宽，避免同一界面出现粗细不一的图标。 */
@@ -51,12 +51,15 @@ export const IconClock = wrap(Clock3);
 export const IconTeacher = wrap(GraduationCap);
 export const IconSend = wrap(Send);
 export const IconMail = wrap(Mail);
+export const IconMic = wrap(Mic);
 export const IconAsk = wrap(MessageCircle);
 export const IconSparkles = wrap(Sparkles);
 export const IconUpload = wrap(Upload);
 export const IconImage = wrap(ImageIcon);
 export const IconVideo = wrap(VideoIcon);
 export const IconMusic = wrap(Music);
+export const IconFolder = wrap(Folder);
+export const IconSearch = wrap(Search);
 export const IconFolderTree = wrap(FolderTree);
 export const IconFolderPlus = wrap(FolderPlus);
 export const IconPlay = wrap(Play);

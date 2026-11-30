@@ -8,9 +8,21 @@ import {
 } from '../reading.js';
 import { resolveReadingPath } from '../files.js';
 import { isUsageBlocked } from '../screenTime.js';
+import { modelStatus } from '../llm.js';
 
 const r = Router();
 r.use(auth);
+
+/** 孩子端据此提前禁用 AI 入口，而不是等到提交后才报错。 */
+r.get('/ai-status', (req, res) => {
+  const status = modelStatus();
+  res.json({
+    usable: status.usable,
+    provider: status.provider || '',
+    model: status.model || '',
+    message: status.usable ? '' : '家长还没有配置可用的大模型，AI 提问暂不可用。',
+  });
+});
 
 function resolveLearner(req, explicit) {
   if (req.session.role === 'learner') return req.session.learner_id;

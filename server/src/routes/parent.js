@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { db, getSchoolDb, getSystemDb, logEvent, logSystemEvent, setSystemSetting } from '../db.js';
 import {
-  adminNickname, adminUsername, auth, checkParentPassword, requireMode, requireParent,
+  adminNickname, adminUsername, auth, checkParentPassword, getSessionPolicy, requireMode, requireParent,
 } from '../auth.js';
 import { hashPassword } from '../passwords.js';
 import { getLlmSettings, saveLlmSettings, testLlmProvider } from '../llm.js';
@@ -28,6 +28,32 @@ r.post('/models/test', async (req, res) => {
   } catch (e) {
     res.status(e.status || 400).json({ error: 'test_failed', message: e.message });
   }
+});
+
+/** 登录有效期：系统级设置，管理员后台默认 12 小时，孩子配对默认 7 天。 */
+r.get('/session-policy', (req, res) => {
+  res.json(getSessionPolicy());
+});
+
+r.put('/session-policy', (req, res) => {
+  const adminHours = Math.round(Number(req.body?.adminHours));
+  const learnerHours = Math.round(Number(req.body?.learnerHours));
+  if (!Number.isFinite(adminHours) || adminHours < 1 || adminHours > 24 * 7) {
+    return res.status(400).json({ error: 'bad_request', message: '后台登录有效期需在 1 到 168 小时之间' });
+  }
+  if (!Number.isFinite(learnerHours) || learnerHours < 24 || learnerHours > 24 * 30) {
+    return res.status(400).json({ error: 'bad_request', message: '孩子端登录有效期需在 24 到 720 小时之间' });
+  }
+  if (adminHours >= learnerHours) {
+    return res.status(400).json({ error: 'bad_request', message: '后台登录有效期应短于孩子端，避免后台长期保持登录' });
+  }
+  const before = getSessionPolicy();
+  setSystemSetting('session_policy', { adminHours, learnerHours });
+  logEvent({
+    actor: 'parent', type: 'admin.session_policy.change',
+    payload: { before, after: { adminHours, learnerHours } },
+  });
+  res.json({ adminHours, learnerHours });
 });
 
 /* 邮件通知：家庭模式专用；SMTP 密码只保存在本机数据库，不向前端回显。 */

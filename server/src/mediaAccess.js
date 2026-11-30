@@ -22,7 +22,7 @@ export function expandGroupIds(seedIds) {
 /** 孩子可见范围：直接授权的内容 + 授权分组（含子分组）里的内容。 */
 export function learnerMediaScope(learnerId) {
   const learner = db.prepare('SELECT id, group_id FROM learners WHERE id=?').get(String(learnerId || ''));
-  if (!learner) return { itemIds: new Set(), groupIds: new Set() };
+  if (!learner) return { itemIds: new Set(), groupIds: new Set(), grantedGroupIds: new Set() };
   const rows = db.prepare(
     `SELECT source_type, source_id FROM media_grants
       WHERE (target_type='learner' AND target_id=?)
@@ -34,7 +34,7 @@ export function learnerMediaScope(learnerId) {
     if (row.source_type === 'item') itemIds.add(row.source_id);
     else groupSeeds.push(row.source_id);
   }
-  return { itemIds, groupIds: expandGroupIds(groupSeeds) };
+  return { itemIds, groupIds: expandGroupIds(groupSeeds), grantedGroupIds: new Set(groupSeeds) };
 }
 
 export function canLearnerSeeItem(learnerId, item) {

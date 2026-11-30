@@ -4,7 +4,27 @@ import { verifyPassword } from './passwords.js';
 import { visibleToAdmin } from './school.js';
 import { deploymentMode } from './setup.js';
 
-const TTL_MS = 24 * 3600 * 1000;
+const DEFAULT_SESSION_POLICY = { adminHours: 12, learnerHours: 168 };
+
+function normalizeHours(value, fallback) {
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.max(1, Math.min(24 * 30, Math.round(n))) : fallback;
+}
+
+/** 登录有效期是系统级设置：管理员较短，孩子端默认 7 天。 */
+export function getSessionPolicy() {
+  const raw = getSystemSetting('session_policy', {});
+  const adminHours = normalizeHours(raw?.adminHours, DEFAULT_SESSION_POLICY.adminHours);
+  const learnerHours = normalizeHours(raw?.learnerHours, DEFAULT_SESSION_POLICY.learnerHours);
+  return { adminHours, learnerHours };
+}
+
+function sessionTtlMs(role) {
+  const policy = getSessionPolicy();
+  if (role === 'parent') return policy.adminHours * 3600 * 1000;
+  if (role === 'learner' || role === 'guardian') return policy.learnerHours * 3600 * 1000;
+  return 24 * 3600 * 1000;
+}
 
 function fallbackParentPassword() {
   return process.env.PARENT_PASSWORD || '8888';
@@ -44,9 +64,10 @@ export function checkParentLogin(username, password) {
 export function createSession(role, learnerId = null, userId = '') {
   const token = crypto.randomBytes(24).toString('hex');
   const now = Date.now();
+  const expiresAt = new Date(now + sessionTtlMs(role)).toISOString();
   const insert = (conn) => conn.prepare(
     'INSERT INTO sessions(token, role, learner_id, user_id, created_at, expires_at) VALUES(?,?,?,?,?,?)',
-  ).run(token, role, learnerId, userId || '', new Date(now).toISOString(), new Date(now + TTL_MS).toISOString());
+  ).run(token, role, learnerId, userId || '', new Date(now).toISOString(), expiresAt);
   if (role === 'parent') {
     // 管理员会话写入两个空间库：切换模式后无需重新登录。
     insert(getSystemDb());
