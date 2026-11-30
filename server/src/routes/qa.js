@@ -4,6 +4,7 @@ import { auth, canAccessLearner } from '../auth.js';
 import { chat, modelStatus } from '../llm.js';
 import { getLessonContext } from '../prep.js';
 import { qaSystemPrompt } from '../qaPrompt.js';
+import { isUsageBlocked } from '../screenTime.js';
 
 const r = Router();
 r.use(auth);
@@ -24,6 +25,9 @@ function cannedReply(text, grade) {
 
 r.post('/learners/:id/ask', async (req, res, next) => {
   if (!canAccessLearner(req, req.params.id)) return res.status(403).json({ error: 'forbidden' });
+  if (req.session.role === 'learner' && isUsageBlocked(db, req.params.id, 'ai')) {
+    return res.status(429).json({ error: 'usage_limit', category: 'ai', message: '今天的 AI 提问时间已经用完' });
+  }
   const text = String(req.body?.text || '').trim();
   if (!text) return res.status(400).json({ error: 'text_required' });
   const lessonId = req.body?.lessonId || null;

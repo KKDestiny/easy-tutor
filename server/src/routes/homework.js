@@ -5,6 +5,7 @@ import multer from 'multer';
 import AdmZip from 'adm-zip';
 import { db, logEvent, nowIso, paths, uid } from '../db.js';
 import { adminNickname, auth, canAccessLearner, requireMode, requireParent } from '../auth.js';
+import { isUsageBlocked } from '../screenTime.js';
 import { builtinTeacher, normalizeStage, stageOfGrade } from '../aiTeachers.js';
 import { chat, modelStatus } from '../llm.js';
 import {
@@ -327,6 +328,9 @@ r.post('/learners/:id/homework/:homeworkId/tutor', familyOnly, async (req, res, 
     if (!canSeeHomework(req, row) || row.learner_id !== req.params.id) return res.status(404).json({ error: 'not_found' });
     if (req.session.role === 'learner' && !row.ai_help_enabled) {
       return res.status(403).json({ error: 'ai_help_disabled', message: '家长还没有打开这次作业的 AI 辅导开关' });
+    }
+    if (req.session.role === 'learner' && isUsageBlocked(db, row.learner_id, 'ai')) {
+      return res.status(429).json({ error: 'usage_limit', category: 'ai', message: '今天的 AI 提问时间已经用完' });
     }
     const learner = learnerOr404(row.learner_id);
     const questionId = String(req.body?.questionId || '');

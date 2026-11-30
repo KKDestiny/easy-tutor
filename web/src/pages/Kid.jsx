@@ -3,6 +3,10 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api, auth } from '../api.js';
 import { stageLabel } from '../aiStages.js';
 import { BrandLockup } from '../brand/BrandLogo.jsx';
+import {
+  USAGE_CATEGORIES, fmtLimit, fmtSeconds, usageBlocked, usageCategory,
+  useActiveUsage, useLearnerUsage, usePageVisible, useReadingActivity,
+} from '../screenTime.js';
 import { ErrBox, LearnerAvatar, Loading, Meter, Modal, ThemeToggle, useToast } from '../components.jsx';
 import {
   IconArrowRight, IconArrowUpRight, IconAlert, IconAsk, IconBookOpen, IconBooks, IconCheck,
@@ -41,8 +45,11 @@ export default function Kid() {
   const nav = useNavigate();
   const toast = useToast();
   const [learner, setLearner] = useState(() => auth.learner);
-  const [usedMinutes, setUsedMinutes] = useState(learner?.usedMinutes || 0);
-  const warnedRef = useRef(false);
+  const pageVisible = usePageVisible();
+  const { usage, refresh: refreshUsage, report: reportUsage } = useLearnerUsage(learner?.id);
+  const [homeworkTutorActive, setHomeworkTutorActive] = useState(false);
+  const [mediaPlaying, setMediaPlaying] = useState(false);
+  const mediaElRef = useRef(null);
   const [view, setView] = useState('today');
   const [mode] = useState(() => auth.mode);
   const [today, setToday] = useState(null);
@@ -138,33 +145,6 @@ export default function Kid() {
     return () => { alive = false; };
   }, [view]);
 
-  // 每分钟上报一次心跳,累计当天实际使用分钟数
-  useEffect(() => {
-    if (!learner?.id) return undefined;
-    let alive = true;
-    const beat = async () => {
-      if (document.visibilityState !== 'visible') return;
-      try {
-        const out = await api.heartbeat(learner.id);
-        if (!alive) return;
-        setUsedMinutes(out.usedMinutes || 0);
-        if (out.blocked && !warnedRef.current) {
-          warnedRef.current = true;
-          toast('今天的使用时间到上限了，先休息一下吧');
-        }
-      } catch { /* 心跳失败不影响学习 */ }
-    };
-    beat();
-    const timer = window.setInterval(beat, 60000);
-    const onVisible = () => { if (document.visibilityState === 'visible') beat(); };
-    document.addEventListener('visibilitychange', onVisible);
-    return () => {
-      alive = false;
-      window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', onVisible);
-    };
-  }, [learner?.id, toast]);
-
   useEffect(() => {
     if (!lessonId) return;
     api.lesson(lessonId).then(setLesson).catch(() => setLesson(null));
@@ -188,6 +168,7 @@ export default function Kid() {
   }, [bookId, reading]);
 
   function openChapter(i) {
+    if (!guardReading()) return;
     const b = reading.find((x) => x.id === bookId);
     if (!b) return;
     setChapterIdx(i);
@@ -220,6 +201,7 @@ export default function Kid() {
   }
 
   async function chapterDone() {
+    if (!guardReading()) return;
     try {
       const out = await api.chapterDone(bookId);
       toast(`第 ${out.chapter} 章读完了`);
@@ -237,11 +219,15 @@ export default function Kid() {
       const out = await api.ask(learner.id, value, view === 'book' ? lessonId : null);
       setMsgs((m) => [...m, { role: 'ai', text: out.html, cite: out.cite }]);
     } catch (e) {
-      setMsgs((m) => [...m, { role: 'ai', text: '老师这边暂时连不上,过一会儿再试试。' }]);
+      setMsgs((m) => [...m, {
+        role: 'ai',
+        text: e.status === 429 ? '今天的 AI 提问时间已经用完，请让家长重置或明天再问。' : '老师这边暂时连不上,过一会儿再试试。',
+      }]);
     } finally { setAskBusy(false); }
   }
 
   function openAsk() {
+    if (aiBlocked) { toast('今天的 AI 提问时间已经用完'); return; }
     if (!askOpen) {
       setAskOpen(true);
       if (msgs.length === 0) {
@@ -265,6 +251,77 @@ export default function Kid() {
     }
   }
 
+  const aiBlocked = usageBlocked(usage, 'ai');
+  const videoBlocked = usageBlocked(usage, 'video');
+  const audioBlocked = usageBlocked(usage, 'audio');
+  const readingBlocked = usageBlocked(usage, 'reading');
+  const aiActive = pageVisible && (askOpen || homeworkTutorActive);
+  const mediaCategory = mediaPlayer?.kind === 'video' ? 'video' : (mediaPlayer?.kind === 'music' ? 'audio' : '');
+  const mediaActive = mediaPlaying && Boolean(mediaCategory)
+    && (mediaCategory === 'audio' || pageVisible);
+  const readingEnabled = view === 'shelf' && pageVisible && !readingBlocked && !askOpen && !mediaPlayer
+    && reading.some((book) => book.id === bookId && book.status === 'ready');
+  const readingActive = useReadingActivity(readingEnabled);
+  useActiveUsage({ learnerId: learner?.id, category: 'ai', active: aiActive, report: reportUsage });
+  useActiveUsage({ learnerId: learner?.id, category: mediaCategory, active: mediaActive, report: reportUsage });
+  useActiveUsage({ learnerId: learner?.id, category: 'reading', active: readingActive, report: reportUsage });
+
+  useEffect(() => {
+    if (!aiBlocked) return;
+    if (askOpen) {
+      setAskOpen(false);
+      toast('今天的 AI 提问时间已经用完');
+    }
+  }, [aiBlocked, askOpen, toast]);
+
+  useEffect(() => {
+    if (!mediaCategory || !mediaPlaying) return;
+    const blocked = mediaCategory === 'video' ? videoBlocked : audioBlocked;
+    if (!blocked) return;
+    try { mediaElRef.current?.pause(); } catch { /* ignore */ }
+    setMediaPlaying(false);
+    toast(mediaCategory === 'video' ? '今天的看视频时间已经用完' : '今天的听音频时间已经用完');
+  }, [audioBlocked, mediaCategory, mediaPlaying, toast, videoBlocked]);
+
+  function guardReading() {
+    if (!readingBlocked) return true;
+    toast('今天的课外阅读时间已经用完，请让家长重置或明天再读');
+    return false;
+  }
+
+  function openMedia(item) {
+    if (item.kind === 'video' && videoBlocked) {
+      toast('今天的看视频时间已经用完');
+      return;
+    }
+    if (item.kind === 'music' && audioBlocked) {
+      toast('今天的听音频时间已经用完');
+      return;
+    }
+    if (item.source === 'link' || !item.hasFile) {
+      if (item.url) window.open(item.url, '_blank', 'noopener');
+      else toast('这条内容没有可播放的文件');
+      return;
+    }
+    setMediaPlaying(false);
+    setMediaPlayer(item);
+  }
+
+  function closeMedia() {
+    setMediaPlaying(false);
+    setMediaPlayer(null);
+  }
+
+  function onMediaPlay() {
+    const blocked = mediaCategory === 'video' ? videoBlocked : audioBlocked;
+    if (blocked) {
+      try { mediaElRef.current?.pause(); } catch { /* ignore */ }
+      toast(mediaCategory === 'video' ? '今天的看视频时间已经用完' : '今天的听音频时间已经用完');
+      return;
+    }
+    setMediaPlaying(true);
+  }
+
   function exit() {
     auth.clear();
     nav('/pair', { replace: true });
@@ -276,7 +333,8 @@ export default function Kid() {
   const currentBook = curriculum.find((b) => b.id === subject) || curriculum[0];
   const currentLesson = currentBook?.lessons.find((l) => l.id === lessonId) || currentBook?.lessons[0];
   const currentReading = reading.find((b) => b.id === bookId);
-  const remain = Math.max(0, learner.dailyLimit - usedMinutes);
+  const totalUsedSeconds = usage?.totalUsedSeconds || 0;
+  const anyUsageBlocked = Boolean(usage?.categories?.some((item) => item.blocked));
   const specialCategories = [...new Set(specials.map((s) => s.category))].filter(Boolean);
   const shownSpecials = specialCategory ? specials.filter((s) => s.category === specialCategory) : specials;
   const specialsDone = specials.filter((s) => s.done).length;
@@ -289,7 +347,7 @@ export default function Kid() {
         </div>
         <span className="grade"><IconTeacher size={14} />{learner.grade} · {learner.term}学期</span>
         <div className="spacer" />
-        <span className={`limit${remain <= 5 ? ' low' : ''}`}><IconClock size={14} />剩 {remain} 分钟</span>
+        <span className={`limit${anyUsageBlocked ? ' low' : ''}`} title="按 AI、视频、音频、阅读分别统计"><IconClock size={14} />今日已用 {fmtSeconds(totalUsedSeconds)}</span>
         <Link to="/parent/login" className="parent-link" aria-label="家长入口"><IconKey size={14} /><span>家长入口</span></Link>
         <ThemeToggle />
         <LearnerAvatar learner={learner} />
@@ -398,7 +456,9 @@ export default function Kid() {
         </>
       )}
 
-      {view === 'homework' && <KidHomework learner={learner} />}
+      {view === 'homework' && (
+        <KidHomework learner={learner} aiBlocked={aiBlocked} onTutorActive={setHomeworkTutorActive} />
+      )}
 
       {view === 'book' && (
         <>
@@ -557,7 +617,7 @@ export default function Kid() {
           <div className="books">
             {reading.map((b) => (
               <button key={b.id} className={`book${b.id === bookId ? ' sel' : ''}${b.status === 'ready' ? '' : ' off'}`}
-                onClick={() => { if (b.status !== 'ready') { toast('这本书还在等家长上传'); return; } setBookId(b.id); }}>
+                onClick={() => { if (b.status !== 'ready') { toast('这本书还在等家长上传'); return; } if (readingBlocked) { toast('今天的课外阅读时间已经用完'); return; } setBookId(b.id); }}>
                 <div className="cov" style={{ background: b.color }}>
                   <b>{b.title}</b>
                   <span>{b.author}</span>
@@ -572,13 +632,21 @@ export default function Kid() {
           </div>
 
           {currentReading && currentReading.status === 'ready' && (
-            <div className="card reading-card" style={{ marginTop: 12 }}>
+            <div className={`card reading-card${readingBlocked ? ' usage-locked' : ''}`} style={{ marginTop: 12 }}>
+              {readingBlocked ? (
+                <div className="usage-limit-overlay">
+                  <IconClock size={22} />
+                  <b>今天的课外阅读时间已经用完</b>
+                  <span>请让家长重置阅读时长，或明天再继续。</span>
+                </div>
+              ) : null}
               <div className="card-head">
                 <h3>{currentReading.title} · {currentReading.hasChapters ? (chapterData?.title || `第 ${chapterIdx + 1} 章`) : (currentReading.hasFile ? '原文' : `第 ${currentReading.chapter + 1} 章`)}</h3>
                 <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                   <span className="pill pen">{currentReading.mode}</span>
                   {currentReading.hasFile ? (
-                    <a className="btn ghost mini" style={{ textDecoration: 'none' }} href={`/read-book/${currentReading.id}`} target="_blank" rel="noopener noreferrer">
+                    <a className="btn ghost mini" style={{ textDecoration: 'none' }} href={`/read-book/${currentReading.id}`} target="_blank" rel="noopener noreferrer"
+                      onClick={(e) => { if (readingBlocked) { e.preventDefault(); toast('今天的课外阅读时间已经用完'); } }}>
                       阅读原文 <IconArrowUpRight size={13} />
                     </a>
                   ) : null}
@@ -724,7 +792,7 @@ export default function Kid() {
             {items.length ? (
               <div className="kid-media-grid">
                 {items.map((item) => (
-                  <button type="button" className="kid-media-card" key={item.id} onClick={() => setMediaPlayer(item)}>
+                  <button type="button" className="kid-media-card" key={item.id} onClick={() => openMedia(item)}>
                     <span className={`kid-media-cover ${item.kind}`}>
                       {item.hasCover ? <img src={api.mediaCoverUrl(item.id)} alt="" loading="lazy" /> : (item.kind === 'video' ? <IconVideo size={22} /> : <IconMusic size={22} />)}
                       <span className="kid-media-play"><IconPlay size={16} /></span>
@@ -748,7 +816,7 @@ export default function Kid() {
       })()}
 
       {mediaPlayer ? (
-        <Modal wide title={mediaPlayer.title} onClose={() => setMediaPlayer(null)}>
+        <Modal wide title={mediaPlayer.title} onClose={closeMedia}>
           <div className="media-player">
             {mediaPlayer.source === 'link' ? (
               <div className="kid-media-link">
@@ -756,11 +824,11 @@ export default function Kid() {
                 <button type="button" className="btn pri" onClick={() => window.open(mediaPlayer.url, '_blank', 'noopener')}>打开链接</button>
               </div>
             ) : mediaPlayer.kind === 'video' ? (
-              <video controls autoPlay playsInline src={api.mediaFileUrl(mediaPlayer.id)} />
+              <video ref={mediaElRef} controls autoPlay playsInline src={api.mediaFileUrl(mediaPlayer.id)} onPlay={onMediaPlay} onPause={() => setMediaPlaying(false)} onEnded={() => setMediaPlaying(false)} onError={() => setMediaPlaying(false)} />
             ) : (
               <div className="media-audio-player">
                 <span className="media-audio-icon"><IconMusic size={26} /></span>
-                <audio controls autoPlay src={api.mediaFileUrl(mediaPlayer.id)} />
+                <audio ref={mediaElRef} controls autoPlay src={api.mediaFileUrl(mediaPlayer.id)} onPlay={onMediaPlay} onPause={() => setMediaPlaying(false)} onEnded={() => setMediaPlaying(false)} onError={() => setMediaPlaying(false)} />
               </div>
             )}
             <p className="muted">{mediaPlayer.description || (mediaPlayer.source === 'link' ? '外部链接' : '授权内容')}</p>
@@ -785,11 +853,32 @@ export default function Kid() {
 
           <div className="grid2 me-grid">
             <section className="card">
-              <div className="card-head"><h3>今天还能用</h3><span className="pill warn">{remain} / {learner.dailyLimit} 分钟</span></div>
-              <Meter value={(usedMinutes / Math.max(1, learner.dailyLimit)) * 100} tone="warn" />
-              <p className="muted" style={{ marginTop: 8 }}>用完今天就休息啦，时长由爸爸妈妈设定。</p>
+              <div className="card-head">
+                <h3>今日使用时长</h3>
+                <button type="button" className="btn ghost mini" onClick={refreshUsage}>刷新</button>
+              </div>
+              <div className="kid-usage-list">
+                {USAGE_CATEGORIES.map((cat) => {
+                  const info = usageCategory(usage, cat.key);
+                  const pct = info?.limitSeconds ? (info.usedSeconds / info.limitSeconds) * 100 : 0;
+                  return (
+                    <div className={`kid-usage-row${info?.blocked ? ' blocked' : ''}`} key={cat.key}>
+                      <div className="kid-usage-copy">
+                        <b>{cat.label}</b>
+                        <span>{info ? `${fmtSeconds(info.usedSeconds)} / ${fmtLimit(info.limitMinutes)}` : '读取中…'}</span>
+                      </div>
+                      {!info
+                        ? <span className="pill">读取中</span>
+                        : (info.limitMinutes == null
+                          ? <span className="pill ok">不限</span>
+                          : <Meter value={info.limitSeconds ? pct : 100} tone={info.blocked ? 'warn' : 'ok'} />)}
+                    </div>
+                  );
+                })}
+              </div>
+              <p className="muted" style={{ marginTop: 8 }}>只统计实际提问、播放和阅读时间；打开页面不算。</p>
               <div className="action-row">
-                <button className="btn ghost mini" onClick={openAsk}><IconAsk size={14} />问老师</button>
+                <button className="btn ghost mini" onClick={openAsk} disabled={aiBlocked}><IconAsk size={14} />问老师</button>
                 <button className="btn ghost mini" onClick={exit}><IconLogout size={14} />退出这台设备</button>
               </div>
             </section>
@@ -1014,7 +1103,7 @@ function kidDateLabel(dateStr, full = false) {
     : { month: 'long', day: 'numeric', weekday: 'short' });
 }
 
-function KidHomework({ learner }) {
+function KidHomework({ learner, aiBlocked = false, onTutorActive }) {
   const [period, setPeriod] = useState('day');
   const [anchor, setAnchor] = useState(() => kidDayKey());
   const [data, setData] = useState(null);
@@ -1124,7 +1213,9 @@ function KidHomework({ learner }) {
                         <span>{q.text}</span>
                         {item.aiHelpEnabled ? (
                           <button type="button" className="kid-hw-qask"
-                            onClick={() => setTutorTarget({ assignment: item, questionId: q.id })}>
+                            disabled={aiBlocked}
+                            title={aiBlocked ? '今天的 AI 提问时间已经用完' : ''}
+                            onClick={() => { if (!aiBlocked) setTutorTarget({ assignment: item, questionId: q.id }); }}>
                             问这题
                           </button>
                         ) : null}
@@ -1151,8 +1242,9 @@ function KidHomework({ learner }) {
                     <IconUpload size={14} />{item.submissionCount ? '重新提交作业' : '提交作业'}
                   </button>
                   {item.aiHelpEnabled ? (
-                    <button type="button" className="btn pri mini" onClick={() => setTutorTarget({ assignment: item })}>
-                      <IconTeacher size={14} />请 AI 老师辅导
+                    <button type="button" className="btn pri mini" disabled={aiBlocked}
+                      onClick={() => { if (!aiBlocked) setTutorTarget({ assignment: item }); }}>
+                      <IconTeacher size={14} />{aiBlocked ? 'AI 提问时间已用完' : '请 AI 老师辅导'}
                     </button>
                   ) : (
                     <span className="kid-hw-locked"><IconKey size={13} />家长还没有打开这次作业的 AI 辅导</span>
@@ -1169,6 +1261,8 @@ function KidHomework({ learner }) {
           learner={learner}
           assignment={tutorTarget.assignment}
           initialQuestionId={tutorTarget.questionId || ''}
+          aiBlocked={aiBlocked}
+          onActiveChange={onTutorActive}
           onClose={() => setTutorTarget(null)}
         />
       ) : null}
@@ -1197,7 +1291,7 @@ function KidHomework({ learner }) {
   );
 }
 
-function KidHomeworkTutor({ learner, assignment, initialQuestionId, onClose }) {
+function KidHomeworkTutor({ learner, assignment, initialQuestionId, aiBlocked = false, onActiveChange, onClose }) {
   const toast = useToast();
   const teacherName = assignment.aiTeacher?.name || 'AI 老师';
   const [msgs, setMsgs] = useState([{
@@ -1211,6 +1305,17 @@ function KidHomeworkTutor({ learner, assignment, initialQuestionId, onClose }) {
   const [error, setError] = useState('');
   const [tick, setTick] = useState(0);
   const listRef = useRef(null);
+
+  useEffect(() => {
+    onActiveChange?.(true);
+    return () => onActiveChange?.(false);
+  }, [onActiveChange]);
+
+  useEffect(() => {
+    if (!aiBlocked) return;
+    toast('今天的 AI 提问时间已经用完');
+    onClose();
+  }, [aiBlocked]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     let alive = true;
@@ -1251,7 +1356,8 @@ function KidHomeworkTutor({ learner, assignment, initialQuestionId, onClose }) {
     } catch (e) {
       setMsgs((cur) => [...cur, {
         role: 'ai', teacherName,
-        html: `<p>${e.status === 403 ? '家长还没有打开这次作业的 AI 辅导开关，先去问一下爸爸妈妈吧。' : '老师这边暂时连不上，过一会儿再试试。'}</p>`,
+        html: `<p>${e.status === 403 ? '家长还没有打开这次作业的 AI 辅导开关，先去问一下爸爸妈妈吧。'
+          : (e.status === 429 ? '今天的 AI 提问时间已经用完，请让家长重置或明天再问。' : '老师这边暂时连不上，过一会儿再试试。')}</p>`,
       }]);
       if (e.status !== 403) toast(e.message);
     } finally { setBusy(false); }

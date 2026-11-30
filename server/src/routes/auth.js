@@ -4,6 +4,7 @@ import {
   adminNickname, adminUsername, auth, checkParentLogin, checkStaffLogin, consumePairCode, createSession, requireParent,
 } from '../auth.js';
 import { deploymentMode, needsSetup } from '../setup.js';
+import { normalizeUsageLimits } from '../screenTime.js';
 import { visibleToAdmin } from '../school.js';
 
 const r = Router();
@@ -21,6 +22,7 @@ const publicLearner = (l) => ({
   id: l.id, name: l.name, initial: l.initial, grade: l.grade, term: l.term, edition: l.edition,
   avatar: l.avatar || '', disabled: Boolean(l.disabled),
   dailyLimit: l.daily_limit, usedMinutes: l.used_minutes,
+  usageLimits: normalizeUsageLimits(l.usage_limits, l.daily_limit),
   hours: JSON.parse(l.hours || '[]'), flags: JSON.parse(l.flags || '{}'),
   subjects: JSON.parse(l.subjects || '[]'),
 });

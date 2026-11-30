@@ -9,6 +9,9 @@ import {
 import { readingBooksForLearner } from '../reading.js';
 import { specialForLearner, specialsForLearner } from '../specials.js';
 import { aiAppsForLearner } from '../aiApps.js';
+import {
+  addUsage, normalizeUsageCategory, normalizeUsageLimits, resetUsage, usageSummary,
+} from '../screenTime.js';
 
 const r = Router();
 r.use(auth);
@@ -18,6 +21,7 @@ const parse = (l, withProfile = false) => {
   return {
     id: l.id, name: l.name, initial: l.initial, grade: l.grade, term: l.term,
     edition: l.edition, dailyLimit: l.daily_limit, usedMinutes: l.used_minutes,
+    usageLimits: normalizeUsageLimits(l.usage_limits, l.daily_limit),
     avatar: l.avatar || '', disabled: Boolean(l.disabled),
     schoolId: l.school_id || 'school_default',
     ...(withProfile ? { aiProfile: l.ai_profile || '', groupId: l.group_id || '' } : {}),
@@ -53,7 +57,7 @@ r.get('/', requireParent, (req, res) => {
 });
 
 r.post('/', requireParent, (req, res) => {
-  const { name, grade, dailyLimit = 30 } = req.body || {};
+  const { name, grade, dailyLimit = 30, usageLimits } = req.body || {};
   if (!name || !grade) return res.status(400).json({ error: 'name_and_grade_required' });
   // 学校空间显式指定所属学校；家庭空间回退到内置家庭学校。
   const school = schoolById(req.body?.schoolId) || currentSchool();
@@ -65,12 +69,13 @@ r.post('/', requireParent, (req, res) => {
   const term = req.body?.term === '下' || req.body?.term === '下学期' ? '下' : '上';
   const edition = String(req.body?.edition || '人教版').trim().slice(0, 20) || '人教版';
   const id = 'l' + uid().slice(0, 8);
+  const limits = normalizeUsageLimits(usageLimits, Number(dailyLimit) || 30);
   db.prepare(
-    `INSERT INTO learners(id,group_id,name,initial,grade,term,edition,daily_limit,used_minutes,hours,flags,subjects,school_id,created_at)
-     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    `INSERT INTO learners(id,group_id,name,initial,grade,term,edition,daily_limit,used_minutes,usage_limits,hours,flags,subjects,school_id,created_at)
+     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
   ).run(
     id, groupId, String(name), String(name).slice(0, 1), String(grade), term, edition,
-    Number(dailyLimit) || 30, 0, JSON.stringify(['16:30', '21:00']),
+    Number(dailyLimit) || 30, 0, JSON.stringify(limits), JSON.stringify(['16:30', '21:00']),
     JSON.stringify({ search: false, approve: true, hours: true, im: false }),
     JSON.stringify([
       { key: '语文', label: '语文', icon: '', on: true },
@@ -90,23 +95,45 @@ r.get('/:id', (req, res) => {
   res.json(parse(learner, req.session.role === 'parent'));
 });
 
-/** 孩子端每分钟心跳:按分钟累计当天使用时长,跨天自动归零。 */
+/** 孩子端上报主动使用秒数；单纯打开页面不会增加任何分类时长。 */
 r.post('/:id/heartbeat', (req, res) => {
   if (!canAccessLearner(req, req.params.id)) return res.status(403).json({ error: 'forbidden' });
   const learner = db.prepare('SELECT * FROM learners WHERE id = ?').get(req.params.id);
   if (!learner) return res.status(404).json({ error: 'not_found' });
-  const d = new Date();
-  const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  const base = learner.used_date === day ? Number(learner.used_minutes) || 0 : 0;
-  const used = Math.min(24 * 60, base + 1);
-  db.prepare('UPDATE learners SET used_minutes=?, used_date=? WHERE id=?').run(used, day, learner.id);
-  const limit = Number(learner.daily_limit) || 30;
+  const category = normalizeUsageCategory(req.body?.category);
+  const seconds = Number(req.body?.seconds) || 0;
+  let summary;
+  if (category && seconds > 0 && req.session.role === 'learner' && req.session.learner_id === learner.id) {
+    summary = addUsage(db, learner.id, category, seconds);
+  } else {
+    summary = usageSummary(db, learner.id);
+  }
+  const usedMinutes = Math.floor((summary?.totalUsedSeconds || 0) / 60);
   res.json({
-    usedMinutes: used,
-    dailyLimit: limit,
-    remaining: Math.max(0, limit - used),
-    blocked: used >= limit,
+    ...summary,
+    usedMinutes,
+    dailyLimit: Number(learner.daily_limit) || 30,
+    remaining: Math.max(0, (Number(learner.daily_limit) || 30) - usedMinutes),
+    blocked: Boolean(summary?.categories?.some((item) => item.blocked)),
   });
+});
+
+r.get('/:id/usage', (req, res) => {
+  if (!canAccessLearner(req, req.params.id)) return res.status(403).json({ error: 'forbidden' });
+  const summary = usageSummary(db, req.params.id);
+  if (!summary) return res.status(404).json({ error: 'not_found' });
+  res.json(summary);
+});
+
+r.post('/:id/usage/reset', requireParent, (req, res) => {
+  const learner = db.prepare('SELECT id FROM learners WHERE id = ?').get(req.params.id);
+  if (!visibleToAdmin(learner)) return res.status(404).json({ error: 'not_found' });
+  const summary = resetUsage(db, learner.id, String(req.body?.category || ''));
+  logEvent({
+    learnerId: learner.id, actor: 'parent', type: 'learner.usage.reset',
+    payload: { category: normalizeUsageCategory(req.body?.category) || 'all' },
+  });
+  res.json(summary);
 });
 
 r.patch('/:id', requireParent, (req, res) => {
@@ -114,7 +141,7 @@ r.patch('/:id', requireParent, (req, res) => {
   if (!visibleToAdmin(cur)) {
     return res.status(404).json({ error: 'not_found' });
   }
-  const { dailyLimit, hours, flags, subjects, term, edition, grade, disabled, avatar, aiProfile, groupId, schoolId } = req.body || {};
+  const { dailyLimit, usageLimits, hours, flags, subjects, term, edition, grade, disabled, avatar, aiProfile, groupId, schoolId } = req.body || {};
   if (term && !['上', '下'].includes(term)) return res.status(400).json({ error: 'bad_term' });
   if (grade && !GRADES.some((g) => g.key === grade)) return res.status(400).json({ error: 'bad_grade' });
   // 支持调整学生所属学校；换校后原班级若不属于新学校则自动移出。
@@ -137,10 +164,14 @@ r.patch('/:id', requireParent, (req, res) => {
   }
   const nextProfile = aiProfile == null ? (cur.ai_profile || '') : String(aiProfile).slice(0, 4000);
   const nextDisabled = disabled == null ? cur.disabled : (disabled ? 1 : 0);
+  const nextUsageLimits = usageLimits == null
+    ? (cur.usage_limits || '{}')
+    : JSON.stringify(normalizeUsageLimits(usageLimits, cur.daily_limit));
   db.prepare(
-    'UPDATE learners SET daily_limit=?, hours=?, flags=?, subjects=?, term=?, edition=?, grade=?, disabled=?, avatar=?, ai_profile=?, group_id=?, school_id=? WHERE id=?',
+    'UPDATE learners SET daily_limit=?, usage_limits=?, hours=?, flags=?, subjects=?, term=?, edition=?, grade=?, disabled=?, avatar=?, ai_profile=?, group_id=?, school_id=? WHERE id=?',
   ).run(
     dailyLimit != null ? Number(dailyLimit) : cur.daily_limit,
+    nextUsageLimits,
     hours ? JSON.stringify(hours) : cur.hours,
     flags ? JSON.stringify(flags) : cur.flags,
     subjects ? JSON.stringify(subjects) : cur.subjects,

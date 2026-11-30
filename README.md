@@ -37,7 +37,8 @@ easy-tutor/
 ├── scripts/
 │   ├── school-acceptance.mjs 学校模式端到端 API 验收
 │   ├── homework-acceptance.mjs 作业与 AI 老师端到端 API 验收
-│   └── homework-ai-parse-acceptance.mjs 作业照片/PDF 的 AI 直读验收
+│   ├── homework-ai-parse-acceptance.mjs 作业照片/PDF 的 AI 直读验收
+│   └── usage-acceptance.mjs 分类使用时长与限额验收
 ├── docs/
 │   ├── DEPLOY-Windows.md   Windows 部署手册
 │   └── proposals/          调研、方案、规格书、原型、备课能力草案、教师学生模式重构方案
@@ -179,6 +180,20 @@ node scripts/school-acceptance.mjs http://127.0.0.1:8098 accept123 admin
 
 脚本会从空库按**学校模式**初始化（管理员账号 `admin`），创建两所学校、学生、班级、教师、任课关系、评语、评教与教研项目，验证初始化模式选择、登录账号校验、学生/教师/班级显式指定所属学校、按学校过滤与隔离、教师跨校拒绝、教研员未授权学校拒绝与追加授权、管理员随时切换家庭/学校空间（两套独立数据库、接口互斥、数据互不干扰），以及“共备、观课、复盘、资源沉淀”教研闭环，预期最后输出 `通过 139 项，失败 0 项`。脚本只操作隔离库，不会写入 `data/` 下的正式数据库；每次请从空库运行。
 
+
+分类时长验收（隔离空库）：
+
+```bash
+mkdir -p /tmp/easy-usage
+cd server
+DATA_DIR=/tmp/easy-usage PORT=8094 HOST=127.0.0.1 \
+  node --experimental-sqlite src/index.js
+# 另开终端
+node scripts/usage-acceptance.mjs http://127.0.0.1:8094 accept123 admin
+```
+
+验证打开页面不计时、四类独立累计、单类重置、每孩子独立限额、0 分钟禁止、空值不限以及 AI 超限拦截，预期输出 `通过 12 项，失败 0 项（分类时长）`。
+
 ## Docker
 
 ```bash
@@ -241,11 +256,13 @@ docker compose up -d --build
 | GET | `/api/admin/feedback`、`/api/admin/feedback/:id/results` | 管理员查看评教活动与汇总 |
 | GET | `/api/admin/research` | 管理员查看教研项目 |
 | GET | `/api/learners` | 学习者列表(家长) |
-| PATCH | `/api/learners/:id` | 班级、年级/学期/版本、每日使用限额、科目开关、头像、AI 辅导提示词、禁用状态(家长) |
+| PATCH | `/api/learners/:id` | 班级、年级/学期/版本、分类使用限额（usageLimits）、科目开关、头像、AI 辅导提示词、禁用状态(家长) |
 | DELETE | `/api/learners/:id` | 删除学习者(相关学习记录级联删除,可删除全部) |
 | GET/POST | `/api/learner-groups` | 班级列表 / 新建班级(家长) |
 | PATCH/DELETE | `/api/learner-groups/:id` | 编辑 / 删除班级;删除后学生自动移到未分组(家长) |
-| POST | `/api/learners/:id/heartbeat` | 孩子端每分钟上报，累计当天使用时长 |
+| POST | `/api/learners/:id/heartbeat` | 孩子端上报主动使用秒数（category + seconds），打开页面不计时 |
+| GET | `/api/learners/:id/usage` | 当天 AI / 视频 / 音频 / 课外阅读四类已用时长、限额与剩余 |
+| POST | `/api/learners/:id/usage/reset` | 家长重置某个孩子的某一类或全部当天时长 |
 | GET | `/api/learners/:id/today` | 今日任务、打卡进度、各科进度 |
 | GET | `/api/learners/:id/curriculum` | 按孩子年级/学期/版本从公共库取书 |
 | GET | `/api/library?edition=` | 课本库矩阵(年级×科目×上/下/全) |
@@ -383,6 +400,7 @@ docker compose up -d --build
 - **AppId / AppKey**:系统设置新增「AppId / AppKey」模块，用于服务端接口调用。AppId 公开可复制，AppKey 只在创建和重置时显示一次，数据库只保存 SHA-256 哈希；列表只显示 Key 前缀、授权范围、调用次数、最近调用时间。支持创建、修改名称与授权范围、重置 Key、删除，以及按 AppId 查询调用日志（保留 90 天）。授权范围沿用 MCP 的模块 scope，并支持「全部权限」；调用方在请求头携带 `X-App-Id` 与 `X-App-Key`，当前开放 `/api/open/me`、`/learners`、`/textbooks`、`/reading`、`/media` 只读接口，按 scope 放行。凭证绑定签发时的运行空间，切换模式后仍读取原空间数据。
 - **MCP 教材工具**:MCP Server 已实现按授权范围开放的工具：`textbook_library_overview`（教材覆盖与书单）、`textbook_get`（教材详情与目录）、`textbook_pages`（分段读取页文本，最多 20 页）、`textbook_import_preview`（从智慧教育平台链接或 PDF 直链解析目录，返回 jobId）、`textbook_import_commit`（正式写入教材库，需显式 replace）、`textbook_delete`（需 confirm=true）。只读、导入、删除分别由 `textbook:read`、`textbook:write`、`textbook:delete` 控制，未授权的工具不会出现在 `tools/list` 中；每次 `tools/call` 都写入 MCP 调用日志。
 - **MCP Server 与 Agent Token**:系统设置采用「模块导航 + 主显示区」双列布局，包含大模型、MCP Server、AppId / AppKey、管理员、运行模式五个入口，运行模式固定在最后。MCP Server 可为 Claude、Cursor 等 AI Agent 签发独立 Token（`etm_` 前缀），权限按 scope 授权（教材、课外书、音乐/视频、学习者等，音乐/视频的读取、写入、删除、授权分别独立），明文只在创建或轮换时显示一次，数据库只保存 SHA-256 哈希；支持按名称、权限、到期时间管理，支持平滑轮换（旧 Token 宽限期）、立即结束宽限期、禁用/启用和删除。MCP 签发或轮换成功后可直接下载配置包 ZIP，内含 `mcp-config.json`、`skill/SKILL.md`、工具参考、示例与 README；Token 列表下载的是不含 Token 的空配置，下载前会提示手动填入。MCP 端点位于 `/mcp`，使用 Streamable HTTP 与 Bearer Token，独立于管理员会话。设置页会列出本机、局域网网卡与已访问过的主机地址，可逐条复制；Docker 部署可用 `HOST_IPS=192.168.1.10,10.0.0.5` 显式补充宿主机地址。概览页提供内容与教学资源统计卡（教材、课外书、音乐/视频、专项训练、AI 应用、备课卡、问答记录，均可点击直达对应模块），并提供已签发 Token 的摘要（客户端名称、状态、权限数量、最近使用），不显示任何 Token 值，点击可直接进入系统设置的 MCP Server 项。管理员账号密码为系统级凭证，两个运行模式共用。
+- **分类使用时长**:家长可为每个孩子分别设置 **AI 提问、看视频、听音频、课外阅读** 四类每日限额，留空表示不限制，且各孩子可不同。计时只统计主动行为：AI 对话面板打开、视频/音频实际播放、课外书阅读；单纯打开页面不累计。视频和音频按真实经过的时间计时，拖动进度条不会重置；音频在后台继续播放时仍计时，视频切到后台则暂停。课外阅读超过 2 分钟无滚动、触摸、按键或翻页会自动暂停计时，有操作后恢复。家长在「孩子 → 使用时长与限额」可查看今天每类已用、剩余与是否达上限，并单独重置某一类。AI 提问、视频、音频、阅读接口会在额度用完后返回 429；孩子端对应入口会提示并停止。
 - **专项训练**:除教材和课外书外,按学段维护英语、奥数、写作、物理、科学、综合等专项。每个专项包含学习目标、专项讲解和练习任务;家长可新建、编辑、删除,孩子在自己学段自动看到,完成后按孩子记录进度。内置 11 个示例专项,可继续扩充。
 - **班级与班级报告**:「用户」页支持创建、改名和删除班级，一个班级可以放多个学生，学习者可在自己的设置里切换班级。教学报告左栏按班级分组，点击班级即可查看全班汇总、完成课时、练习、正确率、错题、阅读与提问统计，以及每位学生的明细。删除班级不会删除学生或学习记录，学生只会移到未分组。
 - **学习者头像与 AI 辅导提示词**:家长可在「用户」为孩子上传头像（自动裁成正方形并压缩，孩子端同步显示），并填写孩子的情况、学习习惯与薄弱点。孩子每次提问时，这段提示词会作为背景注入问答系统提示，仅用于调整讲解方式，不会显示在孩子端，也不会覆盖「先反问、不直接给答案」等教学规则。

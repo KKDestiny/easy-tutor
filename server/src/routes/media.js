@@ -7,6 +7,7 @@ import { db, getActiveDb, logEvent, nowIso, paths, uid } from '../db.js';
 import { auth, requireParent } from '../auth.js';
 import { buildCoverForItem } from '../mediaCover.js';
 import { canLearnerSeeItem, grantSummary, grantsForSource, learnerMediaScope, replaceGrants } from '../mediaAccess.js';
+import { isUsageBlocked } from '../screenTime.js';
 import {
   AUDIO_EXT, VIDEO_EXT, inspectBilibiliPlaylist, isBilibiliUrl, mediaFilePath, mediaJobView, runMediaJob, ytdlpStatus,
 } from '../mediaDownload.js';
@@ -83,6 +84,12 @@ function coverPayload(cover) {
 r.get('/items/:id/file', (req, res) => {
   const row = itemOr404(req.params.id);
   if (!row || !canViewItem(req, row)) return res.status(404).json({ error: 'not_found' });
+  if (req.session?.role === 'learner') {
+    const category = row.kind === 'video' ? 'video' : 'audio';
+    if (isUsageBlocked(db, req.session.learner_id, category)) {
+      return res.status(429).json({ error: 'usage_limit', category, message: category === 'video' ? '今天的看视频时间已经用完' : '今天的听音频时间已经用完' });
+    }
+  }
   const file = mediaFilePath(row);
   if (!file) return res.status(404).json({ error: 'not_found' });
   res.setHeader('Cache-Control', 'private, max-age=3600');

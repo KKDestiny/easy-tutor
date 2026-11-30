@@ -58,6 +58,7 @@ CREATE TABLE IF NOT EXISTS learners (
   edition       TEXT NOT NULL DEFAULT '人教版',
   daily_limit   INTEGER NOT NULL DEFAULT 30,
   used_minutes  INTEGER NOT NULL DEFAULT 0,
+  usage_limits  TEXT NOT NULL DEFAULT '{}',
   hours         TEXT NOT NULL DEFAULT '["16:30","21:00"]',
   flags         TEXT NOT NULL DEFAULT '{}',
   subjects      TEXT NOT NULL DEFAULT '[]',
@@ -369,6 +370,16 @@ CREATE TABLE IF NOT EXISTS sessions (
   created_at TEXT NOT NULL,
   expires_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS learner_usage_daily (
+  learner_id TEXT NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+  date       TEXT NOT NULL,
+  category   TEXT NOT NULL,
+  seconds    INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (learner_id, date, category)
+);
+CREATE INDEX IF NOT EXISTS idx_learner_usage_date ON learner_usage_daily(date, category);
 
 CREATE TABLE IF NOT EXISTS pair_codes (
   code       TEXT PRIMARY KEY,
@@ -751,6 +762,7 @@ ensureColumn('learners', 'used_date', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('learners', 'disabled', 'INTEGER NOT NULL DEFAULT 0');
 ensureColumn('learners', 'avatar', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('learners', 'ai_profile', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('learners', 'usage_limits', "TEXT NOT NULL DEFAULT '{}'");
 ensureColumn('learners', 'group_id', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('learners', 'school_id', "TEXT NOT NULL DEFAULT 'school_default'");
 ensureColumn('learner_groups', 'school_id', "TEXT NOT NULL DEFAULT 'school_default'");
@@ -777,6 +789,13 @@ ensureColumn('qa', 'kind', "TEXT NOT NULL DEFAULT 'textbook'");
 ensureColumn('qa', 'homework_id', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('qa', 'question_id', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('qa', 'ai_teacher_id', "TEXT NOT NULL DEFAULT ''");
+
+// 旧孩子的单一时长限额迁移为四类：初始都沿用原来的每日限额，家长可再细分。
+for (const row of db.prepare("SELECT id,daily_limit FROM learners WHERE usage_limits IS NULL OR usage_limits='' OR usage_limits='{}'").all()) {
+  const limit = Math.max(0, Number(row.daily_limit) || 30);
+  db.prepare('UPDATE learners SET usage_limits=? WHERE id=?')
+    .run(JSON.stringify({ ai: limit, video: limit, audio: limit, reading: limit }), row.id);
+}
 
 // 学校版默认学校与当前学期。旧数据自动归入默认学校，家庭版不受影响。
 const defaultNow = new Date();

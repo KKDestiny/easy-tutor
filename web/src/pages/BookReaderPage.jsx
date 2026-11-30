@@ -2,6 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useParams } from 'react-router-dom';
 import { api, auth } from '../api.js';
 import { Select } from '../components.jsx';
+import {
+  useActiveUsage, useLearnerUsage, usePageVisible, useReadingActivity, usageBlocked,
+} from '../screenTime.js';
 
 const EBOOK_TYPES = new Set(['epub', 'mobi', 'azw', 'azw3']);
 
@@ -34,6 +37,16 @@ export default function BookReaderPage() {
   const [labels, setLabels] = useState(new Map());
   const [chapterIdx, setChapterIdx] = useState(0);
   const [chapter, setChapter] = useState(null);
+
+  const learnerId = auth.role === 'learner' ? auth.learner?.id || '' : '';
+  const pageVisible = usePageVisible();
+  const { usage, report: reportUsage } = useLearnerUsage(learnerId, { pollMs: 60000 });
+  const readingBlocked = Boolean(learnerId && usageBlocked(usage, 'reading'));
+  const readingEnabled = Boolean(
+    learnerId && pageVisible && !readingBlocked && !loading && !error && info,
+  );
+  const readingActive = useReadingActivity(readingEnabled);
+  useActiveUsage({ learnerId, category: 'reading', active: readingActive, report: reportUsage });
 
   const fileUrl = info?.hasFile ? api.readingFileUrl(id) : '';
   const type = String(info?.fileType || '').toLowerCase();
@@ -152,7 +165,14 @@ export default function BookReaderPage() {
   if (!authed) return <Navigate to="/parent/login" replace />;
 
   return (
-    <div className="br-mask">
+    <div className={`br-mask${readingBlocked ? ' reading-limit' : ''}`}>
+      {readingBlocked ? (
+        <div className="br-limit-overlay">
+          <b>今天的课外阅读时间已经用完</b>
+          <p>请让家长在后台重置阅读时长，或明天再继续。</p>
+          <button type="button" className="btn pri" onClick={closeTab}>关闭阅读</button>
+        </div>
+      ) : null}
       <header className="br-head">
         <div className="br-title">
           <b>{info?.title || '正在打开…'}</b>

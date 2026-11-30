@@ -7,6 +7,7 @@ import {
   publicReadingBook, readingBookForLearner, readingBooksForLearner,
 } from '../reading.js';
 import { resolveReadingPath } from '../files.js';
+import { isUsageBlocked } from '../screenTime.js';
 
 const r = Router();
 r.use(auth);
@@ -160,6 +161,9 @@ r.get('/reading/:bookId', (req, res) => {
 r.get('/reading/:bookId/file', (req, res) => {
   const book = readingBookForRequest(req, req.params.bookId);
   if (!book) return res.status(404).json({ error: 'not_found' });
+  if (req.session.role === 'learner' && isUsageBlocked(db, req.session.learner_id, 'reading')) {
+    return res.status(429).json({ error: 'usage_limit', category: 'reading', message: '今天的课外阅读时间已经用完' });
+  }
   const file = resolveReadingPath(book.file_path);
   if (!file) return res.status(404).json({ error: 'file_not_saved', message: '这本书没有保存原文件' });
   const type = String(book.file_type || '').toLowerCase();
@@ -173,6 +177,9 @@ r.get('/reading/:bookId/chapter/:index', (req, res) => {
   if (!book) return res.status(404).json({ error: 'not_found' });
   const learnerId = resolveLearner(req, req.query.learnerId);
   if (learnerId) {
+    if (req.session.role === 'learner' && isUsageBlocked(db, learnerId, 'reading')) {
+      return res.status(429).json({ error: 'usage_limit', category: 'reading', message: '今天的课外阅读时间已经用完' });
+    }
     if (!readingBookForLearner(learnerId, book.id)) return res.status(403).json({ error: 'not_in_band' });
   } else if (req.session.role !== 'parent') {
     return res.status(403).json({ error: 'forbidden' });

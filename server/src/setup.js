@@ -7,6 +7,7 @@ import { GRADES, SUBJECTS, applies } from './subjects.js';
 import { resolveSmeduLink } from './smedu.js';
 import { extractPages, parseTextbookToc } from './ingest.js';
 import { saveBookPdf } from './files.js';
+import { normalizeUsageLimits } from './screenTime.js';
 
 /** 首次初始化只做一次:选择部署模式 + 设置管理员账号密码。家庭模式再建一个孩子。 */
 export function needsSetup() {
@@ -30,6 +31,7 @@ function publicLearner(l) {
     disabled: Boolean(l.disabled),
     dailyLimit: l.daily_limit,
     usedMinutes: l.used_minutes,
+    usageLimits: normalizeUsageLimits(l.usage_limits, l.daily_limit),
     hours: JSON.parse(l.hours || '[]'),
     flags: JSON.parse(l.flags || '{}'),
     subjects: JSON.parse(l.subjects || '[]'),

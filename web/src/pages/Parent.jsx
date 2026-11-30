@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, auth } from '../api.js';
+import { USAGE_CATEGORIES, fmtSeconds, usageCategory } from '../screenTime.js';
 import { ConfirmDialog, ErrBox, LearnerAvatar, Loading, Meter, Modal, PageHead, Select, ThemeToggle, useToast } from '../components.jsx';
 import ProviderLogo from '../ProviderLogo.jsx';
 import { fmtInt, shortTokens } from '../usageFormat.js';
@@ -111,6 +112,13 @@ async function copyPairCode(text) {
       return ok;
     } catch { return false; }
   }
+}
+
+function usageLimitSummary(learner) {
+  return USAGE_CATEGORIES.map((cat) => {
+    const value = learner.usageLimits?.[cat.key];
+    return `${cat.short} ${value == null ? '不限' : `${value}分`}`;
+  }).join(' · ');
 }
 
 const GRADE_OPTIONS = ['一年级', '二年级', '三年级', '四年级', '五年级', '六年级', '初一', '初二', '初三', '高一', '高二', '高三']
@@ -418,7 +426,6 @@ function Dash({ learners, ai, onPair, onImpersonate, onPick, onOpenUsage, onOpen
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [switchingModel, setSwitchingModel] = useState(false);
   const modelSwitchRef = useRef(null);
-  const totalMinutes = learners.reduce((sum, l) => sum + (Number(l.dailyLimit) || 0), 0);
   const subjectCount = new Set(
     learners.flatMap((l) => (l.subjects || []).filter((s) => s.on !== false).map((s) => s.key)),
   ).size;
@@ -476,7 +483,7 @@ function Dash({ learners, ai, onPair, onImpersonate, onPick, onOpenUsage, onOpen
 
       <div className="overview-strip">
         <div className="stat"><span>学习者</span><b>{learners.length}</b><span>本机账号</span></div>
-        <div className="stat"><span>每日总时长</span><b>{totalMinutes} 分钟</b><span>所有孩子合计</span></div>
+        <div className="stat"><span>使用时长</span><b>分项管理</b><span>AI / 视频 / 音频 / 阅读</span></div>
         <div className="stat"><span>已启用科目</span><b>{subjectCount}</b><span>跨年级去重</span></div>
         <button type="button" className="stat stat-link" onClick={onOpenApps} title="打开 AI 应用">
           <span>AI 应用</span>
@@ -611,8 +618,8 @@ function Dash({ learners, ai, onPair, onImpersonate, onPick, onOpenUsage, onOpen
                 </span>
               </div>
               <div className="kvline">
-                <span>每日使用限额</span>
-                <b>{l.dailyLimit} 分钟</b>
+                <span>使用限额</span>
+                <b className="usage-mini">{usageLimitSummary(l)}</b>
               </div>
               <div className="learner-token">
                 <span className="learner-token-ic"><IconSparkles size={15} /></span>
@@ -1047,12 +1054,122 @@ function LearnerEmpty({ mode = 'family', onCreated }) {
   );
 }
 
+function LearnerUsageCard({ learner, onSaved }) {
+  const toast = useToast();
+  const [usage, setUsage] = useState(null);
+  const [limits, setLimits] = useState(() => Object.fromEntries(
+    USAGE_CATEGORIES.map((cat) => [cat.key, learner.usageLimits?.[cat.key] ?? null]),
+  ));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [resetTarget, setResetTarget] = useState(null);
+
+  const load = useCallback(async () => {
+    try {
+      setUsage(await api.learnerUsage(learner.id));
+      setError('');
+    } catch (e) { setError(e.message); }
+  }, [learner.id]);
+
+  useEffect(() => {
+    setUsage(null);
+    setLimits(Object.fromEntries(
+      USAGE_CATEGORIES.map((cat) => [cat.key, learner.usageLimits?.[cat.key] ?? null]),
+    ));
+    load();
+  }, [learner.id, learner.usageLimits, load]);
+
+  async function saveLimits() {
+    setBusy(true);
+    setError('');
+    try {
+      await api.patchLearner(learner.id, { usageLimits: limits });
+      toast('分类使用时长已保存');
+      await onSaved?.();
+      await load();
+    } catch (e) { setError(e.message); }
+    finally { setBusy(false); }
+  }
+
+  async function doReset() {
+    if (!resetTarget) return;
+    setBusy(true);
+    setError('');
+    try {
+      const out = await api.resetLearnerUsage(learner.id, resetTarget.key);
+      setUsage(out);
+      setResetTarget(null);
+      toast(`${resetTarget.label}时长已重置`);
+    } catch (e) { setError(e.message); }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <section className="card usage-limit-card">
+      <div className="card-head">
+        <div>
+          <h3>使用时长与限额</h3>
+          <p className="hint" style={{ margin: 0 }}>只统计主动使用时间，打开页面不计时。空白表示不限制。</p>
+        </div>
+        <button type="button" className="btn ghost mini" disabled={busy} onClick={load}>刷新用量</button>
+      </div>
+      <div className="usage-limit-list">
+        {USAGE_CATEGORIES.map((cat) => {
+          const info = usageCategory(usage, cat.key);
+          const blocked = Boolean(info?.blocked);
+          return (
+            <div className={`usage-limit-row${blocked ? ' blocked' : ''}`} key={cat.key}>
+              <div className="usage-limit-copy">
+                <b>{cat.label}</b>
+                <span>{cat.description}</span>
+              </div>
+              <label className="f usage-limit-input">
+                <span>每日限额</span>
+                <span className="input-suffix">
+                  <input className="i" type="number" min={0} max={1440}
+                    aria-label={`${cat.label}每日限额（分钟）`}
+                    value={limits[cat.key] == null ? '' : limits[cat.key]}
+                    placeholder="不限"
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      setLimits((cur) => ({ ...cur, [cat.key]: raw === '' ? null : Math.max(0, Number(raw)) }));
+                    }} />
+                  <em>分钟</em>
+                </span>
+              </label>
+              <div className="usage-limit-now">
+                <span>今日已用</span>
+                <b>{info ? fmtSeconds(info.usedSeconds) : '读取中…'}</b>
+                <small>{info?.limitMinutes == null ? '不限制' : (blocked ? '已达上限' : `剩余 ${fmtSeconds(info.remainingSeconds)}`)}</small>
+              </div>
+              <button type="button" className="btn ghost mini" disabled={busy || !info?.usedSeconds}
+                onClick={() => setResetTarget(cat)}>重置</button>
+            </div>
+          );
+        })}
+      </div>
+      {error ? <div className="err" role="alert">{error}</div> : null}
+      <div className="form-actions">
+        <button type="button" className="btn pri" disabled={busy} onClick={saveLimits}>
+          {busy ? '保存中…' : '保存时长设置'}
+        </button>
+      </div>
+      {resetTarget ? (
+        <ConfirmDialog title={`重置${resetTarget.label}时长`}
+          message={`重置「${learner.name}」今天已累计的${resetTarget.label}时长？只会清零这一类别，其他类别不受影响。`}
+          confirmText="重置" danger busy={busy}
+          onCancel={() => { if (!busy) setResetTarget(null); }}
+          onConfirm={doReset} />
+      ) : null}
+    </section>
+  );
+}
+
 function Learners({ learners, groups, learner, lid, setLid, onSaved, onGroupsChanged, onAdd, mode = 'family' }) {
   const toast = useToast();
   const isFamily = mode !== 'school';
   const [schools, setSchools] = useState([]);
   const [schoolFilter, setSchoolFilter] = useState('');
-  const [limit, setLimit] = useState(learner.dailyLimit);
   const [subjects, setSubjects] = useState(learner.subjects);
   const [grade, setGrade] = useState(learner.grade);
   const [term, setTerm] = useState(learner.term);
@@ -1095,17 +1212,17 @@ function Learners({ learners, groups, learner, lid, setLid, onSaved, onGroupsCha
   ];
 
   useEffect(() => {
-    setLimit(learner.dailyLimit); setSubjects(learner.subjects);
+    setSubjects(learner.subjects);
     setGrade(learner.grade); setTerm(learner.term); setEdition(learner.edition);
     setSchoolId(learner.schoolId || '');
     setGroupId(learner.groupId || '');
     setAvatar(learner.avatar || ''); setAiProfile(learner.aiProfile || '');
-  }, [learner.id, learner.dailyLimit, learner.subjects, learner.grade, learner.term, learner.edition, learner.groupId, learner.avatar, learner.aiProfile, learner.schoolId]);
+  }, [learner.id, learner.subjects, learner.grade, learner.term, learner.edition, learner.groupId, learner.avatar, learner.aiProfile, learner.schoolId]);
 
   async function save() {
     try {
       await api.patchLearner(learner.id, {
-        dailyLimit: Number(limit), subjects, grade, term, edition, groupId,
+        subjects, grade, term, edition, groupId,
         ...(isFamily ? {} : { schoolId: schoolId || learner.schoolId }),
       });
       toast('已保存(写入审计日志)');
@@ -1190,7 +1307,7 @@ function Learners({ learners, groups, learner, lid, setLid, onSaved, onGroupsCha
         icon={IconUsers}
         title={isFamily ? '孩子' : '学生'}
         desc={isFamily
-          ? '按孩子设置年级、学期、教材版本、每日使用时长与科目开关。改动即时生效并写入审计日志。'
+          ? '按孩子设置年级、学期、教材版本、分类使用时长与科目开关。改动即时生效并写入审计日志。'
           : '按班级管理学生学籍、学期、教材版本与科目开关，供教师任课、评语与评教使用。'}
       />
 
@@ -1286,14 +1403,7 @@ function Learners({ learners, groups, learner, lid, setLid, onSaved, onGroupsCha
             </label>
           </div>
           <p className="hint">统编科目（语文、道德与法治、思想政治、历史）固定使用统编版；教材本身在「教材管理」的公共课本库中维护。</p>
-          <label className="f"><span>每日使用限额</span>
-            <span className="input-suffix">
-              <input className="i" type="number" min={5} max={240} value={limit}
-                onChange={(e) => setLimit(e.target.value)} />
-              <em>分钟 / 日</em>
-            </span>
-          </label>
-          <p className="hint">按学习台的实际使用时长累计，每分钟记一次，达到上限会提醒孩子休息。</p>
+          <p className="hint">使用时长由下方「使用时长与限额」按 AI 提问、视频、音频、课外阅读分别设置。</p>
           <div className="form-actions">
             <button className="btn pri" onClick={save}>保存设置</button>
           </div>
@@ -1329,6 +1439,8 @@ function Learners({ learners, groups, learner, lid, setLid, onSaved, onGroupsCha
           <p className="hint">新增孩子默认开启语文、数学。其他科目可在这里打开，导入对应教材后即可学习。</p>
         </section>
       </div>
+
+      <LearnerUsageCard learner={learner} onSaved={onSaved} />
 
       <section className="card tutor-profile-card">
         <div className="card-head">
@@ -1469,14 +1581,7 @@ function Learners({ learners, groups, learner, lid, setLid, onSaved, onGroupsCha
             </>
           ) : null}
           <p className="hint">统编科目固定使用统编版；教材本身在「教材管理」的公共课本库中维护。</p>
-          <label className="f"><span>每日使用限额</span>
-            <span className="input-suffix">
-              <input className="i" type="number" min={5} max={240} value={form.dailyLimit}
-                onChange={(e) => setForm({ ...form, dailyLimit: e.target.value })} />
-              <em>分钟 / 日</em>
-            </span>
-          </label>
-          <p className="hint">这里限的是使用时长，不是 Token 数量。系统每分钟累计一次，达到上限会提醒休息。</p>
+          <p className="hint">创建后可在孩子详情中分别设置 AI 提问、视频、音频和课外阅读的每日时长。</p>
         </Modal>
       )}
     </>
