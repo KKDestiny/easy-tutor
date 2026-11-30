@@ -1088,7 +1088,7 @@ function KidHomework({ learner }) {
       {!loading && !error && !assignments.length ? (
         <div className="card empty-state">
           <span className="empty-icon ok"><IconCheckCircle size={22} /></span>
-          <b>这个{period === 'week' ? '周' : '天'}没有作业</b>
+          <b>{period === 'week' ? '这一周没有作业' : '这一天没有作业'}</b>
           <p className="muted">可以放心去读课外书，或者复习一下今天学过的内容。</p>
         </div>
       ) : null}

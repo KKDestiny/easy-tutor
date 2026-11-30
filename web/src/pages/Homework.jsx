@@ -402,7 +402,7 @@ export default function Homework({ learner, learners, lid, setLid }) {
           {!loading && !assignments.length ? (
             <div className="card empty-state">
               <span className="empty-icon"><IconNotebook size={22} /></span>
-              <b>这个{(period === 'day' || period === 'calendar' || period === 'heatmap') ? '天' : '周'}还没有作业</b>
+              <b>{period === 'week' ? '这一周还没有作业' : '这一天还没有作业'}</b>
               <p className="muted">可以手动布置，也可以把老师发的作业照片或 PDF 导进来。</p>
             </div>
           ) : null}
