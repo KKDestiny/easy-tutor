@@ -5,8 +5,9 @@ import { ThemeToggle } from '../components.jsx';
 import { BrandLockup } from '../brand/BrandLogo.jsx';
 import AuthScene from '../components/AuthScene.jsx';
 
-export default function Pair() {
+export default function Pair({ mode = 'family' }) {
   const nav = useNavigate();
+  const isSchool = mode === 'school';
   const [params] = useSearchParams();
   const initialCode = String(params.get('code') || '').replace(/\D/g, '').slice(0, 6);
   const [code, setCode] = useState(initialCode);
@@ -61,14 +62,22 @@ export default function Pair() {
           配对码由家长在后台「孩子」页查看，长期有效；每个孩子可以绑定多台设备。
           如果家长重置过配对码，请使用新的 6 位数字。
         </p>
-        <p style={{ marginTop: 6, fontSize: '.76rem' }}>
-          家长查看?<a href="/guardian/login"> 输入家长查看码</a>
-        </p>
-        <p style={{ marginTop: 6, fontSize: '.76rem' }}>
-          教师?<a href="/teacher/login"> 进入教师工作台</a>
-          <span style={{ margin: '0 6px', color: 'var(--ink3)' }}>·</span>
-          <a href="/parent/login">管理员入口</a>
-        </p>
+        {isSchool ? (
+          <>
+            <p style={{ marginTop: 6, fontSize: '.76rem' }}>
+              家长查看?<a href="/guardian/login"> 输入家长查看码</a>
+            </p>
+            <p style={{ marginTop: 6, fontSize: '.76rem' }}>
+              教师?<a href="/teacher/login"> 进入教师工作台</a>
+              <span style={{ margin: '0 6px', color: 'var(--ink3)' }}>·</span>
+              <a href="/parent/login">管理员入口</a>
+            </p>
+          </>
+        ) : (
+          <p style={{ marginTop: 6, fontSize: '.76rem' }}>
+            家长?<a href="/parent/login"> 进入家庭管理后台</a>
+          </p>
+        )}
       </form>
       </div>
     </AuthScene>

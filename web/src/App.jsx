@@ -117,7 +117,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/" element={<Home mode={status.mode} />} />
-      <Route path="/pair" element={<Pair />} />
+      <Route path="/pair" element={<Pair mode={status.mode} />} />
       <Route path="/kid/*" element={<KidGate />} />
       <Route path="/parent/login" element={<ParentLogin />} />
       <Route path="/parent/*" element={<ParentGate />} />
