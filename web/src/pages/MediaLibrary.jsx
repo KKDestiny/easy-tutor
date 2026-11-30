@@ -5,7 +5,7 @@ import {
   ConfirmDialog, ErrBox, Loading, Modal, PageHead, Select, useToast,
 } from '../components.jsx';
 import {
-  IconChevronLeft, IconChevronRight, IconCloudDownload, IconExternal, IconFolderPlus, IconKey,
+  IconChevronDown, IconChevronLeft, IconChevronRight, IconCloudDownload, IconExternal, IconFolderPlus, IconKey,
   IconFolderTree, IconGrid, IconLink, IconList, IconDetails, IconMusic, IconPencil, IconPlay, IconRefresh, IconTrash, IconUpload,
   IconVideo,
 } from '../icons.jsx';
@@ -118,6 +118,9 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
   const [deleteItem, setDeleteItem] = useState(null);
   const [player, setPlayer] = useState(null);
   const [job, setJob] = useState(null);
+  const [jobCollapsed, setJobCollapsed] = useUiState(uiKey('jobCollapsed'), false, {
+    validate: (value) => typeof value === 'boolean',
+  });
   const [grantSource, setGrantSource] = useState(null);
   const [grantCounts, setGrantCounts] = useState({ items: {}, groups: {} });
   const [busy, setBusy] = useState(false);
@@ -549,16 +552,33 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
 
       {error ? <ErrBox error={error} onRetry={refresh} /> : null}
 
-      {job ? (
-        <section className="card media-progress">
-          <div className="grow">
-            <b>智能导入：{job.title || job.url}</b>
-            <p className="muted">{job.message || '处理中…'}</p>
-            <div className="bar"><i style={{ width: `${Math.max(2, job.progress || 0)}%` }} /></div>
-          </div>
-          <span className="pill pen">{Math.round(job.progress || 0)}%</span>
-        </section>
-      ) : null}
+      {job ? (() => {
+        const percent = Math.round(job.progress || 0);
+        return (
+          <aside className={`media-progress${jobCollapsed ? ' collapsed' : ''}`}
+            aria-label="智能导入进度" aria-live="polite">
+            <div className="media-progress-head">
+              <span className="media-progress-icon"><IconCloudDownload size={17} /></span>
+              <div className="media-progress-copy">
+                <b title={job.title || job.url}>{job.title || job.url}</b>
+                <span>智能导入 · {job.message || '正在处理…'}</span>
+              </div>
+              <span className="media-progress-pct">{percent}<small>%</small></span>
+              <button type="button" className="media-progress-toggle"
+                aria-expanded={!jobCollapsed}
+                aria-label={jobCollapsed ? '展开导入进度' : '收起导入进度'}
+                title={jobCollapsed ? '展开导入进度' : '收起导入进度'}
+                onClick={() => setJobCollapsed((value) => !value)}>
+                <IconChevronDown size={16} />
+              </button>
+            </div>
+            <div className="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100"
+              aria-valuenow={percent}>
+              <i style={{ width: `${Math.max(2, percent)}%` }} />
+            </div>
+          </aside>
+        );
+      })() : null}
 
       <section className={`card media-browser${dragging ? ' dragging' : ''}`}>
         <div className="media-toolbar">
@@ -904,7 +924,7 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
         <DownloadModal kind={kind} meta={meta} groupOptions={groupOptions} defaultGroup={addTarget}
           available={downloadsAvailable}
           onClose={() => setAddModal('')}
-          onDone={(created) => { setAddModal(''); setJob(created); refresh(); }} />
+          onDone={(created) => { setAddModal(''); setJobCollapsed(false); setJob(created); refresh(); }} />
       ) : null}
 
       {grantSource ? (
