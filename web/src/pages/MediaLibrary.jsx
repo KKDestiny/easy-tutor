@@ -76,6 +76,8 @@ function fmtDuration(seconds) {
 
 export default function MediaLibrary({ kind, mode = 'family' }) {
   const meta = KIND_META[kind] || KIND_META.music;
+  const isSchool = mode === 'school';
+  const grantLabel = isSchool ? '授权给孩子/班级' : '授权给孩子';
   const KindIcon = meta.icon;
   const toast = useToast();
 
@@ -460,7 +462,7 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
         <span className="media-grant-badge media-tile-badge"><IconKey size={10} />{grantCounts.groups[g.id]}</span>
       ) : null}
       <span className="media-tile-actions" onClick={(e) => e.stopPropagation()}>
-        <button type="button" className="media-act" title="授权给孩子/班级"
+        <button type="button" className="media-act" title={grantLabel}
           onClick={() => setGrantSource({ type: 'group', id: g.id, name: g.name })}><IconKey size={13} /></button>
         <button type="button" className="media-act" title="新建子文件夹"
           onClick={() => setGroupModal({ mode: 'create', name: '', parentId: g.id })}><IconFolderPlus size={13} /></button>
@@ -659,7 +661,7 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
                 </span>
                 {grantCounts.groups[g.id] ? <span className="media-grant-badge"><IconKey size={10} />{grantCounts.groups[g.id]}</span> : null}
                 <span className="finder-actions" onClick={(e) => e.stopPropagation()}>
-                  <button type="button" className="media-act" title="授权给孩子/班级"
+                  <button type="button" className="media-act" title={grantLabel}
                     onClick={() => setGrantSource({ type: 'group', id: g.id, name: g.name })}><IconKey size={14} /></button>
                   <button type="button" className="media-act" title="新建子文件夹"
                     onClick={() => setGroupModal({ mode: 'create', name: '', parentId: g.id })}><IconFolderPlus size={14} /></button>
@@ -798,7 +800,7 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
               ) : null}
               <button type="button" role="menuitem"
                 onClick={() => { setGrantSource({ type: 'group', id: contextMenu.folder.id, name: contextMenu.folder.name }); setContextMenu(null); }}>
-                <IconKey size={15} />授权给孩子/班级
+                <IconKey size={15} />{grantLabel}
               </button>
               <button type="button" role="menuitem"
                 onClick={() => { setGroupModal({ mode: 'edit', id: contextMenu.folder.id, name: contextMenu.folder.name, parentId: contextMenu.folder.parentId }); setContextMenu(null); }}>
@@ -818,7 +820,7 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
               </button>
               <button type="button" role="menuitem"
                 onClick={() => { setGrantSource({ type: 'item', id: contextMenu.item.id, name: contextMenu.item.title }); setContextMenu(null); }}>
-                <IconKey size={15} />授权给孩子/班级
+                <IconKey size={15} />{grantLabel}
               </button>
               <button type="button" role="menuitem"
                 onClick={() => { setEditItem(contextMenu.item); setContextMenu(null); }}>
@@ -1172,7 +1174,7 @@ function GrantModal({ source, mode, onClose, onDone }) {
             分组授权对之后新加入的内容同样生效；未授权的内容不会出现在孩子端。
           </p>
           <div className="f">
-            <span>按孩子授权</span>
+            <span>{isSchool ? '按学生授权' : '按孩子授权'}</span>
             <div className="check-list">
               {learners.map((l) => {
                 const cls = l.groupId ? classOptions.get(l.groupId) : null;
@@ -1184,7 +1186,7 @@ function GrantModal({ source, mode, onClose, onDone }) {
                   </button>
                 );
               })}
-              {!learners.length ? <span className="muted">还没有孩子/学生。</span> : null}
+              {!learners.length ? <span className="muted">还没有{isSchool ? '学生' : '孩子'}。</span> : null}
             </div>
           </div>
           {isSchool ? (
