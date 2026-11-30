@@ -236,9 +236,9 @@ export const PROVIDER_PRESETS = [
     baseUrl: 'https://opencode.ai/zen/go/v1',
     headers: OPENCODE_HEADERS,
     models: [
+      m('deepseek-v4.1-flash', 1000000, 384000),
       m('glm-5.3-flash', 1000000, 131072),
       m('kimi-k3', 1048576, 131072),
-      m('deepseek-v4.1-flash', 1000000, 384000),
       m('deepseek-v4-flash-vision-exp', 1000000, 384000),
       m('glm-5.3', 1000000, 131072),
     ],
@@ -252,6 +252,7 @@ export const PROVIDER_PRESETS = [
     baseUrl: 'https://opencode.ai/zen/go/v1',
     headers: OPENCODE_HEADERS,
     models: [
+      m('deepseek-v4.1-flash', 1000000, 384000),
       m('qwen3.8-max', 1000000, 131072),
       m('qwen3.8-flash', 1000000, 131072),
       m('minimax-m3', 1000000, 131072),
@@ -277,6 +278,7 @@ export const PROVIDER_PRESETS = [
     baseUrl: 'https://opencode.ai/zen/v1',
     headers: OPENCODE_HEADERS,
     models: [
+      m('deepseek-v4.1-flash', 1000000, 384000),
       m('kimi-k3', 1048576, 131072),
       m('minimax-m3', 512000, 128000),
       m('deepseek-v4-pro', 1000000, 384000),
@@ -292,6 +294,7 @@ export const PROVIDER_PRESETS = [
     baseUrl: 'https://opencode.ai/zen/v1',
     headers: OPENCODE_HEADERS,
     models: [
+      m('deepseek-v4.1-flash', 1000000, 384000),
       m('claude-opus-5', 1000000, 128000),
       m('claude-sonnet-5', 1000000, 128000),
       m('claude-fable-5-1', 1000000, 128000),
