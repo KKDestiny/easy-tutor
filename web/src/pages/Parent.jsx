@@ -258,7 +258,7 @@ export default function Parent() {
         className={section === s.key ? 'on' : ''}
         aria-current={section === s.key ? 'page' : undefined}
         onClick={() => {
-          if (s.key === 'system') setSettingsSection('mode');
+          if (s.key === 'system') setSettingsSection('model');
           setSection(s.key);
         }}
         title={s.label}
