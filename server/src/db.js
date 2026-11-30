@@ -405,6 +405,24 @@ CREATE TABLE IF NOT EXISTS usage_time_requests (
 );
 CREATE INDEX IF NOT EXISTS idx_usage_time_request_day ON usage_time_requests(learner_id, date, category);
 
+-- 家庭站内信：系统提醒、加时申请、家长留言
+CREATE TABLE IF NOT EXISTS messages (
+  id             TEXT PRIMARY KEY,
+  learner_id     TEXT NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+  category       TEXT NOT NULL,
+  sender_role    TEXT NOT NULL DEFAULT 'system',
+  sender_name    TEXT NOT NULL DEFAULT '',
+  recipient_role TEXT NOT NULL DEFAULT 'parent',
+  title          TEXT NOT NULL,
+  body           TEXT NOT NULL DEFAULT '',
+  meta           TEXT NOT NULL DEFAULT '{}',
+  read_at        TEXT NOT NULL DEFAULT '',
+  created_at     TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_messages_parent ON messages(recipient_role, read_at, created_at);
+CREATE INDEX IF NOT EXISTS idx_messages_learner ON messages(learner_id, recipient_role, read_at, created_at);
+CREATE INDEX IF NOT EXISTS idx_messages_sender ON messages(learner_id, sender_role, created_at);
+
 CREATE TABLE IF NOT EXISTS pair_codes (
   code       TEXT PRIMARY KEY,
   learner_id TEXT NOT NULL REFERENCES learners(id) ON DELETE CASCADE,

@@ -12,7 +12,7 @@ import { ErrBox, LearnerAvatar, Loading, Meter, Modal, ThemeToggle, useToast } f
 import {
   IconArrowRight, IconArrowUpRight, IconAlert, IconAsk, IconBookOpen, IconBooks, IconCheck,
   IconCheckCircle, IconClock, IconClose, IconFile, IconHomework, IconHome, IconKey, IconLogout,
-  IconMedal, IconMessages, IconPencil, IconPlay, IconSend, IconTarget, IconTeacher, IconSparkles, IconMusic, IconUpload, IconVideo, TaskIcon, SubjectIcon, SpecialIcon,
+  IconMail, IconMedal, IconMessages, IconPencil, IconPlay, IconSend, IconTarget, IconTeacher, IconSparkles, IconMusic, IconUpload, IconVideo, TaskIcon, SubjectIcon, SpecialIcon,
 } from '../icons.jsx';
 
 const TABS = [
@@ -49,6 +49,11 @@ export default function Kid() {
   const pageVisible = usePageVisible();
   const { usage, refresh: refreshUsage, report: reportUsage } = useLearnerUsage(learner?.id);
   const [requestingUsage, setRequestingUsage] = useState('');
+  const [messageOpen, setMessageOpen] = useState(false);
+  const [messageTab, setMessageTab] = useState('received');
+  const [messageData, setMessageData] = useState({ received: [], sent: [], unread: 0 });
+  const [messageDetail, setMessageDetail] = useState(null);
+  const [messageLoading, setMessageLoading] = useState(false);
   const [homeworkTutorActive, setHomeworkTutorActive] = useState(false);
   const [mediaPlaying, setMediaPlaying] = useState(false);
   const mediaElRef = useRef(null);
@@ -58,6 +63,33 @@ export default function Kid() {
   const [view, setView] = useUiState(`${kidScope}:view`, 'today', {
     validate: (value) => allowedViews.includes(value),
   });
+  const refreshMessages = useCallback(async ({ quiet = false } = {}) => {
+    if (!learner?.id || mode !== 'family') return null;
+    if (!quiet) setMessageLoading(true);
+    try {
+      const out = await api.myMessages();
+      setMessageData({
+        received: out.received || [],
+        sent: out.sent || [],
+        unread: Number(out.unread) || 0,
+      });
+      return out;
+    } catch {
+      return null;
+    } finally {
+      if (!quiet) setMessageLoading(false);
+    }
+  }, [learner?.id, mode]);
+
+  useEffect(() => {
+    if (mode !== 'family' || !learner?.id) return undefined;
+    let alive = true;
+    const load = () => { if (alive) refreshMessages({ quiet: true }); };
+    load();
+    const timer = window.setInterval(load, 30000);
+    return () => { alive = false; window.clearInterval(timer); };
+  }, [learner?.id, mode, refreshMessages]);
+
   const [today, setToday] = useState(null);
   const [curriculum, setCurriculum] = useState([]);
   const [reading, setReading] = useState([]);
@@ -295,11 +327,49 @@ export default function Kid() {
       const out = await api.requestMoreTime(learner.id, category);
       toast(`已发送申请：本次 ${out.requestedMinutes} 分钟，今天累计申请 ${out.cumulativeRequestedMinutes} 分钟`);
       await refreshUsage();
+      refreshMessages({ quiet: true });
     } catch (e) {
       toast(e.message);
     } finally {
       setRequestingUsage('');
     }
+  }
+
+  async function openMessage(message) {
+    setMessageDetail(message);
+    if (messageTab !== 'received' || message.read) return;
+    try {
+      const out = await api.readMyMessage(message.id);
+      setMessageData((cur) => ({
+        ...cur,
+        unread: Math.max(0, cur.unread - 1),
+        received: cur.received.map((row) => (row.id === message.id ? out.message : row)),
+      }));
+      setMessageDetail(out.message);
+    } catch (e) {
+      toast(e.message);
+    }
+  }
+
+  async function markAllMessagesRead() {
+    if (!messageData.unread) return;
+    try {
+      const out = await api.readAllMyMessages();
+      setMessageData((cur) => ({
+        ...cur,
+        unread: 0,
+        received: cur.received.map((row) => ({ ...row, read: true })),
+      }));
+      toast(out.updated ? `已将 ${out.updated} 封站内信设为已读` : '没有未读站内信');
+    } catch (e) {
+      toast(e.message);
+    }
+  }
+
+  function openMessageCenter() {
+    setMessageDetail(null);
+    setMessageOpen(true);
+    refreshMessages();
   }
 
   useEffect(() => {
@@ -384,6 +454,13 @@ export default function Kid() {
         <span className="grade"><IconTeacher size={14} />{learner.grade} · {learner.term}学期</span>
         <div className="spacer" />
         <span className={`limit${anyUsageBlocked ? ' low' : ''}`} title="按 AI、视频、音频、阅读分别统计"><IconClock size={14} />今日已用 {fmtSeconds(totalUsedSeconds)}</span>
+        {mode === 'family' ? (
+          <button type="button" className="iconbtn kid-msg-btn" aria-label="消息中心" title="消息中心"
+            onClick={openMessageCenter}>
+            <IconMail size={17} />
+            {messageData.unread > 0 ? <span className="kid-msg-badge">{messageData.unread > 99 ? '99+' : messageData.unread}</span> : null}
+          </button>
+        ) : null}
         <Link to="/parent/login" className="parent-link" aria-label="家长入口"><IconKey size={14} /><span>家长入口</span></Link>
         <ThemeToggle />
         <LearnerAvatar learner={learner} />
@@ -1118,6 +1195,116 @@ export default function Kid() {
           </div>
         </div>
       )}
+
+      {messageOpen ? (
+        <Modal wide title="消息中心"
+          onClose={() => { setMessageOpen(false); setMessageDetail(null); }}
+          footer={<div className="modal-actions">
+            {messageDetail ? (
+              <button type="button" className="btn ghost mini" onClick={() => setMessageDetail(null)}>返回列表</button>
+            ) : null}
+            <button type="button" className="btn ghost mini" onClick={() => { setMessageOpen(false); setMessageDetail(null); }}>关闭</button>
+          </div>}>
+          {messageDetail ? (
+            <>
+              <div className="msg-detail-meta">
+                <span className={`pill ${messageDetail.category === 'time_request' ? 'pen' : (messageDetail.category === 'usage_exhausted' ? 'warn' : '')}`}>
+                  {messageDetail.categoryLabel}
+                </span>
+                {messageDetail.senderRole === 'parent'
+                  ? <span className="pill">家长来信</span>
+                  : <span className="pill">我发出的</span>}
+                <span className="muted">{new Date(messageDetail.createdAt).toLocaleString('zh-CN', { hour12: false })}</span>
+              </div>
+              <h3 className="msg-detail-title">{messageDetail.title}</h3>
+              <div className="msg-detail-body">{messageDetail.body}</div>
+              {messageDetail.senderRole === 'learner' ? (
+                <p className={`msg-detail-read${messageDetail.read ? ' read' : ''}`}>
+                  {messageDetail.read ? '家长已经读过这封站内信' : '家长还没有读这封站内信'}
+                </p>
+              ) : null}
+              {messageDetail.senderRole === 'system' ? (
+                <p className="msg-detail-read">这是系统根据用量情况自动生成的提醒。</p>
+              ) : null}
+            </>
+          ) : (
+            <>
+              <div className="msg-toolbar kid-msg-toolbar">
+                <div className="chips">
+                  <button type="button" className={messageTab === 'received' ? 'on' : ''}
+                    onClick={() => setMessageTab('received')}>
+                    收到的{messageData.unread ? ` · ${messageData.unread} 未读` : ''}
+                  </button>
+                  <button type="button" className={messageTab === 'sent' ? 'on' : ''}
+                    onClick={() => setMessageTab('sent')}>
+                    我发出的{messageData.sent.length ? ` ${messageData.sent.length}` : ''}
+                  </button>
+                </div>
+                <span className="spacer" />
+                <button type="button" className="btn ghost mini" onClick={() => refreshMessages()}
+                  disabled={messageLoading}>
+                  刷新
+                </button>
+                <button type="button" className="btn ghost mini" onClick={markAllMessagesRead}
+                  disabled={!messageData.unread}>
+                  全部设为已读
+                </button>
+              </div>
+              {messageLoading && !messageData.received.length && !messageData.sent.length
+                ? <Loading text="正在读取站内信…" />
+                : null}
+              {(() => {
+                const list = messageTab === 'received' ? messageData.received : messageData.sent;
+                if (messageLoading) return null;
+                if (!list.length) {
+                  return (
+                    <div className="card empty-state">
+                      <span className="empty-icon"><IconMail size={22} /></span>
+                      <b>{messageTab === 'received' ? '还没有收到站内信' : '还没有发出过申请'}</b>
+                      <p className="muted">{messageTab === 'received'
+                        ? '家长留言或系统提醒会出现在这里。'
+                        : '申请更多使用时间后，可以在这里查看发送记录。'}</p>
+                    </div>
+                  );
+                }
+                return (
+                  <div className="msg-list">
+                    {list.map((message) => (
+                      <button type="button" key={message.id}
+                        className={`msg-card${messageTab === 'received' && !message.read ? ' unread' : ''}`}
+                        onClick={() => openMessage(message)}>
+                        <span className="msg-card-dot" aria-hidden="true" />
+                        <span className="msg-card-main">
+                          <span className="msg-card-top">
+                            <span className={`pill ${message.category === 'time_request' ? 'pen' : (message.category === 'usage_exhausted' ? 'warn' : '')}`}>
+                              {message.categoryLabel}
+                            </span>
+                            <b>{message.title}</b>
+                            <span className="spacer" />
+                            <span className="msg-time">{new Date(message.createdAt).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })}</span>
+                          </span>
+                          <span className="msg-card-meta">
+                            {messageTab === 'received'
+                              ? <span>{message.senderRole === 'system' ? '系统提醒' : `家长 ${message.senderName || ''}`}</span>
+                              : <span>发给家长</span>}
+                            {messageTab === 'sent' ? (
+                              <>
+                                <span>·</span>
+                                <span className={message.read ? 'msg-read' : 'msg-unread'}>{message.read ? '家长已读' : '家长未读'}</span>
+                              </>
+                            ) : null}
+                          </span>
+                          <span className="msg-snippet">{message.body.replace(/\s+/g, ' ').slice(0, 140)}</span>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                );
+              })()}
+            </>
+          )}
+        </Modal>
+      ) : null}
     </div>
   );
 }

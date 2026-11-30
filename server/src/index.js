@@ -23,6 +23,7 @@ import qaRoutes from './routes/qa.js';
 import prepRoutes from './routes/prep.js';
 import reportRoutes from './routes/reports.js';
 import parentRoutes from './routes/parent.js';
+import messageRoutes from './routes/messages.js';
 import usageRoutes from './routes/usage.js';
 import importRoutes from './routes/imports.js';
 import textbookPackageRoutes from './routes/textbookPackages.js';
@@ -98,6 +99,7 @@ app.use('/mcp', mcpRoutes);
 app.use('/api/app-credentials', appCredentialRoutes);
 app.use('/api/open', openRoutes);
 // 作业与 AI 老师：家庭模式专属，需挂在带全局家长中间件的 /api 路由之前
+app.use('/api/messages', messageRoutes);
 app.use('/api', homeworkRoutes);
 app.use('/api', learnRoutes);
 app.use('/api', qaRoutes);

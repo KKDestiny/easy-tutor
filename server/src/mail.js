@@ -2,8 +2,10 @@ import nodemailer from 'nodemailer';
 import { db, getSetting, logEvent, nowIso, setSetting, uid } from './db.js';
 import { localDayKey, USAGE_CATEGORIES } from './screenTime.js';
 import {
+  formatDuration, formatMailDay,
   renderMailTest, renderUsageExhaustedMail, renderUsageRequestMail,
 } from './mailTemplate.js';
+import { addMessage } from './messages.js';
 
 const SETTINGS_KEY = 'family_mail';
 export const DEFAULT_REQUEST_MINUTES = 30;
@@ -187,8 +189,6 @@ function requestStats(learnerId, date, category) {
  */
 export async function notifyUsageExhausted({ learner, category, categoryInfo, date }) {
   if (!learner || !categoryInfo?.blocked) return { skipped: true };
-  const cfg = storedConfig();
-  if (missingFields(cfg).length) return { skipped: true };
   const day = date || localDayKey();
   const limitSeconds = Math.round(Number(categoryInfo.limitSeconds) || 0);
   const inserted = db.prepare(
@@ -196,30 +196,55 @@ export async function notifyUsageExhausted({ learner, category, categoryInfo, da
      VALUES(?,?,?,?,?)`,
   ).run(learner.id, day, category, limitSeconds, nowIso());
   if (!inserted.changes) return { skipped: true };
-  try {
-    const stats = requestStats(learner.id, day, category);
-    const payload = renderUsageExhaustedMail({
-      learner,
-      categoryLabel: categoryLabel(category),
-      date: day,
-      usedSeconds: Number(categoryInfo.usedSeconds) || 0,
-      limitSeconds,
-      totalUsedSeconds: totalUsedSeconds(learner.id, category),
-      requestedMinutes: stats.minutes,
-      requestCount: stats.count,
-    });
-    await sendMail(payload);
-    logEvent({
-      learnerId: learner.id, actor: 'system', type: 'mail.usage.exhausted',
-      payload: { category, date: day, usedSeconds: categoryInfo.usedSeconds, limitSeconds },
-    });
-    return { sent: true };
-  } catch (e) {
-    db.prepare(
-      'DELETE FROM usage_mail_notices WHERE learner_id=? AND date=? AND category=? AND limit_seconds=?',
-    ).run(learner.id, day, category, limitSeconds);
-    throw e;
+
+  const label = categoryLabel(category);
+  const usedSeconds = Number(categoryInfo.usedSeconds) || 0;
+  const stats = requestStats(learner.id, day, category);
+  const totalSeconds = totalUsedSeconds(learner.id, category);
+  const body = [
+    `孩子：${learner.name || '孩子'}${learner.grade ? ` · ${learner.grade}` : ''}`,
+    `模块：${label}`,
+    `日期：${formatMailDay(day)}`,
+    `今日已使用：${formatDuration(usedSeconds)}`,
+    `每日限额：${formatDuration(limitSeconds)}`,
+    `累计使用：${formatDuration(totalSeconds)}`,
+    ...(stats.count ? [`今日已申请加时：${stats.minutes} 分钟（${stats.count} 次）`] : []),
+  ].join('\n');
+  const messageId = addMessage({
+    learnerId: learner.id,
+    category: 'usage_exhausted',
+    senderRole: 'system',
+    senderName: '易启学',
+    recipientRole: 'parent',
+    title: `${learner.name || '孩子'}的${label}时间已用完`,
+    body,
+    meta: {
+      category, date: day, usedSeconds, limitSeconds,
+      totalUsedSeconds: totalSeconds,
+      requestedMinutes: stats.minutes, requestCount: stats.count,
+    },
+  });
+
+  let mailSent = false;
+  let mailError = '';
+  const cfg = storedConfig();
+  if (!missingFields(cfg).length) {
+    try {
+      const payload = renderUsageExhaustedMail({
+        learner, categoryLabel: label, date: day, usedSeconds, limitSeconds,
+        totalUsedSeconds: totalSeconds, requestedMinutes: stats.minutes, requestCount: stats.count,
+      });
+      await sendMail(payload);
+      mailSent = true;
+    } catch (e) {
+      mailError = e.message || '邮件发送失败';
+    }
   }
+  logEvent({
+    learnerId: learner.id, actor: 'system', type: 'message.usage.exhausted',
+    payload: { messageId, category, date: day, mailSent, mailError },
+  });
+  return { messageId, mailSent, mailError };
 }
 
 /** 孩子申请加时：每次写一条记录并发送一封邮件，累计当天申请时长。 */
@@ -227,52 +252,75 @@ export async function notifyUsageRequest({ learner, category, categoryInfo, minu
   if (!learner || !categoryInfo) {
     throw Object.assign(new Error('使用时长信息不存在'), { status: 404 });
   }
-  const cfg = storedConfig();
-  const missing = missingFields(cfg);
-  if (missing.length) {
-    throw Object.assign(new Error(`家长还没有配置邮件通知：缺少 ${missing.join('、')}`), { status: 400 });
-  }
   const requestedMinutes = Math.max(5, Math.min(120, Math.round(Number(minutes) || DEFAULT_REQUEST_MINUTES)));
   const day = localDayKey();
   const id = uid('ur_');
+  const usedSeconds = Number(categoryInfo.usedSeconds) || 0;
+  const limitSeconds = Number(categoryInfo.limitSeconds) || 0;
   db.prepare(
     `INSERT INTO usage_time_requests(id,learner_id,date,category,requested_minutes,used_seconds,limit_seconds,created_at)
      VALUES(?,?,?,?,?,?,?,?)`,
-  ).run(
-    id, learner.id, day, category, requestedMinutes,
-    Number(categoryInfo.usedSeconds) || 0, Number(categoryInfo.limitSeconds) || 0, nowIso(),
-  );
-  try {
-    const stats = requestStats(learner.id, day, category);
-    const payload = renderUsageRequestMail({
-      learner,
-      categoryLabel: categoryLabel(category),
-      date: day,
-      usedSeconds: Number(categoryInfo.usedSeconds) || 0,
-      limitSeconds: Number(categoryInfo.limitSeconds) || 0,
-      totalUsedSeconds: totalUsedSeconds(learner.id, category),
-      requestedMinutes,
-      cumulativeRequestedMinutes: stats.minutes,
-      requestCount: stats.count,
-    });
-    const out = await sendMail(payload);
-    logEvent({
-      learnerId: learner.id, actor: 'learner', type: 'mail.usage.request',
-      payload: {
-        category, date: day, requestedMinutes,
+  ).run(id, learner.id, day, category, requestedMinutes, usedSeconds, limitSeconds, nowIso());
+
+  const label = categoryLabel(category);
+  const stats = requestStats(learner.id, day, category);
+  const totalSeconds = totalUsedSeconds(learner.id, category);
+  const body = [
+    `孩子：${learner.name || '孩子'}${learner.grade ? ` · ${learner.grade}` : ''}`,
+    `模块：${label}`,
+    `日期：${formatMailDay(day)}`,
+    `今日已使用：${formatDuration(usedSeconds)}`,
+    `每日限额：${formatDuration(limitSeconds)}`,
+    `累计使用：${formatDuration(totalSeconds)}`,
+    `本次申请：${requestedMinutes} 分钟`,
+    `今日累计申请：${stats.minutes} 分钟（${stats.count} 次）`,
+  ].join('\n');
+  const messageId = addMessage({
+    learnerId: learner.id,
+    category: 'time_request',
+    senderRole: 'learner',
+    senderName: learner.name || '孩子',
+    recipientRole: 'parent',
+    title: `${learner.name || '孩子'}申请更多${label}时间`,
+    body,
+    meta: {
+      category, date: day, usedSeconds, limitSeconds,
+      totalUsedSeconds: totalSeconds, requestedMinutes,
+      cumulativeRequestedMinutes: stats.minutes, requestCount: stats.count,
+    },
+  });
+
+  let mailSent = false;
+  let mailError = '';
+  const cfg = storedConfig();
+  if (!missingFields(cfg).length) {
+    try {
+      const payload = renderUsageRequestMail({
+        learner, categoryLabel: label, date: day, usedSeconds, limitSeconds,
+        totalUsedSeconds: totalSeconds, requestedMinutes,
         cumulativeRequestedMinutes: stats.minutes, requestCount: stats.count,
-      },
-    });
-    return {
-      requestedMinutes,
-      cumulativeRequestedMinutes: stats.minutes,
-      requestCount: stats.count,
-      accepted: out.accepted.length,
-    };
-  } catch (e) {
-    db.prepare('DELETE FROM usage_time_requests WHERE id=?').run(id);
-    throw e;
+      });
+      await sendMail(payload);
+      mailSent = true;
+    } catch (e) {
+      mailError = e.message || '邮件发送失败';
+    }
   }
+  logEvent({
+    learnerId: learner.id, actor: 'learner', type: 'message.usage.request',
+    payload: {
+      messageId, category, date: day, requestedMinutes,
+      cumulativeRequestedMinutes: stats.minutes, requestCount: stats.count,
+      mailSent, mailError,
+    },
+  });
+  return {
+    requestedMinutes,
+    cumulativeRequestedMinutes: stats.minutes,
+    requestCount: stats.count,
+    messageId,
+    mailSent,
+  };
 }
 
 /** 家长重置用量后允许再次触发耗尽提醒。 */

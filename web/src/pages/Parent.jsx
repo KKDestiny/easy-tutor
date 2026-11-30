@@ -25,6 +25,7 @@ import McpSummaryCard from './McpSummaryCard.jsx';
 import Homework from './Homework.jsx';
 import AiTeachers from './AiTeachers.jsx';
 import MailSettings from './MailSettings.jsx';
+import Messages from './Messages.jsx';
 import AppCredentialSummaryCard from './AppCredentialSummaryCard.jsx';
 import { BrandLockup } from '../brand/BrandLogo.jsx';
 import AppCredentialSettings from './AppCredentialSettings.jsx';
@@ -62,6 +63,7 @@ const MODES = {
       ...CONTENT_SECTIONS,
       { key: 'prep', label: '备课', icon: IconNotebook, group: '教学' },
       { key: 'homework', label: '作业', icon: IconHomework, group: '教学' },
+      { key: 'messages', label: '站内信', icon: IconMail, group: '教学' },
       { key: 'qa', label: '问答记录', icon: IconMessages, group: '教学' },
       { key: 'reports', label: '教学报告', icon: IconReport, group: '教学' },
       { key: 'aiteachers', label: 'AI 老师', icon: IconTeacher, group: '教学' },
@@ -420,6 +422,7 @@ export default function Parent() {
           {mode === 'family' && section === 'homework' && (
             <Homework key={learner?.id || 'none'} learner={learner} learners={learners} lid={lid} setLid={setLid} />
           )}
+          {mode === 'family' && section === 'messages' && <Messages learners={learners} />}
           {mode === 'family' && section === 'aiteachers' && <AiTeachers />}
           {mode === 'family' && section === 'qa' && learner && <QA key={learner.id} learner={learner} learners={learners} groups={groups} lid={lid} setLid={setLid} />}
           {mode === 'family' && section === 'reports' && learner && <Reports learner={learner} learners={learners} groups={groups} lid={lid} setLid={setLid} />}
