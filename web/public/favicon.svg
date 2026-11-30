@@ -1,20 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#0B3B3E"/>
-      <stop offset="0.58" stop-color="#136057"/>
-      <stop offset="1" stop-color="#23957A"/>
-    </linearGradient>
-    <linearGradient id="page" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#FFFFFF"/>
-      <stop offset="1" stop-color="#E4F5EE"/>
-    </linearGradient>
-  </defs>
-  <rect width="48" height="48" rx="13" fill="url(#bg)"/>
-  <rect x="0.9" y="0.9" width="46.2" height="46.2" rx="12.2" fill="none" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="1.4"/>
-  <path d="M23.15 19c-3.7-1.7-7.7-2.1-11.8-.9-.7.2-1.1.6-1.1 1.3v14.9c0 .8.4 1.2 1.2 1.1 3.8-.8 7.8-.4 11.7 1.1V19Z" fill="url(#page)"/>
-  <path d="M24.85 19c3.7-1.7 7.7-2.1 11.8-.9.7.2 1.1.6 1.1 1.3v14.9c0 .8-.4 1.2-1.2 1.1-3.8-.8-7.8-.4-11.7 1.1V19Z" fill="#F7FCF9" opacity="0.9"/>
-  <path d="M24 19.4v16.1" stroke="#0A3437" stroke-opacity="0.25" stroke-width="1.1"/>
-  <path d="M35.8 7.8c.5 3.7 1.7 4.9 5.4 5.4-3.7.5-4.9 1.7-5.4 5.4-.5-3.7-1.7-4.9-5.4-5.4 3.7-.5 4.9-1.7 5.4-5.4Z" fill="#F4B942"/>
-  <circle cx="11.6" cy="13.2" r="1.35" fill="#F4B942" opacity="0.9"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="14.5" fill="#0E2626"/>
+  <path d="M32 28.5V46" stroke="#F4EAD6" stroke-opacity=".78" stroke-width="2.8" stroke-linecap="round"/>
+  <path d="M23 47.2H41" stroke="#F4EAD6" stroke-width="2.8" stroke-linecap="round"/>
+  <path d="M26 49.8H38" stroke="#EDB24C" stroke-width="1.8" stroke-linecap="round" opacity=".9"/>
+  <path d="M26.5 15.5C24.2 18.6 20.7 24.1 19.5 28.5H31.4V15.5Z" fill="#F4EAD6" stroke="#F4EAD6" stroke-width="1.2" stroke-linejoin="round"/>
+  <path d="M32.6 15.5H37.5C39.8 18.6 43.3 24.1 44.5 28.5H32.6Z" fill="#E8D6B4" stroke="#E8D6B4" stroke-width="1.2" stroke-linejoin="round"/>
+  <path d="M20.4 25.7H43.6L44.5 28.5H19.5Z" fill="#EDB24C"/>
+  <path d="M46.5 9.8c.4 2.7 1.45 3.75 4.15 4.15-2.7.4-3.75 1.45-4.15 4.15-.4-2.7-1.45-3.75-4.15-4.15 2.7-.4 3.75-1.45 4.15-4.15Z" fill="#EDB24C"/>
 </svg>

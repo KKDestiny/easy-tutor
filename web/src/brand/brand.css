@@ -1,0 +1,37 @@
+/* 易启学 · 折页灯品牌组件 */
+.brand-lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--brand-size, 28px) * .32);
+  min-width: 0;
+  color: inherit;
+  line-height: 1;
+  text-decoration: none;
+}
+.brand-lockup__mark { display: block; flex: none; }
+.brand-lockup__text { display: flex; flex-direction: column; gap: calc(var(--brand-size, 28px) * .08); min-width: 0; }
+.brand-lockup__cn {
+  font-family: var(--serif);
+  font-weight: 600;
+  font-size: calc(var(--brand-size, 28px) * .58);
+  line-height: 1;
+  letter-spacing: .06em;
+  white-space: nowrap;
+}
+.brand-lockup__en {
+  font-family: var(--mono);
+  font-size: calc(var(--brand-size, 28px) * .21);
+  line-height: 1;
+  letter-spacing: .22em;
+  opacity: .58;
+  white-space: nowrap;
+}
+.brand-lockup__sub {
+  font-family: var(--sans);
+  font-size: calc(var(--brand-size, 28px) * .34);
+  line-height: 1.25;
+  color: var(--ink2);
+  white-space: nowrap;
+}
+.brand-lockup--ink { color: #F4EAD6; }
+.brand-lockup--ink .brand-lockup__sub { color: rgba(244, 234, 214, .66); }
