@@ -7,6 +7,7 @@ import { qaSystemPrompt } from '../qaPrompt.js';
 import { isUsageBlocked } from '../screenTime.js';
 import { kbRetrieve } from '../kb/index.js';
 import { createRun, finishRun } from '../agent/runs.js';
+import { buildAgentPolicy, checkAnswerPolicy } from '../agent/policy.js';
 import { runTeachingAgent } from '../teaching/agent.js';
 
 const r = Router();
@@ -65,6 +66,12 @@ r.post('/learners/:id/ask', async (req, res, next) => {
   let answer;
   const teachingMode = getSetting('agent_teaching_mode', 'off');
   const agentSpace = db === getSchoolDb() ? 'school' : 'family';
+  const policy = buildAgentPolicy({
+    space: agentSpace,
+    role: req.session.role,
+    learner,
+    task: { type: 'qa', aiHelp: true },
+  });
 
   // on：PI 教学 Agent 直接回答；失败回退原生提示词。shadow：原生照常回答，PI 后台跑并记录 run。
   if (teachingMode === 'on') {
@@ -82,7 +89,12 @@ r.post('/learners/:id/ask', async (req, res, next) => {
         subject,
         lessonId: lessonId || '',
         runId: run.id,
+        policy,
       });
+      const policyCheck = checkAnswerPolicy(out.answer, policy);
+      if (!policyCheck.ok) {
+        throw new Error(`policy_violation:${policyCheck.violations.map((v) => v.reason).join('；')}`);
+      }
       citations = out.citations;
       answer = {
         html: out.answer,
@@ -123,6 +135,13 @@ r.post('/learners/:id/ask', async (req, res, next) => {
     }
   }
 
+  const answerCheck = checkAnswerPolicy(answer.html, policy);
+  if (!answerCheck.ok) {
+    console.warn(`[policy] 回答被后检拦截: ${answerCheck.violations.map((v) => v.reason).join('；')}`);
+    answer = { html: '这个我们先不急着看答案。你先说说你卡在哪一步？', cite: '' };
+    citations = [];
+  }
+
   if (teachingMode === 'shadow') {
     const run = createRun({
       runtime: 'pi',
@@ -139,10 +158,12 @@ r.post('/learners/:id/ask', async (req, res, next) => {
           subject,
           lessonId: lessonId || '',
           runId: run.id,
+          policy,
         });
+        const check = checkAnswerPolicy(out.answer, policy);
         finishRun(run.id, {
           status: 'done',
-          output: { answer: out.answer, citations: out.citations, turns: out.turns || 0 },
+          output: { answer: out.answer, citations: out.citations, turns: out.turns || 0, policyOk: check.ok },
         });
       } catch (e) {
         finishRun(run.id, { status: 'failed', error: e.message || '教学 Agent 失败' });

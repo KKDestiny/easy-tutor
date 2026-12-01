@@ -2,6 +2,7 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { paths } from '../db.js';
 import { ensurePiModel, recordAgentModelUsage, usageFromPiMessage } from '../agent/model.js';
+import { policyPrompt } from '../agent/policy.js';
 import { kbRetrieve } from '../kb/index.js';
 import { getLessonContext } from '../prep.js';
 import { learnerContext as buildLearnerMemory } from '../learner/memory.js';
@@ -109,6 +110,7 @@ export async function runTeachingAgent({
   lessonId = '',
   history = [],
   runId = '',
+  policy = null,
 } = {}) {
   if (!learner?.id) throw new Error('learner_required');
   const text = String(message || '').trim();
@@ -139,7 +141,7 @@ export async function runTeachingAgent({
         noPromptTemplates: true,
         noThemes: true,
         noContextFiles: true,
-        systemPrompt: SYSTEM_PROMPT,
+        systemPrompt: `${SYSTEM_PROMPT}${policy ? `\n\n${policyPrompt(policy)}` : ''}`,
       });
       await loader.reload();
 

@@ -9,9 +9,9 @@ process.env.DATA_DIR = dir;
 process.env.DB_PATH = join(dir, 'easy-tutor.db');
 process.env.SCHOOL_DB_PATH = join(dir, 'school.db');
 
-const PORT = 8099;
+const PORT = 18099;
 const BASE = `http://127.0.0.1:${PORT}`;
-const MOCK_PORT = 8090;
+const MOCK_PORT = 18090;
 let passed = 0;
 function ok(cond, label, detail = '') {
   if (!cond) {
@@ -167,11 +167,7 @@ try {
 
   console.log(`\n通过 ${passed} 项，失败 0 项`);
 } finally {
-  try { child.kill('SIGTERM'); } catch { /* ignore */ }
-  await new Promise((resolve) => {
-    const timer = setTimeout(() => { try { child.kill('SIGKILL'); } catch { /* ignore */ } resolve(); }, 5000);
-    child.once('exit', () => { clearTimeout(timer); resolve(); });
-  });
+  try { child.kill('SIGKILL'); } catch { /* ignore */ }
   mock.close();
   try { rmSync(dir, { recursive: true, force: true }); } catch { /* ignore */ }
 }
