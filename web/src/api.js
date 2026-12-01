@@ -417,6 +417,10 @@ export const api = {
     for (const [k, v] of Object.entries(q)) if (v) params.set(k, v);
     return request(`/prep/lessons${params.toString() ? `?${params}` : ''}`);
   },
+  learnerPrepLessons: (id, subject = '') => request(`/learners/${id}/prep${subject ? `?${new URLSearchParams({ subject })}` : ''}`),
+  learnerPrepCard: (id, lessonId) => request(`/learners/${id}/prep/${lessonId}`),
+  learnerPrepGenerate: (id, lessonId) => request(`/learners/${id}/prep/${lessonId}/generate`, { method: 'POST', body: {} }),
+  learnerPrepNote: (id, lessonId, note) => request(`/learners/${id}/prep/${lessonId}/note`, { method: 'PUT', body: { note } }),
   prepCard: (lessonId) => request(`/prep/lessons/${lessonId}`),
   prepGenerate: (lessonId, body) => request(`/prep/lessons/${lessonId}/generate`, { method: 'POST', body }),
   prepNote: (lessonId, note) => request(`/prep/lessons/${lessonId}/note`, { method: 'PUT', body: { note } }),

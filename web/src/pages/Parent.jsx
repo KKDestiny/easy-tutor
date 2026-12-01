@@ -1650,6 +1650,12 @@ function Prep() {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
   const [loading, setLoading] = useState(true);
+  const [learners, setLearners] = useState([]);
+  const [learnerId, setLearnerId] = useState('');
+
+  useEffect(() => {
+    api.learners().then((rows) => setLearners(rows || [])).catch(() => setLearners([]));
+  }, []);
 
   useEffect(() => {
     try {
@@ -1661,7 +1667,9 @@ function Prep() {
 
   const load = useCallback(async () => {
     try {
-      const list = await api.prepLessons({ grade, term, edition, subject });
+      const list = learnerId
+        ? await api.learnerPrepLessons(learnerId, subject)
+        : await api.prepLessons({ grade, term, edition, subject });
       setLessons(list);
       setSelected((cur) => (cur && list.some((x) => x.id === cur) ? cur : (list[0]?.id || null)));
     } catch (e) {
@@ -1670,28 +1678,28 @@ function Prep() {
     } finally {
       setLoading(false);
     }
-  }, [grade, term, edition, subject, toast]);
+  }, [grade, term, edition, subject, learnerId, toast]);
 
-  const prepFilterRef = useRef(`${grade}|${term}|${edition}`);
+  const prepFilterRef = useRef(`${grade}|${term}|${edition}|generic`);
   useEffect(() => {
-    const key = `${grade}|${term}|${edition}`;
+    const key = `${grade}|${term}|${edition}|${learnerId || 'generic'}`;
     if (prepFilterRef.current === key) return;
     prepFilterRef.current = key;
     setSelected(null);
     setCard(null);
     setNote('');
     setLoading(true);
-  }, [grade, term, edition]);
+  }, [grade, term, edition, learnerId]);
   useEffect(() => { load(); }, [load]);
 
   useEffect(() => {
     if (!selected) { setCard(null); return undefined; }
     let alive = true;
-    api.prepCard(selected)
+    (learnerId ? api.learnerPrepCard(learnerId, selected) : api.prepCard(selected))
       .then((c) => { if (alive) { setCard(c); setNote(c.note || ''); } })
       .catch(() => { if (alive) { setCard(null); setNote(''); } });
     return () => { alive = false; };
-  }, [selected]);
+  }, [selected, learnerId]);
 
   const subjects = [...new Set(lessons.map((l) => l.subject))];
   const shown = lessons.filter((l) => !subject || l.subject === subject);
@@ -1701,8 +1709,10 @@ function Prep() {
     if (!selected) return;
     setBusy(true);
     try {
-      const out = await api.prepGenerate(selected, { grade, term, edition });
-      const fresh = await api.prepCard(selected);
+      const out = learnerId
+        ? await api.learnerPrepGenerate(learnerId, selected)
+        : await api.prepGenerate(selected, { grade, term, edition });
+      const fresh = learnerId ? await api.learnerPrepCard(learnerId, selected) : await api.prepCard(selected);
       setCard(fresh); setNote(fresh.note || '');
       toast(out.warning
         ? `模型生成失败，已回退本地模板：${out.warning}`.slice(0, 180)
@@ -1714,8 +1724,11 @@ function Prep() {
 
   async function saveNote() {
     if (!selected) return;
-    try { await api.prepNote(selected, note); toast('备注已保存'); }
-    catch (e) { toast(e.message); }
+    try {
+      if (learnerId) await api.learnerPrepNote(learnerId, selected, note);
+      else await api.prepNote(selected, note);
+      toast('备注已保存');
+    } catch (e) { toast(e.message); }
   }
 
   const c = card?.card;
@@ -1725,9 +1738,14 @@ function Prep() {
       <PageHead
         icon={IconNotebook}
         title="辅导"
-        desc="按年级、学期、教材版本和课时查看教学目标、重难点、教学流程与讲解分寸。辅导方案按课时共享，与孩子档案无关。"
+        desc={learnerId
+          ? '按这个孩子的学习记忆与薄弱点生成专属备课；共享备课仍保留在「通用」视图。'
+          : '按年级、学期、教材版本和课时查看教学目标、重难点、教学流程与讲解分寸。选择孩子后可生成专属备课。'}
       />
       <div className="teacher-toolbar prep-toolbar">
+        <Select value={learnerId} onChange={(v) => { setLearnerId(v); setSubject(''); }}
+          options={[{ value: '', label: '通用（按年级）' }, ...learners.map((l) => ({ value: l.id, label: `专属 · ${l.name}` }))]}
+          ariaLabel="选择备课对象" />
         <Select value={grade} onChange={(v) => { setGrade(v); setSubject(''); }}
           options={GRADE_OPTIONS} ariaLabel="选择辅导年级" />
         <Select value={term} onChange={(v) => { setTerm(v); setSubject(''); }}

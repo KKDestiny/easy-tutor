@@ -9,6 +9,7 @@ const scripts = [
   'quiz-smoke.mjs',
   'memory-smoke.mjs',
   'kb-cards-smoke.mjs',
+  'prep-personal-smoke.mjs',
   'teaching-agent-smoke.mjs',
 ];
 

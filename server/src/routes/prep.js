@@ -52,7 +52,7 @@ r.get('/learners/:id/prep', familyOnly, (req, res) => {
 });
 
 r.get('/learners/:id/prep/:lessonId', familyOnly, (req, res) => {
-  const out = getPrepCard(req.params.lessonId);
+  const out = getPrepCard(req.params.lessonId, req.params.id);
   if (!out) return res.status(404).json({ error: 'not_prepared' });
   res.json(out);
 });
@@ -68,7 +68,7 @@ r.post('/learners/:id/prep/:lessonId/generate', familyOnly, async (req, res, nex
 });
 
 r.put('/learners/:id/prep/:lessonId/note', familyOnly, (req, res) => {
-  const ok = savePrepNote(req.params.lessonId, req.body?.note);
+  const ok = savePrepNote(req.params.lessonId, req.body?.note, req.params.id);
   if (!ok) return res.status(404).json({ error: 'not_prepared' });
   res.json({ ok: true });
 });

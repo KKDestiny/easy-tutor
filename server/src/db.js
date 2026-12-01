@@ -272,6 +272,20 @@ CREATE TABLE IF NOT EXISTS lesson_prep_cards (
   generated_at TEXT NOT NULL
 );
 
+-- 家庭模式按孩子备课：同一课时每个孩子一张，和共享备课卡互不覆盖。
+CREATE TABLE IF NOT EXISTS learner_prep_cards (
+  learner_id   TEXT NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+  lesson_id    TEXT NOT NULL REFERENCES lessons(id) ON DELETE CASCADE,
+  card         TEXT NOT NULL,
+  status       TEXT NOT NULL DEFAULT 'draft',
+  citations    TEXT NOT NULL DEFAULT '[]',
+  note         TEXT NOT NULL DEFAULT '',
+  generated_by TEXT NOT NULL DEFAULT '',
+  generated_at TEXT NOT NULL,
+  PRIMARY KEY (learner_id, lesson_id)
+);
+CREATE INDEX IF NOT EXISTS idx_learner_prep_lesson ON learner_prep_cards(lesson_id);
+
 -- 孩子端「本课学习建议」：随备课同步生成，按课时共享；孩子只读
 CREATE TABLE IF NOT EXISTS lesson_learning_guides (
   lesson_id    TEXT PRIMARY KEY REFERENCES lessons(id) ON DELETE CASCADE,

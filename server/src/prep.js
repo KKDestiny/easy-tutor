@@ -2,7 +2,8 @@ import { db, nowIso, logEvent } from './db.js';
 import { chat, modelStatus } from './llm.js';
 import { validateCard } from './citations.js';
 import { editionFor, textbookVisibleTo } from './subjects.js';
-import { kbRetrieve } from './kb/index.js';
+import { kbRetrieve, retrieveCards } from './kb/index.js';
+import { learnerContext } from './learner/memory.js';
 
 function pageNum(p) {
   const m = String(p || '').match(/\d+/);
@@ -45,6 +46,9 @@ export function getLessonContext(learnerId, lessonId) {
     pages: pagesInRange(typeof lesson.pages === 'string' ? JSON.parse(lesson.pages || '{}') : lesson.pages, lesson.page_from, lesson.page_to),
     standards,
     student: { recent_mistakes: [...new Set(mistakes)] },
+    memory: (() => {
+      try { return learnerContext(learner, { type: 'prep' }); } catch { return null; }
+    })(),
   };
 }
 
@@ -165,6 +169,19 @@ function buildUserPrompt(ctx) {
   for (const [p, text] of Object.entries(pages)) lines.push(`<<<${p}>>>\n${text}\n<<<END ${p}>>>`);
   lines.push('## 课标条目(引用只能来自这里)');
   for (const s of standards) lines.push(`<<<${s.ref}>>>\n${s.quote}\n<<<END>>>`);
+  if (ctx.cards?.context) {
+    lines.push('## 已审核知识卡(可作为讲解组织参考，仍须用教材原文回查)');
+    lines.push(ctx.cards.context);
+  }
+  if (ctx.memory) {
+    const facts = (ctx.memory.facts || []).map((f) => f.value).filter(Boolean);
+    const weak = (ctx.memory.weakSkills || [])
+      .map((s) => `${s.skill}(${Math.round((Number(s.mastery) || 0) * 100)}%)`);
+    lines.push('## 这个孩子的学习记忆(只在个性化备课时使用)');
+    if (facts.length) lines.push(`已确认偏好:${facts.join('；')}`);
+    if (weak.length) lines.push(`近期薄弱点:${weak.join('、')}`);
+    if (!facts.length && !weak.length) lines.push('暂无已确认记忆，按年级通用节奏准备。');
+  }
   lines.push('请按系统提示的 JSON 结构输出。');
   return lines.join('\n');
 }
@@ -492,15 +509,22 @@ export async function backfillLearningGuides({ limit = 50 } = {}) {
 export function augmentPrepContext(ctx) {
   if (!ctx?.lesson) return ctx;
   const lesson = ctx.lesson;
+  const filters = {
+    subject: lesson.book_subject || '',
+    grade: lesson.grade || ctx.learner?.grade || '',
+    term: lesson.term || ctx.learner?.term || '',
+    edition: lesson.edition || '',
+  };
   const query = [lesson.title, lesson.unit, lesson.book_title].filter(Boolean).join(' ');
   if (!query.trim()) return ctx;
+  let cards = { context: '', items: [], citations: [] };
   try {
-    const kb = kbRetrieve(query, {
-      subject: lesson.book_subject || '',
-      grade: lesson.grade || ctx.learner?.grade || '',
-      term: lesson.term || ctx.learner?.term || '',
-      edition: lesson.edition || '',
-    }, { usedIn: 'prep', limit: 6, budgetChars: 1600 });
+    cards = retrieveCards(query, filters, { limit: 3 });
+  } catch (e) {
+    console.warn(`[kb] prep 知识卡取料失败: ${e.message}`);
+  }
+  try {
+    const kb = kbRetrieve(query, filters, { usedIn: 'prep', limit: 6, budgetChars: 1600 });
     const pages = { ...(ctx.pages || {}) };
     let added = 0;
     for (const item of kb.items) {
@@ -511,15 +535,15 @@ export function augmentPrepContext(ctx) {
       pages[page] = text;
       added += 1;
     }
-    if (!added) return ctx;
     return {
       ...ctx,
       pages,
+      cards,
       kbSupplement: { added, citations: kb.citations },
     };
   } catch (e) {
     console.warn(`[kb] prep 补充取料失败: ${e.message}`);
-    return ctx;
+    return { ...ctx, cards };
   }
 }
 
@@ -527,10 +551,11 @@ export function augmentPrepContext(ctx) {
  * 生成备课卡。配置了模型则走模型,否则用本地模板(会明确标注 generated_by)。
  * 返回 { card, validation, generatedBy }
  */
-async function generateFromContext(rawCtx, { lessonId, legacyLearnerId = null }) {
+async function generateFromContext(rawCtx, { lessonId, legacyLearnerId = null, persist = 'shared' } = {}) {
   const ctx = augmentPrepContext(rawCtx);
   const status = modelStatus();
   const learnerName = ctx.learner?.name || '';
+  const personal = persist === 'learner' && Boolean(legacyLearnerId);
   const traceRefId = legacyLearnerId || `prep:${lessonId}`;
   const traceTitle = legacyLearnerId
     ? (learnerName || '孩子')
@@ -541,8 +566,11 @@ async function generateFromContext(rawCtx, { lessonId, legacyLearnerId = null })
 
   if (status.usable) {
     try {
+      const personalRules = personal
+        ? `\n7. 这是给「${learnerName || '这个孩子'}」的个性化备课：可用「这个孩子的学习记忆」里的已确认偏好和薄弱点调整讲解顺序、例子与追问；不要编造记忆里没有的信息，也不要把孩子的隐私写进引用。`
+        : '';
       const raw = await chat({
-        system: SYSTEM_PROMPT,
+        system: `${SYSTEM_PROMPT}${personalRules}`,
         user: buildUserPrompt(ctx),
         timeoutMs: 180000,
         trace: {
@@ -553,7 +581,10 @@ async function generateFromContext(rawCtx, { lessonId, legacyLearnerId = null })
           refId: traceRefId,
           refTitle: traceTitle,
           lessonId,
-          meta: { grade: ctx.learner?.grade || '', subject: ctx.lesson.book_subject, lesson: ctx.lesson.title },
+          meta: {
+            grade: ctx.learner?.grade || '', subject: ctx.lesson.book_subject,
+            lesson: ctx.lesson.title, personalized: personal,
+          },
         },
       });
       card = extractJson(raw);
@@ -591,18 +622,33 @@ async function generateFromContext(rawCtx, { lessonId, legacyLearnerId = null })
   const validation = validateCard(card, ctx);
   const dbCard = { ...card };
   delete dbCard._generated_by;
-  db.prepare(
-    `INSERT INTO lesson_prep_cards(lesson_id,card,status,citations,note,generated_by,generated_at)
-     VALUES(?,?,?,?,?,?,?)
-     ON CONFLICT(lesson_id) DO UPDATE SET
-       card=excluded.card, status=excluded.status, citations=excluded.citations,
-       generated_by=excluded.generated_by, generated_at=excluded.generated_at`,
-  ).run(
-    lessonId, JSON.stringify(dbCard),
-    validation.ok ? 'verified' : 'draft',
-    JSON.stringify(validation.verified.concat(validation.unverified)),
-    '', generatedBy, card.generated_at,
-  );
+  if (personal) {
+    db.prepare(
+      `INSERT INTO learner_prep_cards(learner_id,lesson_id,card,status,citations,note,generated_by,generated_at)
+       VALUES(?,?,?,?,?,?,?,?)
+       ON CONFLICT(learner_id,lesson_id) DO UPDATE SET
+         card=excluded.card, status=excluded.status, citations=excluded.citations,
+         generated_by=excluded.generated_by, generated_at=excluded.generated_at`,
+    ).run(
+      legacyLearnerId, lessonId, JSON.stringify(dbCard),
+      validation.ok ? 'verified' : 'draft',
+      JSON.stringify(validation.verified.concat(validation.unverified)),
+      '', generatedBy, card.generated_at,
+    );
+  } else {
+    db.prepare(
+      `INSERT INTO lesson_prep_cards(lesson_id,card,status,citations,note,generated_by,generated_at)
+       VALUES(?,?,?,?,?,?,?)
+       ON CONFLICT(lesson_id) DO UPDATE SET
+         card=excluded.card, status=excluded.status, citations=excluded.citations,
+         generated_by=excluded.generated_by, generated_at=excluded.generated_at`,
+    ).run(
+      lessonId, JSON.stringify(dbCard),
+      validation.ok ? 'verified' : 'draft',
+      JSON.stringify(validation.verified.concat(validation.unverified)),
+      '', generatedBy, card.generated_at,
+    );
+  }
 
   logEvent({
     learnerId: legacyLearnerId || null, actor: 'parent', type: 'prep.generate',
@@ -617,23 +663,27 @@ async function generateFromContext(rawCtx, { lessonId, legacyLearnerId = null })
     },
   });
 
-  // 备课卡生成后同步生成孩子端学习建议；失败时仍保留可用的本地建议。
+  // 备课卡生成后同步生成孩子端学习建议；个性化备课不写共享学习建议，避免串孩子。
   let guide;
-  try {
-    guide = await generateLearningGuide(ctx, dbCard, { lessonId, legacyLearnerId });
-  } catch (e) {
-    console.warn('[prep] 学习建议保存失败:', e.message);
-    guide = { ...guideFromCard(ctx.lesson, dbCard), generatedBy: 'template', generatedAt: nowIso() };
+  if (personal) {
+    guide = { ...guideFromCard(ctx.lesson, dbCard), generatedBy, generatedAt: nowIso() };
+  } else {
+    try {
+      guide = await generateLearningGuide(ctx, dbCard, { lessonId, legacyLearnerId });
+    } catch (e) {
+      console.warn('[prep] 学习建议保存失败:', e.message);
+      guide = { ...guideFromCard(ctx.lesson, dbCard), generatedBy: 'template', generatedAt: nowIso() };
+    }
   }
 
   return { card: dbCard, validation, generatedBy, warning, guide };
 }
 
-/** 兼容旧入口：按某个孩子的年级/学期/版本定位课时，但卡片写入共享备课库。 */
+/** 兼容旧入口：按某个孩子的年级/学期/版本定位课时，写入这个孩子的个性化备课卡。 */
 export async function generatePrep(learnerId, lessonId) {
   const ctx = getLessonContext(learnerId, lessonId);
   if (!ctx) return null;
-  return generateFromContext(ctx, { lessonId, legacyLearnerId: learnerId });
+  return generateFromContext(ctx, { lessonId, legacyLearnerId: learnerId, persist: 'learner' });
 }
 
 /** 按年级、学期、版本生成备课卡。 */
@@ -668,15 +718,31 @@ export function listPrepLessonsByGrade(grade, term, edition, subject = '') {
     }));
 }
 
-/** 兼容旧入口：按孩子的年级/学期/版本列出课时，状态来自共享备课库。 */
+/** 兼容旧入口：按孩子的年级/学期/版本列出课时，状态来自这个孩子的个性化备课卡。 */
 export function listPrepLessons(learnerId, subject) {
   const learner = db.prepare('SELECT * FROM learners WHERE id = ?').get(learnerId);
   if (!learner) return [];
-  return listPrepLessonsByGrade(learner.grade, learner.term, learner.edition, subject);
+  const base = listPrepLessonsByGrade(learner.grade, learner.term, learner.edition, subject);
+  const own = new Map(
+    db.prepare(
+      'SELECT lesson_id, status, generated_by, generated_at FROM learner_prep_cards WHERE learner_id=?',
+    ).all(learnerId).map((row) => [row.lesson_id, row]),
+  );
+  return base.map((item) => {
+    const card = own.get(item.id);
+    return {
+      ...item,
+      status: card?.status || 'none',
+      generatedBy: card?.generated_by || null,
+      generatedAt: card?.generated_at || null,
+    };
+  });
 }
 
-export function getPrepCard(lessonId) {
-  const row = db.prepare('SELECT * FROM lesson_prep_cards WHERE lesson_id = ?').get(lessonId);
+export function getPrepCard(lessonId, learnerId = '') {
+  const row = learnerId
+    ? db.prepare('SELECT * FROM learner_prep_cards WHERE learner_id=? AND lesson_id=?').get(learnerId, lessonId)
+    : db.prepare('SELECT * FROM lesson_prep_cards WHERE lesson_id = ?').get(lessonId);
   if (!row) return null;
   return {
     card: JSON.parse(row.card),
@@ -685,14 +751,21 @@ export function getPrepCard(lessonId) {
     note: row.note,
     generatedBy: row.generated_by,
     generatedAt: row.generated_at,
+    personalized: Boolean(learnerId),
   };
 }
 
-export function savePrepNote(lessonId, note) {
-  const row = db.prepare('SELECT 1 FROM lesson_prep_cards WHERE lesson_id=?').get(lessonId);
+export function savePrepNote(lessonId, note, learnerId = '') {
+  const row = learnerId
+    ? db.prepare('SELECT 1 FROM learner_prep_cards WHERE learner_id=? AND lesson_id=?').get(learnerId, lessonId)
+    : db.prepare('SELECT 1 FROM lesson_prep_cards WHERE lesson_id=?').get(lessonId);
   if (!row) return false;
-  db.prepare('UPDATE lesson_prep_cards SET note = ? WHERE lesson_id = ?').run(note || '', lessonId);
-  logEvent({ actor: 'parent', type: 'prep.note', payload: { lessonId } });
+  if (learnerId) {
+    db.prepare('UPDATE learner_prep_cards SET note=? WHERE learner_id=? AND lesson_id=?').run(note || '', learnerId, lessonId);
+  } else {
+    db.prepare('UPDATE lesson_prep_cards SET note = ? WHERE lesson_id = ?').run(note || '', lessonId);
+  }
+  logEvent({ learnerId: learnerId || null, actor: 'parent', type: 'prep.note', payload: { lessonId } });
   return true;
 }
 
