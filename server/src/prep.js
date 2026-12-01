@@ -2,6 +2,7 @@ import { db, nowIso, logEvent } from './db.js';
 import { chat, modelStatus } from './llm.js';
 import { validateCard } from './citations.js';
 import { editionFor, textbookVisibleTo } from './subjects.js';
+import { kbRetrieve } from './kb/index.js';
 
 function pageNum(p) {
   const m = String(p || '').match(/\d+/);
@@ -485,10 +486,49 @@ export async function backfillLearningGuides({ limit = 50 } = {}) {
 }
 
 /**
+ * 用 KB P0 给课时补充同主题教材页。只合并 textbook 块，且跳过已有页，
+ * 这样模型可以引用补充页，validateCard 也能在合并后的 pages 里逐字回查。
+ */
+export function augmentPrepContext(ctx) {
+  if (!ctx?.lesson) return ctx;
+  const lesson = ctx.lesson;
+  const query = [lesson.title, lesson.unit, lesson.book_title].filter(Boolean).join(' ');
+  if (!query.trim()) return ctx;
+  try {
+    const kb = kbRetrieve(query, {
+      subject: lesson.book_subject || '',
+      grade: lesson.grade || ctx.learner?.grade || '',
+      term: lesson.term || ctx.learner?.term || '',
+      edition: lesson.edition || '',
+    }, { usedIn: 'prep', limit: 6, budgetChars: 1600 });
+    const pages = { ...(ctx.pages || {}) };
+    let added = 0;
+    for (const item of kb.items) {
+      if (item.kind !== 'textbook') continue;
+      const page = item.locator?.page;
+      const text = String(item.text || '').trim();
+      if (!page || !text || pages[page]) continue;
+      pages[page] = text;
+      added += 1;
+    }
+    if (!added) return ctx;
+    return {
+      ...ctx,
+      pages,
+      kbSupplement: { added, citations: kb.citations },
+    };
+  } catch (e) {
+    console.warn(`[kb] prep 补充取料失败: ${e.message}`);
+    return ctx;
+  }
+}
+
+/**
  * 生成备课卡。配置了模型则走模型,否则用本地模板(会明确标注 generated_by)。
  * 返回 { card, validation, generatedBy }
  */
-async function generateFromContext(ctx, { lessonId, legacyLearnerId = null }) {
+async function generateFromContext(rawCtx, { lessonId, legacyLearnerId = null }) {
+  const ctx = augmentPrepContext(rawCtx);
   const status = modelStatus();
   const learnerName = ctx.learner?.name || '';
   const traceRefId = legacyLearnerId || `prep:${lessonId}`;
@@ -573,6 +613,7 @@ async function generateFromContext(ctx, { lessonId, legacyLearnerId = null }) {
       edition: ctx.lesson.edition || '',
       generatedBy, warning,
       verified: validation.verified.length, unverified: validation.unverified.length,
+      kbAdded: ctx.kbSupplement?.added || 0,
     },
   });
 
