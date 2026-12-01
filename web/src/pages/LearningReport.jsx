@@ -337,7 +337,10 @@ export default function LearningReport({ learner }) {
                           <span><i style={{ width: `${pct}%` }} /></span>
                           <span className="lr-subject-progress-meta">
                             <em>{done}/{total} 课 · {pct}%</em>
-                            <button type="button" onClick={() => setProgressBook(row.book)}>调整</button>
+                            <button type="button" onClick={() => setProgressBook(row.book)}
+                              title="设置这本教材的学习进度" aria-label={`设置${row.subject}教材进度`}>
+                              设置进度
+                            </button>
                           </span>
                         </>
                       ) : <em className="muted">—</em>}

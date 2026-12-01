@@ -5232,13 +5232,13 @@ a.hl-scroll { text-decoration: none; }
 .lr-subject-name b { font-size: .76rem; }
 .lr-subject-name small { overflow: hidden; color: var(--ink3); font-size: .59rem; text-overflow: ellipsis; white-space: nowrap; }
 .lr-subject-progress { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.lr-subject-progress > span { display: block; height: 5px; overflow: hidden; border-radius: 99px; background: var(--paper-2); }
-.lr-subject-progress > span i { display: block; height: 100%; border-radius: inherit; background: var(--ok); }
-.lr-subject-progress-meta { display: flex; align-items: center; gap: 7px; }
+.lr-subject-progress > span:first-child { display: block; height: 5px; overflow: hidden; border-radius: 99px; background: var(--paper-2); }
+.lr-subject-progress > span:first-child i { display: block; height: 100%; border-radius: inherit; background: var(--ok); }
+.lr-subject-progress-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; min-width: 0; }
 .lr-subject-progress-meta button {
-  flex: none; padding: 1px 6px; border: 1px solid var(--rule); border-radius: 999px;
+  flex: none; padding: 2px 8px; border: 1px solid var(--rule); border-radius: 999px;
   background: var(--card); color: var(--pen-deep);
-  font-family: inherit; font-size: .6rem; font-weight: 600; cursor: pointer;
+  font-family: inherit; font-size: .64rem; font-weight: 600; cursor: pointer;
 }
 .lr-subject-progress-meta button:hover { border-color: var(--pen); background: var(--pen-tint); }
 .lr-subject-progress em, .lr-subject-exam em, .lr-subject-work em {
