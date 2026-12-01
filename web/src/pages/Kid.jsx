@@ -211,6 +211,10 @@ export default function Kid() {
   const [chapterIdx, setChapterIdx] = useState(0);
   const chapterRestoredFor = useRef('');
   const [chapterData, setChapterData] = useState(null);
+  const [bookCards, setBookCards] = useState(null);
+  const [flashcardIndex, setFlashcardIndex] = useState(0);
+  const [cardFlipped, setCardFlipped] = useState(false);
+  const [cardsBusy, setCardsBusy] = useState(false);
   const [askOpen, setAskOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const [msgs, setMsgs] = useState([]);
@@ -341,8 +345,52 @@ export default function Kid() {
     const b = reading.find((x) => x.id === bookId);
     if (!b) return;
     setChapterIdx(i);
+    setBookCards(null);
+    setFlashcardIndex(0);
+    setCardFlipped(false);
     writeUiState(`${kidScope}:chapter:${b.id}`, i);
     api.readingChapter(b.id, i).then(setChapterData).catch(() => setChapterData(null));
+  }
+
+  useEffect(() => {
+    if (view !== 'shelf' || !bookId || !chapterData || !learner?.id) { setBookCards(null); return undefined; }
+    let alive = true;
+    api.readingCards(bookId, chapterIdx, learner.id)
+      .then((out) => { if (alive) setBookCards(out); })
+      .catch(() => { if (alive) setBookCards(null); });
+    return () => { alive = false; };
+  }, [view, bookId, chapterIdx, chapterData, learner?.id]);
+
+  async function generateBookCards() {
+    if (!bookId || !learner?.id || cardsBusy) return;
+    setCardsBusy(true);
+    try {
+      const out = await api.readingCardsGenerate(bookId, chapterIdx, learner.id);
+      setBookCards(out);
+      setFlashcardIndex(0);
+      setCardFlipped(false);
+      toast(out.warning || '章节学习卡已生成');
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      setCardsBusy(false);
+    }
+  }
+
+  async function reviewBookCard(outcome) {
+    const card = bookCards?.flashcards?.[flashcardIndex];
+    if (!card || !learner?.id) return;
+    setCardsBusy(true);
+    try {
+      const out = await api.flashcardReview(card.id, { learnerId: learner.id, outcome });
+      toast(outcome === 'correct' ? `记住了，${out.intervalDays} 天后再复习` : '没关系，明天再见');
+      setCardFlipped(false);
+      setFlashcardIndex((idx) => (idx + 1) % Math.max(1, bookCards.flashcards.length));
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      setCardsBusy(false);
+    }
   }
 
   async function checkin() {
@@ -1137,6 +1185,50 @@ export default function Kid() {
                   <div className="reading-text">
                     {chapterData ? chapterData.text : '正在打开这一章…'}
                   </div>
+                  {chapterData ? (
+                    <div style={{ marginTop: 12, padding: '10px 12px', border: '1px solid var(--line)', borderRadius: 10 }}>
+                      <div className="row" style={{ marginBottom: 8 }}>
+                        <b style={{ flex: 1 }}>章节学习卡</b>
+                        <button className="btn ghost mini" onClick={generateBookCards} disabled={cardsBusy || readingBlocked}>
+                          {cardsBusy ? '整理中…' : bookCards?.blocks?.length ? '重新生成' : '生成学习卡'}
+                        </button>
+                      </div>
+                      {bookCards?.blocks?.length ? (
+                        <>
+                          {bookCards.blocks.map((block) => (
+                            <div key={block.id} className="row" style={{ alignItems: 'flex-start' }}>
+                              <span className="pill pen">{block.title}</span>
+                              <div className="grow">
+                                <div style={{ fontSize: '.84rem', lineHeight: 1.8, whiteSpace: 'pre-wrap' }}>{block.body}</div>
+                              </div>
+                            </div>
+                          ))}
+                          {bookCards.flashcards?.length ? (
+                            <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px dashed var(--line)' }}>
+                              <div className="muted" style={{ fontSize: '.72rem', marginBottom: 6 }}>
+                                记忆卡 {flashcardIndex + 1} / {bookCards.flashcards.length}
+                              </div>
+                              <div style={{ fontSize: '.9rem', lineHeight: 1.8 }}>
+                                {cardFlipped ? bookCards.flashcards[flashcardIndex].back : bookCards.flashcards[flashcardIndex].front}
+                              </div>
+                              <div className="row" style={{ marginTop: 8 }}>
+                                {!cardFlipped ? (
+                                  <button className="btn ghost mini" onClick={() => setCardFlipped(true)}>看答案</button>
+                                ) : (
+                                  <>
+                                    <button className="btn ok mini" disabled={cardsBusy} onClick={() => reviewBookCard('correct')}>记住了</button>
+                                    <button className="btn ghost mini" disabled={cardsBusy} onClick={() => reviewBookCard('wrong')}>还没记住</button>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+                          ) : null}
+                        </>
+                      ) : (
+                        <p className="muted" style={{ margin: 0 }}>把这一章整理成摘要、金句、词句和讨论问题，再生成几张记忆卡。</p>
+                      )}
+                    </div>
+                  ) : null}
                 </>
               ) : currentReading.hasFile ? (
                 <p className="muted">

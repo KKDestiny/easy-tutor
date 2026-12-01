@@ -418,6 +418,42 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_mistake_entry_question
   ON mistake_entries(book_id, question_id) WHERE question_id <> '';
 CREATE INDEX IF NOT EXISTS idx_mistake_entry_book ON mistake_entries(book_id, mastered, last_wrong_at);
 
+-- Book MVP：章节学习卡（摘要/金句/词句/讨论）与孩子自己的记忆卡。
+CREATE TABLE IF NOT EXISTS book_blocks (
+  id            TEXT PRIMARY KEY,
+  book_id       TEXT NOT NULL REFERENCES reading_library(id) ON DELETE CASCADE,
+  chapter_index INTEGER NOT NULL DEFAULT 0,
+  type          TEXT NOT NULL DEFAULT 'summary',
+  title         TEXT NOT NULL DEFAULT '',
+  body          TEXT NOT NULL DEFAULT '',
+  quote         TEXT NOT NULL DEFAULT '',
+  sort          INTEGER NOT NULL DEFAULT 0,
+  created_at    TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_book_block_unique
+  ON book_blocks(book_id, chapter_index, type, title);
+CREATE INDEX IF NOT EXISTS idx_book_block_chapter ON book_blocks(book_id, chapter_index, sort);
+
+CREATE TABLE IF NOT EXISTS book_flashcards (
+  id            TEXT PRIMARY KEY,
+  learner_id    TEXT NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+  book_id       TEXT NOT NULL REFERENCES reading_library(id) ON DELETE CASCADE,
+  chapter_index INTEGER NOT NULL DEFAULT 0,
+  front         TEXT NOT NULL,
+  back          TEXT NOT NULL,
+  quote         TEXT NOT NULL DEFAULT '',
+  due_at        TEXT NOT NULL,
+  interval_i    INTEGER NOT NULL DEFAULT 0,
+  ease          REAL NOT NULL DEFAULT 2.5,
+  lapses        INTEGER NOT NULL DEFAULT 0,
+  created_at    TEXT NOT NULL,
+  updated_at    TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_book_flashcard_unique
+  ON book_flashcards(learner_id, book_id, chapter_index, front);
+CREATE INDEX IF NOT EXISTS idx_book_flashcard_due ON book_flashcards(learner_id, due_at);
+CREATE INDEX IF NOT EXISTS idx_book_flashcard_book ON book_flashcards(book_id, chapter_index);
+
 CREATE TABLE IF NOT EXISTS homework_questions (
   id          TEXT PRIMARY KEY,
   homework_id TEXT NOT NULL REFERENCES homework_assignments(id) ON DELETE CASCADE,

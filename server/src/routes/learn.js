@@ -15,6 +15,7 @@ import { synthesizeTts } from '../tts.js';
 import { recordPracticeEvidence } from '../learner/memory.js';
 import { classifyError, generateQuiz, gradeChoice, scheduleReview } from '../learning/index.js';
 import { askReading } from '../readingTutor.js';
+import { dueFlashcards, generateBookCards, listBookCards, reviewFlashcard } from '../readingBook.js';
 
 const r = Router();
 r.use(auth);
@@ -414,6 +415,48 @@ r.get('/reading/:bookId/chapter/:index', (req, res) => {
     index: idx, total: chapters.length,
     title: chapters[idx].title, text: chapters[idx].text,
   });
+});
+
+r.get('/reading/:bookId/chapter/:index/cards', (req, res) => {
+  const book = readingBookForRequest(req, req.params.bookId);
+  if (!book) return res.status(404).json({ error: 'not_found' });
+  const learnerId = resolveLearner(req, req.query.learnerId);
+  if (!learnerId || !canAccessLearner(req, learnerId)) return res.status(403).json({ error: 'forbidden' });
+  res.json({
+    ...listBookCards(learnerId, book.id, req.params.index),
+    chapterIndex: Math.max(0, Number(req.params.index) || 0),
+  });
+});
+
+r.post('/reading/:bookId/chapter/:index/cards/generate', async (req, res) => {
+  const book = readingBookForRequest(req, req.params.bookId);
+  if (!book) return res.status(404).json({ error: 'not_found' });
+  const learnerId = resolveLearner(req, req.body?.learnerId);
+  if (!learnerId || !canAccessLearner(req, learnerId)) return res.status(403).json({ error: 'forbidden' });
+  const learner = db.prepare('SELECT * FROM learners WHERE id=?').get(learnerId);
+  if (!learner) return res.status(404).json({ error: 'learner_not_found' });
+  try {
+    const out = await generateBookCards({ learner, book, chapterIndex: req.params.index });
+    res.json(out);
+  } catch (e) {
+    const status = e.code === 'chapter_text_required' ? 422 : e.code === 'learner_required' ? 400 : 500;
+    res.status(status).json({ error: e.code || 'book_cards_failed', message: e.message });
+  }
+});
+
+r.post('/flashcards/:id/review', (req, res) => {
+  const learnerId = resolveLearner(req, req.body?.learnerId);
+  if (!learnerId || !canAccessLearner(req, learnerId)) return res.status(403).json({ error: 'forbidden' });
+  try {
+    res.json(reviewFlashcard(learnerId, req.params.id, { outcome: req.body?.outcome }));
+  } catch (e) {
+    res.status(e.code === 'flashcard_not_found' ? 404 : 400).json({ error: e.code || 'review_failed', message: e.message });
+  }
+});
+
+r.get('/learners/:id/flashcards', (req, res) => {
+  if (!canAccessLearner(req, req.params.id)) return res.status(403).json({ error: 'forbidden' });
+  res.json({ items: dueFlashcards(req.params.id, { limit: req.query.limit }) });
 });
 
 r.post('/reading/:bookId/chat', async (req, res) => {

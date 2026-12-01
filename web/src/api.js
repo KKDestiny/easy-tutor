@@ -411,6 +411,10 @@ export const api = {
 
   ask: (id, text, lessonId) => request(`/learners/${id}/ask`, { method: 'POST', body: { text, lessonId } }),
   readingChat: (bookId, body) => request(`/reading/${bookId}/chat`, { method: 'POST', body }),
+  readingCards: (bookId, index, learnerId) => request(`/reading/${bookId}/chapter/${index}/cards?learnerId=${encodeURIComponent(learnerId)}`),
+  readingCardsGenerate: (bookId, index, learnerId) => request(`/reading/${bookId}/chapter/${index}/cards/generate`, { method: 'POST', body: { learnerId } }),
+  flashcardReview: (id, body) => request(`/flashcards/${id}/review`, { method: 'POST', body }),
+  dueFlashcards: (id, limit = 20) => request(`/learners/${id}/flashcards?limit=${limit}`),
   qaList: (id, date, kind = '') => request(`/learners/${id}/qa?${new URLSearchParams({ ...(date ? { date } : {}), ...(kind ? { kind } : {}) })}`),
 
   prepLessons: (q = {}) => {
