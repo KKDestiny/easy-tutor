@@ -381,6 +381,35 @@ export function modelStatus() {
   };
 }
 
+/**
+ * 仅供服务端 Agent 运行时使用：返回含明文 Key 的当前供应商配置。
+ * 禁止经任何 API 返回给前端；前端只能用 getLlmSettings()/modelStatus()。
+ */
+export function getAgentModelConfig({ providerId = '', modelId = '' } = {}) {
+  const cfg = readConfig();
+  const p = providerId
+    ? cfg.providers.find((x) => x.id === providerId && x.enabled !== false)
+    : pickActive(cfg);
+  if (!p) return null;
+  const model = modelId && (p.models || []).some((m) => m.id === modelId) ? modelId : modelOf(p);
+  if (!p.apiKey || !p.baseUrl || !model) return null;
+  return {
+    providerId: p.id,
+    providerName: p.name,
+    protocol: p.protocol || 'openai-completions',
+    baseUrl: p.baseUrl,
+    apiKey: p.apiKey,
+    model,
+    models: (p.models || []).map((m) => ({
+      id: m.id,
+      contextWindow: m.contextWindow ?? null,
+      maxTokens: m.maxTokens ?? null,
+    })),
+    headers: Array.isArray(p.headers) ? p.headers : [],
+    enabled: p.enabled !== false,
+  };
+}
+
 async function listModelCount(resp) {
   try {
     const json = await resp.json();

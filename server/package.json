@@ -13,6 +13,7 @@
     "seed": "node --experimental-sqlite src/seed.js"
   },
   "dependencies": {
+    "@earendil-works/pi-coding-agent": "0.85.1",
     "adm-zip": "^0.5.18",
     "archiver": "^7.0.1",
     "express": "^4.21.2",
