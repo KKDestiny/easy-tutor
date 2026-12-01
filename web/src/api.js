@@ -392,6 +392,13 @@ export const api = {
     for (const [key, value] of Object.entries(params)) if (value) qs.set(key, value);
     return request(`/kb/search?${qs}`);
   },
+  kbCoverage: () => request('/kb/coverage'),
+  kbReview: () => request('/kb/review'),
+  kbEvalCases: () => request('/kb/eval/cases'),
+  kbEvalCreate: (body) => request('/kb/eval/cases', { method: 'POST', body }),
+  kbEvalDelete: (id) => request(`/kb/eval/cases/${id}`, { method: 'DELETE' }),
+  kbEvalRun: () => request('/kb/eval/run', { method: 'POST', body: {} }),
+  kbEvalRuns: () => request('/kb/eval/runs'),
   kbCards: (params = {}) => {
     const qs = new URLSearchParams();
     for (const [key, value] of Object.entries(params)) if (value) qs.set(key, value);

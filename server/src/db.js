@@ -718,6 +718,36 @@ CREATE TABLE IF NOT EXISTS kb_card_versions (
 CREATE UNIQUE INDEX IF NOT EXISTS idx_kb_card_versions_unique ON kb_card_versions(card_id, version_no);
 CREATE INDEX IF NOT EXISTS idx_kb_card_versions_card ON kb_card_versions(card_id, created_at DESC);
 
+-- KB 质量：黄金评测集与每次评测结果。
+CREATE TABLE IF NOT EXISTS kb_eval_cases (
+  id               TEXT PRIMARY KEY,
+  query            TEXT NOT NULL,
+  subject          TEXT NOT NULL DEFAULT '',
+  grade            TEXT NOT NULL DEFAULT '',
+  term             TEXT NOT NULL DEFAULT '',
+  edition          TEXT NOT NULL DEFAULT '',
+  lesson_id        TEXT NOT NULL DEFAULT '',
+  expected_chunk_id TEXT NOT NULL DEFAULT '',
+  expected_source_id TEXT NOT NULL DEFAULT '',
+  expected_page    TEXT NOT NULL DEFAULT '',
+  notes            TEXT NOT NULL DEFAULT '',
+  active           INTEGER NOT NULL DEFAULT 1,
+  created_at       TEXT NOT NULL,
+  updated_at       TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_kb_eval_cases_active ON kb_eval_cases(active, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS kb_eval_runs (
+  id           TEXT PRIMARY KEY,
+  case_count   INTEGER NOT NULL DEFAULT 0,
+  hit_count    INTEGER NOT NULL DEFAULT 0,
+  recall_at_5  REAL NOT NULL DEFAULT 0,
+  mrr          REAL NOT NULL DEFAULT 0,
+  detail       TEXT NOT NULL DEFAULT '[]',
+  created_at   TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_kb_eval_runs_created ON kb_eval_runs(created_at DESC);
+
 -- 学习记忆 MVP：事件 -> 证据 -> 知识点状态 -> 事实/上下文。
 CREATE TABLE IF NOT EXISTS learning_events (
   id          TEXT PRIMARY KEY,

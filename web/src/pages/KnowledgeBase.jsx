@@ -58,13 +58,25 @@ export default function KnowledgeBase() {
   const [selectedCard, setSelectedCard] = useState(null);
   const [cardBusy, setCardBusy] = useState(false);
   const [form, setForm] = useState({ title: '', body: '', type: 'concept', lessonId: '' });
+  const [quality, setQuality] = useState(null);
+  const [reviewItems, setReviewItems] = useState([]);
+  const [evalCases, setEvalCases] = useState([]);
+  const [evalRun, setEvalRun] = useState(null);
+  const [evalForm, setEvalForm] = useState({ query: '', lessonId: '', expectedPage: '' });
+  const [qualityBusy, setQualityBusy] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [overview, cardList] = await Promise.all([api.kbOverview(), api.kbCards()]);
+      const [overview, cardList, coverage, review, cases, runs] = await Promise.all([
+        api.kbOverview(), api.kbCards(), api.kbCoverage(), api.kbReview(), api.kbEvalCases(), api.kbEvalRuns(),
+      ]);
       setData(overview);
       setCards(cardList.items || []);
+      setQuality(coverage);
+      setReviewItems(review.items || []);
+      setEvalCases(cases.items || []);
+      setEvalRun(runs.items?.[0] || null);
     } catch (e) {
       toast(e.message);
     } finally {
@@ -185,6 +197,53 @@ export default function KnowledgeBase() {
       toast(e.message);
     } finally {
       setCardBusy(false);
+    }
+  }
+
+  async function createEval() {
+    if (!evalForm.query.trim()) { toast('请填写评测问题'); return; }
+    if (!evalForm.lessonId.trim() && !evalForm.expectedPage.trim()) { toast('至少填写课时 ID 或期望页码'); return; }
+    setQualityBusy(true);
+    try {
+      await api.kbEvalCreate({
+        query: evalForm.query,
+        lessonId: evalForm.lessonId,
+        expectedPage: evalForm.expectedPage,
+      });
+      setEvalForm({ query: '', lessonId: '', expectedPage: '' });
+      const cases = await api.kbEvalCases();
+      setEvalCases(cases.items || []);
+      toast('评测用例已加入');
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      setQualityBusy(false);
+    }
+  }
+
+  async function runEval() {
+    setQualityBusy(true);
+    try {
+      const out = await api.kbEvalRun();
+      setEvalRun(out);
+      toast(`评测完成：recall@5 ${Math.round((out.recallAt5 || 0) * 100)}% · MRR ${out.mrr}`);
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      setQualityBusy(false);
+    }
+  }
+
+  async function deleteEval(id) {
+    setQualityBusy(true);
+    try {
+      await api.kbEvalDelete(id);
+      setEvalCases((cur) => cur.filter((item) => item.id !== id));
+      toast('评测用例已删除');
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      setQualityBusy(false);
     }
   }
 
@@ -310,6 +369,72 @@ export default function KnowledgeBase() {
                 {!selectedCard.refs?.length ? <p className="muted">还没有引用。到上方检索结果里点「引用」。</p> : null}
               </div>
             ) : null}
+          </div>
+
+          <div className="card">
+            <div className="card-head"><h3>质量与评测</h3><span className="muted">覆盖率看缺口，审核队列看风险，黄金集看检索是否真的能命中</span></div>
+            {quality ? (
+              <>
+                <div className="row" style={{ gap: 18, flexWrap: 'wrap', marginBottom: 10 }}>
+                  <span><b>{quality.chunkCoverage}%</b> <span className="muted">课时有检索块</span></span>
+                  <span><b>{quality.cardCoverage}%</b> <span className="muted">课时有已发布知识卡</span></span>
+                  <span><b>{quality.gaps?.length || 0}</b> <span className="muted">个课时缺块</span></span>
+                  <span><b>{quality.cards?.review || 0}</b> <span className="muted">张待审核</span></span>
+                  <span><b>{evalRun ? `${Math.round((evalRun.recallAt5 || 0) * 100)}%` : '—'}</b> <span className="muted">最近 recall@5</span></span>
+                </div>
+                {quality.gaps?.length ? (
+                  <p className="hint">优先补块：{quality.gaps.slice(0, 5).map((item) => `${item.subject}·${item.title}`).join('、')}</p>
+                ) : <p className="hint">所有课时都已有检索块。</p>}
+                {reviewItems.length ? (
+                  <div style={{ marginTop: 8 }}>
+                    <div className="muted" style={{ fontSize: '.72rem', marginBottom: 4 }}>待处理知识卡</div>
+                    {reviewItems.slice(0, 6).map((item) => (
+                      <div className="row" key={item.id}>
+                        <StatusPill status={item.status} />
+                        <span className="grow">{item.title}</span>
+                        <span className="muted" style={{ fontSize: '.7rem' }}>{item.verifiedRefs}/{item.refCount} 条引用</span>
+                        <button className="btn ghost mini" onClick={() => openCard(item.id)}>处理</button>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+              </>
+            ) : <p className="muted">正在读取覆盖率…</p>}
+
+            <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px dashed var(--line)' }}>
+              <div className="row" style={{ marginBottom: 6 }}>
+                <b style={{ flex: 1 }}>黄金评测集</b>
+                <button className="btn pri mini" onClick={runEval} disabled={qualityBusy || !evalCases.length}>运行评测</button>
+              </div>
+              <div className="teacher-toolbar" style={{ marginBottom: 8 }}>
+                <input className="i" value={evalForm.query} onChange={(e) => setEvalForm({ ...evalForm, query: e.target.value })} placeholder="真实课堂问题" style={{ flex: 1, minWidth: 180 }} />
+                <input className="i" value={evalForm.lessonId} onChange={(e) => setEvalForm({ ...evalForm, lessonId: e.target.value })} placeholder="期望课时 ID" style={{ width: 150 }} />
+                <input className="i" value={evalForm.expectedPage} onChange={(e) => setEvalForm({ ...evalForm, expectedPage: e.target.value })} placeholder="期望页码（可选）" style={{ width: 140 }} />
+                <button className="btn ghost mini" onClick={createEval} disabled={qualityBusy}>加入</button>
+              </div>
+              {evalCases.length ? (
+                <div className="table-wrap">
+                  <table className="ug-table">
+                    <thead><tr><th>问题</th><th>期望</th><th>操作</th></tr></thead>
+                    <tbody>
+                      {evalCases.map((item) => (
+                        <tr key={item.id}>
+                          <td>{item.query}</td>
+                          <td className="muted">{item.lessonId || item.expectedPage || item.expectedChunkId}</td>
+                          <td><button className="btn ghost danger mini" onClick={() => deleteEval(item.id)} disabled={qualityBusy}>删除</button></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : <p className="muted">还没有评测用例。至少加一条，才能量化检索质量。</p>}
+              {evalRun ? (
+                <div className="hint" style={{ marginTop: 8 }}>
+                  最近一次：{evalRun.hitCount}/{evalRun.caseCount} 命中，recall@5 {Math.round((evalRun.recallAt5 || 0) * 100)}%，MRR {evalRun.mrr}
+                  {evalRun.details?.some((item) => !item.hit) ? `；未命中：${evalRun.details.filter((item) => !item.hit).slice(0, 3).map((item) => item.query).join('、')}` : ''}
+                </div>
+              ) : null}
+            </div>
           </div>
 
           <div className="card">

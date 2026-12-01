@@ -4,6 +4,9 @@ import {
   archiveCard, addCardRef, cardStats, createCard, getCard, listCards, listCardVersions,
   publishCard, removeCardRef, revalidateCardRefs, submitCard, updateCard,
 } from '../kb/cards.js';
+import {
+  coverageReport, createEvalCase, deleteEvalCase, listEvalCases, listEvalRuns, reviewQueue, runEvaluation,
+} from '../kb/quality.js';
 import { kbSearchDebug, kbStats, listSources, syncAllSources } from '../kb/index.js';
 
 const r = Router();
@@ -56,8 +59,36 @@ r.get('/search', (req, res) => {
   res.json(out);
 });
 
-r.get('/cards', (req, res) => {
-  res.json({
+r.get('/coverage', (req, res) => {
+  res.json(coverageReport());
+});
+
+r.get('/review', (req, res) => {
+  res.json({ items: reviewQueue({ limit: req.query.limit }) });
+});
+
+r.get('/eval/cases', (req, res) => {
+  res.json({ items: listEvalCases({ active: req.query.active == null ? null : req.query.active !== '0' }) });
+});
+
+r.post('/eval/cases', (req, res) => handle(res, () => createEvalCase(req.body || {})));
+
+r.delete('/eval/cases/:id', (req, res) => handle(res, () => {
+  if (!deleteEvalCase(req.params.id)) {
+    const err = new Error('评测用例不存在');
+    err.code = 'eval_case_not_found';
+    throw err;
+  }
+  return { ok: true };
+}));
+
+r.post('/eval/run', (req, res) => handle(res, () => runEvaluation()));
+
+r.get('/eval/runs', (req, res) => {
+  res.json({ items: listEvalRuns({ limit: req.query.limit }) });
+});
+
+r.get('/cards', (req, res) => {  res.json({
     items: listCards({
       status: req.query.status,
       subject: req.query.subject,
