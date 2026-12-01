@@ -74,12 +74,13 @@ export default function LearningReport({ learner }) {
     try {
       const query = period === 'range' ? { from: rangeFrom, to: rangeTo } : { date: anchor };
       const validRange = period !== 'range' || (rangeFrom && rangeTo && rangeFrom <= rangeTo);
-      const [report, semester, reading] = await Promise.all([
+      const [report, semester, reading, examAnalysis] = await Promise.all([
         validRange ? api.report(learner.id, period, query) : Promise.resolve(null),
         api.semesterOverview(learner.id, grade, term),
         api.reading(learner.id).catch(() => []),
+        api.examAnalysis(learner.id, { grade, term }).catch(() => null),
       ]);
-      setData({ report, semester, reading: reading || [] });
+      setData({ report, semester, reading: reading || [], examAnalysis });
     } catch (e) {
       setData(null);
       setError(e.message);
@@ -107,6 +108,7 @@ export default function LearningReport({ learner }) {
   const usage = report?.usage || { ai: 0, video: 0, audio: 0, reading: 0, totalSeconds: 0 };
   const textbooks = semester?.textbooks || [];
   const exams = semester?.exams || [];
+  const examAnalysis = data?.examAnalysis;
   const homework = semester?.homework || { total: 0, reviewed: 0, averageScore: null, bySubject: {}, assignments: [] };
   const comments = semester?.comments || [];
 
@@ -378,6 +380,34 @@ export default function LearningReport({ learner }) {
                     <IconPlus size={13} />记录考试
                   </button>
                 </div>
+                {examAnalysis ? (
+                  <div style={{ marginBottom: 16, padding: '10px 12px', border: '1px solid var(--line)', borderRadius: 10 }}>
+                    <div className="row" style={{ alignItems: 'flex-start', marginBottom: 8 }}>
+                      <span className="pill pen">成绩分析</span>
+                      <p className="muted" style={{ margin: 0, lineHeight: 1.7 }}>{examAnalysis.summary}</p>
+                    </div>
+                    <div className="row" style={{ gap: 18, flexWrap: 'wrap', marginBottom: 8 }}>
+                      <span><b>{examAnalysis.coverage.exams}</b> <span className="muted">次考试</span></span>
+                      <span><b>{examAnalysis.overall.latest ? `${examAnalysis.overall.latest.average}%` : '—'}</b> <span className="muted">最近平均</span></span>
+                      <span><b>{examAnalysis.coverage.openMistakes}</b> <span className="muted">道错题待掌握</span></span>
+                      <span className="muted">置信度 {examAnalysis.coverage.confidence === 'high' ? '高' : examAnalysis.coverage.confidence === 'medium' ? '中' : '低'}</span>
+                    </div>
+                    {examAnalysis.findings?.slice(0, 4).map((item, index) => (
+                      <div className="row" key={`${item.title}-${index}`} style={{ alignItems: 'flex-start' }}>
+                        <span className={`pill ${item.kind === 'strength' ? 'ok' : item.kind === 'risk' ? 'mark' : ''}`}>
+                          {item.kind === 'strength' ? '优势' : item.kind === 'risk' ? '需关注' : '数据'}
+                        </span>
+                        <div className="grow">
+                          <div style={{ fontSize: '.8rem' }}><b>{item.title}</b></div>
+                          <div className="muted" style={{ fontSize: '.72rem', lineHeight: 1.6 }}>{item.detail}</div>
+                        </div>
+                      </div>
+                    ))}
+                    {examAnalysis.recommendations?.length ? (
+                      <div className="hint" style={{ marginTop: 6 }}>{examAnalysis.recommendations[0]}</div>
+                    ) : null}
+                  </div>
+                ) : null}
                 {exams.length ? (
                   <ExamReport exams={exams}
                     onEdit={(exam) => setExamEditor({ exam })}

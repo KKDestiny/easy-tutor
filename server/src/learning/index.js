@@ -3,3 +3,4 @@ export { clamp, estimateMastery, masteryDelta } from './mastery.js';
 export { REVIEW_INTERVALS, reviewPriority, scheduleReview } from './scheduler.js';
 export { classifyError, gradeChoice, gradeOpenAnswer, normalizeChoice, parseOptions } from './grading.js';
 export { buildQuizPrompt, generateQuiz, parseQuizJson, saveQuizQuestions } from './quiz.js';
+export { analyzeExamHistory, buildExamAnalysis } from './exam.js';

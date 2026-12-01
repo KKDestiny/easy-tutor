@@ -421,6 +421,11 @@ export const api = {
   learnerPrepCard: (id, lessonId) => request(`/learners/${id}/prep/${lessonId}`),
   learnerPrepGenerate: (id, lessonId) => request(`/learners/${id}/prep/${lessonId}/generate`, { method: 'POST', body: {} }),
   learnerPrepNote: (id, lessonId, note) => request(`/learners/${id}/prep/${lessonId}/note`, { method: 'PUT', body: { note } }),
+  examAnalysis: (id, q = {}) => {
+    const params = new URLSearchParams();
+    for (const [k, v] of Object.entries(q)) if (v) params.set(k, v);
+    return request(`/learners/${id}/exams/analysis${params.toString() ? `?${params}` : ''}`);
+  },
   prepCard: (lessonId) => request(`/prep/lessons/${lessonId}`),
   prepGenerate: (lessonId, body) => request(`/prep/lessons/${lessonId}/generate`, { method: 'POST', body }),
   prepNote: (lessonId, note) => request(`/prep/lessons/${lessonId}/note`, { method: 'PUT', body: { note } }),

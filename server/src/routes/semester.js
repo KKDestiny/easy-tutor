@@ -3,6 +3,7 @@ import { db, logEvent, nowIso, uid } from '../db.js';
 import { auth, canAccessLearner, requireLearner, requireMode, requireParent } from '../auth.js';
 import { editionFor } from '../subjects.js';
 import { backfillMistakeEntries } from '../mistakes.js';
+import { buildExamAnalysis } from '../learning/index.js';
 
 const r = Router();
 r.use(auth);
@@ -121,6 +122,16 @@ r.get('/learners/:id/exams', requireMode('family'), (req, res) => {
       ORDER BY COALESCE(exam_date,'') DESC, created_at DESC`,
   ).all(learner.id, grade, term);
   res.json({ exams: rows.map(examView), grade, term });
+});
+
+r.get('/learners/:id/exams/analysis', requireMode('family'), (req, res) => {
+  if (!canAccessLearner(req, req.params.id)) return res.status(403).json({ error: 'forbidden' });
+  const learner = getLearner(req.params.id);
+  if (!learner) return res.status(404).json({ error: 'not_found' });
+  const grade = cleanGrade(req.query.grade, learner.grade);
+  const term = cleanTerm(req.query.term, learner.term);
+  const analysis = buildExamAnalysis(learner.id, { grade, term });
+  res.json(analysis);
 });
 
 r.post('/learners/:id/exams', requireMode('family'), requireParent, (req, res) => {
