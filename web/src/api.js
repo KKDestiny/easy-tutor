@@ -391,6 +391,9 @@ export const api = {
     return request(`/kb/search?${qs}`);
   },
 
+  learnerMemory: (id) => request(`/learners/${id}/memory`),
+  setMemoryFactStatus: (id, factId, status) => request(`/learners/${id}/memory/facts/${factId}`, { method: 'PATCH', body: { status } }),
+
   ask: (id, text, lessonId) => request(`/learners/${id}/ask`, { method: 'POST', body: { text, lessonId } }),
   qaList: (id, date, kind = '') => request(`/learners/${id}/qa?${new URLSearchParams({ ...(date ? { date } : {}), ...(kind ? { kind } : {}) })}`),
 

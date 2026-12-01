@@ -37,6 +37,7 @@ import AvatarCrop from '../components/AvatarCrop.jsx';
 import SchoolOverview from './SchoolOverview.jsx';
 import AgentRuns from './AgentRuns.jsx';
 import KnowledgeBase from './KnowledgeBase.jsx';
+import LearnerMemory from './LearnerMemory.jsx';
 
 const CONTENT_SECTIONS = [
   { key: 'content', label: '教材管理', icon: IconBookMarked, group: '内容' },
@@ -73,6 +74,7 @@ const MODES = {
       { key: 'reports', label: '统计报告', icon: IconReport, group: '教学' },
       { key: 'learners', label: '孩子', icon: IconUsers, group: '管理' },
       { key: 'aiteachers', label: 'AI 老师', icon: IconTeacher, group: '管理' },
+      { key: 'memory', label: '学习记忆', icon: IconTarget, group: '管理' },
       { key: 'messages', label: '站内信', icon: IconMail, group: '管理' },
       ...SYSTEM_SECTIONS,
     ],
@@ -435,6 +437,7 @@ export default function Parent() {
           )}
           {mode === 'family' && section === 'messages' && <Messages learners={learners} />}
           {mode === 'family' && section === 'aiteachers' && <AiTeachers />}
+          {mode === 'family' && section === 'memory' && <LearnerMemory />}
           {section === 'kb' && <KnowledgeBase />}
           {mode === 'family' && section === 'qa' && learner && <QA key={learner.id} learner={learner} learners={learners} groups={groups} lid={lid} setLid={setLid} />}
           {mode === 'family' && section === 'reports' && learner && <Reports learner={learner} learners={learners} groups={groups} lid={lid} setLid={setLid} />}
