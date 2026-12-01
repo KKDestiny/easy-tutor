@@ -402,6 +402,7 @@ export const api = {
   },
   creativeCreate: (body) => request('/creative/projects', { method: 'POST', body }),
   creativeGet: (id) => request(`/creative/projects/${id}`),
+  creativeArt: (id, index) => request(`/creative/projects/${id}/scenes/${index}/art`, { method: 'POST', body: {} }),
   creativeDelete: (id) => request(`/creative/projects/${id}`, { method: 'DELETE' }),
   partnerPersonas: () => request('/partners/personas'),
   partnerThreads: (params = {}) => {

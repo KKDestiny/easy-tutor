@@ -3,6 +3,7 @@ import { auth, requireParent } from '../auth.js';
 import {
   deleteCreativeProject, generateCreativeProject, getCreativeProject, listCreativeProjects,
 } from '../creative.js';
+import { generateSceneArt } from '../creativeArt.js';
 
 const r = Router();
 r.use(auth, requireParent);
@@ -30,6 +31,15 @@ r.post('/projects', async (req, res) => {
     const status = e.code === 'topic_required' ? 400
       : e.code === 'learner_not_found' ? 404 : 500;
     res.status(status).json({ error: e.code || 'creative_failed', message: e.message });
+  }
+});
+
+r.post('/projects/:id/scenes/:index/art', async (req, res) => {
+  try {
+    res.json(await generateSceneArt(req.params.id, req.params.index));
+  } catch (e) {
+    const status = e.code === 'project_not_found' || e.code === 'scene_not_found' ? 404 : 500;
+    res.status(status).json({ error: e.code || 'art_failed', message: e.message });
   }
 });
 

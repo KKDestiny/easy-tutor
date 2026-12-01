@@ -3,7 +3,7 @@ import { api } from '../api.js';
 import { PageHead, Select, useToast } from '../components.jsx';
 import { IconSparkles, IconVideo } from '../icons.jsx';
 
-function SceneCard({ scene, index }) {
+function SceneCard({ scene, index, onArt, busy }) {
   return (
     <div style={{ padding: '10px 12px', border: '1px solid var(--line)', borderRadius: 10, marginBottom: 8 }}>
       <div className="row" style={{ marginBottom: 4 }}>
@@ -13,6 +13,19 @@ function SceneCard({ scene, index }) {
       </div>
       <div style={{ fontSize: '.84rem', lineHeight: 1.75, whiteSpace: 'pre-wrap' }}>{scene.narration}</div>
       {scene.visual ? <div className="muted" style={{ fontSize: '.74rem', lineHeight: 1.65, marginTop: 4 }}>画面：{scene.visual}</div> : null}
+      {scene.svg ? (
+        <img
+          src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(scene.svg)}`}
+          alt={`分镜 ${index + 1} 插图`}
+          style={{ width: '100%', maxWidth: 520, borderRadius: 10, marginTop: 8, border: '1px solid var(--line)' }}
+        />
+      ) : null}
+      <div className="row" style={{ marginTop: 6 }}>
+        <button className="btn ghost mini" onClick={() => onArt(index)} disabled={busy}>
+          {busy ? '绘制中…' : scene.svg ? '重新生成插图' : '生成插图'}
+        </button>
+        {scene.svg ? <span className="muted" style={{ fontSize: '.68rem' }}>{scene.svgGeneratedBy === 'llm' ? 'AI 插图' : '本地插图'}</span> : null}
+      </div>
     </div>
   );
 }
@@ -26,6 +39,7 @@ export default function CreativeStudio() {
   const [projects, setProjects] = useState([]);
   const [active, setActive] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [artIndex, setArtIndex] = useState(-1);
 
   const load = useCallback(async () => {
     try {
@@ -78,6 +92,23 @@ export default function CreativeStudio() {
       toast(e.message);
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function makeArt(index) {
+    if (!active || artIndex >= 0) return;
+    setArtIndex(index);
+    try {
+      const out = await api.creativeArt(active.id, index);
+      setActive((cur) => ({
+        ...cur,
+        scenes: cur.scenes.map((scene, i) => (i === index ? { ...scene, svg: out.svg, svgGeneratedBy: out.generatedBy } : scene)),
+      }));
+      toast(out.generatedBy === 'llm' ? '插图已生成' : '已生成安全兜底插图');
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      setArtIndex(-1);
     }
   }
 
@@ -145,7 +176,9 @@ export default function CreativeStudio() {
                 <span className={`pill ${active.generatedBy === 'llm' ? 'ok' : 'warn'}`}>{active.generatedBy === 'llm' ? 'AI 分镜' : '本地模板'}</span>
                 <span className="muted">{active.scenes.length} 个分镜 · 共 {active.totalDuration} 秒</span>
               </div>
-              {active.scenes.map((scene, index) => <SceneCard key={scene.id || index} scene={scene} index={index} />)}
+              {active.scenes.map((scene, index) => (
+                <SceneCard key={scene.id || index} scene={scene} index={index} onArt={makeArt} busy={artIndex === index} />
+              ))}
             </>
           ) : <p className="muted">左侧打开一个项目，或先输入主题生成分镜。</p>}
         </div>
