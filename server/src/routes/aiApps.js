@@ -1,8 +1,10 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
-import { db, logEvent, nowIso, uid } from '../db.js';
+import { db, getSchoolDb, logEvent, nowIso, uid } from '../db.js';
 import { auth, requireParent, resolveSession } from '../auth.js';
 import { chat, modelStatus } from '../llm.js';
+import { createRun, finishRun } from '../agent/runs.js';
+import { runAppAgent } from '../appAgent/engine.js';
 import {
   AI_APP_MIME, appSummaryRow, filesOfVersion, findFile,
   safeFilePath, uniqueSlug, versionsFor,
@@ -210,25 +212,57 @@ JSON 格式：{"reply":"给管理员看的简短说明","files":[{"path":"index.
 - 回复要具体、简洁。`;
   const user = `应用名称：${app.name}\n应用简介：${app.description || '（暂无）'}\n\n当前文件：\n${fileText || '（还没有文件）'}\n\n最近对话：\n${transcript || '（无）'}\n\n本次需求：\n${message}`;
 
+  // 第一优先：PI Agent（工具 + 自检 + 多轮修改）。失败再回退单次调用。
+  let piOut = null;
+  let piRun = null;
   try {
-    const text = await chat({
-      system,
-      user,
-      temperature: 0.25,
-      timeoutMs: 180000,
-      providerId: app.provider_id,
-      modelId: app.model,
-      trace: {
-        feature: 'app',
-        scope: 'app',
-        refId: app.id,
-        refTitle: app.name,
-        meta: { appId: app.id, providerId: app.provider_id || '', model: app.model || '' },
-      },
+    piRun = createRun({
+      runtime: 'pi',
+      capability: 'app.generate',
+      space: db === getSchoolDb() ? 'school' : 'family',
+      input: { appId: app.id, message },
+      traceId: uid('trace_'),
+      providerId: app.provider_id || '',
     });
-    if (!text) throw new Error('当前没有可用的大模型，请先在「大模型设置」中完成配置');
+    piOut = await runAppAgent({
+      app,
+      message,
+      history: history.slice(0, -1),
+      previousFiles: prevFiles,
+      runId: piRun.id,
+    });
+    finishRun(piRun.id, {
+      status: 'done',
+      output: { reply: piOut.reply, files: piOut.files.length, turns: piOut.turns || 0 },
+    });
+  } catch (e) {
+    if (piRun) finishRun(piRun.id, { status: 'failed', error: e.message || 'PI 生成失败' });
+    console.warn(`[ai-apps] PI 生成失败，回退单次调用: ${e.message}`);
+  }
 
-    const out = parseGeneration(text);
+  try {
+    let out;
+    if (piOut) {
+      out = { reply: piOut.reply, files: piOut.files };
+    } else {
+      const text = await chat({
+        system,
+        user,
+        temperature: 0.25,
+        timeoutMs: 180000,
+        providerId: app.provider_id,
+        modelId: app.model,
+        trace: {
+          feature: 'app',
+          scope: 'app',
+          refId: app.id,
+          refTitle: app.name,
+          meta: { appId: app.id, providerId: app.provider_id || '', model: app.model || '' },
+        },
+      });
+      if (!text) throw new Error('当前没有可用的大模型，请先在「大模型设置」中完成配置');
+      out = parseGeneration(text);
+    }
     let version = null;
     if (out.files.length) {
       const hash = hashFiles(out.files);
