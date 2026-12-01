@@ -46,6 +46,16 @@ try {
   db.prepare('INSERT INTO standards(id,ref,quote) VALUES(?,?,?)').run(
     'std_test', '第一学段 数与代数', '能熟练口算20以内加减法，经历凑十的过程。',
   );
+  db.prepare(
+    `INSERT INTO special_modules(id,title,category,band,level,summary,goals,content,practice,sort,created_at)
+     VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
+  ).run(
+    'sp_test', '英语自然拼读：短元音', '英语', '1-2 年级', '基础',
+    '用短元音 a、e、i、o、u 拼读 CVC 单词。',
+    JSON.stringify(['认识五个短元音', '能拆分辅音-元音-辅音']),
+    '把单词拆成辅音 + 元音 + 辅音：c-a-t，b-e-d，p-i-g。先分开读，再连起来读。',
+    '找出 5 个 CVC 单词，读给老师听。', 1, now,
+  );
 
   const first = syncAllSources();
   ok(first.textbooks === 1, '同步 1 本教材');
@@ -69,6 +79,12 @@ try {
   }, { usedIn: 'kb.smoke', limit: 5 });
   ok(clock.items.length > 0, '第二个知识点可检索');
   ok(clock.context.includes('分针') || clock.context.includes('钟表'), '第二个知识点上下文正确');
+
+  const special = kbRetrieve('自然拼读 短元音 CVC 单词', {
+    subject: '英语', grade: '一年级', term: '上', edition: '人教版',
+  }, { usedIn: 'kb.smoke', limit: 5 });
+  ok(special.items.some((item) => item.kind === 'special'), '专项训练来源可检索');
+  ok(special.context.includes('短元音') || special.context.includes('CVC'), '专项内容进入上下文');
 
   const miss = kbRetrieve('完全不存在的外星植物光合作用', {
     subject: '数学', grade: '一年级', term: '上', edition: '人教版',

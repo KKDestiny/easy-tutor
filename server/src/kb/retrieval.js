@@ -40,15 +40,15 @@ function buildWhere(filters) {
     params.push(filters.subject);
   }
   if (filters.grade) {
-    clauses.push("(c.grade=? OR s.kind='standard')");
+    clauses.push("(c.grade=? OR c.grade='' OR s.kind IN ('standard','special','reading'))");
     params.push(filters.grade);
   }
   if (filters.term) {
-    clauses.push("(c.term=? OR s.kind='standard')");
+    clauses.push("(c.term=? OR s.kind IN ('standard','special','reading'))");
     params.push(filters.term);
   }
   if (filters.edition) {
-    clauses.push("(c.edition=? OR s.kind='standard')");
+    clauses.push("(c.edition=? OR s.kind IN ('standard','special','reading'))");
     params.push(filters.edition);
   }
   if (filters.kind) {

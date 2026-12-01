@@ -123,7 +123,44 @@ function syncReadingBooks() {
   return chunks;
 }
 
-/** 同步当前活动库的教材、课标、课外书。可重复执行；每次全量替换单个来源的块。 */
+function syncSpecialModules() {
+  const modules = db.prepare('SELECT * FROM special_modules ORDER BY category, band, sort, id').all();
+  const active = new Set(modules.map((row) => row.id));
+  for (const source of db.prepare("SELECT id,ref_id FROM kb_sources WHERE kind='special'").all()) {
+    if (!active.has(source.ref_id)) removeSource(source.id);
+  }
+  let chunks = 0;
+  for (const row of modules) {
+    const goals = parseJson(row.goals, []);
+    const text = [
+      row.summary,
+      Array.isArray(goals) && goals.length ? `目标：${goals.join('、')}` : '',
+      row.content,
+      row.practice ? `练习：${row.practice}` : '',
+    ].filter(Boolean).join('\n\n').trim();
+    if (text.length < 20) continue;
+    const sourceId = upsertSource({
+      kind: 'special',
+      refId: row.id,
+      title: row.title,
+      subject: row.category || '',
+      grade: row.band || '',
+      authority: 70,
+      meta: { level: row.level || '', band: row.band || '', category: row.category || '' },
+    });
+    const out = replaceSourceChunks(sourceId, [{
+      text: text.slice(0, 20_000),
+      locator: { module: row.id, title: row.title, category: row.category || '' },
+      subject: row.category || '',
+      grade: row.band || '',
+      authority: 70,
+    }]);
+    chunks += out.chunks;
+  }
+  return chunks;
+}
+
+/** 同步当前活动库的教材、课标、课外书、专项。可重复执行；每次全量替换单个来源的块。 */
 export function syncAllSources() {
   const textbooks = db.prepare('SELECT * FROM textbooks WHERE archived=0').all();
   const active = new Set(textbooks.map((book) => book.id));
@@ -137,6 +174,7 @@ export function syncAllSources() {
   }
   chunks += syncStandards().chunks;
   chunks += syncReadingBooks();
+  chunks += syncSpecialModules();
   return {
     textbooks: textbooks.length,
     chunks,
