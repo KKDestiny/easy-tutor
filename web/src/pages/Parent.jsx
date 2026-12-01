@@ -40,6 +40,7 @@ import KnowledgeBase from './KnowledgeBase.jsx';
 import VisualLab from './VisualLab.jsx';
 import DeepResearch from './DeepResearch.jsx';
 import Partners from './Partners.jsx';
+import CreativeStudio from './CreativeStudio.jsx';
 import LearnerMemory from './LearnerMemory.jsx';
 
 const CONTENT_SECTIONS = [
@@ -76,6 +77,7 @@ const MODES = {
       { key: 'homework', label: '作业', icon: IconHomework, group: '教学' },
       { key: 'qa', label: '问答记录', icon: IconMessages, group: '教学' },
       { key: 'research', label: '深度研究', icon: IconReport, group: '教学' },
+      { key: 'creative', label: '创作工坊', icon: IconVideo, group: '教学' },
       { key: 'reports', label: '统计报告', icon: IconReport, group: '教学' },
       { key: 'learners', label: '孩子', icon: IconUsers, group: '管理' },
       { key: 'aiteachers', label: 'AI 老师', icon: IconTeacher, group: '管理' },
@@ -448,6 +450,7 @@ export default function Parent() {
           {section === 'visuals' && <VisualLab />}
           {mode === 'family' && section === 'qa' && learner && <QA key={learner.id} learner={learner} learners={learners} groups={groups} lid={lid} setLid={setLid} />}
           {mode === 'family' && section === 'research' && <DeepResearch />}
+          {mode === 'family' && section === 'creative' && <CreativeStudio />}
           {mode === 'family' && section === 'partners' && <Partners />}
           {mode === 'family' && section === 'reports' && learner && <Reports learner={learner} learners={learners} groups={groups} lid={lid} setLid={setLid} />}
           {mode === 'school' && section === 'staff' && <Staff />}

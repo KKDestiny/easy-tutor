@@ -792,6 +792,25 @@ CREATE TABLE IF NOT EXISTS partner_messages (
 );
 CREATE INDEX IF NOT EXISTS idx_partner_messages_thread ON partner_messages(thread_id, created_at);
 
+-- 创作工坊：视频脚本/分镜项目；先生成可编辑文本，渲染能力后续接入。
+CREATE TABLE IF NOT EXISTS creative_projects (
+  id          TEXT PRIMARY KEY,
+  owner       TEXT NOT NULL DEFAULT '',
+  learner_id  TEXT NOT NULL DEFAULT '',
+  title       TEXT NOT NULL,
+  topic       TEXT NOT NULL DEFAULT '',
+  subject     TEXT NOT NULL DEFAULT '',
+  grade       TEXT NOT NULL DEFAULT '',
+  kind        TEXT NOT NULL DEFAULT 'video',
+  scenes      TEXT NOT NULL DEFAULT '[]',
+  status      TEXT NOT NULL DEFAULT 'draft',
+  generated_by TEXT NOT NULL DEFAULT 'template',
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_creative_created ON creative_projects(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_creative_learner ON creative_projects(learner_id, created_at DESC);
+
 -- 学习记忆 MVP：事件 -> 证据 -> 知识点状态 -> 事实/上下文。
 CREATE TABLE IF NOT EXISTS learning_events (
   id          TEXT PRIMARY KEY,

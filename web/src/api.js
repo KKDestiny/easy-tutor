@@ -395,6 +395,14 @@ export const api = {
     return request(`/research${qs.toString() ? `?${qs}` : ''}`);
   },
   researchGet: (id) => request(`/research/${id}`),
+  creativeProjects: (params = {}) => {
+    const qs = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) if (value) qs.set(key, value);
+    return request(`/creative/projects${qs.toString() ? `?${qs}` : ''}`);
+  },
+  creativeCreate: (body) => request('/creative/projects', { method: 'POST', body }),
+  creativeGet: (id) => request(`/creative/projects/${id}`),
+  creativeDelete: (id) => request(`/creative/projects/${id}`, { method: 'DELETE' }),
   partnerPersonas: () => request('/partners/personas'),
   partnerThreads: (params = {}) => {
     const qs = new URLSearchParams();
