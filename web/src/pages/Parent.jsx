@@ -37,6 +37,7 @@ import AvatarCrop from '../components/AvatarCrop.jsx';
 import SchoolOverview from './SchoolOverview.jsx';
 import AgentRuns from './AgentRuns.jsx';
 import KnowledgeBase from './KnowledgeBase.jsx';
+import VisualLab from './VisualLab.jsx';
 import LearnerMemory from './LearnerMemory.jsx';
 
 const CONTENT_SECTIONS = [
@@ -46,6 +47,7 @@ const CONTENT_SECTIONS = [
   { key: 'video', label: '视频', icon: IconVideo, group: '内容' },
   { key: 'specials', label: '专项训练', icon: IconTarget, group: '内容' },
   { key: 'kb', label: '知识库', icon: IconBookMarked, group: '内容' },
+  { key: 'visuals', label: '可视化', icon: IconTarget, group: '内容' },
   { key: 'aiapps', label: 'AI 应用', icon: IconSparkles, group: '内容' },
 ];
 const SYSTEM_SECTIONS = [
@@ -439,6 +441,7 @@ export default function Parent() {
           {mode === 'family' && section === 'aiteachers' && <AiTeachers />}
           {mode === 'family' && section === 'memory' && <LearnerMemory />}
           {section === 'kb' && <KnowledgeBase />}
+          {section === 'visuals' && <VisualLab />}
           {mode === 'family' && section === 'qa' && learner && <QA key={learner.id} learner={learner} learners={learners} groups={groups} lid={lid} setLid={setLid} />}
           {mode === 'family' && section === 'reports' && learner && <Reports learner={learner} learners={learners} groups={groups} lid={lid} setLid={setLid} />}
           {mode === 'school' && section === 'staff' && <Staff />}

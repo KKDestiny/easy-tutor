@@ -384,6 +384,7 @@ export const api = {
   agentRun: (id) => request(`/agent/runs/${id}`),
   agentRestart: (name) => request(`/agent/runtimes/${name}/restart`, { method: 'POST' }),
 
+  visualPlan: (body) => request('/visuals/plan', { method: 'POST', body }),
   kbOverview: () => request('/kb/overview'),
   kbRebuild: () => request('/kb/rebuild', { method: 'POST', body: {} }),
   kbSearch: (params = {}) => {
