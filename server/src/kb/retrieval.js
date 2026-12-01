@@ -1,5 +1,6 @@
 import { db, nowIso, uid } from '../db.js';
 import { termsOf, tokenize } from './segmenter.js';
+import { LOCAL_EMBEDDING_MODEL, cosine, embedText, parseVector } from './embeddings.js';
 
 const K1 = 1.2;
 const B = 0.75;
@@ -125,7 +126,7 @@ export function kbRetrieve(query, rawFilters = {}, {
   for (const row of rows) df.set(row.term, (df.get(row.term) || 0) + 1);
   const byChunk = new Map();
   for (const row of rows) {
-    const idf = Math.log(1 + (total - (df.get(row.term) || 0) + 0.5) / ((df.get(row.term) || 0) + 0.5));
+    const idf = Math.max(0.01, Math.log(1 + (total - (df.get(row.term) || 0) + 0.5) / ((df.get(row.term) || 0) + 0.5)));
     const dl = Number(row.token_count) || 1;
     const tf = Number(row.tf) || 0;
     const denom = tf + K1 * (1 - B + B * (dl / avgdl));
@@ -154,9 +155,100 @@ export function kbRetrieve(query, rawFilters = {}, {
   }
 
   const take = Math.min(20, Math.max(1, Number(limit) || 8));
-  const items = [...byChunk.values()]
-    .sort((a, b) => b.score - a.score || b.authority - a.authority)
-    .slice(0, take);
+  const bm25Items = [...byChunk.values()].sort((a, b) => b.score - a.score || b.authority - a.authority);
+  const bm25Rank = new Map(bm25Items.map((item, index) => [item.chunkId, index + 1]));
+
+  // 向量召回：使用本地哈希 embedding；没有向量的旧库自动退化为纯 BM25。
+  const queryVector = embedText(text);
+  const vectorRank = new Map();
+  const vectorScores = new Map();
+  try {
+    const vectorRows = db.prepare(
+      `SELECT e.chunk_id, e.vector,
+              c.text, c.locator, c.lesson_id, c.subject, c.grade, c.term, c.edition, c.authority,
+              c.source_id, s.kind, s.title
+         FROM kb_embeddings e
+         JOIN kb_chunks c ON c.id=e.chunk_id
+         JOIN kb_sources s ON s.id=c.source_id
+        WHERE e.model=? AND ${where}
+        LIMIT 20000`,
+    ).all(LOCAL_EMBEDDING_MODEL, ...params);
+    const vectorItems = [];
+    for (const row of vectorRows) {
+      const similarity = cosine(queryVector, parseVector(row.vector));
+      if (similarity < 0.2) continue;
+      vectorItems.push({
+        chunkId: row.chunk_id,
+        sourceId: row.source_id,
+        kind: row.kind,
+        sourceTitle: row.title,
+        text: row.text,
+        locator: parseJson(row.locator, {}),
+        lessonId: row.lesson_id,
+        subject: row.subject,
+        grade: row.grade,
+        term: row.term,
+        edition: row.edition,
+        authority: Number(row.authority) || 0,
+        score: 0,
+        vectorScore: Math.round(similarity * 1000) / 1000,
+      });
+    }
+    vectorItems.sort((a, b) => b.vectorScore - a.vectorScore).slice(0, 40)
+      .forEach((item, index) => {
+        vectorRank.set(item.chunkId, index + 1);
+        vectorScores.set(item.chunkId, item.vectorScore);
+      });
+  } catch (e) {
+    console.warn(`[kb] 向量召回失败，使用 BM25: ${e.message}`);
+  }
+
+  const fused = new Map();
+  for (const item of bm25Items) {
+    fused.set(item.chunkId, {
+      ...item,
+      bm25Score: Math.round(item.score * 1000) / 1000,
+      vectorScore: vectorScores.get(item.chunkId) || 0,
+    });
+  }
+  // 只被向量召回的块，需要补一条完整 item。
+  const missingIds = [...vectorRank.keys()].filter((id) => !fused.has(id));
+  if (missingIds.length) {
+    const placeholders = missingIds.map(() => '?').join(',');
+    const rows = db.prepare(
+      `SELECT c.id AS chunk_id, c.text, c.locator, c.lesson_id, c.subject, c.grade, c.term, c.edition,
+              c.authority, c.source_id, s.kind, s.title
+         FROM kb_chunks c JOIN kb_sources s ON s.id=c.source_id WHERE c.id IN (${placeholders})`,
+    ).all(...missingIds);
+    for (const row of rows) {
+      fused.set(row.chunk_id, {
+        chunkId: row.chunk_id,
+        sourceId: row.source_id,
+        kind: row.kind,
+        sourceTitle: row.title,
+        text: row.text,
+        locator: parseJson(row.locator, {}),
+        lessonId: row.lesson_id,
+        subject: row.subject,
+        grade: row.grade,
+        term: row.term,
+        edition: row.edition,
+        authority: Number(row.authority) || 0,
+        score: 0,
+        bm25Score: 0,
+        vectorScore: vectorScores.get(row.chunk_id) || 0,
+      });
+    }
+  }
+
+  const items = [...fused.values()].map((item) => {
+    const rankB = bm25Rank.get(item.chunkId) || 0;
+    const rankV = vectorRank.get(item.chunkId) || 0;
+    let rrf = (rankB ? 1 / (60 + rankB) : 0) + (rankV ? 1 / (60 + rankV) : 0);
+    rrf *= 1 + (Math.max(0, Math.min(100, Number(item.authority) || 50)) / 400);
+    if (filters.lessonId && item.lessonId === filters.lessonId) rrf *= 1.25;
+    return { ...item, score: Math.round(rrf * 10000) / 100 };
+  }).sort((a, b) => b.score - a.score || b.authority - a.authority).slice(0, take);
 
   let context = '';
   const citations = [];
@@ -204,6 +296,8 @@ export function kbSearchDebug(query, filters = {}, options = {}) {
       subject: item.subject,
       grade: item.grade,
       score: Math.round(item.score * 1000) / 1000,
+      bm25Score: item.bm25Score || 0,
+      vectorScore: item.vectorScore || 0,
       preview: String(item.text || '').slice(0, 300),
     })),
     citations: out.citations,

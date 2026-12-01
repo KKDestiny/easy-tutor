@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { db, nowIso, uid } from '../db.js';
 import { tokenize } from './segmenter.js';
+import { LOCAL_EMBEDDING_MODEL, embedText } from './embeddings.js';
 
 export function textHash(text) {
   return crypto.createHash('sha1').update(String(text || '')).digest('hex');
@@ -50,6 +51,14 @@ export function upsertSource({
   return id;
 }
 
+function saveChunkEmbedding(chunkId, text, now) {
+  const vector = embedText(text);
+  db.prepare(
+    `INSERT INTO kb_embeddings(chunk_id,model,dim,vector,created_at) VALUES(?,?,?,?,?)
+     ON CONFLICT(chunk_id) DO UPDATE SET model=excluded.model, dim=excluded.dim, vector=excluded.vector, created_at=excluded.created_at`,
+  ).run(chunkId, LOCAL_EMBEDDING_MODEL, vector.length, JSON.stringify(vector), now);
+}
+
 function insertChunk(source, chunk, seq) {
   const text = String(chunk.text || '').trim();
   if (text.length < 10) return null;
@@ -57,7 +66,11 @@ function insertChunk(source, chunk, seq) {
   if (!terms.length) return null;
   const hash = textHash(text);
   const existing = db.prepare('SELECT id FROM kb_chunks WHERE source_id=? AND text_hash=?').get(source.id, hash);
-  if (existing) return existing.id;
+  if (existing) {
+    const hasVector = db.prepare('SELECT 1 FROM kb_embeddings WHERE chunk_id=?').get(existing.id);
+    if (!hasVector) saveChunkEmbedding(existing.id, text, nowIso());
+    return existing.id;
+  }
   const id = uid('kbc_');
   const now = nowIso();
   db.prepare(
@@ -74,6 +87,7 @@ function insertChunk(source, chunk, seq) {
   for (const term of terms) counts.set(term, (counts.get(term) || 0) + 1);
   const stmt = db.prepare('INSERT INTO kb_postings(term,chunk_id,tf) VALUES(?,?,?)');
   for (const [term, tf] of counts) stmt.run(term, id, tf);
+  saveChunkEmbedding(id, text, now);
   return id;
 }
 

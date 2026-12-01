@@ -649,6 +649,16 @@ CREATE TABLE IF NOT EXISTS kb_postings (
 CREATE INDEX IF NOT EXISTS idx_kb_postings_term ON kb_postings(term);
 CREATE INDEX IF NOT EXISTS idx_kb_postings_chunk ON kb_postings(chunk_id);
 
+-- 混合检索：本地哈希 embedding（可替换为远端向量模型），与 BM25 用 RRF 融合。
+CREATE TABLE IF NOT EXISTS kb_embeddings (
+  chunk_id   TEXT PRIMARY KEY REFERENCES kb_chunks(id) ON DELETE CASCADE,
+  model      TEXT NOT NULL DEFAULT 'local-hash-256',
+  dim        INTEGER NOT NULL DEFAULT 256,
+  vector     TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_kb_embeddings_model ON kb_embeddings(model);
+
 CREATE TABLE IF NOT EXISTS kb_queries (
   id           TEXT PRIMARY KEY,
   query        TEXT NOT NULL,

@@ -201,7 +201,7 @@ export default function KnowledgeBase() {
         <>
           <div className="overview-strip">
             <Stat label="来源" value={data?.sourcesTotal ?? 0} note="教材/课标/课外书/专项" />
-            <Stat label="检索块" value={data?.chunks ?? 0} note="按页/章节/模块切块" />
+            <Stat label="检索块" value={data?.chunks ?? 0} note={`按页/章节/模块切块 · 向量 ${data?.embeddings ?? 0} 块`} />
             <Stat label="知识卡" value={data?.cards ?? cards.length} note={`已发布 ${data?.cardsByStatus?.published || 0}`} />
             <Stat label="检索次数" value={data?.queries ?? 0} note={data?.lastQuery ? `最近 ${data.lastQuery.usedIn}` : '尚无记录'} />
           </div>

@@ -201,6 +201,7 @@ export function kbStats() {
   ).all().map((row) => ({ kind: row.kind, count: Number(row.c) || 0 }));
   const chunks = Number(db.prepare('SELECT COUNT(*) AS c FROM kb_chunks').get().c) || 0;
   const postings = Number(db.prepare('SELECT COUNT(*) AS c FROM kb_postings').get().c) || 0;
+  const embeddings = Number(db.prepare('SELECT COUNT(*) AS c FROM kb_embeddings').get().c) || 0;
   const queries = Number(db.prepare('SELECT COUNT(*) AS c FROM kb_queries').get().c) || 0;
   const last = db.prepare('SELECT * FROM kb_queries ORDER BY created_at DESC LIMIT 1').get();
   return {
@@ -208,6 +209,7 @@ export function kbStats() {
     sourcesTotal: sources.reduce((sum, row) => sum + row.count, 0),
     chunks,
     postings,
+    embeddings,
     queries,
     lastQuery: last ? {
       query: last.query,
