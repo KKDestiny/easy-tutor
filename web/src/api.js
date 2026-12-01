@@ -385,6 +385,13 @@ export const api = {
   agentRestart: (name) => request(`/agent/runtimes/${name}/restart`, { method: 'POST' }),
 
   visualPlan: (body) => request('/visuals/plan', { method: 'POST', body }),
+  researchCreate: (body) => request('/research', { method: 'POST', body }),
+  researchList: (params = {}) => {
+    const qs = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) if (value) qs.set(key, value);
+    return request(`/research${qs.toString() ? `?${qs}` : ''}`);
+  },
+  researchGet: (id) => request(`/research/${id}`),
   kbOverview: () => request('/kb/overview'),
   kbRebuild: () => request('/kb/rebuild', { method: 'POST', body: {} }),
   kbSearch: (params = {}) => {

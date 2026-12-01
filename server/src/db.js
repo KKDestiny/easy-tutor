@@ -748,6 +748,27 @@ CREATE TABLE IF NOT EXISTS kb_eval_runs (
 );
 CREATE INDEX IF NOT EXISTS idx_kb_eval_runs_created ON kb_eval_runs(created_at DESC);
 
+-- 深度研究：多步检索后的结构化报告，引用仍指回 KB 块。
+CREATE TABLE IF NOT EXISTS research_reports (
+  id          TEXT PRIMARY KEY,
+  learner_id  TEXT NOT NULL DEFAULT '',
+  owner       TEXT NOT NULL DEFAULT '',
+  query       TEXT NOT NULL,
+  subject     TEXT NOT NULL DEFAULT '',
+  grade       TEXT NOT NULL DEFAULT '',
+  term        TEXT NOT NULL DEFAULT '',
+  edition     TEXT NOT NULL DEFAULT '',
+  plan        TEXT NOT NULL DEFAULT '[]',
+  report      TEXT NOT NULL DEFAULT '',
+  citations   TEXT NOT NULL DEFAULT '[]',
+  status      TEXT NOT NULL DEFAULT 'done',
+  generated_by TEXT NOT NULL DEFAULT 'template',
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_research_created ON research_reports(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_research_learner ON research_reports(learner_id, created_at DESC);
+
 -- 学习记忆 MVP：事件 -> 证据 -> 知识点状态 -> 事实/上下文。
 CREATE TABLE IF NOT EXISTS learning_events (
   id          TEXT PRIMARY KEY,
