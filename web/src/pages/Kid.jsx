@@ -205,6 +205,7 @@ export default function Kid() {
   const [picked, setPicked] = useState(null);
   const [feedback, setFeedback] = useState(null);
   const [done, setDone] = useState(false);
+  const [generating, setGenerating] = useState(false);
 
   const [bookId, setBookId] = useUiState(`${kidScope}:book`, null);
   const [chapterIdx, setChapterIdx] = useState(0);
@@ -367,6 +368,33 @@ export default function Kid() {
     if (qi + 1 < queue.length) { setQi(qi + 1); setPicked(null); setFeedback(null); return; }
     setDone(true);
     await load();
+  }
+
+  async function generatePractice() {
+    if (!learner?.id || generating) return;
+    setGenerating(true);
+    try {
+      const out = await api.practiceGenerate(learner.id, {
+        subject: lesson?.subject || '',
+        lessonId: lessonId || '',
+        count: 5,
+      });
+      if (!out.questions?.length) {
+        toast('这次没有生成新题，可能和已有题目重复了');
+      } else {
+        toast(`已生成 ${out.questions.length} 道小测`);
+      }
+      const q = await api.practice(learner.id);
+      setQueue(q || []);
+      setQi(0);
+      setPicked(null);
+      setFeedback(null);
+      setDone(!q?.length);
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      setGenerating(false);
+    }
   }
 
   async function chapterDone() {
@@ -964,7 +992,12 @@ export default function Kid() {
               <h2>每日练习</h2>
               <p>复习队列会按掌握情况自动排期，答错的题会更早再出现。</p>
             </div>
-            {!done && queue.length > 0 ? <span className="pill pen">第 {qi + 1} / {queue.length} 题</span> : null}
+            <div className="row">
+              <button className="btn ghost mini" onClick={generatePractice} disabled={generating}>
+                {generating ? '出题中…' : '生成小测'}
+              </button>
+              {!done && queue.length > 0 ? <span className="pill pen">第 {qi + 1} / {queue.length} 题</span> : null}
+            </div>
           </div>
           {done && (
             <div className="card empty-state practice-done">
@@ -1017,8 +1050,13 @@ export default function Kid() {
             <div className="card empty-state">
               <span className="empty-icon"><IconPencil size={22} /></span>
               <b>今天没有到期的复习题</b>
-              <p className="muted">去课本学新的一课吧。</p>
-              <button className="btn ghost mini" onClick={() => setView('book')}>去课本 <IconArrowRight size={13} /></button>
+              <p className="muted">去课本学新的一课，或者让 AI 按当前课时出一组小测。</p>
+              <div className="action-row" style={{ justifyContent: 'center' }}>
+                <button className="btn ghost mini" onClick={() => setView('book')}>去课本 <IconArrowRight size={13} /></button>
+                <button className="btn pri mini" onClick={generatePractice} disabled={generating}>
+                  {generating ? '出题中…' : '生成 5 道小测'}
+                </button>
+              </div>
             </div>
           )}
         </>

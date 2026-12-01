@@ -6,6 +6,7 @@ const execFileAsync = promisify(execFile);
 const root = path.resolve(import.meta.dirname, '..');
 const scripts = [
   'learning-engine-smoke.mjs',
+  'quiz-smoke.mjs',
   'memory-smoke.mjs',
   'kb-cards-smoke.mjs',
   'teaching-agent-smoke.mjs',

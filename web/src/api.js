@@ -227,6 +227,7 @@ export const api = {
   checkin: (id, stars = 2) => request(`/lessons/${id}/checkin`, { method: 'POST', body: { stars } }),
 
   practice: (id) => request(`/learners/${id}/practice`),
+  practiceGenerate: (id, body = {}) => request(`/learners/${id}/practice/generate`, { method: 'POST', body }),
   attempt: (id, questionId, choice) => request(`/learners/${id}/attempts`, { method: 'POST', body: { questionId, choice } }),
   mistakes: (id) => request(`/learners/${id}/mistakes`),
 

@@ -13,7 +13,7 @@ import { recordWrongAnswer } from '../mistakes.js';
 import { stageOfGrade } from '../aiTeachers.js';
 import { synthesizeTts } from '../tts.js';
 import { recordPracticeEvidence } from '../learner/memory.js';
-import { classifyError, gradeChoice, scheduleReview } from '../learning/index.js';
+import { classifyError, generateQuiz, gradeChoice, scheduleReview } from '../learning/index.js';
 
 const r = Router();
 r.use(auth);
@@ -247,6 +247,38 @@ r.get('/learners/:id/practice', (req, res) => {
   res.json(rows.map((q) => ({
     id: q.id, subject: q.subject, tag: q.tag, stem: q.stem, options: JSON.parse(q.options),
   })));
+});
+
+r.post('/learners/:id/practice/generate', async (req, res) => {
+  if (!canAccessLearner(req, req.params.id)) return res.status(403).json({ error: 'forbidden' });
+  const learner = db.prepare('SELECT * FROM learners WHERE id=?').get(req.params.id);
+  if (!learner) return res.status(404).json({ error: 'learner_not_found' });
+  try {
+    const out = await generateQuiz({
+      learner,
+      lessonId: String(req.body?.lessonId || ''),
+      subject: String(req.body?.subject || ''),
+      count: req.body?.count,
+    });
+    logEvent({
+      learnerId: learner.id,
+      actor: req.session.role,
+      type: 'practice.generated',
+      payload: { subject: out.subject, lessonId: out.lessonId, count: out.questions.length, cards: out.cards },
+    });
+    res.json({
+      ok: true,
+      ...out,
+      questions: out.questions.map((q) => ({
+        id: q.id, subject: q.subject, tag: q.tag, stem: q.stem, options: q.options,
+      })),
+    });
+  } catch (e) {
+    const status = e.code === 'model_unavailable' ? 503
+      : e.code === 'lesson_not_found' || e.code === 'learner_not_found' ? 404
+        : 422;
+    res.status(status).json({ error: e.code || 'quiz_generation_failed', message: e.message });
+  }
 });
 
 r.post('/learners/:id/attempts', (req, res) => {  if (!canAccessLearner(req, req.params.id)) return res.status(403).json({ error: 'forbidden' });
