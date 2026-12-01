@@ -5,21 +5,31 @@ import { readUiState, useUiState, writeUiState } from '../uiState.js';
 import { stageLabel, stageOfGrade } from '../aiStages.js';
 import { BrandLockup } from '../brand/BrandLogo.jsx';
 import { VoiceButton } from '../voiceInput.jsx';
+import { MediaViewer } from '../components/MediaViewer.jsx';
+import TextbookPanel from '../components/TextbookPanel.jsx';
+import LessonGuide from '../components/LessonGuide.jsx';
+import {
+  KidNavModal, KidStyleModal, normalizeKidPrefs, styleName,
+} from '../components/KidPreferences.jsx';
+import { ReadAloudButton, htmlToText, stopReading } from '../readAloud.jsx';
+import KidSemester from './KidSemester.jsx';
+import MistakeBookCenter from './MistakeBookCenter.jsx';
 import {
   USAGE_CATEGORIES, fmtLimit, fmtSeconds, usageBlocked, usageCategory,
   useActiveUsage, useLearnerUsage, usePageVisible, useReadingActivity,
 } from '../screenTime.js';
 import { ErrBox, LearnerAvatar, Loading, Meter, Modal, ThemeToggle, useToast } from '../components.jsx';
 import {
-  IconArrowRight, IconArrowUpRight, IconAlert, IconAsk, IconBookOpen, IconBooks, IconCheck, IconChevronLeft,
+  IconArrowRight, IconArrowUpRight, IconAlert, IconAsk, IconBookOpen, IconBooks, IconCalendar, IconCheck, IconChevronDown, IconChevronLeft,
   IconCheckCircle, IconChevronRight, IconClock, IconClose, IconFile, IconFolder, IconHomework, IconHome, IconKey, IconLogout,
-  IconMail, IconMedal, IconMessages, IconPencil, IconPlay, IconSearch, IconSend, IconTarget, IconTeacher, IconSparkles, IconMusic, IconUpload, IconVideo, TaskIcon, SubjectIcon, SpecialIcon,
+  IconMail, IconMedal, IconMessages, IconPencil, IconPlay, IconRefresh, IconSearch, IconSend, IconTarget, IconTeacher, IconSparkles, IconMusic, IconUpload, IconVideo, IconGrid, IconList, IconPalette, TaskIcon, SubjectIcon, SpecialIcon,
 } from '../icons.jsx';
 
 const TABS = [
   { key: 'today', icon: IconHome, label: '今天' },
   { key: 'book', icon: IconBookOpen, label: '课本' },
   { key: 'homework', icon: IconHomework, label: '作业' },
+  { key: 'semester', icon: IconCalendar, label: '学期' },
   { key: 'shelf', icon: IconBooks, label: '书架' },
   { key: 'practice', icon: IconPencil, label: '练习' },
   { key: 'special', icon: IconTarget, label: '专项' },
@@ -27,6 +37,14 @@ const TABS = [
   { key: 'media', icon: IconPlay, label: '影音' },
   { key: 'me', icon: IconMedal, label: '我的' },
 ];
+const TAB_KEYS = TABS.map((tab) => tab.key);
+
+const USAGE_ICONS = {
+  ai: IconAsk,
+  video: IconVideo,
+  audio: IconMusic,
+  reading: IconBookOpen,
+};
 
 const STAGE_HERO = {
   primary_low: '每完成一小步，就给自己一个小鼓励。',
@@ -35,21 +53,6 @@ const STAGE_HERO = {
   senior: '先看计划，再专注完成今天最重要的一项。',
 };
 
-function lessonHint(lesson) {
-  const p = lesson.pageFrom;
-  const subject = lesson.subject || '';
-  if (['语文', '英语'].includes(subject)) {
-    return <>先读一遍 {p} 的课文,遇到不认识的字词先圈出来,再告诉我:<b>这段话主要讲了什么?</b>说清了再往下读。</>;
-  }
-  if (['道德与法治', '思想政治', '历史'].includes(subject)) {
-    return <>先看 {p} 的图和故事,想一想:<b>如果是你,会怎么做?为什么?</b>说完再对照课本。</>;
-  }
-  if (['科学', '物理', '化学', '生物', '地理'].includes(subject)) {
-    return <>先看 {p} 的现象或实验,猜一猜:<b>可能会发生什么?依据是什么?</b>再读课本验证。</>;
-  }
-  return <>先别急着算。读一遍 {p} 的例子,圈出关键的那一步,然后告诉我:<b>这一步为什么这样做?</b>说清了再动笔。</>;
-}
-
 export default function Kid() {
   const nav = useNavigate();
   const toast = useToast();
@@ -57,21 +60,61 @@ export default function Kid() {
   const pageVisible = usePageVisible();
   const { usage, refresh: refreshUsage, report: reportUsage } = useLearnerUsage(learner?.id);
   const [requestingUsage, setRequestingUsage] = useState('');
+  const [usageOpen, setUsageOpen] = useState(false);
+  const usagePopRef = useRef(null);
   const [messageOpen, setMessageOpen] = useState(false);
   const [messageTab, setMessageTab] = useState('received');
   const [messageData, setMessageData] = useState({ received: [], sent: [], unread: 0 });
   const [messageDetail, setMessageDetail] = useState(null);
   const [messageLoading, setMessageLoading] = useState(false);
+  const [mistakeOpen, setMistakeOpen] = useState(false);
+  const [mistakeBookId, setMistakeBookId] = useState('');
   const [aiStatus, setAiStatus] = useState({ usable: true, loading: true, message: '' });
   const [homeworkTutorActive, setHomeworkTutorActive] = useState(false);
   const [mediaPlaying, setMediaPlaying] = useState(false);
   const mediaElRef = useRef(null);
   const [mode] = useState(() => auth.mode);
   const kidScope = `kid:${mode}:${learner?.id || 'anon'}`;
-  const allowedViews = TABS.filter((t) => t.key !== 'homework' || mode === 'family').map((t) => t.key);
+  const tabVisible = (tab) => mode === 'family' || !['homework', 'semester'].includes(tab.key);
+  const [prefs, setPrefs] = useState(() => normalizeKidPrefs(learner?.flags, stageOfGrade(learner?.grade), TAB_KEYS));
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [styleOpen, setStyleOpen] = useState(false);
+  const [navOpen, setNavOpen] = useState(false);
+  const [prefsSaving, setPrefsSaving] = useState(false);
+  const accountRef = useRef(null);
+  const orderedTabs = prefs.navOrder
+    .map((key) => TABS.find((tab) => tab.key === key))
+    .filter(Boolean)
+    .filter(tabVisible);
+  const visibleTabs = orderedTabs.filter((tab) => !prefs.navHidden.includes(tab.key));
+  const navTabs = visibleTabs.length ? visibleTabs : orderedTabs.slice(0, 1);
+  const navKeySignature = navTabs.map((tab) => tab.key).join('|');
+  const allowedViews = navTabs.map((t) => t.key);
   const [view, setView] = useUiState(`${kidScope}:view`, 'today', {
     validate: (value) => allowedViews.includes(value),
   });
+
+  useEffect(() => {
+    setPrefs(normalizeKidPrefs(learner?.flags, stageOfGrade(learner?.grade), TAB_KEYS));
+  }, [learner?.id, learner?.flags]);
+
+  useEffect(() => {
+    if (!navTabs.some((tab) => tab.key === view)) setView(navTabs[0]?.key || 'today');
+  }, [navKeySignature, view]);
+
+  useEffect(() => {
+    if (!accountOpen) return undefined;
+    const onDown = (event) => {
+      if (!accountRef.current?.contains(event.target)) setAccountOpen(false);
+    };
+    const onKey = (event) => { if (event.key === 'Escape') setAccountOpen(false); };
+    document.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [accountOpen]);
   const refreshMessages = useCallback(async ({ quiet = false } = {}) => {
     if (!learner?.id || mode !== 'family') return null;
     if (!quiet) setMessageLoading(true);
@@ -90,6 +133,8 @@ export default function Kid() {
     }
   }, [learner?.id, mode]);
 
+  useEffect(() => () => stopReading(), []);
+
   useEffect(() => {
     if (mode !== 'family' || !learner?.id) return undefined;
     let alive = true;
@@ -98,6 +143,22 @@ export default function Kid() {
     const timer = window.setInterval(load, 30000);
     return () => { alive = false; window.clearInterval(timer); };
   }, [learner?.id, mode, refreshMessages]);
+
+  useEffect(() => {
+    if (!usageOpen) return undefined;
+    const onPointerDown = (event) => {
+      if (!usagePopRef.current?.contains(event.target)) setUsageOpen(false);
+    };
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') setUsageOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [usageOpen]);
 
   useEffect(() => {
     if (!learner?.id) return undefined;
@@ -121,6 +182,9 @@ export default function Kid() {
   const [feedbackBusy, setFeedbackBusy] = useState(false);
   const [myMedia, setMyMedia] = useState({ items: [], groups: [], rootGroupIds: [], rootItemIds: [] });
   const [mediaFolder, setMediaFolder] = useUiState(`${kidScope}:mediaFolder`, '');
+  const [mediaLayout, setMediaLayout] = useUiState(`${kidScope}:mediaLayout`, 'grid', {
+    validate: (value) => ['grid', 'list'].includes(value),
+  });
   const [mediaSearch, setMediaSearch] = useState('');
   const [mediaKind, setMediaKind] = useUiState(`${kidScope}:mediaKind`, 'music', {
     validate: (value) => ['music', 'video'].includes(value),
@@ -147,10 +211,33 @@ export default function Kid() {
   const chapterRestoredFor = useRef('');
   const [chapterData, setChapterData] = useState(null);
   const [askOpen, setAskOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [msgs, setMsgs] = useState([]);
   const [askText, setAskText] = useState('');
   const [askBusy, setAskBusy] = useState(false);
   const msgRef = useRef(null);
+
+  useEffect(() => {
+    if (view !== 'book') setGuideOpen(false);
+  }, [view]);
+
+  useEffect(() => {
+    setGuideOpen(false);
+  }, [lessonId]);
+
+  useEffect(() => {
+    if (!guideOpen) return undefined;
+    const onKey = (event) => { if (event.key === 'Escape') setGuideOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [guideOpen]);
+
+  useEffect(() => {
+    if (!guideOpen) return undefined;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = previous; };
+  }, [guideOpen]);
 
   const load = useCallback(async () => {
     if (!learner?.id) return;
@@ -405,10 +492,21 @@ export default function Kid() {
     }
   }
 
+  function switchMessageTab(tab) {
+    if (tab === messageTab) return;
+    setMessageTab(tab);
+    setMessageDetail(null);
+  }
+
   function openMessageCenter() {
     setMessageDetail(null);
     setMessageOpen(true);
     refreshMessages();
+  }
+
+  function toggleUsageDetail() {
+    if (!usageOpen) refreshUsage();
+    setUsageOpen((open) => !open);
   }
 
   useEffect(() => {
@@ -457,14 +555,72 @@ export default function Kid() {
     setMediaPlayer(null);
   }
 
-  function onMediaPlay() {
-    const blocked = mediaCategory === 'video' ? videoBlocked : audioBlocked;
-    if (blocked) {
-      try { mediaElRef.current?.pause(); } catch { /* ignore */ }
-      toast(mediaCategory === 'video' ? '今天的看视频时间已经用完' : '今天的听音频时间已经用完');
+  function openStandalone(item) {
+    if (!item) return;
+    const tab = window.open(`/watch/${item.id}`, '_blank');
+    if (!tab) {
+      toast('浏览器阻止了新标签页，请允许弹出窗口后重试');
       return;
     }
-    setMediaPlaying(true);
+    try { tab.opener = null; } catch { /* ignore */ }
+  }
+
+
+
+  async function savePrefs(patch) {
+    if (!learner?.id) return false;
+    const stage = stageOfGrade(learner.grade);
+    const previous = prefs;
+    const previousFlags = learner.flags || {};
+    const next = normalizeKidPrefs({ ...prefs, ...patch }, stage, TAB_KEYS);
+    setPrefs(next);
+    setPrefsSaving(true);
+    setLearner((current) => (current ? { ...current, flags: { ...(current.flags || {}), ...next } } : current));
+    auth.set({ learner: { ...learner, flags: { ...previousFlags, ...next } } });
+    try {
+      const out = await api.kidPrefs(learner.id, next);
+      const saved = normalizeKidPrefs(out.flags, stage, TAB_KEYS);
+      setPrefs(saved);
+      const synced = { ...learner, flags: { ...previousFlags, ...(out.flags || {}) } };
+      setLearner(synced);
+      auth.set({ learner: synced });
+      return true;
+    } catch (e) {
+      setPrefs(previous);
+      setLearner((current) => (current ? { ...current, flags: { ...(current.flags || {}), ...previous } } : current));
+      auth.set({ learner: { ...learner, flags: { ...previousFlags, ...previous } } });
+      toast(e.message || '设置保存失败');
+      return false;
+    } finally {
+      setPrefsSaving(false);
+    }
+  }
+
+  async function chooseStyle(id) {
+    if (id === prefs.uiStyle) return;
+    if (await savePrefs({ uiStyle: id })) toast(`已换成「${styleName(id)}」`);
+  }
+
+  async function saveNavSettings({ navOrder, navHidden }) {
+    if (await savePrefs({ navOrder, navHidden })) {
+      setNavOpen(false);
+      toast('导航已保存');
+    }
+  }
+
+  function openStyleSettings() {
+    setAccountOpen(false);
+    setStyleOpen(true);
+  }
+
+  function openNavSettings() {
+    setAccountOpen(false);
+    setNavOpen(true);
+  }
+
+  function logout() {
+    setAccountOpen(false);
+    exit();
   }
 
   function exit() {
@@ -477,6 +633,9 @@ export default function Kid() {
 
   const stage = stageOfGrade(learner.grade);
   const currentBook = curriculum.find((b) => b.id === subject) || curriculum[0];
+  const currentBookLabel = currentBook
+    ? `${currentBook.subject} · ${currentBook.grade}${currentBook.term === '全' ? '全一册' : `${currentBook.term}册`}`
+    : '我的课本';
   const currentLesson = currentBook?.lessons.find((l) => l.id === lessonId) || currentBook?.lessons[0];
   const currentReading = reading.find((b) => b.id === bookId);
   const totalUsedSeconds = usage?.totalUsedSeconds || 0;
@@ -486,14 +645,68 @@ export default function Kid() {
   const specialsDone = specials.filter((s) => s.done).length;
 
   return (
-    <div className="wrap kid-wrap" data-stage={stage}>
+    <div className={`wrap kid-wrap${view === 'book' ? ' kid-wrap-wide kid-book' : ''}`} data-stage={stage} data-kid-style={prefs.uiStyle}>
       <header className="kid-top">
         <div className="logo">
           <BrandLockup size={30} />
         </div>
         <span className="grade"><IconTeacher size={14} />{learner.grade} · {learner.term}学期</span>
         <div className="spacer" />
-        <span className={`limit${anyUsageBlocked ? ' low' : ''}`} title="按 AI、视频、音频、阅读分别统计"><IconClock size={14} />今日已用 {fmtSeconds(totalUsedSeconds)}</span>
+        <div className="kid-usage-pop-wrap" ref={usagePopRef}>
+          <button type="button"
+            className={`limit kid-usage-trigger${anyUsageBlocked ? ' low' : ''}`}
+            title="查看今日各项使用时长"
+            aria-haspopup="dialog" aria-expanded={usageOpen} aria-controls="kid-usage-detail"
+            onClick={toggleUsageDetail}>
+            <IconClock size={14} />今日已用 {fmtSeconds(totalUsedSeconds)}
+            <IconChevronDown size={13} className="kid-usage-chev" />
+          </button>
+          {usageOpen ? (
+            <div className="kid-usage-pop" id="kid-usage-detail" role="dialog" aria-modal="false" aria-label="今日使用时长明细">
+              <div className="kid-usage-pop-head">
+                <div className="kid-usage-pop-headcopy">
+                  <b>今日使用时长</b>
+                  <span>今日累计 · 打开页面不计时</span>
+                </div>
+                <strong>{fmtSeconds(totalUsedSeconds)}</strong>
+              </div>
+              <div className="kid-usage-pop-list">
+                {USAGE_CATEGORIES.map((cat) => {
+                  const info = usageCategory(usage, cat.key);
+                  const UsageIcon = USAGE_ICONS[cat.key] || IconClock;
+                  const pct = info?.limitSeconds ? Math.min(100, (info.usedSeconds / info.limitSeconds) * 100) : 0;
+                  const status = !info
+                    ? '读取中…'
+                    : (info.unlimited ? '不限时长' : (info.blocked ? '今日已用完' : `还剩 ${fmtSeconds(info.remainingSeconds)}`));
+                  return (
+                    <div className={`kid-usage-pop-row${info?.blocked ? ' blocked' : ''}`} key={cat.key}>
+                      <span className="kid-usage-pop-icon"><UsageIcon size={15} /></span>
+                      <div className="kid-usage-pop-main">
+                        <div className="kid-usage-pop-line">
+                          <b>{cat.label}</b>
+                          <span>{info ? fmtSeconds(info.usedSeconds) : '—'}</span>
+                        </div>
+                        <div className={`kid-usage-pop-track${info?.blocked ? ' blocked' : ''}${info?.unlimited ? ' unlimited' : ''}`}>
+                          <i style={{ width: info?.unlimited ? '100%' : `${pct}%` }} />
+                        </div>
+                        <div className="kid-usage-pop-meta">
+                          <span>{info ? (info.unlimited ? '不限' : `上限 ${fmtLimit(info.limitMinutes)}`) : '正在读取'}</span>
+                          <span className={info?.blocked ? 'is-blocked' : ''}>{status}</span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="kid-usage-pop-foot">
+                <span>只统计实际提问、播放和阅读</span>
+                <button type="button" onClick={() => { setUsageOpen(false); setView('me'); }}>
+                  查看「我的」<IconArrowRight size={12} />
+                </button>
+              </div>
+            </div>
+          ) : null}
+        </div>
         {mode === 'family' ? (
           <button type="button" className="iconbtn kid-msg-btn" aria-label="消息中心" title="消息中心"
             onClick={openMessageCenter}>
@@ -501,13 +714,42 @@ export default function Kid() {
             {messageData.unread > 0 ? <span className="kid-msg-badge">{messageData.unread > 99 ? '99+' : messageData.unread}</span> : null}
           </button>
         ) : null}
-        <Link to="/parent/login" className="parent-link" aria-label="家长入口"><IconKey size={14} /><span>家长入口</span></Link>
         <ThemeToggle />
-        <LearnerAvatar learner={learner} />
+        <div className="kid-account-wrap" ref={accountRef}>
+          <button type="button" className="kid-account-btn"
+            aria-haspopup="menu" aria-expanded={accountOpen} aria-label="账号与设置"
+            onClick={() => setAccountOpen((open) => !open)}>
+            <LearnerAvatar learner={learner} />
+          </button>
+          {accountOpen ? (
+            <div className="kid-account-menu" role="menu" aria-label="账号与设置">
+              <div className="kid-account-head">
+                <LearnerAvatar learner={learner} />
+                <div>
+                  <b>{learner.name}</b>
+                  <span>{learner.grade} · {stageLabel(stage)}</span>
+                </div>
+              </div>
+              <button type="button" role="menuitem" onClick={openStyleSettings}>
+                <IconPalette size={16} />
+                <span>界面风格</span>
+                <span className="kid-account-current">{styleName(prefs.uiStyle)}</span>
+              </button>
+              <button type="button" role="menuitem" onClick={openNavSettings}>
+                <IconList size={16} />
+                <span>导航设置</span>
+              </button>
+              <button type="button" role="menuitem" className="danger" onClick={logout}>
+                <IconLogout size={16} />
+                <span>退出登录</span>
+              </button>
+            </div>
+          ) : null}
+        </div>
       </header>
 
       <nav className="nav" aria-label="学习台导航">
-        {TABS.filter((t) => t.key !== 'homework' || mode === 'family').map((t) => {
+        {navTabs.map((t) => {
           const Icon = t.icon;
           return (
             <button key={t.key} className={view === t.key ? 'on' : ''} aria-current={view === t.key ? 'page' : undefined} onClick={() => setView(t.key)}>
@@ -615,44 +857,66 @@ export default function Kid() {
       )}
 
       {view === 'book' && (
-        <>
-          <div className="section-head">
-            <div>
-              <h2>我的课本</h2>
-              <p>{currentBook ? `${currentBook.title} · 已学 ${currentBook.doneLessons} / ${currentBook.totalLessons} 课` : '该科目教材尚未导入'}</p>
+        <div className="book-screen">
+          <div className="book-topbar">
+            <div className="book-topbar-title">
+              <b title={currentBook?.title || ''}>{currentBookLabel}</b>
+              <span>{currentBook ? `已学 ${currentBook.doneLessons} / ${currentBook.totalLessons} 课` : '该科目教材尚未导入'}</span>
             </div>
+            <div className="chips book-subjects">
+              {curriculum.map((b) => {
+                const dup = curriculum.filter((x) => x.subject === b.subject).length > 1;
+                const label = dup
+                  ? `${b.subject}·${b.term === '全' ? '全一册' : `${b.term}册`}`
+                  : (b.term === '全' ? `${b.subject}（全）` : b.subject);
+                return (
+                  <button key={b.id} className={b.id === subject ? 'on' : ''} onClick={() => {
+                    setSubject(b.id);
+                    const next = b.lessons.find((l) => !l.done) || b.lessons[0];
+                    setLessonId(next?.id || null);
+                  }}><SubjectIcon name={b.subject} size={15} />{label}</button>
+                );
+              })}
+              {learner.subjects
+                .filter((s) => s.on !== false && !curriculum.some((b) => b.subject === s.label))
+                .map((s) => (
+                  <button key={s.label} disabled title="这个科目的教材还没导入">
+                    <SubjectIcon name={s.label} size={15} />{s.label}
+                  </button>
+                ))}
+            </div>
+            {lesson ? (
+              <button type="button" className="book-guide-btn" onClick={() => setGuideOpen(true)}>
+                <span className="book-guide-btn-icon"><IconSparkles size={16} /></span>
+                <span className="book-guide-btn-copy">
+                  <b>本课学习建议</b>
+                  <span>{lesson.guide?.headline || '预习、学习、复习三步'}</span>
+                </span>
+                <IconChevronRight size={15} />
+              </button>
+            ) : null}
+            {lesson ? (
+              <div className="book-learning-actions">
+                <button className="btn ghost mini" onClick={openAsk} disabled={aiBlocked || aiUnavailable}
+                  title={aiUnavailable ? aiStatus.message : ''}><IconAsk size={14} />问老师</button>
+                <button className="btn ok mini" onClick={checkin} disabled={lesson.done}>
+                  {lesson.done ? <><IconCheck size={14} />已打卡</> : <><IconCheck size={14} />学完打卡</>}
+                </button>
+              </div>
+            ) : null}
             {currentBook ? (
-              <a className="btn ghost mini" style={{ textDecoration: 'none' }} href={`/read/${currentBook.id}`} target="_blank" rel="noopener noreferrer">
-                阅读原版教材 <IconArrowUpRight size={13} />
+              <a className="book-topbar-link" href={`/read/${currentBook.id}`} target="_blank" rel="noopener noreferrer">
+                <IconArrowUpRight size={13} />原版新标签
               </a>
             ) : null}
           </div>
 
-          <div className="chips subject-chips" style={{ marginBottom: 10 }}>
-            {curriculum.map((b) => {
-              const dup = curriculum.filter((x) => x.subject === b.subject).length > 1;
-              const label = dup
-                ? `${b.subject}·${b.term === '全' ? '全一册' : `${b.term}册`}`
-                : (b.term === '全' ? `${b.subject}（全）` : b.subject);
-              return (
-                <button key={b.id} className={b.id === subject ? 'on' : ''} onClick={() => {
-                  setSubject(b.id);
-                  const next = b.lessons.find((l) => !l.done) || b.lessons[0];
-                  setLessonId(next?.id || null);
-                }}><SubjectIcon name={b.subject} size={15} />{label}</button>
-              );
-            })}
-            {learner.subjects
-              .filter((s) => s.on !== false && !curriculum.some((b) => b.subject === s.label))
-              .map((s) => (
-                <button key={s.label} disabled title="这个科目的教材还没导入">
-                  <SubjectIcon name={s.label} size={15} />{s.label}
-                </button>
-              ))}
-          </div>
-
           <div className="duo">
-            <div className="toc">
+            <div className="toc book-toc">
+              <div className="book-toc-head">
+                <b>目录</b>
+                {currentBook ? <span>{currentBook.lessons.length} 课</span> : null}
+              </div>
               {currentBook
                 ? [...new Set(currentBook.lessons.map((l) => l.unit))].map((unit) => (
                   <div key={unit}>
@@ -667,35 +931,30 @@ export default function Kid() {
                 ))
                 : <div className="muted">该科目教材尚未导入，请让家长在后台导入。</div>}
             </div>
-            <div>
+            <div className="book-main">
               {lesson ? (
-                <>
-                  <div className="page">
-                    <div className="head"><span>{lesson.title}</span><span>{lesson.version} · {lesson.pageFrom}-{lesson.pageTo}</span></div>
-                    <div className="body">
-                      {lesson.pages.map((p) => (
-                        <p key={p.page}><span className="pn">{p.page}</span>{p.text}</p>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="ai">
-                    <b>老师提示</b>
-                    <p style={{ margin: '.4em 0' }}>
-                      {lessonHint(lesson)}
-                    </p>
-                    <div className="acts">
-                      <button className="btn ghost mini" onClick={openAsk} disabled={aiBlocked || aiUnavailable}
-                        title={aiUnavailable ? aiStatus.message : ''}><IconAsk size={14} />问老师</button>
-                      <button className="btn ok mini" onClick={checkin} disabled={lesson.done}>
-                        {lesson.done ? <><IconCheck size={14} />本课已打卡</> : <><IconCheck size={14} />本课学完，打卡</>}
-                      </button>
-                    </div>
-                  </div>
-                </>
+                <TextbookPanel
+                  reader
+                  lesson={{ ...lesson, textbookId: lesson.textbookId || currentBook?.id }}
+                  learnerId={learner.id}
+                />
               ) : <div className="card muted">选择左侧的一课开始。</div>}
             </div>
           </div>
-        </>
+
+          {guideOpen && lesson ? (
+            <div className="book-guide-mask" onMouseDown={(e) => { if (e.target === e.currentTarget) setGuideOpen(false); }}>
+              <aside className="book-guide-drawer" role="dialog" aria-modal="true" aria-label="本课学习建议">
+                <LessonGuide
+                  lesson={lesson}
+                  guide={lesson.guide}
+                  storageKey={`${kidScope}:guide:${lesson.id}`}
+                  onClose={() => setGuideOpen(false)}
+                />
+              </aside>
+            </div>
+          ) : null}
+        </div>
       )}
 
       {view === 'practice' && (
@@ -711,8 +970,13 @@ export default function Kid() {
             <div className="card empty-state practice-done">
               <span className="empty-icon ok"><IconCheckCircle size={26} /></span>
               <b>今天的练习完成</b>
-              <p className="muted">错题已进入错题本，明天会再安排一次。</p>
-              <button className="btn pri" onClick={() => setView('today')}>回到今天 <IconArrowRight size={15} /></button>
+              <p className="muted">答错的题已自动进入你的错题集，只有你能看到；明天还会再安排一次。</p>
+              <div className="action-row" style={{ justifyContent: 'center' }}>
+                <button className="btn ghost mini" onClick={() => { setMistakeBookId(''); setMistakeOpen(true); }}>
+                  <IconBookOpen size={14} />查看错题集
+                </button>
+                <button className="btn pri" onClick={() => setView('today')}>回到今天 <IconArrowRight size={15} /></button>
+              </div>
             </div>
           )}
           {!done && queue[qi] && (
@@ -758,6 +1022,11 @@ export default function Kid() {
             </div>
           )}
         </>
+      )}
+
+      {view === 'semester' && (
+        <KidSemester learner={learner}
+          onOpenMistakes={(bookId = '') => { setMistakeBookId(bookId); setMistakeOpen(true); }} />
       )}
 
       {view === 'shelf' && (
@@ -1003,6 +1272,16 @@ export default function Kid() {
                   placeholder={`搜索${mediaKind === 'video' ? '视频' : '音乐'}…`} aria-label="搜索影音" />
                 {mediaSearch ? <button type="button" onClick={() => setMediaSearch('')} aria-label="清空搜索"><IconClose size={14} /></button> : null}
               </label>
+              <div className="kid-media-viewtoggle" role="group" aria-label="显示方式">
+                <button type="button" className={mediaLayout === 'grid' ? 'on' : ''}
+                  aria-label="图标视图" title="图标视图" onClick={() => setMediaLayout('grid')}>
+                  <IconGrid size={15} />
+                </button>
+                <button type="button" className={mediaLayout === 'list' ? 'on' : ''}
+                  aria-label="列表视图" title="列表视图" onClick={() => setMediaLayout('list')}>
+                  <IconList size={15} />
+                </button>
+              </div>
             </div>
 
             {!query ? (
@@ -1039,40 +1318,78 @@ export default function Kid() {
             ) : null}
 
             {childGroups.length ? (
-              <div className="kid-folder-grid">
-                {childGroups.map((g) => {
-                  const childCount = kindGroups.filter((x) => (x.parentId || '') === g.id).length;
-                  const fileCount = kindItems.filter((x) => (x.groupId || '') === g.id).length;
-                  return (
-                    <button type="button" className="kid-folder-card" key={g.id}
-                      onClick={() => { setMediaSearch(''); setMediaFolder(g.id); }}>
-                      <span className="kid-folder-icon"><IconFolder size={21} /></span>
-                      <span className="kid-folder-copy">
-                        <b>{g.name}</b>
-                        <span>{childCount ? `${childCount} 个文件夹 · ` : ''}{fileCount} 个文件</span>
-                      </span>
-                      <IconChevronRight size={15} />
-                    </button>
-                  );
-                })}
-              </div>
+              mediaLayout === 'list' ? (
+                <div className="kid-media-list">
+                  {childGroups.map((g) => {
+                    const childCount = kindGroups.filter((x) => (x.parentId || '') === g.id).length;
+                    const fileCount = kindItems.filter((x) => (x.groupId || '') === g.id).length;
+                    return (
+                      <button type="button" className="kid-folder-row" key={g.id}
+                        onClick={() => { setMediaSearch(''); setMediaFolder(g.id); }}>
+                        <span className="kid-folder-icon"><IconFolder size={20} /></span>
+                        <span className="kid-folder-copy">
+                          <b>{g.name}</b>
+                          <span>{childCount ? `${childCount} 个文件夹 · ` : ''}{fileCount} 个文件</span>
+                        </span>
+                        <IconChevronRight size={15} />
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="kid-folder-grid">
+                  {childGroups.map((g) => {
+                    const childCount = kindGroups.filter((x) => (x.parentId || '') === g.id).length;
+                    const fileCount = kindItems.filter((x) => (x.groupId || '') === g.id).length;
+                    return (
+                      <button type="button" className="kid-folder-card" key={g.id}
+                        onClick={() => { setMediaSearch(''); setMediaFolder(g.id); }}>
+                        <span className="kid-folder-icon"><IconFolder size={21} /></span>
+                        <span className="kid-folder-copy">
+                          <b>{g.name}</b>
+                          <span>{childCount ? `${childCount} 个文件夹 · ` : ''}{fileCount} 个文件</span>
+                        </span>
+                        <IconChevronRight size={15} />
+                      </button>
+                    );
+                  })}
+                </div>
+              )
             ) : null}
 
             {itemResults.length ? (
-              <div className="kid-media-grid">
-                {itemResults.map((item) => (
-                  <button type="button" className="kid-media-card" key={item.id} onClick={() => openMedia(item)}>
-                    <span className={`kid-media-cover ${item.kind}`}>
-                      {item.hasCover ? <img src={api.mediaCoverUrl(item.id)} alt="" loading="lazy" /> : (item.kind === 'video' ? <IconVideo size={22} /> : <IconMusic size={22} />)}
-                      <span className="kid-media-play"><IconPlay size={16} /></span>
-                    </span>
-                    <span className="kid-media-copy">
-                      <b>{item.title}</b>
-                      <span className="muted">{query ? pathLabel(item.groupId) : (item.source === 'link' ? '外部链接' : '授权内容')}</span>
-                    </span>
-                  </button>
-                ))}
-              </div>
+              mediaLayout === 'list' ? (
+                <div className="kid-media-list">
+                  {itemResults.map((item) => (
+                    <button type="button" className="kid-media-row" key={item.id} onClick={() => openMedia(item)}>
+                      <span className={`kid-media-row-cover ${item.kind}`}>
+                        {item.hasCover ? <img src={api.mediaCoverUrl(item.id)} alt="" loading="lazy" /> : (item.kind === 'video' ? <IconVideo size={21} /> : <IconMusic size={21} />)}
+                      </span>
+                      <span className="kid-media-row-copy">
+                        <b>{item.title}</b>
+                        <span>{query ? pathLabel(item.groupId) : (item.source === 'link' ? '外部链接' : (item.description || '授权内容'))}</span>
+                      </span>
+                      <span className="kid-media-row-kind">{item.kind === 'video' ? '视频' : '音乐'}</span>
+                      <span className="kid-media-row-play"><IconPlay size={15} /></span>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className="kid-media-grid">
+                  {itemResults.map((item) => (
+                    <button type="button" className="kid-media-card" key={item.id} onClick={() => openMedia(item)}>
+                      <span className={`kid-media-cover ${item.kind}`}>
+                        {item.hasCover ? <img src={api.mediaCoverUrl(item.id)} alt="" loading="lazy" /> : (item.kind === 'video' ? <IconVideo size={22} /> : <IconMusic size={22} />)}
+                        <span className="kid-media-play"><IconPlay size={16} /></span>
+                      </span>
+                      <span className="kid-media-copy">
+                        <b>{item.title}</b>
+                        <span className="muted">{query ? pathLabel(item.groupId) : (item.source === 'link' ? '外部链接' : '授权内容')}</span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )
             ) : null}
 
             {!childGroups.length && !itemResults.length ? (
@@ -1089,23 +1406,20 @@ export default function Kid() {
       })()}
 
       {mediaPlayer ? (
-        <Modal wide title={mediaPlayer.title} onClose={closeMedia}>
-          <div className="media-player">
-            {mediaPlayer.source === 'link' ? (
-              <div className="kid-media-link">
-                <p className="muted">这是外部链接，点击后在新标签页打开。</p>
-                <button type="button" className="btn pri" onClick={() => window.open(mediaPlayer.url, '_blank', 'noopener')}>打开链接</button>
-              </div>
-            ) : mediaPlayer.kind === 'video' ? (
-              <video ref={mediaElRef} controls autoPlay playsInline src={api.mediaFileUrl(mediaPlayer.id)} onPlay={onMediaPlay} onPause={() => setMediaPlaying(false)} onEnded={() => setMediaPlaying(false)} onError={() => setMediaPlaying(false)} />
-            ) : (
-              <div className="media-audio-player">
-                <span className="media-audio-icon"><IconMusic size={26} /></span>
-                <audio ref={mediaElRef} controls autoPlay src={api.mediaFileUrl(mediaPlayer.id)} onPlay={onMediaPlay} onPause={() => setMediaPlaying(false)} onEnded={() => setMediaPlaying(false)} onError={() => setMediaPlaying(false)} />
-              </div>
-            )}
-            <p className="muted">{mediaPlayer.description || (mediaPlayer.source === 'link' ? '外部链接' : '授权内容')}</p>
-          </div>
+        <Modal wide title={mediaPlayer.title} onClose={closeMedia}
+          sheetClassName="media-theater-sheet"
+          sheetStyle={{ width: 'min(1120px, 96vw)', maxHeight: '94vh' }}
+          bodyStyle={{ padding: 0, overflow: 'auto' }}>
+          <MediaViewer
+            ref={mediaElRef}
+            item={mediaPlayer}
+            group={myMedia.groups.find((g) => g.id === mediaPlayer.groupId) || null}
+            blocked={mediaPlayer.kind === 'video' ? videoBlocked : audioBlocked}
+            onPlayingChange={setMediaPlaying}
+            onOpenStandalone={() => openStandalone(mediaPlayer)}
+            onRequestMore={() => requestMoreTime(mediaPlayer.kind === 'video' ? 'video' : 'audio')}
+            requestingMore={requestingUsage === (mediaPlayer.kind === 'video' ? 'video' : 'audio')}
+          />
         </Modal>
       ) : null}
 
@@ -1208,7 +1522,7 @@ export default function Kid() {
       )}
 
       <div className="tabbar">
-        {TABS.filter((t) => t.key !== 'homework' || mode === 'family').map((t) => {
+        {navTabs.map((t) => {
           const Icon = t.icon;
           return (
             <button key={t.key} className={view === t.key ? 'on' : ''} aria-current={view === t.key ? 'page' : undefined} onClick={() => setView(t.key)}>
@@ -1326,7 +1640,17 @@ export default function Kid() {
               {msgs.map((m, i) => (
                 <div key={i} className={`msg ${m.role}`}>
                   {m.text}
-                  {m.cite ? <span className="cite">引用：{m.cite}</span> : null}
+                  {m.role === 'ai' ? (
+                    <div className="msg-foot">
+                      {m.cite ? <span className="cite">引用：{m.cite}</span> : null}
+                      <ReadAloudButton
+                        id={`ask:${i}:${String(m.text || '').slice(0, 24)}`}
+                        text={htmlToText(m.text)}
+                        label="朗读"
+                        title="朗读老师的回答"
+                      />
+                    </div>
+                  ) : (m.cite ? <span className="cite">引用：{m.cite}</span> : null)}
                 </div>
               ))}
             </div>
@@ -1345,115 +1669,160 @@ export default function Kid() {
         </div>
       )}
 
+      {mistakeOpen ? (
+        <MistakeBookCenter learner={learner} initialBookId={mistakeBookId}
+          onClose={() => { setMistakeOpen(false); setMistakeBookId(''); }} />
+      ) : null}
+
       {messageOpen ? (
         <Modal wide title="消息中心"
           onClose={() => { setMessageOpen(false); setMessageDetail(null); }}
-          footer={<div className="modal-actions">
-            {messageDetail ? (
-              <button type="button" className="btn ghost mini" onClick={() => setMessageDetail(null)}>返回列表</button>
-            ) : null}
-            <button type="button" className="btn ghost mini" onClick={() => { setMessageOpen(false); setMessageDetail(null); }}>关闭</button>
-          </div>}>
-          {messageDetail ? (
-            <>
-              <div className="msg-detail-meta">
-                <span className={`pill ${messageDetail.category === 'time_request' ? 'pen' : (messageDetail.category === 'usage_exhausted' ? 'warn' : '')}`}>
-                  {messageDetail.categoryLabel}
-                </span>
-                {messageDetail.senderRole === 'parent'
-                  ? <span className="pill">家长来信</span>
-                  : <span className="pill">我发出的</span>}
-                <span className="muted">{new Date(messageDetail.createdAt).toLocaleString('zh-CN', { hour12: false })}</span>
-              </div>
-              <h3 className="msg-detail-title">{messageDetail.title}</h3>
-              <div className="msg-detail-body">{messageDetail.body}</div>
-              {messageDetail.senderRole === 'learner' ? (
-                <p className={`msg-detail-read${messageDetail.read ? ' read' : ''}`}>
-                  {messageDetail.read ? '家长已经读过这封站内信' : '家长还没有读这封站内信'}
-                </p>
-              ) : null}
-              {messageDetail.senderRole === 'system' ? (
-                <p className="msg-detail-read">这是系统根据用量情况自动生成的提醒。</p>
-              ) : null}
-            </>
-          ) : (
-            <>
-              <div className="msg-toolbar kid-msg-toolbar">
-                <div className="chips">
+          sheetClassName="kid-msg-sheet"
+          bodyClassName="kid-msg-body"
+          sheetStyle={{ height: 'min(700px, 86vh)' }}
+          bodyStyle={{ padding: 0, overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex' }}>
+          <div className={`kid-msg-center${messageDetail ? ' has-detail' : ''}`}>
+            <aside className="kid-msg-side">
+              <div className="kid-msg-side-head">
+                <div className="chips kid-msg-tabs">
                   <button type="button" className={messageTab === 'received' ? 'on' : ''}
-                    onClick={() => setMessageTab('received')}>
-                    收到的{messageData.unread ? ` · ${messageData.unread} 未读` : ''}
+                    onClick={() => switchMessageTab('received')}>
+                    收到的{messageData.unread ? ` · ${messageData.unread}` : ''}
                   </button>
                   <button type="button" className={messageTab === 'sent' ? 'on' : ''}
-                    onClick={() => setMessageTab('sent')}>
+                    onClick={() => switchMessageTab('sent')}>
                     我发出的{messageData.sent.length ? ` ${messageData.sent.length}` : ''}
                   </button>
                 </div>
-                <span className="spacer" />
-                <button type="button" className="btn ghost mini" onClick={() => refreshMessages()}
-                  disabled={messageLoading}>
-                  刷新
-                </button>
-                <button type="button" className="btn ghost mini" onClick={markAllMessagesRead}
-                  disabled={!messageData.unread}>
-                  全部设为已读
+                <button type="button" className={`iconbtn${messageLoading ? ' busy' : ''}`}
+                  onClick={() => refreshMessages()} disabled={messageLoading}
+                  title="刷新" aria-label="刷新站内信">
+                  <IconRefresh size={15} />
                 </button>
               </div>
-              {messageLoading && !messageData.received.length && !messageData.sent.length
-                ? <Loading text="正在读取站内信…" />
-                : null}
-              {(() => {
-                const list = messageTab === 'received' ? messageData.received : messageData.sent;
-                if (messageLoading) return null;
-                if (!list.length) {
+              <div className="kid-msg-side-sub">
+                <span>{messageTab === 'received'
+                  ? (messageData.unread ? `${messageData.unread} 封未读` : '没有未读站内信')
+                  : `${messageData.sent.length} 封已发出`}</span>
+                <span className="spacer" />
+                {messageTab === 'received' ? (
+                  <button type="button" className="kid-msg-markread" onClick={markAllMessagesRead}
+                    disabled={!messageData.unread}>全部设为已读</button>
+                ) : null}
+              </div>
+              <div className="kid-msg-side-list">
+                {messageLoading && !messageData.received.length && !messageData.sent.length
+                  ? <Loading text="正在读取站内信…" />
+                  : null}
+                {(() => {
+                  const list = messageTab === 'received' ? messageData.received : messageData.sent;
+                  if (messageLoading && !list.length) return null;
+                  if (!list.length) {
+                    return (
+                      <div className="kid-msg-empty">
+                        <span className="empty-icon"><IconMail size={22} /></span>
+                        <b>{messageTab === 'received' ? '还没有收到站内信' : '还没有发出过申请'}</b>
+                        <p className="muted">{messageTab === 'received'
+                          ? '家长留言或系统提醒会出现在这里。'
+                          : '申请更多使用时间后，可以在这里查看发送记录。'}</p>
+                      </div>
+                    );
+                  }
                   return (
-                    <div className="card empty-state">
-                      <span className="empty-icon"><IconMail size={22} /></span>
-                      <b>{messageTab === 'received' ? '还没有收到站内信' : '还没有发出过申请'}</b>
-                      <p className="muted">{messageTab === 'received'
-                        ? '家长留言或系统提醒会出现在这里。'
-                        : '申请更多使用时间后，可以在这里查看发送记录。'}</p>
+                    <div className="msg-list kid-msg-list">
+                      {list.map((message) => (
+                        <button type="button" key={message.id}
+                          className={`msg-card${(messageTab === 'received' && !message.read) ? ' unread' : ''}${messageDetail?.id === message.id ? ' selected' : ''}`}
+                          onClick={() => openMessage(message)}>
+                          <span className="msg-card-dot" aria-hidden="true" />
+                          <span className="msg-card-main">
+                            <span className="msg-card-top">
+                              <span className={`pill ${message.category === 'time_request' ? 'pen' : (message.category === 'usage_exhausted' ? 'warn' : '')}`}>
+                                {message.categoryLabel}
+                              </span>
+                              <b>{message.title}</b>
+                              <span className="spacer" />
+                              <span className="msg-time">{new Date(message.createdAt).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })}</span>
+                            </span>
+                            <span className="msg-card-meta">
+                              {messageTab === 'received'
+                                ? <span>{message.senderRole === 'system' ? '系统提醒' : `家长 ${message.senderName || ''}`}</span>
+                                : <span>发给家长</span>}
+                              {messageTab === 'sent' ? (
+                                <>
+                                  <span>·</span>
+                                  <span className={message.read ? 'msg-read' : 'msg-unread'}>{message.read ? '家长已读' : '家长未读'}</span>
+                                </>
+                              ) : null}
+                            </span>
+                            <span className="msg-snippet">{message.body.replace(/\s+/g, ' ').slice(0, 140)}</span>
+                          </span>
+                        </button>
+                      ))}
                     </div>
                   );
-                }
-                return (
-                  <div className="msg-list">
-                    {list.map((message) => (
-                      <button type="button" key={message.id}
-                        className={`msg-card${messageTab === 'received' && !message.read ? ' unread' : ''}`}
-                        onClick={() => openMessage(message)}>
-                        <span className="msg-card-dot" aria-hidden="true" />
-                        <span className="msg-card-main">
-                          <span className="msg-card-top">
-                            <span className={`pill ${message.category === 'time_request' ? 'pen' : (message.category === 'usage_exhausted' ? 'warn' : '')}`}>
-                              {message.categoryLabel}
-                            </span>
-                            <b>{message.title}</b>
-                            <span className="spacer" />
-                            <span className="msg-time">{new Date(message.createdAt).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })}</span>
-                          </span>
-                          <span className="msg-card-meta">
-                            {messageTab === 'received'
-                              ? <span>{message.senderRole === 'system' ? '系统提醒' : `家长 ${message.senderName || ''}`}</span>
-                              : <span>发给家长</span>}
-                            {messageTab === 'sent' ? (
-                              <>
-                                <span>·</span>
-                                <span className={message.read ? 'msg-read' : 'msg-unread'}>{message.read ? '家长已读' : '家长未读'}</span>
-                              </>
-                            ) : null}
-                          </span>
-                          <span className="msg-snippet">{message.body.replace(/\s+/g, ' ').slice(0, 140)}</span>
-                        </span>
-                      </button>
-                    ))}
+                })()}
+              </div>
+            </aside>
+
+            <section className="kid-msg-reader">
+              {messageDetail ? (
+                <>
+                  <div className="kid-msg-reader-top">
+                    <button type="button" className="btn ghost mini kid-msg-back"
+                      onClick={() => setMessageDetail(null)}>
+                      <IconChevronLeft size={14} />返回列表
+                    </button>
+                    <span className="spacer" />
+                    <span className="muted">{new Date(messageDetail.createdAt).toLocaleString('zh-CN', { hour12: false })}</span>
                   </div>
-                );
-              })()}
-            </>
-          )}
+                  <div className="msg-detail-meta">
+                    <span className={`pill ${messageDetail.category === 'time_request' ? 'pen' : (messageDetail.category === 'usage_exhausted' ? 'warn' : '')}`}>
+                      {messageDetail.categoryLabel}
+                    </span>
+                    {messageDetail.senderRole === 'parent'
+                      ? <span className="pill">家长来信</span>
+                      : (messageDetail.senderRole === 'system' ? <span className="pill">系统提醒</span> : <span className="pill">我发出的</span>)}
+                  </div>
+                  <h3 className="msg-detail-title">{messageDetail.title}</h3>
+                  <div className="msg-detail-body">{messageDetail.body}</div>
+                  {messageDetail.senderRole === 'learner' ? (
+                    <p className={`msg-detail-read${messageDetail.read ? ' read' : ''}`}>
+                      {messageDetail.read ? '家长已经读过这封站内信' : '家长还没有读这封站内信'}
+                    </p>
+                  ) : null}
+                  {messageDetail.senderRole === 'system' ? (
+                    <p className="msg-detail-read">这是系统根据用量情况自动生成的提醒。</p>
+                  ) : null}
+                </>
+              ) : (
+                <div className="kid-msg-placeholder">
+                  <span className="empty-icon"><IconMail size={22} /></span>
+                  <b>选择一封站内信</b>
+                  <p className="muted">从左侧列表选择家长留言或系统提醒，在这里查看完整内容。</p>
+                </div>
+              )}
+            </section>
+          </div>
         </Modal>
       ) : null}
+
+      <KidStyleModal
+        open={styleOpen}
+        stage={stage}
+        uiStyle={prefs.uiStyle}
+        saving={prefsSaving}
+        onChoose={chooseStyle}
+        onClose={() => setStyleOpen(false)}
+      />
+      <KidNavModal
+        open={navOpen}
+        tabs={TABS.filter(tabVisible)}
+        prefs={prefs}
+        saving={prefsSaving}
+        onSave={saveNavSettings}
+        onClose={() => setNavOpen(false)}
+      />
     </div>
   );
 }
@@ -1534,6 +1903,22 @@ function KidHomework({ learner, aiBlocked = false, aiAvailable = true, onTutorAc
     group.items.push(item);
   }
   const reviewed = assignments.filter((x) => x.status === 'reviewed').length;
+  const todayKey = kidDayKey();
+  const thisWeekMonday = kidMonday(todayKey);
+  const quickPicks = period === 'day'
+    ? KID_QUICK_DAYS.map((item) => {
+      const value = kidShift(todayKey, item.offset);
+      return { ...item, value, selected: anchor === value };
+    })
+    : [
+      { label: '上周', value: kidShift(thisWeekMonday, -7) },
+      { label: '本周', value: thisWeekMonday },
+      { label: '下周', value: kidShift(thisWeekMonday, 7) },
+    ].map((item) => ({ ...item, selected: kidMonday(anchor) === item.value }));
+  const navStep = period === 'day' ? 1 : 7;
+  const navAnchor = period === 'week' ? kidMonday(anchor) : anchor;
+  const prevLabel = period === 'day' ? '前一天' : '上一周';
+  const nextLabel = period === 'day' ? '后一天' : '下一周';
 
   return (
     <>
@@ -1546,25 +1931,36 @@ function KidHomework({ learner, aiBlocked = false, aiAvailable = true, onTutorAc
       </div>
 
       <div className="kid-hw-toolbar">
-        <div className="chips">
-          <button className={period === 'day' ? 'on' : ''} onClick={() => setPeriod('day')}>当天</button>
-          <button className={period === 'week' ? 'on' : ''} onClick={() => setPeriod('week')}>这一周</button>
+        <div className="kid-hw-viewswitch" role="group" aria-label="作业时间范围">
+          <button type="button" className={period === 'day' ? 'on' : ''} onClick={() => setPeriod('day')}>按天</button>
+          <button type="button" className={period === 'week' ? 'on' : ''} onClick={() => setPeriod('week')}>按周</button>
         </div>
-        <label className="homework-date">
-          <IconClock size={14} />
-          <input type="date" className="i" value={anchor} aria-label="选择作业日期"
-            onChange={(e) => setAnchor(e.target.value || kidDayKey())} />
-        </label>
-        <div className="date-quick-picks" aria-label="快速选择日期">
-          {KID_QUICK_DAYS.map((item) => {
-            const value = kidShift(kidDayKey(), item.offset);
-            return (
-              <button key={item.label} type="button" className={anchor === value ? 'on' : ''}
-                onClick={() => setAnchor(value)}>{item.label}</button>
-            );
-          })}
+        <div className="kid-hw-date-nav">
+          <button type="button" className="kid-hw-navbtn" aria-label={prevLabel} title={prevLabel}
+            onClick={() => setAnchor(kidShift(navAnchor, -navStep))}>
+            <IconChevronLeft size={16} />
+          </button>
+          <label className="homework-date kid-hw-date-picker">
+            <input type="date" className="i" value={navAnchor} aria-label="选择作业日期"
+              onChange={(e) => setAnchor(e.target.value || kidDayKey())} />
+          </label>
+          <button type="button" className="kid-hw-navbtn" aria-label={nextLabel} title={nextLabel}
+            onClick={() => setAnchor(kidShift(navAnchor, navStep))}>
+            <IconChevronRight size={16} />
+          </button>
         </div>
-        {period === 'week' ? <span className="pill">{range.from} ~ {range.to}</span> : null}
+        <div className="date-quick-picks kid-hw-quick-days" aria-label="快速选择日期">
+          {quickPicks.map((item) => (
+            <button key={item.label} type="button" className={item.selected ? 'on' : ''}
+              onClick={() => setAnchor(item.value)}>{item.label}</button>
+          ))}
+        </div>
+        {period === 'week' ? (
+          <div className="kid-hw-range">
+            <IconCalendar size={13} />
+            本周范围：{kidDateLabel(range.from)} — {kidDateLabel(range.to)}
+          </div>
+        ) : null}
       </div>
 
       {error ? <ErrBox error={error} onRetry={() => setTick((x) => x + 1)} /> : null}
@@ -1797,7 +2193,15 @@ function KidHomeworkTutor({ learner, assignment, initialQuestionId, aiBlocked = 
               <div className="homework-chat-q"><b>你问</b><p>{m.text}</p></div>
             ) : (
               <div className="homework-chat-a">
-                <b>{m.teacherName || teacherName}</b>
+                <div className="homework-chat-a-head">
+                  <b>{m.teacherName || teacherName}</b>
+                  <ReadAloudButton
+                    id={`hw:${i}:${String(m.html || '').slice(0, 24)}`}
+                    text={htmlToText(m.html)}
+                    label="朗读"
+                    title="朗读老师的回答"
+                  />
+                </div>
                 <div dangerouslySetInnerHTML={{ __html: m.html }} />
               </div>
             )}

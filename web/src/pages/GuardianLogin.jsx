@@ -40,8 +40,6 @@ export default function GuardianLogin({ mode = 'school' }) {
               家庭模式可用：<a href="/parent/login">管理后台</a>
               <span style={{ margin: '0 6px', color: 'var(--ink3)' }}>·</span>
               <a href="/pair">孩子端</a>
-              <span style={{ margin: '0 6px', color: 'var(--ink3)' }}>·</span>
-              <a href="/">返回首页</a>
             </p>
           </div>
         </div>

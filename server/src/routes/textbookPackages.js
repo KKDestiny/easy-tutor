@@ -245,7 +245,7 @@ function changeLabels(current, book, pdfHashes) {
 }
 
 function buildDiff(loaded) {
-  const currentRows = db.prepare('SELECT * FROM textbooks ORDER BY grade, subject, term').all();
+  const currentRows = db.prepare('SELECT * FROM textbooks WHERE archived=0 ORDER BY grade, subject, term').all();
   const currentByKey = new Map(currentRows.map((row) => [keyOf(row), row]));
   const currentBySlot = new Map();
   for (const row of currentRows) {
@@ -342,7 +342,7 @@ function packagePath(packageId) {
 r.get('/imports/textbooks/export', (req, res) => {
   try {
     const scope = String(req.query.edition || 'all');
-    const all = db.prepare('SELECT * FROM textbooks ORDER BY grade, subject, term').all();
+    const all = db.prepare('SELECT * FROM textbooks WHERE archived=0 ORDER BY grade, subject, term').all();
     const rows = scope === 'all'
       ? all
       : all.filter((row) => row.edition === editionFor(row.subject, scope));

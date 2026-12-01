@@ -13,7 +13,7 @@ const MODE_CARDS = [
     key: 'family',
     icon: IconLamp,
     title: '家庭模式',
-    desc: '家长管理自己孩子的学习：备课、问答、教学报告、教材与 AI。',
+    desc: '家长管理自己孩子的学习：备课、问答、统计报告、教材与 AI。',
   },
   {
     key: 'school',

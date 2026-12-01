@@ -5,6 +5,7 @@ import { chat, modelStatus } from '../llm.js';
 import { getLessonContext } from '../prep.js';
 import { qaSystemPrompt } from '../qaPrompt.js';
 import { isUsageBlocked } from '../screenTime.js';
+import { kbRetrieve } from '../kb/index.js';
 
 const r = Router();
 r.use(auth);
@@ -30,6 +31,27 @@ r.post('/learners/:id/ask', async (req, res, next) => {
       citations = Object.keys(ctx.pages).map((p) => ({ page: p }));
     }
   }
+  // 没有指定课时（或取不到课时页）时走知识库统一检索，避免整段上下文为空。
+  if (!context) {
+    try {
+      const kb = kbRetrieve(text, {
+        subject,
+        grade: learner?.grade || '',
+        term: learner?.term || '',
+        edition: learner?.edition || '',
+      }, { usedIn: 'qa', limit: 6, budgetChars: 2500 });
+      context = kb.context;
+      citations = kb.citations.map((c) => ({
+        page: c.locator?.page || '',
+        ref: c.locator?.ref || '',
+        chunkId: c.chunkId,
+        sourceTitle: c.sourceTitle,
+        kind: c.kind,
+      }));
+    } catch (e) {
+      console.warn(`[kb] qa 检索失败: ${e.message}`);
+    }
+  }
 
   if (!modelStatus().usable) {
     return res.status(503).json({
@@ -51,7 +73,10 @@ r.post('/learners/:id/ask', async (req, res, next) => {
         meta: { subject },
       },
     });
-    answer = { html: out, cite: citations.map((c) => c.page).join('、') };
+    answer = {
+      html: out,
+      cite: citations.map((c) => c.page || c.ref || '').filter(Boolean).join('、'),
+    };
   } catch (e) {
     return res.status(502).json({
       error: 'model_failed',

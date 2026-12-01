@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { auth, requireParent, createSession } from '../auth.js';
 import { GRADES } from '../subjects.js';
 import { deploymentMode, importInitialMath, initialSetup, needsSetup } from '../setup.js';
+import { syncAllSources } from '../kb/index.js';
 
 const r = Router();
 
@@ -28,6 +29,14 @@ r.post('/', (req, res) => {
 r.post('/math', auth, requireParent, async (req, res) => {
   try {
     const out = await importInitialMath();
+    setImmediate(() => {
+      try {
+        const kb = syncAllSources();
+        console.log(`[kb] 初始化教材后同步 ${kb.sources} 个来源 / ${kb.chunks} 个块`);
+      } catch (e) {
+        console.warn(`[kb] 初始化教材后同步失败: ${e.message}`);
+      }
+    });
     res.json(out);
   } catch (e) {
     res.status(502).json({

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { repairMojibake } from './textEncoding.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const DATA_DIR = process.env.DATA_DIR || path.join(ROOT, 'data');
@@ -271,6 +272,14 @@ CREATE TABLE IF NOT EXISTS lesson_prep_cards (
   generated_at TEXT NOT NULL
 );
 
+-- 孩子端「本课学习建议」：随备课同步生成，按课时共享；孩子只读
+CREATE TABLE IF NOT EXISTS lesson_learning_guides (
+  lesson_id    TEXT PRIMARY KEY REFERENCES lessons(id) ON DELETE CASCADE,
+  guide        TEXT NOT NULL,
+  generated_by TEXT NOT NULL DEFAULT '',
+  generated_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS qa (
   id          TEXT PRIMARY KEY,
   learner_id  TEXT NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
@@ -310,6 +319,8 @@ CREATE TABLE IF NOT EXISTS homework_assignments (
   subject        TEXT NOT NULL DEFAULT '',
   title          TEXT NOT NULL,
   scope          TEXT NOT NULL DEFAULT 'day',
+  grade          TEXT NOT NULL DEFAULT '',
+  term           TEXT NOT NULL DEFAULT '',
   due_date       TEXT NOT NULL,
   week_start     TEXT NOT NULL,
   due_end        TEXT NOT NULL,
@@ -329,6 +340,69 @@ CREATE TABLE IF NOT EXISTS homework_assignments (
 );
 CREATE INDEX IF NOT EXISTS idx_homework_learner_date ON homework_assignments(learner_id, due_date);
 CREATE INDEX IF NOT EXISTS idx_homework_week ON homework_assignments(learner_id, week_start);
+
+-- 考试成绩：每次考试一条记录，多个学科各一行分数；家长维护，孩子只读。
+CREATE TABLE IF NOT EXISTS exam_records (
+  id              TEXT PRIMARY KEY,
+  learner_id      TEXT NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+  grade           TEXT NOT NULL DEFAULT '',
+  term            TEXT NOT NULL DEFAULT '',
+  type            TEXT NOT NULL DEFAULT 'quiz',
+  title           TEXT NOT NULL,
+  exam_date       TEXT NOT NULL DEFAULT '',
+  parent_comment  TEXT NOT NULL DEFAULT '',
+  teacher_comment TEXT NOT NULL DEFAULT '',
+  created_at      TEXT NOT NULL,
+  updated_at      TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_exam_learner_semester ON exam_records(learner_id, grade, term, exam_date);
+
+CREATE TABLE IF NOT EXISTS exam_scores (
+  id          TEXT PRIMARY KEY,
+  exam_id     TEXT NOT NULL REFERENCES exam_records(id) ON DELETE CASCADE,
+  subject     TEXT NOT NULL DEFAULT '',
+  score       REAL NOT NULL DEFAULT 0,
+  full_score  REAL NOT NULL DEFAULT 100,
+  note        TEXT NOT NULL DEFAULT '',
+  sort        INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_exam_score_exam ON exam_scores(exam_id, sort);
+
+-- 错题集只属于孩子：家长端不提供读取接口。
+CREATE TABLE IF NOT EXISTS mistake_books (
+  id          TEXT PRIMARY KEY,
+  learner_id  TEXT NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+  subject     TEXT NOT NULL DEFAULT '',
+  grade       TEXT NOT NULL DEFAULT '',
+  term        TEXT NOT NULL DEFAULT '',
+  title       TEXT NOT NULL DEFAULT '',
+  cover       TEXT NOT NULL DEFAULT '',
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_mistake_book_unique
+  ON mistake_books(learner_id, subject, grade, term);
+
+CREATE TABLE IF NOT EXISTS mistake_entries (
+  id            TEXT PRIMARY KEY,
+  book_id       TEXT NOT NULL REFERENCES mistake_books(id) ON DELETE CASCADE,
+  learner_id    TEXT NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+  question_id   TEXT NOT NULL DEFAULT '',
+  stem          TEXT NOT NULL,
+  options       TEXT NOT NULL DEFAULT '[]',
+  answer_idx    INTEGER NOT NULL DEFAULT 0,
+  chosen_idx    INTEGER NOT NULL DEFAULT -1,
+  explanation   TEXT NOT NULL DEFAULT '',
+  note          TEXT NOT NULL DEFAULT '',
+  wrong_count   INTEGER NOT NULL DEFAULT 1,
+  mastered      INTEGER NOT NULL DEFAULT 0,
+  last_wrong_at TEXT NOT NULL,
+  created_at    TEXT NOT NULL,
+  updated_at    TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_mistake_entry_question
+  ON mistake_entries(book_id, question_id) WHERE question_id <> '';
+CREATE INDEX IF NOT EXISTS idx_mistake_entry_book ON mistake_entries(book_id, mastered, last_wrong_at);
 
 CREATE TABLE IF NOT EXISTS homework_questions (
   id          TEXT PRIMARY KEY,
@@ -437,6 +511,106 @@ CREATE TABLE IF NOT EXISTS events (
   payload    TEXT NOT NULL DEFAULT '{}',
   created_at TEXT NOT NULL
 );
+
+-- Agent 运行记录：PI / 教学 Agent 的每一次任务都有可追踪的 run 与事件流。
+CREATE TABLE IF NOT EXISTS agent_runs (
+  id                TEXT PRIMARY KEY,
+  runtime           TEXT NOT NULL DEFAULT '',           -- pi / deeptutor / native
+  capability        TEXT NOT NULL DEFAULT '',            -- app.generate / tutor / homework ...
+  space             TEXT NOT NULL DEFAULT 'family',      -- family / school
+  learner_id        TEXT NOT NULL DEFAULT '',
+  status            TEXT NOT NULL DEFAULT 'running',     -- running / done / failed / cancelled
+  input             TEXT NOT NULL DEFAULT '{}',
+  output            TEXT NOT NULL DEFAULT '{}',
+  error             TEXT NOT NULL DEFAULT '',
+  provider_id       TEXT NOT NULL DEFAULT '',
+  provider_name     TEXT NOT NULL DEFAULT '',
+  model             TEXT NOT NULL DEFAULT '',
+  prompt_tokens     INTEGER NOT NULL DEFAULT 0,
+  completion_tokens INTEGER NOT NULL DEFAULT 0,
+  cost              REAL NOT NULL DEFAULT 0,
+  trace_id          TEXT NOT NULL DEFAULT '',
+  started_at        TEXT NOT NULL,
+  finished_at       TEXT NOT NULL DEFAULT '',
+  created_at        TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_agent_runs_created ON agent_runs(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_agent_runs_learner ON agent_runs(learner_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_agent_runs_runtime ON agent_runs(runtime, status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_agent_runs_trace ON agent_runs(trace_id);
+
+CREATE TABLE IF NOT EXISTS agent_events (
+  id         TEXT PRIMARY KEY,
+  run_id     TEXT NOT NULL REFERENCES agent_runs(id) ON DELETE CASCADE,
+  seq        INTEGER NOT NULL,
+  type       TEXT NOT NULL DEFAULT '',                   -- start / stage / tool / delta / result / error / done
+  payload    TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_agent_events_run_seq ON agent_events(run_id, seq);
+CREATE INDEX IF NOT EXISTS idx_agent_events_created ON agent_events(created_at DESC);
+
+-- 知识库 P0：来源 -> 检索块 -> 倒排表；纯 JS BM25，不依赖 FTS5/向量库。
+CREATE TABLE IF NOT EXISTS kb_sources (
+  id         TEXT PRIMARY KEY,
+  kind       TEXT NOT NULL DEFAULT '',            -- textbook / standard / reading / special / mistakes / qa / upload
+  ref_id     TEXT NOT NULL DEFAULT '',
+  title      TEXT NOT NULL DEFAULT '',
+  subject    TEXT NOT NULL DEFAULT '',
+  grade      TEXT NOT NULL DEFAULT '',
+  term       TEXT NOT NULL DEFAULT '',
+  edition    TEXT NOT NULL DEFAULT '',
+  status     TEXT NOT NULL DEFAULT 'published',   -- published / draft / archived
+  authority  INTEGER NOT NULL DEFAULT 50,
+  meta       TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_kb_source_ref ON kb_sources(kind, ref_id);
+CREATE INDEX IF NOT EXISTS idx_kb_source_scope ON kb_sources(subject, grade, term, edition, status);
+
+CREATE TABLE IF NOT EXISTS kb_chunks (
+  id          TEXT PRIMARY KEY,
+  source_id   TEXT NOT NULL REFERENCES kb_sources(id) ON DELETE CASCADE,
+  seq         INTEGER NOT NULL DEFAULT 0,
+  text        TEXT NOT NULL,
+  locator     TEXT NOT NULL DEFAULT '{}',
+  lesson_id   TEXT NOT NULL DEFAULT '',
+  subject     TEXT NOT NULL DEFAULT '',
+  grade       TEXT NOT NULL DEFAULT '',
+  term        TEXT NOT NULL DEFAULT '',
+  edition     TEXT NOT NULL DEFAULT '',
+  authority   INTEGER NOT NULL DEFAULT 50,
+  text_hash   TEXT NOT NULL DEFAULT '',
+  token_count INTEGER NOT NULL DEFAULT 0,
+  created_at  TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_kb_chunk_hash ON kb_chunks(source_id, text_hash);
+CREATE INDEX IF NOT EXISTS idx_kb_chunk_source ON kb_chunks(source_id, seq);
+CREATE INDEX IF NOT EXISTS idx_kb_chunk_lesson ON kb_chunks(lesson_id);
+CREATE INDEX IF NOT EXISTS idx_kb_chunk_scope ON kb_chunks(subject, grade, term, edition);
+
+CREATE TABLE IF NOT EXISTS kb_postings (
+  term     TEXT NOT NULL,
+  chunk_id TEXT NOT NULL REFERENCES kb_chunks(id) ON DELETE CASCADE,
+  tf       INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (term, chunk_id)
+);
+CREATE INDEX IF NOT EXISTS idx_kb_postings_term ON kb_postings(term);
+CREATE INDEX IF NOT EXISTS idx_kb_postings_chunk ON kb_postings(chunk_id);
+
+CREATE TABLE IF NOT EXISTS kb_queries (
+  id           TEXT PRIMARY KEY,
+  query        TEXT NOT NULL,
+  filters      TEXT NOT NULL DEFAULT '{}',
+  top_ids      TEXT NOT NULL DEFAULT '[]',
+  used_in      TEXT NOT NULL DEFAULT '',
+  latency_ms   INTEGER NOT NULL DEFAULT 0,
+  result_count INTEGER NOT NULL DEFAULT 0,
+  created_at   TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_kb_queries_created ON kb_queries(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_kb_queries_used ON kb_queries(used_in, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS recommended_books (
   id       TEXT PRIMARY KEY,
@@ -797,6 +971,8 @@ ensureColumn('reading_books', 'chapters', "TEXT NOT NULL DEFAULT '[]'");
 ensureColumn('textbooks', 'pdf_path', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('textbooks', 'source_url', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('textbooks', 'pdf_url', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('textbooks', 'archived', 'INTEGER NOT NULL DEFAULT 0');
+ensureColumn('textbooks', 'archived_at', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('reading_library', 'file_path', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('reading_library', 'file_type', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('reading_library', 'file_name', "TEXT NOT NULL DEFAULT ''");
@@ -830,6 +1006,13 @@ ensureColumn('homework_evaluations', 'submitter_role', "TEXT NOT NULL DEFAULT 'p
 ensureColumn('homework_evaluations', 'submitter_name', "TEXT NOT NULL DEFAULT '家长'");
 ensureColumn('homework_evaluations', 'status', "TEXT NOT NULL DEFAULT 'evaluated'");
 ensureColumn('homework_evaluations', 'evaluated_at', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('homework_assignments', 'grade', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('homework_assignments', 'term', "TEXT NOT NULL DEFAULT ''");
+// 旧作业没有学期快照，按孩子当前年级/学期补齐；此后新建作业固定记录当时学期。
+db.exec(`UPDATE homework_assignments
+  SET grade=COALESCE((SELECT grade FROM learners WHERE learners.id=homework_assignments.learner_id),''),
+      term=COALESCE((SELECT term FROM learners WHERE learners.id=homework_assignments.learner_id),'')
+  WHERE grade='' OR term=''`);
 ensureColumn('qa', 'kind', "TEXT NOT NULL DEFAULT 'textbook'");
 ensureColumn('qa', 'homework_id', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('qa', 'question_id', "TEXT NOT NULL DEFAULT ''");
@@ -1096,6 +1279,23 @@ function migratePrepCardsToShared() {
 }
 
 migratePrepCardsToShared();
+
+/** 修复旧版 multipart 上传把中文文件名按 Latin-1 解码后留下的乱码标题。 */
+function repairImportedTitles() {
+  for (const table of ['textbooks', 'reading_library']) {
+    if (!hasTable(table)) continue;
+    const rows = db.prepare(`SELECT id,title FROM ${table}`).all();
+    const update = db.prepare(`UPDATE ${table} SET title=? WHERE id=?`);
+    let fixed = 0;
+    for (const row of rows) {
+      const title = repairMojibake(row.title);
+      if (title !== row.title) { update.run(title, row.id); fixed += 1; }
+    }
+    if (fixed) console.log(`[migrate] 修复导入标题乱码 ${table}: ${fixed} 条`);
+  }
+}
+
+repairImportedTitles();
 
 /** AppId 调用日志只保留 90 天。 */
 function pruneAppCallLogs() {

@@ -9,6 +9,8 @@ import { isMigrationBusy } from './dataMigration.js';
 import { seedRecommended, seedSpecials, seedStatic } from './seed.js';
 import { seedAiTeachers } from './aiTeachers.js';
 import { modelStatus } from './llm.js';
+import { backfillLearningGuides } from './prep.js';
+import { syncAllSourcesIfNeeded } from './kb/index.js';
 import authRoutes from './routes/auth.js';
 import setupRoutes from './routes/setup.js';
 import learnerRoutes from './routes/learners.js';
@@ -27,6 +29,8 @@ import parentRoutes from './routes/parent.js';
 import messageRoutes from './routes/messages.js';
 import migrationRoutes from './routes/migration.js';
 import usageRoutes from './routes/usage.js';
+import agentRoutes from './routes/agent.js';
+import kbRoutes from './routes/kb.js';
 import importRoutes from './routes/imports.js';
 import textbookPackageRoutes from './routes/textbookPackages.js';
 import readingPackageRoutes from './routes/readingPackages.js';
@@ -36,6 +40,7 @@ import mediaRoutes from './routes/media.js';
 import mcpClientRoutes from './routes/mcpClients.js';
 import mcpRoutes from './routes/mcp.js';
 import homeworkRoutes from './routes/homework.js';
+import semesterRoutes from './routes/semester.js';
 import appCredentialRoutes from './routes/appCredentials.js';
 import openRoutes from './routes/open.js';
 import aiAppRoutes from './routes/aiApps.js';
@@ -51,6 +56,12 @@ withEachDb(() => {
   if (rec) console.log(`[seed] 推荐书单 ${rec} 本`);
   const sp = seedSpecials();
   if (sp) console.log(`[seed] 专项训练 ${sp} 个`);
+  try {
+    const kb = syncAllSourcesIfNeeded();
+    if (!kb.skipped) console.log(`[kb] 初始化索引 ${kb.sources} 个来源 / ${kb.chunks} 个块`);
+  } catch (e) {
+    console.warn(`[kb] 初始化索引失败: ${e.message}`);
+  }
 });
 seedAiTeachers();
 
@@ -110,6 +121,8 @@ app.use('/api/open', openRoutes);
 // 作业与 AI 老师：家庭模式专属，需挂在带全局家长中间件的 /api 路由之前
 app.use('/api/messages', messageRoutes);
 app.use('/api/migration', migrationRoutes);
+// 学期档案、考试成绩与孩子私有错题集：必须早于带全局家长门禁的 /api 路由
+app.use('/api', semesterRoutes);
 app.use('/api', homeworkRoutes);
 app.use('/api', learnRoutes);
 app.use('/api', qaRoutes);
@@ -117,6 +130,8 @@ app.use('/api', prepRoutes);
 app.use('/api', reportRoutes);
 app.use('/api/parent', parentRoutes);
 app.use('/api/parent/usage', usageRoutes);
+app.use('/api/agent', agentRoutes);
+app.use('/api/kb', kbRoutes);
 app.use('/api', textbookPackageRoutes);
 app.use('/api', readingPackageRoutes);
 app.use('/api', specialPackageRoutes);
@@ -160,6 +175,11 @@ const server = app.listen(PORT, HOST, () => {
   const m = modelStatus();
   console.log(`[easy-tutor] model: ${m.model || '(未配置)'} key=${m.hasKey ? 'yes' : 'no'}`);
 });
+
+// 旧数据升级：已有备课卡的课时补生成孩子端学习建议；不阻塞启动。
+setTimeout(() => {
+  backfillLearningGuides().catch((e) => console.warn('[prep] 学习建议补生成失败:', e.message));
+}, 5000);
 // 全量备份/恢复可能持续很久，关闭 Node 的请求总超时。
 server.requestTimeout = 0;
 server.headersTimeout = 0;

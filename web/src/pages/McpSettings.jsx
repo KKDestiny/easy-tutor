@@ -48,7 +48,9 @@ async function copyText(text) {
       el.style.position = 'fixed';
       el.style.opacity = '0';
       document.body.appendChild(el);
+      el.focus();
       el.select();
+      el.setSelectionRange(0, el.value.length);
       const ok = document.execCommand('copy');
       document.body.removeChild(el);
       return ok;
@@ -459,6 +461,26 @@ function TokenRevealModal({ reveal, endpoint, onClose, onCopy, onDownload, downl
     },
   }, null, 2);
 
+  const prompt = `你正在接入「易启学 EasyTutor」的 MCP Server，请实际完成配置和连通性测试，不要只给建议。
+
+连接信息：
+- 名称：easy-tutor
+- 传输：Streamable HTTP（JSON-RPC 2.0）
+- 地址：${endpoint}
+- 鉴权：Authorization: Bearer ${reveal.token}
+
+如果客户端使用 JSON 配置，可使用：
+${config}
+
+请按顺序执行：
+1. 用你所在客户端（ZCode / Workbuddy / Codex 等）支持的 MCP 配置方式添加这个 Server，并重新加载连接。
+2. 调用 tools/list，确认返回中包含 connection_test。
+3. 调用 connection_test，参数为 {}。
+4. 把工具返回的 product、server、version、client.name、time 原样告诉我，并明确写出“MCP 链路已连通”。
+5. 如果失败，贴出真实错误和你尝试过的修复步骤；不要假装成功，也不要用普通 HTTP 请求代替 MCP 调用。
+
+验收标准：必须拿到 connection_test 返回的 ok:true，才算接入成功。`;
+
   return (
     <Modal title={reveal.title || 'Token 已生成'} onClose={onClose} wide
       footer={<div className="modal-actions">
@@ -466,7 +488,10 @@ function TokenRevealModal({ reveal, endpoint, onClose, onCopy, onDownload, downl
         <button type="button" className="btn ghost mini" onClick={() => onCopy(config, 'Agent 配置')}>
           <IconCopy size={13} />复制配置
         </button>
-        <button type="button" className="btn pri mini" onClick={onDownload} disabled={downloadBusy}>
+        <button type="button" className="btn pri mini" onClick={() => onCopy(prompt, '接入提示词')}>
+          <IconCopy size={13} />复制提示词
+        </button>
+        <button type="button" className="btn ghost mini" onClick={onDownload} disabled={downloadBusy}>
           <IconDownload size={13} />{downloadBusy ? '打包中…' : '下载配置包 ZIP'}
         </button>
       </div>}>
@@ -489,6 +514,10 @@ function TokenRevealModal({ reveal, endpoint, onClose, onCopy, onDownload, downl
       {reveal.graceUntil ? (
         <p className="hint">旧 Token 宽限期至 {when(reveal.graceUntil)}，在此之前更新 Agent 配置不会中断。</p>
       ) : null}
+      <label className="f"><span>接入提示词</span>
+        <p className="hint">复制后直接发给 ZCode / Workbuddy / Codex。提示词会要求客户端实际调用 connection_test，并回报 MCP 链路已连通的结果。提示词包含本次 Token，请勿转发给无关人员。</p>
+        <pre className="mcp-config mcp-prompt">{prompt}</pre>
+      </label>
       <label className="f"><span>Agent 配置</span>
         <pre className="mcp-config">{config}</pre>
       </label>

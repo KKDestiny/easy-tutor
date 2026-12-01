@@ -124,7 +124,7 @@ function detectPageOffset(pages) {
 }
 
 /** 把目录里的 单元/课时 页码换算成起止页 */
-function finalizeToc(units, total, method, pages) {
+export function finalizeToc(units, total, method, pages) {
   const offset = pages && pages.length === total ? detectPageOffset(pages) : 0;
   const flat = units.flatMap((u) => u.ls);
   for (const l of flat) l.page = Math.max(1, Math.min(total, l.page + offset));
@@ -231,7 +231,8 @@ export function parseTextbookToc(pages) {
       }
       continue;
     }
-    const m = line.match(LESSON_RE) || line.match(LESSON_RE2);
+    const lessonLine = line.replace(/^(?:阅读|讲读|自读|课文)\s+/, '');
+    const m = lessonLine.match(LESSON_RE) || lessonLine.match(LESSON_RE2);
     if (m) {
       const page = Number(m[3]);
       if (!Number.isFinite(page) || page < 1 || page > total) continue;

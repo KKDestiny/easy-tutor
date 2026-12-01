@@ -1,13 +1,14 @@
 import React from 'react';
 import {
   Activity, AlertCircle, ArrowRight, ArrowUpRight, Atom, Ban, BarChart3, BookMarked, BookOpen,
-  BookText, Bot, Calculator, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight,
-  ClipboardCheck, ClipboardList, Clock3, Code2, Copy, Dna, Download, Eye, EyeOff, FileText, FlaskConical, Gauge, Globe2, GraduationCap, GripVertical, Hourglass, RefreshCw, Rocket, Server, ShieldCheck,
+  BookText, Bot, Calculator, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp,
+  ClipboardCheck, ClipboardList, Clock3, Code2, Copy, Dna, Download, Eye, EyeOff, FileText, FlaskConical, Gauge, Globe2, GraduationCap, GripVertical, Hourglass, RefreshCw, Rocket, Server, ShieldCheck, Lock,
   LayoutGrid, List, Table2, Mail, Folder, Search, Database,
   House, KeyRound, Lamp, Landmark, Languages, Library, LibraryBig, Link2, ListTree, LogOut, School,
   Medal, MessageCircle, MessagesSquare, Monitor, Moon, Music, NotebookPen, Palette, PencilLine,
   Plus, Scale, ScrollText, Send, Settings2, SlidersHorizontal, Sparkles, Sun, Target, Trash2, Upload,
   Users, X, Image as ImageIcon, Video as VideoIcon, FolderTree, FolderPlus, Play, Pause, ExternalLink, DownloadCloud, Link2 as LinkIcon, Mic,
+  Volume2, Square, Maximize2, Minimize2,
 } from 'lucide-react';
 
 /* 全站统一图标尺寸与线宽，避免同一界面出现粗细不一的图标。 */
@@ -53,6 +54,10 @@ export const IconSend = wrap(Send);
 export const IconMail = wrap(Mail);
 export const IconDatabase = wrap(Database);
 export const IconMic = wrap(Mic);
+export const IconVolume = wrap(Volume2);
+export const IconStop = wrap(Square);
+export const IconMaximize = wrap(Maximize2);
+export const IconMinimize = wrap(Minimize2);
 export const IconAsk = wrap(MessageCircle);
 export const IconSparkles = wrap(Sparkles);
 export const IconUpload = wrap(Upload);
@@ -70,8 +75,11 @@ export const IconDownload = wrap(Download);
 export const IconLink = wrap(Link2);
 export const IconFile = wrap(FileText);
 export const IconChevronDown = wrap(ChevronDown);
+export const IconChevronUp = wrap(ChevronUp);
 export const IconChevronLeft = wrap(ChevronLeft);
 export const IconChevronRight = wrap(ChevronRight);
+export const IconPalette = wrap(Palette);
+export const IconLock = wrap(Lock);
 export const IconCalendar = wrap(CalendarDays);
 export const IconToc = wrap(ListTree);
 export const IconSettings = wrap(Settings2);

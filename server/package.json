@@ -17,6 +17,7 @@
     "archiver": "^7.0.1",
     "express": "^4.21.2",
     "mammoth": "^1.13.0",
+    "msedge-tts": "^2.1.1",
     "multer": "^2.5.0",
     "nodemailer": "^7.0.13",
     "unpdf": "^1.9.1"

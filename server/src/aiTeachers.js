@@ -238,7 +238,7 @@ const BUILTINS = AI_STAGES.flatMap((stage, stageIndex) => SUBJECTS.map((subject)
     subject: subject.subject,
     subjectKey: subject.key,
     stage: stage.key,
-    name: `启明 · ${subject.names[stageIndex]}老师`,
+    name: `${subject.names[stageIndex]}老师`,
     profession: subject.profession,
     description: `${stage.label}${subject.subject}辅导：${subject.description}`,
     prompt: buildPrompt(stage, subject, expertise),
@@ -292,6 +292,14 @@ export function seedAiTeachers(conn = getSystemDb()) {
         ).run(JSON.stringify(teacher.expertise), now, existing.id);
       }
     }
+  }
+  // 旧版内置老师统一带“启明 · ”前缀，看起来像所有人都叫“启明”。
+  // 只迁移仍使用默认名称的内置项，家长自定义过的名字保持原样。
+  const renameBuiltin = conn.prepare(
+    "UPDATE ai_teacher_skills SET name=?, updated_at=? WHERE builtin_key=? AND source='builtin' AND name=?",
+  );
+  for (const teacher of BUILTINS) {
+    renameBuiltin.run(teacher.name, now, teacher.key, `启明 · ${teacher.name}`);
   }
   // 旧内置老师被替换后，把仍指向已不存在老师的作业改绑到当前学段的老师。
   const orphans = conn.prepare(

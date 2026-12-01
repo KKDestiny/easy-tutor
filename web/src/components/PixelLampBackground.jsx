@@ -6,13 +6,14 @@ import './pixel-lamp-bg.css';
  * 像素点阵 + 一盏跟着鼠标走的灯：灯下的点变亮、变暖；点击扩散一圈波纹；
  * 鼠标静止时灯会自己缓慢游走。prefers-reduced-motion 下只画一张静态图。
  */
-const BG = '#071615';
-const INK = '244,234,214';
-const GLOW = '237,178,76';
+const PALETTES = {
+  dark: { bg: '#071615', ink: '244,234,214', glow: '237,178,76', halo: .13, haloMid: .05, vignette: '3,10,9', vignetteAlpha: .46 },
+  light: { bg: '#f3f5f7', ink: '24,34,45', glow: '169,111,18', halo: .1, haloMid: .04, vignette: '24,34,45', vignetteAlpha: .06 },
+};
 const CELL = 24;
 const DOT = 1.7;
 
-export default function PixelLampBackground() {
+export default function PixelLampBackground({ theme = 'dark' }) {
   const ref = useRef(null);
 
   useEffect(() => {
@@ -20,6 +21,8 @@ export default function PixelLampBackground() {
     if (!canvas) return undefined;
     const ctx = canvas.getContext('2d', { alpha: false });
     if (!ctx) return undefined;
+    const palette = PALETTES[theme] || PALETTES.dark;
+    const { bg, ink, glow } = palette;
 
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let width = 0;
@@ -52,14 +55,14 @@ export default function PixelLampBackground() {
     }
 
     function draw(time) {
-      ctx.fillStyle = BG;
+      ctx.fillStyle = bg;
       ctx.fillRect(0, 0, width, height);
 
       const radius = Math.min(400, Math.max(240, Math.min(width, height) * 0.58));
       const halo = ctx.createRadialGradient(lamp.x, lamp.y, 0, lamp.x, lamp.y, radius);
-      halo.addColorStop(0, 'rgba(237,178,76,.13)');
-      halo.addColorStop(0.52, 'rgba(237,178,76,.05)');
-      halo.addColorStop(1, 'rgba(237,178,76,0)');
+      halo.addColorStop(0, `rgba(${glow},${palette.halo})`);
+      halo.addColorStop(0.52, `rgba(${glow},${palette.haloMid})`);
+      halo.addColorStop(1, `rgba(${glow},0)`);
       ctx.fillStyle = halo;
       ctx.fillRect(0, 0, width, height);
 
@@ -87,7 +90,7 @@ export default function PixelLampBackground() {
           if (alpha < 0.02) continue;
           const size = DOT + light * 1.5 + ring * 2.4;
           const lit = light > 0.15 || ring > 0.18;
-          ctx.fillStyle = `rgba(${lit ? GLOW : INK},${Math.min(0.92, alpha)})`;
+          ctx.fillStyle = `rgba(${lit ? glow : ink},${Math.min(0.92, alpha)})`;
           ctx.fillRect(x - size / 2, y - size / 2, size, size);
         }
       }
@@ -96,8 +99,8 @@ export default function PixelLampBackground() {
         width / 2, height / 2, Math.min(width, height) * 0.22,
         width / 2, height / 2, Math.max(width, height) * 0.74,
       );
-      vignette.addColorStop(0, 'rgba(3,10,9,0)');
-      vignette.addColorStop(1, 'rgba(3,10,9,.46)');
+      vignette.addColorStop(0, `rgba(${palette.vignette},0)`);
+      vignette.addColorStop(1, `rgba(${palette.vignette},${palette.vignetteAlpha})`);
       ctx.fillStyle = vignette;
       ctx.fillRect(0, 0, width, height);
     }
@@ -170,7 +173,7 @@ export default function PixelLampBackground() {
       window.removeEventListener('blur', onLeave);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, []);
+  }, [theme]);
 
-  return <canvas ref={ref} className="pixel-lamp-bg" aria-hidden="true" />;
+  return <canvas ref={ref} className={`pixel-lamp-bg${theme === 'light' ? ' pixel-lamp-bg--light' : ''}`} aria-hidden="true" />;
 }

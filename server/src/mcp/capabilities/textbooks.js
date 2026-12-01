@@ -77,7 +77,7 @@ const textbookLibraryOverview = {
   async handler(args, { client }) {
     const conn = connFor(client);
     const edition = readString(args, 'edition', { max: 20 }) || '人教版';
-    const rows = conn.prepare('SELECT * FROM textbooks ORDER BY grade, subject, term').all()
+    const rows = conn.prepare('SELECT * FROM textbooks WHERE archived=0 ORDER BY grade, subject, term').all()
       .filter((t) => t.edition === editionFor(t.subject, edition));
     const cells = new Map();
     for (const t of rows) {
@@ -253,7 +253,7 @@ const textbookImportCommit = {
     const totalLessons = toc.reduce((sum, unit) => sum + (unit.ls?.length || 0), 0);
     if (!totalLessons) return { ok: false, error: 'empty_toc', hint: '预览没有识别出课时，请更换 PDF' };
     const siblings = conn.prepare(
-      'SELECT id, term, pdf_path FROM textbooks WHERE grade=? AND subject=? AND edition=?',
+      'SELECT id, term, pdf_path FROM textbooks WHERE grade=? AND subject=? AND edition=? AND archived=0',
     ).all(grade, subject, edition);
     if (term === '全' && siblings.some((x) => x.term === '上' || x.term === '下')) {
       return { ok: false, error: 'term_conflict', hint: '已存在上/下册，不能再导入全一册；请先删除上册或下册。' };
@@ -313,7 +313,7 @@ const textbookImportCommit = {
 
 const textbookDelete = {
   name: 'textbook_delete',
-  description: '删除一本教材及其原始 PDF。需要 textbook:delete 权限，并且必须传 confirm=true。',
+  description: '从教材库移除一本教材，保留课时与孩子学习进度，可恢复。需要 textbook:delete 权限，并且必须传 confirm=true。',
   inputSchema: {
     type: 'object', required: ['bookId', 'confirm'],
     properties: {
@@ -328,10 +328,9 @@ const textbookDelete = {
     const bookId = readString(args, 'bookId', { required: true, max: 120 });
     const t = conn.prepare('SELECT * FROM textbooks WHERE id=?').get(bookId);
     if (!t) return { ok: false, error: 'not_found', hint: '教材不存在' };
-    removeBookPdf(t.pdf_path);
-    conn.prepare('DELETE FROM textbooks WHERE id=?').run(bookId);
-    audit(conn, 'textbook.delete', { bookId, grade: t.grade, term: t.term, subject: t.subject, via: 'mcp' });
-    return { ok: true, bookId, title: t.title };
+    conn.prepare('UPDATE textbooks SET archived=1, archived_at=? WHERE id=?').run(new Date().toISOString(), bookId);
+    audit(conn, 'textbook.archive', { bookId, grade: t.grade, term: t.term, subject: t.subject, via: 'mcp' });
+    return { ok: true, bookId, title: t.title, archived: true };
   },
 };
 

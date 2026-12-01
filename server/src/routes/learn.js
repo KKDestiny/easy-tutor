@@ -1,17 +1,76 @@
 import { Router } from 'express';
 import { db, logEvent, nowIso, uid } from '../db.js';
 import { auth, canAccessLearner } from '../auth.js';
-import { pagesInRange } from '../prep.js';
-import { textbookVisibleTo } from '../subjects.js';
+import { getLessonGuide, pagesInRange } from '../prep.js';
+import { enabledSubjects, textbookVisibleTo } from '../subjects.js';
 import {
   publicReadingBook, readingBookForLearner, readingBooksForLearner,
 } from '../reading.js';
-import { resolveReadingPath } from '../files.js';
+import { resolvePdfPath, resolveReadingPath } from '../files.js';
 import { isUsageBlocked } from '../screenTime.js';
 import { modelStatus } from '../llm.js';
+import { recordWrongAnswer } from '../mistakes.js';
+import { stageOfGrade } from '../aiTeachers.js';
+import { synthesizeTts } from '../tts.js';
 
 const r = Router();
 r.use(auth);
+
+/** 孩子端朗读：教材原文先经模型生成朗读稿，再用 Edge 神经网络语音合成。 */
+r.post('/tts', async (req, res, next) => {
+  const text = String(req.body?.text || '').trim();
+  const scope = req.body?.scope === 'lesson' ? 'lesson' : 'page';
+  const lessonId = String(req.body?.lessonId || '').trim();
+  if (lessonId && req.session.role === 'learner') {
+    const lesson = db.prepare(
+      `SELECT l.id, t.grade, t.term, t.subject, t.edition
+         FROM lessons l JOIN textbooks t ON t.id = l.textbook_id WHERE l.id = ?`,
+    ).get(lessonId);
+    const learner = db.prepare('SELECT * FROM learners WHERE id = ?').get(req.session.learner_id);
+    if (!lesson || !learner
+      || !textbookVisibleTo(lesson, learner)
+      || !enabledSubjects(learner).includes(lesson.subject)) {
+      return res.status(403).json({ error: 'not_in_grade', message: '这节课不在你当前的教材里' });
+    }
+  }
+  if (!text && !(scope === 'lesson' && lessonId)) {
+    return res.status(400).json({ error: 'text_required' });
+  }
+  if (text.length > 3000) {
+    return res.status(413).json({ error: 'text_too_long', message: '一次讲解的文字太长了，请分段朗读。' });
+  }
+  try {
+    const audio = await synthesizeTts(text, {
+      mode: req.body?.mode === 'textbook' ? 'textbook' : 'plain',
+      scope,
+      lessonId,
+      page: String(req.body?.page || '').slice(0, 20),
+      grade: String(req.body?.grade || '').slice(0, 20),
+      subject: String(req.body?.subject || '').slice(0, 20),
+      learnerId: req.session.role === 'learner' ? req.session.learner_id : null,
+    });
+    res.setHeader('Content-Type', 'audio/mpeg');
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.send(audio);
+  } catch (e) {
+    next(e);
+  }
+});
+
+/** 孩子端可调整的导航入口与配色。风格按学段解锁，初中起可以使用全部 10 种。 */
+const KID_TAB_KEYS = ['today', 'book', 'homework', 'semester', 'shelf', 'practice', 'special', 'apps', 'media', 'me'];
+const KID_STYLE_STAGES = {
+  sunny: ['primary_low', 'primary_high', 'junior', 'senior'],
+  candy: ['primary_low', 'junior', 'senior'],
+  grape: ['primary_low', 'junior', 'senior'],
+  ocean: ['primary_low', 'primary_high', 'junior', 'senior'],
+  mint: ['primary_high', 'junior', 'senior'],
+  forest: ['primary_high', 'junior', 'senior'],
+  sand: ['primary_high', 'junior', 'senior'],
+  indigo: ['junior', 'senior'],
+  ink: ['junior', 'senior'],
+  midnight: ['junior', 'senior'],
+};
 
 /** 孩子端据此提前禁用 AI 入口，而不是等到提交后才报错。 */
 r.get('/ai-status', (req, res) => {
@@ -29,6 +88,77 @@ function resolveLearner(req, explicit) {
   return explicit || null;
 }
 
+/** 保存孩子自己选的界面风格和导航顺序/显隐；写入 learners.flags，孩子重新登录仍然保留。 */
+r.put('/learners/:id/kid-prefs', (req, res) => {
+  const learnerId = resolveLearner(req, req.params.id);
+  if (!learnerId || !canAccessLearner(req, learnerId)) return res.status(403).json({ error: 'forbidden' });
+  const learner = db.prepare('SELECT * FROM learners WHERE id = ?').get(learnerId);
+  if (!learner) return res.status(404).json({ error: 'not_found' });
+  const stage = stageOfGrade(learner.grade);
+  let flags = {};
+  try { flags = JSON.parse(learner.flags || '{}'); } catch { flags = {}; }
+
+  const style = String(req.body?.uiStyle || '').trim();
+  if (style) {
+    if (!KID_STYLE_STAGES[style]) {
+      return res.status(400).json({ error: 'bad_style', message: '没有这个界面风格' });
+    }
+    if (!KID_STYLE_STAGES[style].includes(stage)) {
+      return res.status(403).json({ error: 'style_locked', message: '这个风格在当前学段还不可用' });
+    }
+    flags.uiStyle = style;
+  }
+
+  if (Array.isArray(req.body?.navOrder)) {
+    const seen = new Set();
+    const order = [];
+    for (const raw of req.body.navOrder) {
+      const key = String(raw || '');
+      if (KID_TAB_KEYS.includes(key) && !seen.has(key)) {
+        seen.add(key);
+        order.push(key);
+      }
+    }
+    for (const key of KID_TAB_KEYS) if (!seen.has(key)) order.push(key);
+    flags.navOrder = order;
+  }
+
+  if (Array.isArray(req.body?.navHidden)) {
+    const hidden = [...new Set(req.body.navHidden.map((key) => String(key || '')).filter((key) => KID_TAB_KEYS.includes(key)))];
+    const keep = (Array.isArray(flags.navOrder) && flags.navOrder[0]) || 'today';
+    while (hidden.length >= KID_TAB_KEYS.length) hidden.pop();
+    flags.navHidden = hidden.filter((key) => key !== keep);
+  }
+
+  db.prepare('UPDATE learners SET flags=? WHERE id=?').run(JSON.stringify(flags), learnerId);
+  logEvent({
+    learnerId, actor: req.session.role, type: 'learner.prefs',
+    payload: { style: flags.uiStyle || '', navOrder: flags.navOrder || [], navHidden: flags.navHidden || [] },
+  });
+  res.json({ ok: true, flags });
+});
+
+/** 孩子端只能读自己年级、学期、版本内且已启用的科目教材。 */
+function learnerTextbook(req, res) {
+  const learnerId = resolveLearner(req, req.params.id);
+  if (!learnerId || !canAccessLearner(req, learnerId)) {
+    res.status(403).json({ error: 'forbidden' });
+    return null;
+  }
+  const learner = db.prepare('SELECT * FROM learners WHERE id = ?').get(learnerId);
+  const book = db.prepare('SELECT * FROM textbooks WHERE id = ?').get(req.params.bookId);
+  if (!learner || !book || book.archived) {
+    res.status(404).json({ error: 'not_found' });
+    return null;
+  }
+  const vis = { grade: book.grade, term: book.term, subject: book.subject, edition: book.edition };
+  if (!textbookVisibleTo(vis, learner) || !enabledSubjects(learner).includes(book.subject)) {
+    res.status(403).json({ error: 'not_in_grade' });
+    return null;
+  }
+  return book;
+}
+
 r.get('/lessons/:id', (req, res) => {
   const lesson = db.prepare(
     `SELECT l.*, t.title AS book_title, t.version, t.subject, t.pages, t.grade, t.term AS book_term, t.edition
@@ -44,13 +174,43 @@ r.get('/lessons/:id', (req, res) => {
   const pages = pagesInRange(pagesMap, lesson.page_from, lesson.page_to);
   const progress = db.prepare('SELECT * FROM progress WHERE learner_id=? AND lesson_id=?').get(learnerId, lesson.id);
   res.json({
-    id: lesson.id, title: lesson.title, unit: lesson.unit, no: lesson.no,
+    id: lesson.id, textbookId: lesson.textbook_id, title: lesson.title, unit: lesson.unit, no: lesson.no,
     subject: lesson.subject, book: lesson.book_title, version: lesson.version,
     pageFrom: lesson.page_from, pageTo: lesson.page_to,
     pages: Object.entries(pages).map(([page, text]) => ({ page, text })),
+    guide: getLessonGuide(lesson),
     done: progress?.status === 'done',
     stars: progress?.stars || 0,
   });
+});
+
+/* ---------- 孩子端课本页内嵌阅读：逐页文本与原版 PDF ---------- */
+r.get('/learners/:id/textbooks/:bookId/pages', (req, res) => {
+  const book = learnerTextbook(req, res);
+  if (!book) return;
+  const map = typeof book.pages === 'string' ? JSON.parse(book.pages || '{}') : (book.pages || {});
+  const n = (p) => {
+    const m = String(p || '').match(/\d+/);
+    return m ? Number(m[0]) : 0;
+  };
+  const pages = Object.entries(map)
+    .map(([page, text]) => ({ page, text: String(text || '') }))
+    .sort((a, b) => n(a.page) - n(b.page));
+  res.json({
+    id: book.id, title: book.title, grade: book.grade, term: book.term, subject: book.subject,
+    edition: book.edition, version: book.version, toc: JSON.parse(book.toc || '[]'),
+    totalPages: pages.length, pages, hasPdf: Boolean(resolvePdfPath(book.pdf_path)),
+  });
+});
+
+r.get('/learners/:id/textbooks/:bookId/pdf', (req, res) => {
+  const book = learnerTextbook(req, res);
+  if (!book) return;
+  const file = resolvePdfPath(book.pdf_path);
+  if (!file) return res.status(404).json({ error: 'pdf_not_saved', message: '这本教材导入时没有保存原始 PDF' });
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(`${book.title}.pdf`)}`);
+  res.sendFile(file);
 });
 
 r.post('/lessons/:id/checkin', (req, res) => {
@@ -109,6 +269,15 @@ r.post('/learners/:id/attempts', (req, res) => {
   }
   db.prepare('UPDATE questions SET interval_i=?, due_at=?, lapses=lapses+? WHERE id=?')
     .run(intervalI, due, correct ? 0 : 1, q.id);
+
+  if (!correct) {
+    try {
+      const learner = db.prepare('SELECT * FROM learners WHERE id=?').get(req.params.id);
+      recordWrongAnswer(db, learner, q, choice);
+    } catch (e) {
+      console.warn('[mistake] 自动归集失败:', e.message);
+    }
+  }
 
   logEvent({ learnerId: req.params.id, actor: req.session.role, type: 'practice.attempt', payload: { questionId: q.id, correct } });
 

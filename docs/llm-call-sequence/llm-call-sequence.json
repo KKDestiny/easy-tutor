@@ -1,0 +1,229 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Node.js 请求内调用大模型的时序",
+    "locale": "zh-CN",
+    "quality_profile": "showcase",
+    "column_fit": "spread",
+    "viewBox": [
+      1060,
+      480
+    ],
+    "views": [
+      {
+        "id": "admission",
+        "label": "请求与准入",
+        "focus": [
+          "client",
+          "api",
+          "auth"
+        ],
+        "note": "孩子端发起提问，路由先做会话鉴权与 AI 时长门禁。"
+      },
+      {
+        "id": "context",
+        "label": "上下文装配",
+        "focus": [
+          "api",
+          "db",
+          "llm"
+        ],
+        "note": "按课时取课文页文本，页号稍后成为引用来源。"
+      },
+      {
+        "id": "call",
+        "label": "模型调用",
+        "focus": [
+          "api",
+          "llm",
+          "provider"
+        ],
+        "note": "llm.js 读当前供应商配置，按协议拼请求体并同步等待完整结果。"
+      },
+      {
+        "id": "persist",
+        "label": "记账与返回",
+        "focus": [
+          "llm",
+          "db",
+          "api",
+          "client"
+        ],
+        "note": "用量旁路记账、问答落库，最后一次性返回 JSON。"
+      }
+    ]
+  },
+  "participants": [
+    {
+      "id": "client",
+      "type": "frontend",
+      "label": "孩子端",
+      "sublabel": "Kid.jsx"
+    },
+    {
+      "id": "api",
+      "type": "backend",
+      "label": "Express 路由",
+      "sublabel": "routes/qa.js"
+    },
+    {
+      "id": "auth",
+      "type": "security",
+      "label": "准入校验",
+      "sublabel": "auth + 时长门禁"
+    },
+    {
+      "id": "db",
+      "type": "database",
+      "label": "SQLite",
+      "sublabel": "node:sqlite · WAL"
+    },
+    {
+      "id": "llm",
+      "type": "backend",
+      "label": "LLM 适配层",
+      "sublabel": "llm.js chat()"
+    },
+    {
+      "id": "provider",
+      "type": "cloud",
+      "label": "模型供应商",
+      "sublabel": "OpenAI / Anthropic"
+    }
+  ],
+  "segments": [
+    {
+      "from": 150,
+      "to": 232,
+      "label": "① 准入"
+    },
+    {
+      "from": 232,
+      "to": 265,
+      "label": "② 上下文"
+    },
+    {
+      "from": 265,
+      "to": 379,
+      "label": "③ 模型调用"
+    },
+    {
+      "from": 379,
+      "to": 430,
+      "label": "④ 返回"
+    }
+  ],
+  "messages": [
+    {
+      "id": "ask",
+      "from": "client",
+      "to": "api",
+      "y": 160,
+      "label": "POST /learners/:id/ask",
+      "variant": "emphasis"
+    },
+    {
+      "id": "gate",
+      "from": "api",
+      "to": "auth",
+      "y": 190,
+      "label": "canAccessLearner + 时长门禁",
+      "variant": "security"
+    },
+    {
+      "id": "ctx",
+      "from": "api",
+      "to": "db",
+      "y": 220,
+      "label": "getLessonContext()",
+      "variant": "default"
+    },
+    {
+      "id": "pages",
+      "from": "db",
+      "to": "api",
+      "y": 250,
+      "label": "页文本 + 页号",
+      "variant": "return"
+    },
+    {
+      "id": "chat",
+      "from": "api",
+      "to": "llm",
+      "y": 279,
+      "label": "chat({ system, user, trace })",
+      "variant": "emphasis"
+    },
+    {
+      "id": "upstream",
+      "from": "llm",
+      "to": "provider",
+      "y": 308,
+      "label": "POST /chat/completions",
+      "variant": "emphasis"
+    },
+    {
+      "id": "completion",
+      "from": "provider",
+      "to": "llm",
+      "y": 337,
+      "label": "text + usage",
+      "variant": "return"
+    },
+    {
+      "id": "answer",
+      "from": "llm",
+      "to": "api",
+      "y": 367,
+      "label": "answer 文本",
+      "variant": "return"
+    },
+    {
+      "id": "json",
+      "from": "api",
+      "to": "client",
+      "y": 397,
+      "label": "INSERT qa → 200 JSON",
+      "variant": "return"
+    }
+  ],
+  "activations": [
+    {
+      "participant": "client",
+      "from": 155,
+      "to": 403,
+      "type": "frontend"
+    },
+    {
+      "participant": "api",
+      "from": 160,
+      "to": 400,
+      "type": "backend"
+    },
+    {
+      "participant": "auth",
+      "from": 184,
+      "to": 196,
+      "type": "security"
+    },
+    {
+      "participant": "db",
+      "from": 214,
+      "to": 256,
+      "type": "database"
+    },
+    {
+      "participant": "llm",
+      "from": 273,
+      "to": 373,
+      "type": "backend"
+    },
+    {
+      "participant": "provider",
+      "from": 302,
+      "to": 343,
+      "type": "cloud"
+    }
+  ]
+}

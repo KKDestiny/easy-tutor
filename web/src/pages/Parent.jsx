@@ -23,7 +23,9 @@ import MediaLibrary from './MediaLibrary.jsx';
 import McpSettings from './McpSettings.jsx';
 import McpSummaryCard from './McpSummaryCard.jsx';
 import Homework from './Homework.jsx';
+import LearningReport from './LearningReport.jsx';
 import AiTeachers from './AiTeachers.jsx';
+import PrepTextbook from './PrepTextbook.jsx';
 import MailSettings from './MailSettings.jsx';
 import Messages from './Messages.jsx';
 import DataMigration from './DataMigration.jsx';
@@ -60,17 +62,17 @@ const MODES = {
     homeKey: 'dash',
     sections: [
       { key: 'dash', label: '概览', icon: IconDashboard },
-      { key: 'learners', label: '孩子', icon: IconUsers },
       ...CONTENT_SECTIONS,
-      { key: 'prep', label: '备课', icon: IconNotebook, group: '教学' },
+      { key: 'prep', label: '辅导', icon: IconNotebook, group: '教学' },
       { key: 'homework', label: '作业', icon: IconHomework, group: '教学' },
-      { key: 'messages', label: '站内信', icon: IconMail, group: '教学' },
       { key: 'qa', label: '问答记录', icon: IconMessages, group: '教学' },
-      { key: 'reports', label: '教学报告', icon: IconReport, group: '教学' },
-      { key: 'aiteachers', label: 'AI 老师', icon: IconTeacher, group: '教学' },
+      { key: 'reports', label: '统计报告', icon: IconReport, group: '教学' },
+      { key: 'learners', label: '孩子', icon: IconUsers, group: '管理' },
+      { key: 'aiteachers', label: 'AI 老师', icon: IconTeacher, group: '管理' },
+      { key: 'messages', label: '站内信', icon: IconMail, group: '管理' },
       ...SYSTEM_SECTIONS,
     ],
-    groups: ['内容', '教学', '系统'],
+    groups: ['内容', '教学', '管理', '系统'],
   },
   school: {
     key: 'school',
@@ -1621,7 +1623,7 @@ function Learners({ learners, groups, learner, lid, setLid, onSaved, onGroupsCha
   );
 }
 
-/* ---------------- 备课 ---------------- */
+/* ---------------- 辅导 ---------------- */
 function currentTerm() {
   const month = new Date().getMonth() + 1;
   return month >= 9 || month <= 1 ? '上' : '下';
@@ -1684,6 +1686,7 @@ function Prep() {
 
   const subjects = [...new Set(lessons.map((l) => l.subject))];
   const shown = lessons.filter((l) => !subject || l.subject === subject);
+  const selectedLesson = shown.find((l) => l.id === selected) || null;
 
   async function generate() {
     if (!selected) return;
@@ -1694,7 +1697,7 @@ function Prep() {
       setCard(fresh); setNote(fresh.note || '');
       toast(out.warning
         ? `模型生成失败，已回退本地模板：${out.warning}`.slice(0, 180)
-        : `备课卡已生成(${out.generatedBy === 'llm' ? '模型' : '本地模板'}),引用 ${out.validation.verified.length} 条已核对`);
+        : `辅导方案已生成(${out.generatedBy === 'llm' ? '模型' : '本地模板'}),引用 ${out.validation.verified.length} 条已核对`);
       await load();
     } catch (e) { toast(e.message); }
     finally { setBusy(false); }
@@ -1712,14 +1715,14 @@ function Prep() {
     <>
       <PageHead
         icon={IconNotebook}
-        title="备课"
-        desc="按年级、学期、教材版本和课时查看教学目标、重难点、教学流程与讲解分寸。备课卡按课时共享，与孩子档案无关。"
+        title="辅导"
+        desc="按年级、学期、教材版本和课时查看教学目标、重难点、教学流程与讲解分寸。辅导方案按课时共享，与孩子档案无关。"
       />
       <div className="teacher-toolbar prep-toolbar">
         <Select value={grade} onChange={(v) => { setGrade(v); setSubject(''); }}
-          options={GRADE_OPTIONS} ariaLabel="选择备课年级" />
+          options={GRADE_OPTIONS} ariaLabel="选择辅导年级" />
         <Select value={term} onChange={(v) => { setTerm(v); setSubject(''); }}
-          options={TERM_OPTIONS.map((t) => ({ value: t.value, label: t.label }))} ariaLabel="选择备课学期" />
+          options={TERM_OPTIONS.map((t) => ({ value: t.value, label: t.label }))} ariaLabel="选择辅导学期" />
         <Select value={edition} onChange={(v) => { setEdition(v); setSubject(''); }}
           options={EDITION_OPTIONS} ariaLabel="选择教材版本" />
         <div className="chips">
@@ -1727,7 +1730,7 @@ function Prep() {
           {subjects.map((s) => <button key={s} className={subject === s ? 'on' : ''} onClick={() => setSubject(s)}>{s}</button>)}
         </div>
         <span className="spacer" />
-        <span className="muted">按年级备课 · {grade}{term === '上' ? '上' : '下'}学期 · {edition}</span>
+        <span className="muted">按年级辅导 · {grade}{term === '上' ? '上' : '下'}学期 · {edition}</span>
       </div>
 
       <div className="prep-grid">
@@ -1756,11 +1759,12 @@ function Prep() {
         </div>
 
         <div>
+          {selectedLesson?.textbookId ? <PrepTextbook lesson={selectedLesson} /> : null}
           {!selected && <div className="card muted">{shown.length ? '选择左侧一节课。' : '请选择有教材的年级、学期和版本。'}</div>}
           {selected && !c && (
             <div className="card">
-              <p>这节课还没有备课卡。</p>
-              <button className="btn pri" onClick={generate} disabled={busy}>{busy ? '生成中…' : '生成备课卡'}</button>
+              <p>这节课还没有辅导方案。</p>
+              <button className="btn pri" onClick={generate} disabled={busy}>{busy ? '生成中…' : '生成辅导方案'}</button>
             </div>
           )}
           {c && (
@@ -1834,29 +1838,6 @@ function Prep() {
 /* ---------------- 问答记录 ---------------- */
 function dayKey(date = new Date()) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-}
-
-/** 日期(YYYY-MM-DD) → ISO 周号 {year, week}，周选控件的取值与回显都靠它。 */
-function isoWeekOf(dateStr) {
-  const d = new Date(`${dateStr}T00:00:00`);
-  const offset = (d.getDay() + 6) % 7; // 周一为一周开始
-  d.setDate(d.getDate() - offset + 3); // 移动到本周周四（周四所属年份即 ISO 年份）
-  const year = d.getFullYear();
-  const jan4 = new Date(year, 0, 4);
-  const jan4Offset = (jan4.getDay() + 6) % 7;
-  const week1Thursday = new Date(year, 0, 4);
-  week1Thursday.setDate(jan4.getDate() - jan4Offset + 3);
-  const week = 1 + Math.round((d - week1Thursday) / (7 * 86400000));
-  return { year, week };
-}
-
-/** ISO 周号 → 该周周一的日期(YYYY-MM-DD)。 */
-function mondayOfIsoWeek(year, week) {
-  const jan4 = new Date(year, 0, 4);
-  const jan4Offset = (jan4.getDay() + 6) % 7;
-  const monday = new Date(year, 0, 4);
-  monday.setDate(jan4.getDate() - jan4Offset + ((week - 1) * 7));
-  return `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
 }
 
 function plainAnswer(html) {
@@ -2047,230 +2028,39 @@ function QA({ learner, learners, groups, lid, setLid }) {
   );
 }
 
-/* ---------------- 教学报告 ---------------- */
-function Reports({ learner, learners, groups, lid, setLid }) {
-  const [period, setPeriod] = useUiState('reports:period', 'week', {
-    validate: (value) => ['day', 'week', 'month', 'term', 'range'].includes(value),
-  });
-  const [anchor, setAnchor] = useUiState('reports:anchor', '');
-    // day: 日期；week: 周一日期；month: YYYY-MM-01；range: {from,to}
-  const [rangeFrom, setRangeFrom] = useUiState('reports:rangeFrom', '');
-  const [rangeTo, setRangeTo] = useUiState('reports:rangeTo', '');
-  const [groupTarget, setGroupTarget] = useUiState('reports:group', null);
-  const [data, setData] = useState(null);
-  const [error, setError] = useState(false);
-  const selectedGroup = groups.find((g) => g.id === groupTarget) || null;
-
-  useEffect(() => {
-    const today = new Date();
-    const key = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-    const monday = new Date(today);
-    monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
-    const mondayKey = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
-    setAnchor((cur) => cur || (period === 'month' ? `${key.slice(0, 7)}-01` : period === 'week' ? mondayKey : key));
-    const weekAgo = new Date(today);
-    weekAgo.setDate(weekAgo.getDate() - 6);
-    setRangeFrom((cur) => cur || `${weekAgo.getFullYear()}-${String(weekAgo.getMonth() + 1).padStart(2, '0')}-${String(weekAgo.getDate()).padStart(2, '0')}`);
-    setRangeTo((cur) => cur || key);
-  }, [period]);
-
-  const queryParams = period === 'range'
-    ? { from: rangeFrom, to: rangeTo }
-    : { date: anchor };
-  const pickerValue = (() => {
-    if (period === 'month') return (anchor || '').slice(0, 7);
-    if (period === 'week') {
-      if (!anchor) return '';
-      const { year, week } = isoWeekOf(anchor);
-      return `${year}-W${String(week).padStart(2, '0')}`;
-    }
-    return anchor || '';
-  })();
-
-  useEffect(() => {
-    if (!groups.length) return;
-    if (groupTarget && !groups.some((g) => g.id === groupTarget)) setGroupTarget(null);
-  }, [groups, groupTarget]);
-
-  useEffect(() => {
-    let alive = true;
-    setData(null);
-    setError(false);
-    if (period === 'range' && (!rangeFrom || !rangeTo || rangeFrom > rangeTo)) return undefined;
-    const request = groupTarget
-      ? api.groupReport(groupTarget, period, queryParams)
-      : api.report(learner.id, period, queryParams);
-    request
-      .then((out) => { if (alive) setData(out); })
-      .catch(() => { if (alive) setError(true); });
-    return () => { alive = false; };
-  }, [learner.id, period, anchor, rangeFrom, rangeTo, groupTarget]);
-
-  const metrics = data?.metrics;
+/* ---------------- 统计报告 ---------------- */
+function Reports({ learner, learners, lid, setLid }) {
   return (
     <>
       <PageHead
         icon={IconReport}
-        title="教学报告"
-        desc="按天、周、月或学期汇总课时、练习、错题、作业与课外阅读情况。"
+        title="统计报告"
+        desc="汇集每个孩子的学期、教材进度、作业、考试、课外阅读、影音与 AI 使用和评语；一页看清关键情况，再按需查看细节。"
       />
 
       <div className="learner-workspace">
-        <aside className="card learner-rail" aria-label="学习者列表">
+        <aside className="card learner-rail" aria-label="孩子列表">
           <div className="learner-rail-head">
-            <div><b>学习者</b><span>{learners.length} 位</span></div>
+            <div><b>孩子</b><span>{learners.length} 位</span></div>
           </div>
-          <LearnerGroupList
-            learners={learners}
-            groups={groups}
-            lid={groupTarget ? null : lid}
-            setLid={(id) => { setGroupTarget(null); setLid(id); }}
-            activeGroupId={groupTarget}
-            onPickGroup={setGroupTarget}
-          />
+          <div className="learner-list">
+            {learners.map((item) => (
+              <button type="button" key={item.id}
+                className={`learner-list-item${item.id === learner.id ? ' on' : ''}`}
+                onClick={() => setLid(item.id)}>
+                <LearnerAvatar learner={item} className="sm" />
+                <span className="learner-list-copy">
+                  <b>{item.name}</b>
+                  <small>{item.grade} · {item.term}学期</small>
+                </span>
+                <IconChevronRight size={14} />
+              </button>
+            ))}
+          </div>
         </aside>
 
-        <div className="learner-main">
-          <section className="card report-head">
-            <div className="grow">
-              <div className="learner-main-title">
-                <h3>{selectedGroup ? `${selectedGroup.name} 的班级报告` : `${learner.name} 的教学报告`}</h3>
-                <span className="pill pen">
-                  {selectedGroup
-                    ? `${selectedGroup.learnerCount || learners.filter((l) => l.groupId === selectedGroup.id).length} 人`
-                    : learner.grade}
-                </span>
-              </div>
-              <p>
-                {selectedGroup
-                  ? '汇总这个班级的课时、练习、错题与课外阅读情况，并列出每位学生的明细。'
-                  : '按天、周、月或学期汇总这个孩子的课时、练习、错题与课外阅读情况。'}
-              </p>
-            </div>
-            <div className="chips report-period">
-              {[['day', '按天'], ['week', '按周'], ['month', '按月'], ['term', '按学期'], ['range', '自定义']].map(([k, label]) => (
-                <button key={k} className={period === k ? 'on' : ''} onClick={() => { setPeriod(k); setData(null); }}>{label}</button>
-              ))}
-            </div>
-            <div className="report-picker">
-              {period === 'day' ? (
-                <input className="i" type="date" value={pickerValue} aria-label="选择日期"
-                  onChange={(e) => setAnchor(e.target.value)} />
-              ) : null}
-              {period === 'week' ? (
-                <input className="i" type="week" value={pickerValue} aria-label="选择周"
-                  onChange={(e) => {
-                    const m = (e.target.value || '').match(/^(\d{4})-W(\d{2})$/);
-                    if (m) setAnchor(mondayOfIsoWeek(Number(m[1]), Number(m[2])));
-                  }} />
-              ) : null}
-              {period === 'month' ? (
-                <input className="i" type="month" value={pickerValue} aria-label="选择月份"
-                  onChange={(e) => { if (e.target.value) setAnchor(`${e.target.value}-01`); }} />
-              ) : null}
-              {period === 'term' ? (
-                <span className="muted">按学校设置的学期起止统计，可在「学校设置」调整（家庭模式见学期表）。</span>
-              ) : null}
-              {period === 'range' ? (
-                <>
-                  <input className="i" type="date" value={rangeFrom} aria-label="开始日期"
-                    onChange={(e) => setRangeFrom(e.target.value)} />
-                  <span className="muted">至</span>
-                  <input className="i" type="date" value={rangeTo} aria-label="结束日期"
-                    onChange={(e) => setRangeTo(e.target.value)} />
-                </>
-              ) : null}
-              {data?.rangeLabel ? <span className="pill pen">{data.rangeLabel}</span> : null}
-            </div>
-          </section>
-
-          {!data && !error && <div className="card muted">正在汇总报告…</div>}
-          {error && <div className="card muted">报告读取失败，请稍后重试。</div>}
-          {data && metrics ? (
-            <>
-              <div className="overview-strip report-stats">
-                <div className="stat"><span>完成课时</span><b>{metrics.lessonsDone}</b><span>{selectedGroup ? '全班合计' : '按目录推进'}</span></div>
-                <div className="stat"><span>练习</span><b>{metrics.practiceTotal} 题</b><span>{metrics.accuracy == null ? '本期暂无数据' : `正确率 ${metrics.accuracy}%`}</span></div>
-                <div className="stat"><span>错题</span><b>{metrics.mistakesOpen}</b><span>累计待消化 · 本期新增 {metrics.wrongNew}</span></div>
-                <div className="stat"><span>课外阅读</span><b>{metrics.readingChapters} 章</b><span>提问 {metrics.questionsAsked} 次</span></div>
-              </div>
-
-              <div className="overview-strip report-stats homework">
-                <div className="stat"><span>作业</span><b>{metrics.homeworkTotal} 份</b><span>已批改 {metrics.homeworkReviewed} 份</span></div>
-                <div className="stat"><span>作业完成率</span><b>{metrics.homeworkCompletionRate == null ? '暂无' : `${metrics.homeworkCompletionRate}%`}</b><span>按已批改统计</span></div>
-                <div className="stat"><span>作业均分</span><b>{metrics.homeworkAvgScore == null ? '暂无' : `${metrics.homeworkAvgScore} 分`}</b><span>已打分作业</span></div>
-                <div className="stat"><span>AI 辅导</span><b>{metrics.homeworkTutorQuestions || 0} 次</b><span>辅导中 {metrics.homeworkTutoring || 0} 份</span></div>
-              </div>
-
-              {selectedGroup ? (
-                <>
-                  <section className="card">
-                    <div className="card-head">
-                      <h3>学生明细</h3>
-                      <span className="muted">{data.memberCount} 人</span>
-                    </div>
-                    <div style={{ overflowX: 'auto' }}>
-                      <table className="tb report-class-table">
-                        <thead>
-                          <tr><th>学生</th><th>完成课时</th><th>练习</th><th>正确率</th><th>错题</th><th>课外阅读</th><th>作业</th><th>已批改</th><th>作业均分</th><th>AI 问答</th><th>提问</th></tr>
-                        </thead>
-                        <tbody>
-                          {(data.students || []).map((student) => (
-                            <tr key={student.id}>
-                              <td className="strong">{student.name}{student.disabled ? <span className="pill warn" style={{ marginLeft: 6 }}>禁用</span> : null}</td>
-                              <td>{student.lessonsDone}</td>
-                              <td>{student.practiceTotal} 题</td>
-                              <td>{student.accuracy == null ? '暂无' : `${student.accuracy}%`}</td>
-                              <td>{student.mistakesOpen}</td>
-                              <td>{student.readingChapters} 章</td>
-                              <td>{student.homeworkTotal} 份</td>
-                              <td>{student.homeworkReviewed} 份</td>
-                              <td>{student.homeworkAvgScore == null ? '暂无' : `${student.homeworkAvgScore} 分`}</td>
-                              <td>{student.homeworkTutorQuestions || 0} 次</td>
-                              <td>{student.questionsAsked} 次</td>
-                            </tr>
-                          ))}
-                          {!(data.students || []).length ? (
-                            <tr><td colSpan={11} className="muted">这个班级还没有学生。</td></tr>
-                          ) : null}
-                        </tbody>
-                      </table>
-                    </div>
-                  </section>
-
-                  <section className="card">
-                    <div className="card-head"><h3>班级汇总</h3></div>
-                    <p>{data.summary}</p>
-                    <p className="muted">{data.note}</p>
-                    <p className="muted" style={{ fontFamily: 'var(--mono)', fontSize: '.72rem' }}>
-                      {new Date(data.since).toLocaleString()} → {new Date(data.until).toLocaleString()}
-                    </p>
-                  </section>
-                </>
-              ) : (
-                <div className="profile-grid report-grid">
-                  <section className="card">
-                    <div className="card-head"><h3>各科进度</h3></div>
-                    {data.books.map((b) => (
-                      <div className="row" key={b.subject}>
-                        <span style={{ width: 56 }}>{b.subject}</span>
-                        <Meter value={(b.done_lessons / Math.max(1, b.total_lessons)) * 100} tone="ok" />
-                        <span className="pill pen">{b.done_lessons}/{b.total_lessons}</span>
-                      </div>
-                    ))}
-                  </section>
-                  <section className="card">
-                    <div className="card-head"><h3>自动汇总</h3></div>
-                    <p>{data.summary}</p>
-                    <p className="muted">{data.note}</p>
-                    <p className="muted" style={{ fontFamily: 'var(--mono)', fontSize: '.72rem' }}>
-                      {new Date(data.since).toLocaleString()} → {new Date(data.until).toLocaleString()}
-                    </p>
-                  </section>
-                </div>
-              )}
-            </>
-          ) : null}
+        <div className="learner-main report-dashboard">
+          <LearningReport key={learner.id} learner={learner} />
         </div>
       </div>
     </>
@@ -2597,12 +2387,12 @@ function SystemSettings({ mode = 'family', onSwitchMode, otherLabel = '', initia
                     {isFamily ? <span className="mode-current"><IconCheckCircle size={13} />当前使用</span> : null}
                   </div>
                   <p className="mode-card-desc">
-                    面向一个家庭。家长管理孩子档案、每日时长、备课、作业、AI 老师和教学报告，
+                    面向一个家庭。家长管理孩子档案、每日时长、备课、作业、AI 老师和统计报告，
                     内容库与孩子端只属于自己的家庭。
                   </p>
                   <ul className="mode-feature-list">
                     <li><IconCheck size={14} /><span>孩子档案与学习时长</span></li>
-                    <li><IconCheck size={14} /><span>备课、作业、问答记录、教学报告</span></li>
+                    <li><IconCheck size={14} /><span>备课、作业、问答记录、统计报告</span></li>
                     <li><IconCheck size={14} /><span>家庭独立教材库与影音库</span></li>
                   </ul>
                   <div className="mode-card-foot">
@@ -2808,6 +2598,7 @@ function SystemSettings({ mode = 'family', onSwitchMode, otherLabel = '', initia
 
 /* ---------------- 教材管理(公共课本库) ---------------- */
 const LIB_VERSIONS = ['人教版', '统编版', '北师大版', '苏教版'];
+const LIB_GRADE_STAGE = { 初一: '七年级', 初二: '八年级', 初三: '九年级' };
 const VERSION_SUBJECTS = {
   '统编版': new Set(['语文', '道德与法治', '思想政治', '历史']),
   '北师大版': new Set(['数学']),
@@ -2831,6 +2622,11 @@ function Content() {
   const [savingName, setSavingName] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  const [archived, setArchived] = useState([]);
+  const [archiveBusy, setArchiveBusy] = useState(false);
+  const [confirmReparse, setConfirmReparse] = useState(false);
+  const [reparsing, setReparsing] = useState(false);
   const [imp, setImp] = useState(null);         // 导入预填 {grade,term,subject,edition}
   const [exportOpen, setExportOpen] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
@@ -2875,11 +2671,50 @@ function Content() {
       setConfirmRemove(false);
       setDetail(null);
       load();
-      toast('已从课本库删除');
+      toast('已从教材库移除，课时与孩子的学习进度已保留');
     } catch (e) {
       toast(e.message);
     } finally {
       setRemoving(false);
+    }
+  }
+
+  async function openArchived() {
+    setArchiveOpen(true);
+    setArchiveBusy(true);
+    try {
+      const out = await api.archivedTextbooks(edition);
+      setArchived(out.books || []);
+    } catch (e) { toast(e.message); }
+    finally { setArchiveBusy(false); }
+  }
+
+  async function restoreArchived(book) {
+    setArchiveBusy(true);
+    try {
+      await api.restoreTextbook(book.id);
+      toast('教材已恢复，原有课时与学习进度仍然保留');
+      const out = await api.archivedTextbooks(edition);
+      setArchived(out.books || []);
+      load();
+    } catch (e) { toast(e.message); }
+    finally { setArchiveBusy(false); }
+  }
+
+  async function reparseToc() {
+    if (!detail) return;
+    setReparsing(true);
+    try {
+      const out = await api.reparseTextbookToc(detail.id);
+      const full = await api.textbookDetail(detail.id);
+      setDetail({ ...full, grade: detail.grade, subject: detail.subject });
+      setConfirmReparse(false);
+      load();
+      toast(`目录已重新解析：${out.totalLessons} 课（${out.resolver === 'ai' ? 'AI' : '本地规则'}）${out.aiError ? `；AI 未采用：${out.aiError}` : ''}`);
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      setReparsing(false);
     }
   }
 
@@ -2892,6 +2727,9 @@ function Content() {
         title="教材管理"
         desc="课本按年级、科目、版本和册次存放在公共库，不属于某个孩子。全一册在上下两个学期都可见。"
       >
+        <button className="btn ghost mini" onClick={openArchived}>
+          <IconTrash size={15} />已移除教材
+        </button>
         <button className="btn ghost mini" onClick={() => setExportOpen(true)}>
           <IconDownload size={15} />导出教材
         </button>
@@ -2933,7 +2771,7 @@ function Content() {
               const stageStart = gi === 0 || lib.grades[gi - 1].stage !== g.stage;
               return (
                 <tr key={g.key} className={stageStart ? 'stage-start' : ''}>
-                  <th>{g.key}<small>{g.stage}</small></th>
+                  <th>{g.key}<small>{LIB_GRADE_STAGE[g.key] || g.stage}</small></th>
                   {lib.subjects.map((s) => {
                     if ((s.from && g.n < s.from) || (s.to && g.n > s.to) || !libOffered(s, edition)) {
                       return <td key={s.key}><span className="slot3 na">无</span></td>;
@@ -2999,7 +2837,10 @@ function Content() {
               阅读教材 <IconArrowUpRight size={14} />
             </a>
             <span className="grow" />
-            <button className="btn ghost mini danger" onClick={() => setConfirmRemove(true)}><IconTrash size={14} /> 删除这本</button>
+            <button className="btn ghost mini" disabled={reparsing} onClick={() => setConfirmReparse(true)}>
+              <IconRefresh size={14} />{reparsing ? '解析中…' : '重新解析目录'}
+            </button>
+            <button className="btn ghost mini danger" onClick={() => setConfirmRemove(true)}><IconTrash size={14} /> 从教材库移除</button>
             <button className="btn ghost mini" onClick={() => setDetail(null)}>关闭</button>
           </div>}>
           <div className="muted" style={{ fontFamily: 'var(--mono)', fontSize: '.74rem' }}>{detail.edition} · {detail.grade}{detail.term}册 · {detail.subject}</div>
@@ -3074,14 +2915,53 @@ function Content() {
 
       {confirmRemove && detail ? (
         <ConfirmDialog
-          title="删除教材"
-          message={`删除「${detail.title}」？课时与孩子进度会一并删除，且无法恢复。`}
-          confirmText="删除"
+          title="从教材库移除"
+          message={`移除「${detail.title}」？课本会从教材库和孩子端隐藏，但课时与孩子的学习进度会完整保留，可在「已移除教材」中恢复。`}
+          confirmText="移出教材库"
           danger
           busy={removing}
           onCancel={() => { if (!removing) setConfirmRemove(false); }}
           onConfirm={removeBook}
         />
+      ) : null}
+
+      {confirmReparse && detail ? (
+        <ConfirmDialog
+          title="重新解析教材目录"
+          message={`让 AI 重新读取「${detail.title}」的 PDF 目录并重写单元、课时和页码。课时会按序号保留现有学习进度；如果新目录顺序变化，进度可能对应到不同课时。`}
+          confirmText="开始解析"
+          busy={reparsing}
+          onCancel={() => { if (!reparsing) setConfirmReparse(false); }}
+          onConfirm={reparseToc}
+        />
+      ) : null}
+
+      {archiveOpen ? (
+        <Modal title="已移除教材" onClose={() => { if (!archiveBusy) setArchiveOpen(false); }}
+          footer={<div className="modal-actions">
+            <button type="button" className="btn ghost mini" disabled={archiveBusy}
+              onClick={() => setArchiveOpen(false)}>关闭</button>
+          </div>}>
+          <p className="hint" style={{ marginTop: 0 }}>
+            移除教材不会删除课时和孩子的学习进度。恢复后，孩子端会重新显示这本教材和原有进度。
+          </p>
+          {archiveBusy && !archived.length ? <Loading text="正在读取…" /> : null}
+          {!archiveBusy && !archived.length ? (
+            <div className="semester-empty">当前版本没有已移除的教材。</div>
+          ) : null}
+          <div className="archived-book-list">
+            {archived.map((book) => (
+              <div className="archived-book-row" key={book.id}>
+                <div>
+                  <b>{book.title}</b>
+                  <span>{book.grade} · {book.term === '全' ? '全一册' : `${book.term}册`} · {book.subject} · {book.totalLessons} 课</span>
+                </div>
+                <button type="button" className="btn pri mini" disabled={archiveBusy}
+                  onClick={() => restoreArchived(book)}>恢复</button>
+              </div>
+            ))}
+          </div>
+        </Modal>
       ) : null}
     </>
   );
@@ -3405,12 +3285,21 @@ function ImportBook({ prefill, onClose, onDone }) {
       if (file) {
         const fd = new FormData();
         fd.append('kind', 'textbook');
+        fd.append('grade', prefill.grade || '');
+        fd.append('term', prefill.term || '');
+        fd.append('subject', prefill.subject || '');
         fd.append('file', file);
         out = await api.previewFile(fd);
       } else if (pageUrl.trim()) {
-        out = await api.previewUrl({ kind: 'textbook', pageUrl: pageUrl.trim() });
+        out = await api.previewUrl({
+          kind: 'textbook', pageUrl: pageUrl.trim(),
+          grade: prefill.grade || '', term: prefill.term || '', subject: prefill.subject || '',
+        });
       } else {
-        out = await api.previewUrl({ kind: 'textbook', url: url.trim() });
+        out = await api.previewUrl({
+          kind: 'textbook', url: url.trim(),
+          grade: prefill.grade || '', term: prefill.term || '', subject: prefill.subject || '',
+        });
       }
       setPreview(out);
       if (!title.trim()) {
@@ -3418,9 +3307,12 @@ function ImportBook({ prefill, onClose, onDone }) {
         if (guess) setTitle(guess);
       }
       const n = (out.toc || []).reduce((a, u) => a + u.ls.length, 0);
+      const resolver = out.tocResolver === 'ai'
+        ? 'AI 解析目录'
+        : `本地规则${out.tocAiError ? `（AI 未采用：${String(out.tocAiError).slice(0, 60)}）` : ''}`;
       toast(out.resolved
-        ? `已从平台解析:${out.resolved.title}(${out.totalPages} 页 · ${n} 节课)`
-        : `解析完成:${out.totalPages} 页 · ${n} 节课`);
+        ? `已从平台解析:${out.resolved.title}(${out.totalPages} 页 · ${n} 节课 · ${resolver})`
+        : `解析完成:${out.totalPages} 页 · ${n} 节课 · ${resolver}`);
     } catch (e) { toast(e.data?.hint || e.message); }
     finally { setBusy(false); }
   }
@@ -3485,7 +3377,15 @@ function ImportBook({ prefill, onClose, onDone }) {
       <p className="muted">教材可在<a href="https://basic.smartedu.cn/tchMaterial" target="_blank" rel="noopener noreferrer">国家中小学智慧教育平台</a>查找;页面链接会自动解析成 PDF,也可以直接上传文件或填 PDF 直链。</p>
       {preview && (
         <div style={{ marginTop: 8 }}>
-          <div className="muted">共 {preview.totalPages} 页 · {preview.method}</div>
+          <div className="muted">
+            共 {preview.totalPages} 页 · {preview.method}
+            {preview.tocResolver ? (
+              <span className={`pill ${preview.tocResolver === 'ai' ? 'ok' : 'warn'}`} style={{ marginLeft: 7 }}>
+                {preview.tocResolver === 'ai' ? 'AI 解析目录' : '本地规则解析'}
+              </span>
+            ) : null}
+          </div>
+          {preview.tocAiError ? <p className="hint">AI 目录未采用：{preview.tocAiError}</p> : null}
           <div style={{ maxHeight: 180, overflow: 'auto', border: '1px solid var(--rule)', borderRadius: 8, padding: 8, marginTop: 6 }}>
             {preview.toc.map((u) => (
               <div key={u.u} style={{ marginBottom: 4 }}>

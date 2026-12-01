@@ -1,0 +1,326 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import * as pdfjsLib from 'pdfjs-dist';
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import { api } from '../api.js';
+import {
+  IconBookOpen, IconChevronLeft, IconChevronRight, IconExternal, IconMaximize, IconMinimize,
+} from '../icons.jsx';
+import { ReadAloudButton, stopReading } from '../readAloud.jsx';
+
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+
+function pageNumber(value) {
+  const match = String(value || '').match(/\d+/);
+  return match ? Number(match[0]) : 0;
+}
+
+function pageLabel(lesson) {
+  const from = pageNumber(lesson?.pageFrom);
+  const to = pageNumber(lesson?.pageTo);
+  if (!from) return '';
+  return to && to !== from ? `P${from}–${to}` : `P${from}`;
+}
+
+/**
+ * 教材内嵌预览：后台备课页和孩子端课本页共用。
+ * 孩子端使用 pdf.js 画到 canvas 上，整页/适宽都能真正生效，不再受浏览器 PDF 插件限制。
+ * 传入 learnerId 时走孩子端教材接口，否则走后台教材接口。
+ */
+export default function TextbookPanel({ lesson, learnerId = '', openInNewTab = true, reader = false }) {
+  const textbookId = lesson?.textbookId || '';
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [idx, setIdx] = useState(0);
+  const [zoom, setZoom] = useState('page-width');
+  const [fullscreen, setFullscreen] = useState(false);
+  const [pdfDoc, setPdfDoc] = useState(null);
+  const [pdfLoading, setPdfLoading] = useState(false);
+  const [pdfRendering, setPdfRendering] = useState(false);
+  const [pdfError, setPdfError] = useState('');
+  const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
+  const cardRef = useRef(null);
+  const stageRef = useRef(null);
+  const canvasRef = useRef(null);
+  const renderTaskRef = useRef(null);
+  const canFullscreen = typeof document !== 'undefined' && Boolean(document.documentElement?.requestFullscreen);
+
+  useEffect(() => {
+    if (!textbookId) {
+      setData(null);
+      setLoading(false);
+      setError('');
+      return undefined;
+    }
+    let alive = true;
+    setLoading(true);
+    setError('');
+    setData(null);
+    const load = learnerId
+      ? api.learnerTextbookPages(learnerId, textbookId)
+      : api.textbookPages(textbookId);
+    load
+      .then((out) => { if (alive) setData(out); })
+      .catch((e) => { if (alive) setError(e.message || '教材读取失败'); })
+      .finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
+  }, [textbookId, learnerId]);
+
+  useEffect(() => {
+    if (!data?.pages?.length || !lesson) return;
+    const start = pageNumber(lesson.pageFrom);
+    const at = data.pages.findIndex((page) => pageNumber(page.page) >= start);
+    setIdx(at >= 0 ? at : 0);
+  }, [data, lesson?.id, lesson?.pageFrom]);
+
+  const pages = data?.pages || [];
+  const page = pages[idx];
+  const hasPdf = Boolean(data?.hasPdf);
+  const pdfBase = hasPdf
+    ? (learnerId ? api.learnerTextbookPdfUrl(learnerId, textbookId) : api.textbookPdfUrl(textbookId))
+    : '';
+  const pdfOpenSrc = pdfBase ? `${pdfBase}#page=${pageNumber(page?.page) || idx + 1}` : '';
+  const empty = useMemo(() => !loading && !error && !page, [loading, error, page]);
+  const lessonSpeech = useMemo(() => {
+    const from = pageNumber(lesson?.pageFrom);
+    const to = pageNumber(lesson?.pageTo);
+    return pages
+      .filter((item) => {
+        const n = pageNumber(item.page);
+        return (!from || n >= from) && (!to || n <= to);
+      })
+      .map((item) => item.text)
+      .filter(Boolean)
+      .join('\n');
+  }, [pages, lesson?.pageFrom, lesson?.pageTo]);
+
+  useEffect(() => {
+    stopReading();
+  }, [textbookId, idx]);
+
+  useEffect(() => () => stopReading(), []);
+
+  useEffect(() => {
+    const onChange = () => setFullscreen(document.fullscreenElement === cardRef.current);
+    document.addEventListener('fullscreenchange', onChange);
+    return () => document.removeEventListener('fullscreenchange', onChange);
+  }, []);
+
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return undefined;
+    const update = () => {
+      setStageSize({
+        width: Math.max(1, Math.floor(el.clientWidth)),
+        height: Math.max(1, Math.floor(el.clientHeight)),
+      });
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    window.addEventListener('resize', update);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', update);
+    };
+  }, []);
+
+  // 加载 PDF 文档；同一本教材只下载/解析一次。
+  useEffect(() => {
+    if (!pdfBase) {
+      setPdfDoc(null);
+      setPdfLoading(false);
+      setPdfError('');
+      return undefined;
+    }
+    let alive = true;
+    const task = pdfjsLib.getDocument({ url: pdfBase });
+    setPdfDoc(null);
+    setPdfLoading(true);
+    setPdfError('');
+    task.promise
+      .then((doc) => {
+        if (!alive) { doc.destroy(); return; }
+        setPdfDoc(doc);
+      })
+      .catch((e) => {
+        if (alive) setPdfError(e?.message || 'PDF 读取失败');
+      })
+      .finally(() => { if (alive) setPdfLoading(false); });
+    return () => {
+      alive = false;
+      try { task.destroy(); } catch { /* ignore */ }
+    };
+  }, [pdfBase]);
+
+  // 渲染当前页；适宽时纵向滚动，整页时完整放进舞台。
+  useEffect(() => {
+    const doc = pdfDoc;
+    const canvas = canvasRef.current;
+    if (!doc || !canvas || !page || stageSize.width < 20 || stageSize.height < 20) return undefined;
+    let cancelled = false;
+    const target = Math.min(doc.numPages, Math.max(1, pageNumber(page.page) || idx + 1));
+    setPdfRendering(true);
+    setPdfError('');
+    (async () => {
+      try {
+        const pdfPage = await doc.getPage(target);
+        if (cancelled) return;
+        const base = pdfPage.getViewport({ scale: 1 });
+        const fit = zoom === 'page-fit'
+          ? Math.min(stageSize.width / base.width, (stageSize.height - 20) / base.height)
+          : (stageSize.width - 20) / base.width;
+        const scale = Math.max(0.1, fit);
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const viewport = pdfPage.getViewport({ scale });
+        const renderViewport = pdfPage.getViewport({ scale: scale * dpr });
+        canvas.width = Math.max(1, Math.floor(renderViewport.width));
+        canvas.height = Math.max(1, Math.floor(renderViewport.height));
+        canvas.style.width = `${Math.floor(viewport.width)}px`;
+        canvas.style.height = `${Math.floor(viewport.height)}px`;
+        const context = canvas.getContext('2d', { alpha: false });
+        const task = pdfPage.render({ canvasContext: context, viewport: renderViewport });
+        renderTaskRef.current = task;
+        await task.promise;
+        renderTaskRef.current = null;
+      } catch (e) {
+        if (!cancelled && e?.name !== 'RenderingCancelledException') {
+          setPdfError(e?.message || '教材页面渲染失败');
+        }
+      } finally {
+        if (!cancelled) setPdfRendering(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+      try { renderTaskRef.current?.cancel(); } catch { /* ignore */ }
+      renderTaskRef.current = null;
+    };
+  }, [pdfDoc, page?.page, idx, zoom, stageSize.width, stageSize.height]);
+
+  async function toggleFullscreen() {
+    const card = cardRef.current;
+    if (!card) return;
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await card.requestFullscreen();
+    } catch { /* 浏览器不支持或用户拒绝时保持原样 */ }
+  }
+
+  function go(delta) {
+    stopReading();
+    setIdx((current) => Math.max(0, Math.min(pages.length - 1, current + delta)));
+  }
+
+  return (
+    <section ref={cardRef} className={`card textbook-panel${reader ? ' textbook-panel-reader' : ''}`} aria-label="教材预览">
+      {!reader ? (
+        <div className="textbook-panel-head">
+          <span className="textbook-panel-icon"><IconBookOpen size={18} /></span>
+          <div className="textbook-panel-copy">
+            <b>{data?.title || lesson?.book || '教材'}</b>
+            <span>{lesson?.unit} · {lesson?.no} {lesson?.title}</span>
+          </div>
+          {pageLabel(lesson) ? <span className="pill">{pageLabel(lesson)}</span> : null}
+          {openInNewTab && hasPdf && pdfOpenSrc ? (
+            <a className="btn ghost mini textbook-panel-open" href={pdfOpenSrc} target="_blank" rel="noreferrer">
+              <IconExternal size={13} />新标签打开
+            </a>
+          ) : null}
+        </div>
+      ) : null}
+
+      <div ref={stageRef} className="textbook-panel-stage">
+        {loading || (hasPdf && pdfLoading && !pdfDoc) ? (
+          <div className="textbook-panel-empty">正在打开教材…</div>
+        ) : null}
+        {!loading && error ? <div className="textbook-panel-empty">{error}</div> : null}
+        {!loading && !error && hasPdf && !pdfError ? (
+          <>
+            <canvas ref={canvasRef} className="textbook-panel-canvas" aria-label={`教材 ${page?.page || ''}`} />
+            {pdfRendering ? <span className="textbook-panel-rendering">正在翻到第 {pageNumber(page?.page) || idx + 1} 页…</span> : null}
+          </>
+        ) : null}
+        {!loading && !error && hasPdf && pdfError ? (
+          <iframe
+            className="textbook-panel-pdf"
+            title={`${data?.title || lesson?.book || '教材'} · ${page?.page || ''}`}
+            src={`${pdfBase}#page=${pageNumber(page?.page) || 1}&zoom=page-width&toolbar=0&navpanes=0`}
+          />
+        ) : null}
+        {!loading && !error && !hasPdf && page ? (
+          <article className="textbook-panel-paper">
+            <div className="textbook-panel-page-mark">{page.page}</div>
+            <div className="textbook-panel-page-text">
+              {page.text?.trim() || '此页没有可提取的文字（可能是封面、插图或扫描页）。'}
+            </div>
+          </article>
+        ) : null}
+        {empty ? <div className="textbook-panel-empty">这本教材还没有可显示的页面。</div> : null}
+      </div>
+
+      {!loading && !error && pages.length ? (
+        <div className="textbook-panel-foot">
+          <div className="textbook-panel-nav">
+            <button type="button" className="btn ghost mini" onClick={() => go(-1)} disabled={idx <= 0}>
+              <IconChevronLeft size={14} />上一页
+            </button>
+            <span className="textbook-panel-counter">第 {pageNumber(page?.page) || idx + 1} 页 · {idx + 1}/{pages.length}</span>
+            <button type="button" className="btn ghost mini" onClick={() => go(1)} disabled={idx >= pages.length - 1}>
+              下一页<IconChevronRight size={14} />
+            </button>
+          </div>
+          <div className="textbook-panel-tools">
+            <ReadAloudButton
+              id={`textbook-page:${textbookId}:${page?.page || idx}`}
+              text={page?.text}
+              label="老师讲本页"
+              ttsMode="textbook"
+              ttsScope="page"
+              lessonId={lesson?.id || ''}
+              page={page?.page || ''}
+              grade={data?.grade || ''}
+              subject={data?.subject || lesson?.subject || ''}
+              disabled={!page?.text?.trim()}
+              title="听老师讲解这一页（这一页没有可讲解文字时不可用）"
+            />
+            <ReadAloudButton
+              id={`textbook-lesson:${textbookId}:${lesson?.id || ''}`}
+              text={lessonSpeech}
+              label="老师讲本课"
+              ttsMode="textbook"
+              ttsScope="lesson"
+              lessonId={lesson?.id || ''}
+              grade={data?.grade || ''}
+              subject={data?.subject || lesson?.subject || ''}
+              disabled={!lessonSpeech.trim()}
+              title="听老师讲解本课"
+            />
+            {hasPdf ? (
+              <button
+                type="button"
+                className="btn ghost mini"
+                onClick={() => setZoom((current) => (current === 'page-width' ? 'page-fit' : 'page-width'))}
+                title={zoom === 'page-width' ? '缩小到整页可见' : '放大到适合页面宽度'}
+              >
+                {zoom === 'page-width' ? '整页' : '适宽'}
+              </button>
+            ) : null}
+            {canFullscreen ? (
+              <button type="button" className="btn ghost mini" onClick={toggleFullscreen}
+                title={fullscreen ? '退出全屏阅读' : '全屏阅读'}>
+                {fullscreen ? <IconMinimize size={14} /> : <IconMaximize size={14} />}
+                {fullscreen ? '退出全屏' : '全屏'}
+              </button>
+            ) : null}
+            {reader && openInNewTab && hasPdf && pdfOpenSrc ? (
+              <a className="btn ghost mini" href={pdfOpenSrc} target="_blank" rel="noreferrer" title="在新标签页打开原版教材">
+                <IconExternal size={13} />新标签
+              </a>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+    </section>
+  );
+}

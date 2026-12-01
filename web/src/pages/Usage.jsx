@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
 import { useUiState } from '../uiState.js';
 import { Modal, PageHead, Select } from '../components.jsx';
-import { featureLabel, fmtDuration, fmtInt, shortTokens } from '../usageFormat.js';
+import { featureLabel, fmtDuration, fmtInt, scopeLabel, shortTokens } from '../usageFormat.js';
 import { IconUsage } from '../icons.jsx';
 
 const RANGES = [
@@ -16,7 +16,13 @@ const FEATURES = [
   { value: '', label: '全部能力' },
   { value: 'qa', label: '问答' },
   { value: 'prep', label: '备课' },
+  { value: 'prep_guide', label: '学习建议' },
+  { value: 'homework_parse', label: '作业识别' },
+  { value: 'homework_evaluate', label: '作业评价' },
+  { value: 'homework_tutor', label: '作业辅导' },
+  { value: 'textbook_toc', label: '教材目录解析' },
   { value: 'app', label: 'AI 应用' },
+  { value: 'chat', label: '其他对话' },
 ];
 
 const isoOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -168,7 +174,12 @@ function UsageDetail({ entity, onClose }) {
     let alive = true;
     setLoading(true);
     setError('');
-    api.usageEntity({ scope: entity.scope, refId: entity.refId, days: 30 })
+    api.usageEntity({
+      scope: entity.scope,
+      refId: entity.refId,
+      days: 30,
+      ...(entity.scope === 'system' ? { refTitle: entity.refTitle } : {}),
+    })
       .then((d) => { if (alive) setData(d); })
       .catch((e) => { if (alive) setError(e.message || '读取失败'); })
       .finally(() => { if (alive) setLoading(false); });
@@ -279,6 +290,7 @@ export default function Usage() {
   const [overview, setOverview] = useState(null);
   const [entities, setEntities] = useState([]);
   const [apps, setApps] = useState([]);
+  const [systemTasks, setSystemTasks] = useState([]);
   const [options, setOptions] = useState([]);
   const [daily, setDaily] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -296,12 +308,13 @@ export default function Usage() {
     setLoading(true);
     setError('');
     const q = rangeQuery(range, feature, modelFilter);
-    Promise.all([api.usageOverview(q), api.usageEntities(q), api.usageApps(q)])
-      .then(([ov, es, as]) => {
+    Promise.all([api.usageOverview(q), api.usageEntities(q), api.usageApps(q), api.usageSystem(q)])
+      .then(([ov, es, as, sys]) => {
         if (!alive) return;
         setOverview(ov);
         setEntities(es?.entities || []);
         setApps(as?.apps || []);
+        setSystemTasks(sys?.tasks || []);
       })
       .catch((e) => { if (alive) setError(e.message || '读取失败'); })
       .finally(() => { if (alive) setLoading(false); });
@@ -378,7 +391,7 @@ export default function Usage() {
       <PageHead
         icon={IconUsage}
         title="AI 用量"
-        desc="问答、备课等所有实际调用大模型的地方，按厂商返回的 usage 统计输入与输出 Token。没有返回 usage 的调用不记录，连接测试不计入。"
+        desc="问答、备课、作业识别与评价、教材目录解析等所有实际调用大模型的地方，按厂商返回的 usage 统计输入与输出 Token；系统后台任务单独列出。没有返回 usage 的调用不记录，连接测试不计入。"
       >
         <button className="btn ghost mini" onClick={() => setTick((x) => x + 1)} disabled={loading}>刷新</button>
       </PageHead>
@@ -446,6 +459,40 @@ export default function Usage() {
           <b>{fmtInt(apps.length)}</b>
           <em>当前筛选范围内</em>
         </div>
+        <div className="ug-card">
+          <i>系统任务</i>
+          <b>{fmtInt(systemTasks.length)}</b>
+          <em>教材解析、后台备课等</em>
+        </div>
+      </div>
+
+      <h3 className="ug-sub">按能力</h3>
+      <div className="ug-table-wrap">
+        <table className="ug-table">
+          <thead>
+            <tr>
+              <th>能力</th><th>统计范围</th>
+              <th className="num">输入</th><th className="num">输出</th><th className="num">合计</th>
+              <th className="num">次数</th><th className="num">失败</th><th>最近</th>
+            </tr>
+          </thead>
+          <tbody>
+            {overview?.byFeature?.length ? overview.byFeature.map((f) => (
+              <tr key={`${f.scope}:${f.feature}`}>
+                <td className="strong">{featureLabel(f.feature)}</td>
+                <td><span className="tag">{scopeLabel(f.scope)}</span></td>
+                <td className="num" title={fmtInt(f.promptTokens)}>{shortTokens(f.promptTokens)}</td>
+                <td className="num" title={fmtInt(f.completionTokens)}>{shortTokens(f.completionTokens)}</td>
+                <td className="num strong" title={fmtInt(f.totalTokens)}>{shortTokens(f.totalTokens)}</td>
+                <td className="num">{fmtInt(f.calls)}</td>
+                <td className={`num${f.errors ? ' bad' : ''}`}>{fmtInt(f.errors)}</td>
+                <td>{f.lastAt ? new Date(f.lastAt).toLocaleDateString('zh-CN') : '暂无'}</td>
+              </tr>
+            )) : (
+              <tr><td colSpan={8} className="ug-empty">{loading ? '读取中…' : '这个范围里还没有 Token 消耗。'}</td></tr>
+            )}
+          </tbody>
+        </table>
       </div>
 
       <h3 className="ug-sub">供应商 / 模型</h3>
@@ -513,6 +560,44 @@ export default function Usage() {
               </tr>
             )) : (
               <tr><td colSpan={6} className="ug-empty">{loading ? '读取中…' : '这个范围里还没有消耗。'}</td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      <h3 className="ug-sub">系统任务</h3>
+      <div className="ug-table-wrap">
+        <table className="ug-table">
+          <thead>
+            <tr>
+              <th>任务</th>
+              <th className="num">合计</th>
+              <th className="num">调用</th>
+              <th>能力拆分</th>
+              <th>最近使用</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {systemTasks.length ? systemTasks.map((t) => (
+              <tr key={`${t.refId}:${t.refTitle}`}>
+                <td className="strong">{t.refTitle || '系统'}</td>
+                <td className="num strong" title={fmtInt(t.totalTokens)}>{shortTokens(t.totalTokens)}</td>
+                <td className="num">{fmtInt(t.calls)}</td>
+                <td>
+                  <div className="ug-feats">
+                    {(t.features || []).slice(0, 4).map((f) => (
+                      <span key={f.feature} className="ug-feat" title={`${fmtInt(f.totalTokens)} tokens / ${f.calls} 次`}>
+                        {featureLabel(f.feature)} {shortTokens(f.totalTokens)}
+                      </span>
+                    ))}
+                  </div>
+                </td>
+                <td>{t.lastAt ? new Date(t.lastAt).toLocaleDateString('zh-CN') : '暂无'}</td>
+                <td className="num"><button className="btn ghost mini" onClick={() => setDetail(t)}>详情</button></td>
+              </tr>
+            )) : (
+              <tr><td colSpan={6} className="ug-empty">{loading ? '读取中…' : '这个范围里还没有系统任务消耗。'}</td></tr>
             )}
           </tbody>
         </table>

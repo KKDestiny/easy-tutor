@@ -1,0 +1,184 @@
+import { db } from '../db.js';
+import { listSources, removeSource, replaceSourceChunks, upsertSource } from './indexer.js';
+
+function pageNumber(value) {
+  const match = String(value || '').match(/\d+/);
+  return match ? Number(match[0]) : NaN;
+}
+
+function parseJson(value, fallback) {
+  try { return JSON.parse(value || ''); } catch { return fallback; }
+}
+
+function pagesInRange(pages, from, to) {
+  const a = pageNumber(from);
+  const b = pageNumber(to);
+  const out = {};
+  for (const [key, text] of Object.entries(pages || {})) {
+    const n = pageNumber(key);
+    if (!Number.isNaN(n) && n >= a && n <= b) out[key] = text;
+  }
+  return out;
+}
+
+function syncTextbook(book) {
+  const pages = parseJson(book.pages, {});
+  const lessons = db.prepare(
+    'SELECT id,title,page_from,page_to FROM lessons WHERE textbook_id=? ORDER BY seq, id',
+  ).all(book.id);
+  const pageLesson = new Map();
+  for (const lesson of lessons) {
+    for (const key of Object.keys(pagesInRange(pages, lesson.page_from, lesson.page_to))) {
+      if (!pageLesson.has(key)) pageLesson.set(key, lesson);
+    }
+  }
+  const sourceId = upsertSource({
+    kind: 'textbook',
+    refId: book.id,
+    title: book.title,
+    subject: book.subject,
+    grade: book.grade,
+    term: book.term,
+    edition: book.edition,
+    authority: 90,
+    meta: { version: book.version || '', totalLessons: book.total_lessons || 0 },
+  });
+  const chunks = [];
+  for (const [page, text] of Object.entries(pages)) {
+    const body = String(text || '').trim();
+    if (body.length < 10) continue;
+    const lesson = pageLesson.get(page);
+    chunks.push({
+      text: body,
+      locator: { page, textbookId: book.id, lessonTitle: lesson?.title || '' },
+      lessonId: lesson?.id || '',
+      subject: book.subject,
+      grade: book.grade,
+      term: book.term,
+      edition: book.edition,
+      authority: 90,
+    });
+  }
+  return replaceSourceChunks(sourceId, chunks);
+}
+
+function syncStandards() {
+  const rows = db.prepare('SELECT id,ref,quote FROM standards').all();
+  const sourceId = upsertSource({
+    kind: 'standard',
+    refId: 'standards',
+    title: '义务教育课程标准',
+    authority: 100,
+    meta: { count: rows.length },
+  });
+  const chunks = rows.map((row) => ({
+    text: `${row.ref}\n${row.quote}`,
+    locator: { ref: row.ref },
+    authority: 100,
+  }));
+  return replaceSourceChunks(sourceId, chunks);
+}
+
+function chapterText(chapter) {
+  if (!chapter || typeof chapter !== 'object') return String(chapter || '');
+  const candidates = [chapter.content, chapter.text, chapter.body, chapter.passage, chapter.summary];
+  for (const value of candidates) {
+    if (typeof value === 'string' && value.trim()) return value;
+  }
+  if (Array.isArray(chapter.paragraphs)) {
+    return chapter.paragraphs.map((p) => String(p || '')).join('\n');
+  }
+  return '';
+}
+
+function syncReadingBooks() {
+  const books = db.prepare("SELECT * FROM reading_library WHERE status='ready'").all();
+  let chunks = 0;
+  for (const book of books) {
+    const chapters = parseJson(book.chapters, []);
+    const sourceId = upsertSource({
+      kind: 'reading',
+      refId: book.id,
+      title: book.title,
+      subject: '语文',
+      grade: book.band || '',
+      authority: 60,
+      meta: { author: book.author || '', band: book.band || '' },
+    });
+    const rows = [];
+    chapters.forEach((chapter, index) => {
+      const text = chapterText(chapter).trim();
+      if (text.length < 20) return;
+      rows.push({
+        text,
+        locator: { chapter: index + 1, title: chapter?.title || '' },
+        subject: '语文',
+        grade: book.band || '',
+        authority: 60,
+      });
+    });
+    const out = replaceSourceChunks(sourceId, rows);
+    chunks += out.chunks;
+  }
+  return chunks;
+}
+
+/** 同步当前活动库的教材、课标、课外书。可重复执行；每次全量替换单个来源的块。 */
+export function syncAllSources() {
+  const textbooks = db.prepare('SELECT * FROM textbooks WHERE archived=0').all();
+  const active = new Set(textbooks.map((book) => book.id));
+  for (const source of db.prepare("SELECT id,ref_id FROM kb_sources WHERE kind='textbook'").all()) {
+    if (!active.has(source.ref_id)) removeSource(source.id);
+  }
+  let chunks = 0;
+  for (const book of textbooks) {
+    const out = syncTextbook(book);
+    chunks += out.chunks;
+  }
+  chunks += syncStandards().chunks;
+  chunks += syncReadingBooks();
+  return {
+    textbooks: textbooks.length,
+    chunks,
+    sources: Number(db.prepare('SELECT COUNT(*) AS c FROM kb_sources').get().c) || 0,
+  };
+}
+
+/** 首次启动、来源为空、或新教材尚未登记时自动同步；其余情况走管理端 rebuild。 */
+export function syncAllSourcesIfNeeded() {
+  const count = Number(db.prepare('SELECT COUNT(*) AS c FROM kb_sources').get().c) || 0;
+  const missing = Number(db.prepare(
+    `SELECT COUNT(*) AS c FROM textbooks t
+      WHERE t.archived=0 AND NOT EXISTS (
+        SELECT 1 FROM kb_sources s WHERE s.kind='textbook' AND s.ref_id=t.id
+      )`,
+  ).get().c) || 0;
+  if (count > 0 && missing === 0) return { skipped: true, sources: count };
+  return syncAllSources();
+}
+
+export function kbStats() {
+  const sources = db.prepare(
+    `SELECT kind, COUNT(*) AS c, COALESCE(SUM(authority),0) AS a FROM kb_sources GROUP BY kind ORDER BY kind`,
+  ).all().map((row) => ({ kind: row.kind, count: Number(row.c) || 0 }));
+  const chunks = Number(db.prepare('SELECT COUNT(*) AS c FROM kb_chunks').get().c) || 0;
+  const postings = Number(db.prepare('SELECT COUNT(*) AS c FROM kb_postings').get().c) || 0;
+  const queries = Number(db.prepare('SELECT COUNT(*) AS c FROM kb_queries').get().c) || 0;
+  const last = db.prepare('SELECT * FROM kb_queries ORDER BY created_at DESC LIMIT 1').get();
+  return {
+    sources,
+    sourcesTotal: sources.reduce((sum, row) => sum + row.count, 0),
+    chunks,
+    postings,
+    queries,
+    lastQuery: last ? {
+      query: last.query,
+      usedIn: last.used_in,
+      resultCount: Number(last.result_count) || 0,
+      latencyMs: Number(last.latency_ms) || 0,
+      createdAt: last.created_at,
+    } : null,
+  };
+}
+
+export { listSources };

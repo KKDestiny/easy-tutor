@@ -36,7 +36,7 @@ r.get('/textbooks', requireAppScope('textbook:read'), (req, res) => {
   const db = spaceDb(req.appCredential.space);
   const rows = db.prepare(
     `SELECT id,grade,term,subject,edition,title,version,total_lessons,status,imported_at
-       FROM textbooks ORDER BY grade, term, subject`,
+       FROM textbooks WHERE archived=0 ORDER BY grade, term, subject`,
   ).all();
   res.json({
     textbooks: rows.map((x) => ({

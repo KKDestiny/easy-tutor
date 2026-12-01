@@ -25,7 +25,7 @@ async function handleMessage(message, client) {
           protocolVersion: String(params?.protocolVersion || PROTOCOL_VERSION),
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: 'easy-tutor', version: '0.1.0' },
-          instructions: '易启学 MCP Server。可以查询教材库、读取教材目录与页文本，也可以预览、导入和删除教材。可用工具由 Token 的授权范围决定。',
+          instructions: '易启学 MCP Server。接入后请先调用 connection_test 验证链路；可以查询教材库、读取教材目录与页文本，也可以预览、导入和删除教材。可用工具由 Token 的授权范围决定。',
         },
       };
     case 'ping':

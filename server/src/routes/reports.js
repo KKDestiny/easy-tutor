@@ -7,7 +7,7 @@ import { enabledSubjects, textbookVisibleTo } from '../subjects.js';
 const r = Router();
 r.use(auth);
 
-// 教学报告按孩子出具，属于家庭模式功能；逐路由门禁（路由器挂在 /api 下）。
+// 统计报告按孩子出具，属于家庭模式功能；逐路由门禁（路由器挂在 /api 下）。
 const familyOnly = [requireMode('family')];
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -155,9 +155,21 @@ r.get('/learners/:id/report', familyOnly, (req, res) => {
   const mistakesOpen = db.prepare(
     'SELECT COUNT(*) AS c FROM questions WHERE learner_id=? AND lapses>0',
   ).get(id).c;
+  const usageRows = db.prepare(
+    `SELECT category, COALESCE(SUM(seconds),0) AS seconds FROM learner_usage_daily
+      WHERE learner_id=? AND date>=? AND date<=? GROUP BY category`,
+  ).all(id, since.slice(0, 10), until.slice(0, 10));
+  const usageSeconds = Object.fromEntries(usageRows.map((row) => [row.category, Number(row.seconds) || 0]));
+  const usage = {
+    ai: usageSeconds.ai || 0,
+    video: usageSeconds.video || 0,
+    audio: usageSeconds.audio || 0,
+    reading: usageSeconds.reading || 0,
+    totalSeconds: ['ai', 'video', 'audio', 'reading'].reduce((sum, key) => sum + (usageSeconds[key] || 0), 0),
+  };
   const learner = db.prepare('SELECT * FROM learners WHERE id=?').get(id);
   const enabled = new Set(enabledSubjects(learner));
-  const books = db.prepare('SELECT * FROM textbooks WHERE grade=?').all(learner.grade)
+  const books = db.prepare('SELECT * FROM textbooks WHERE grade=? AND archived=0').all(learner.grade)
     .filter((t) => enabled.has(t.subject) && textbookVisibleTo(t, learner))
     .sort((a, b) => a.subject.localeCompare(b.subject))
     .map((t) => ({
@@ -194,13 +206,14 @@ r.get('/learners/:id/report', familyOnly, (req, res) => {
     },
     homework,
     books,
+    usage,
     summary,
     note: '统计来自本机记录,供家长参考,不构成正式测评。',
   });
 });
 
 
-/* ---------- 班级教学报告 ---------- */
+/* ---------- 班级统计报告 ---------- */
 r.get('/learner-groups/:id/report', familyOnly, requireParent, (req, res) => {
   const group = db.prepare('SELECT * FROM learner_groups WHERE id=?').get(req.params.id);
   if (!visibleToAdmin(group)) {

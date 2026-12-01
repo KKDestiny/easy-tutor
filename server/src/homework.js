@@ -6,6 +6,7 @@ import { db, nowIso, paths, uid } from './db.js';
 import { chat, modelStatus } from './llm.js';
 import { extractPages } from './ingest.js';
 import { pickAiTeacher, stageLabel, stageOfGrade } from './aiTeachers.js';
+import { kbRetrieve } from './kb/index.js';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const execFileAsync = promisify(execFile);
@@ -377,12 +378,13 @@ export function createAssignment(conn, {
   const now = nowIso();
   conn.prepare(
     `INSERT INTO homework_assignments
-      (id,learner_id,subject,title,scope,due_date,week_start,due_end,source,teacher_name,
+      (id,learner_id,subject,title,scope,grade,term,due_date,week_start,due_end,source,teacher_name,
        ai_teacher_id,ai_help_enabled,status,original_file,file_type,parsed_text,created_at,updated_at)
-     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'assigned',?,?,?,?,?)`,
+     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'assigned',?,?,?,?,?)`,
   ).run(
     id, learner.id, String(subject || '语文').slice(0, 20), String(title || '作业').slice(0, 120),
-    scope === 'week' ? 'week' : 'day', dueDate, weekStart, dueEnd,
+    scope === 'week' ? 'week' : 'day', String(learner.grade || ''), String(learner.term || ''),
+    dueDate, weekStart, dueEnd,
     source === 'teacher' ? 'teacher' : 'parent', String(teacherName || '').slice(0, 40),
     teacher?.id || '', aiHelpEnabled ? 1 : 0, originalFile, fileType || '', String(parsedText || '').slice(0, 100000), now, now,
   );
@@ -430,11 +432,24 @@ export function textbookGrounding(conn, learner, assignment, extraText = '') {
     ...(Array.isArray(assignment?.questions) ? assignment.questions.map((q) => q.text) : []),
     extraText || '',
   ].join('\n');
+  if (query.trim()) {
+    try {
+      const kb = kbRetrieve(query, {
+        subject: assignment?.subject || '',
+        grade: learner?.grade || '',
+        term: learner?.term || '',
+        edition: learner?.edition || '',
+      }, { usedIn: 'homework', limit: 4, budgetChars: 1800 });
+      if (kb.context) return kb.context;
+    } catch (e) {
+      console.warn(`[kb] homework 检索失败: ${e.message}`);
+    }
+  }
   const terms = groundingTerms(query);
   if (!terms.length) return '';
   const books = conn.prepare(
     `SELECT id, title, edition, term, pages FROM textbooks
-      WHERE grade=? AND subject=? AND (term=? OR term='全')
+      WHERE grade=? AND subject=? AND archived=0 AND (term=? OR term='全')
       ORDER BY CASE WHEN edition=? THEN 0 ELSE 1 END,
                CASE WHEN term=? THEN 0 WHEN term='全' THEN 1 ELSE 2 END,
                imported_at DESC
@@ -577,6 +592,7 @@ export function homeworkTutorContext(conn, learner, assignment, questionText, { 
     `近期易错点：${mistakes.join('、') || '暂无'}`,
     `累计阅读进度记录：${reading || 0} 条`,
     `最近作业：${history.map((h) => `${h.due_date} ${h.subject} ${h.status}${h.score == null ? '' : ` ${h.score}分`}`).join('；') || '暂无'}`,
+    ...(grounding ? ['教材依据：', grounding] : []),
   ];
   return lines.join('\n');
 }

@@ -288,7 +288,7 @@ function TeacherEditModal({ target, defaultStage = 'all', onClose, onDone }) {
             options={AI_TEACHER_STAGES.map((item) => ({ value: item.key, label: `${item.label} · ${item.grades}` }))} />
         </label>
         <label className="f"><span>名称</span>
-          <input className="i" value={name} maxLength={80} placeholder="例如：启明 · 数学老师" onChange={(e) => setName(e.target.value)} />
+          <input className="i" value={name} maxLength={80} placeholder="例如：方圆老师" onChange={(e) => setName(e.target.value)} />
         </label>
         <label className="f"><span>身份/风格</span>
           <input className="i" value={profession} maxLength={60} placeholder="例如：小学数学思维教练" onChange={(e) => setProfession(e.target.value)} />

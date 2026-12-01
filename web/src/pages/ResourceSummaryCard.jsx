@@ -61,7 +61,7 @@ export default function ResourceSummaryCard({ onOpen, showTeaching = true }) {
       list.push(
         { key: 'homework', icon: IconHomework, label: '作业', value: `${hw.total || 0} 份`, note: `今日 ${hw.today || 0} 份 · 待批改 ${hw.open || 0} 份` },
         { key: 'aiteachers', icon: IconTeacher, label: 'AI 老师', value: `${teachers.total || 0} 位`, note: `${teachers.subjects || 0} 个学科 · ${teachers.stages || 0} 个学段 · ${teachers.enabled || 0} 位启用` },
-        { key: 'prep', icon: IconNotebook, label: '备课卡', value: `${p.cards || 0} 张`, note: `已核对 ${p.verified || 0} · 待核对 ${p.drafts || 0}` },
+        { key: 'prep', icon: IconNotebook, label: '辅导方案', value: `${p.cards || 0} 张`, note: `已核对 ${p.verified || 0} · 待核对 ${p.drafts || 0}` },
         { key: 'qa', icon: IconMessages, label: '问答记录', value: `${q.total || 0} 条`, note: `近 7 天 ${q.week || 0} 条` },
       );
     }

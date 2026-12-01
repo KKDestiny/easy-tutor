@@ -146,7 +146,7 @@ r.get('/overview/content', (req, res) => {
   const textbook = db.prepare(
     `SELECT COUNT(*) AS books, COALESCE(SUM(total_lessons),0) AS lessons,
             COUNT(DISTINCT grade) AS grades, COUNT(DISTINCT subject) AS subjects
-       FROM textbooks`,
+       FROM textbooks WHERE archived=0`,
   ).get();
   const reading = db.prepare(
     `SELECT COUNT(*) AS books,

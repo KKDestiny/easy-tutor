@@ -36,7 +36,7 @@ const parse = (l, withProfile = false) => {
 /** 该学习者当前可用的教材(年级一致、册次匹配或全一册、版本匹配、科目开启) */
 function textbooksFor(learner, { onlyEnabled = true } = {}) {
   const rows = db.prepare(
-    'SELECT * FROM textbooks WHERE grade = ? ORDER BY subject, term',
+    'SELECT * FROM textbooks WHERE grade = ? AND archived=0 ORDER BY subject, term',
   ).all(learner.grade);
   const enabled = new Set(enabledSubjects(learner));
   const order = learnerSubjects(learner).map((s) => s.key);
@@ -260,6 +260,38 @@ r.delete('/:id', requireParent, (req, res) => {
     payload: { id: learner.id, name: learner.name },
   });
   res.json({ ok: true });
+});
+
+r.put('/:id/textbook-progress', requireParent, (req, res) => {
+  const learner = db.prepare('SELECT * FROM learners WHERE id=?').get(req.params.id);
+  if (!learner || !canAccessLearner(req, learner.id)) return res.status(404).json({ error: 'not_found' });
+  const textbook = db.prepare('SELECT * FROM textbooks WHERE id=?').get(String(req.body?.textbookId || ''));
+  if (!textbook) return res.status(404).json({ error: 'textbook_not_found' });
+  const lessons = db.prepare('SELECT id,seq FROM lessons WHERE textbook_id=? ORDER BY seq').all(textbook.id);
+  const completed = Math.max(0, Math.min(lessons.length, Math.round(Number(req.body?.completedLessons) || 0)));
+  const now = nowIso();
+  db.exec('BEGIN');
+  try {
+    db.prepare(
+      `DELETE FROM progress WHERE learner_id=?
+        AND lesson_id IN (SELECT id FROM lessons WHERE textbook_id=?)`,
+    ).run(learner.id, textbook.id);
+    const insert = db.prepare(
+      `INSERT INTO progress(learner_id,lesson_id,status,stars,updated_at) VALUES(?,?,'done',2,?)`,
+    );
+    for (const lesson of lessons.slice(0, completed)) insert.run(learner.id, lesson.id, now);
+    db.exec('COMMIT');
+  } catch (e) {
+    try { db.exec('ROLLBACK'); } catch { /* ignore */ }
+    return res.status(500).json({ error: 'save_failed' });
+  }
+  logEvent({
+    actor: 'parent', type: 'progress.manual_set',
+    payload: { learnerId: learner.id, textbookId: textbook.id, completedLessons: completed, totalLessons: lessons.length },
+  });
+  res.json({
+    ok: true, textbookId: textbook.id, completedLessons: completed, totalLessons: lessons.length,
+  });
 });
 
 r.get('/:id/curriculum', (req, res) => {

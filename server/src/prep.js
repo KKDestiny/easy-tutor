@@ -173,7 +173,315 @@ function extractJson(text) {
   const a = t.indexOf('{');
   const b = t.lastIndexOf('}');
   if (a < 0 || b <= a) throw new Error('模型没有返回 JSON');
-  return JSON.parse(t.slice(a, b + 1));
+  const body = t.slice(a, b + 1);
+  try {
+    return JSON.parse(body);
+  } catch {
+    // 常见小问题：对象/数组末尾多一个逗号。修一次再试，避免整张卡浪费。
+    return JSON.parse(body.replace(/,\s*([}\]])/g, '$1'));
+  }
+}
+
+/* ---------- 孩子端「本课学习建议」 ---------- */
+
+const GUIDE_SYSTEM_PROMPT = `你是易启学的学习教练,把一节课教材和家长备课卡整理成孩子看得懂、能照着做的学习建议。
+读者是学生本人,不是家长。硬性规则:
+1. 用孩子听得懂的口语短句;出现术语要当场用一句话解释。低年级尽量不用术语。
+2. 只讲本课教材里出现的内容,不补充课外知识,不编页码,不直接给课本练习的答案。
+3. 按科学的学习顺序组织:预习(激活旧知、先猜后看) → 学习(图文对应、边读边想、自我解释) → 复习(合书回忆、提取练习、间隔复习、变式应用)。
+4. keyPoints 给 3-5 个,每个说清「是什么、怎么用」;小学低年级给 2-4 个。
+5. 每个阶段 2-4 步,每步一句话,孩子能直接照着做。
+6. selfCheck 用「我能……」句式,3-4 条。
+7. 语气温和、具体,不空喊「认真听讲」「好好学习」。
+8. 字符串内部不要出现英文双引号;需要引用时用中文引号「」或“”。
+9. 只输出 JSON,不要 markdown 代码块。字段:headline, summary, keyPoints[{name,explain,use}], preview{goal,steps[]}, learn{goal,steps[]}, review{goal,steps[]}, selfCheck[], encouragement。`;
+
+function guideText(value, max = 800) {
+  return String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+}
+
+function guideSteps(value, max = 6) {
+  return (Array.isArray(value) ? value : [])
+    .map((item) => guideText(item, 300))
+    .filter(Boolean)
+    .slice(0, max);
+}
+
+/** 备课卡面向家长/教师，转成孩子能直接读的第二人称。 */
+function kidFacing(value) {
+  return guideText(value, 800)
+    .replace(/^学完(这节)?课[，,、]?\s*/, '')
+    .replace(/^学生能/, '你要能')
+    .replace(/^学生/, '你');
+}
+
+function lessonRange(lesson) {
+  const from = guideText(lesson?.page_from || lesson?.pageFrom, 20);
+  const to = guideText(lesson?.page_to || lesson?.pageTo, 20);
+  return { from, to: to && to !== from ? to : '' };
+}
+
+function stageBlock(key, label, goal, steps) {
+  return { key, label, goal: guideText(goal, 260), steps: guideSteps(steps, 5) };
+}
+
+/** 没有备课卡时的通用自学路径：不编知识点，只给可执行的学习方法。 */
+function starterGuide(lesson) {
+  const { from, to } = lessonRange(lesson);
+  const pages = `${from}${to ? `–${to}` : ''}`;
+  return {
+    available: false,
+    headline: `先自己认识《${lesson?.title || '这一课'}》`,
+    summary: `这一课在课本 ${pages}。先看图猜一猜，再出声读一遍，最后合上书自己讲一遍。`,
+    keyPoints: [],
+    stages: [
+      stageBlock('preview', '预习', '先猜一猜这节课讲什么，带着问题去读。', [
+        `看 ${pages} 的标题、插图和加粗的字，猜一猜这一课讲什么。`,
+        '出声读一遍，把不认识的字词圈出来。',
+        '想一想：这一课和上一课有什么联系？',
+      ]),
+      stageBlock('learn', '学习', '边读边想，把图和文字对起来。', [
+        '一边读一边用手指着课本，把图和文字对起来。',
+        '遇到不懂的地方先自己猜，再把想法说给老师听。',
+        '用自己的话讲一遍这一页在说什么。',
+      ]),
+      stageBlock('review', '复习', '合上书先回忆，再动手练。', [
+        `合上课本，用自己的话讲一遍《${lesson?.title || '这一课'}》。`,
+        `做课本 ${pages} 的练习，每一步都说清为什么。`,
+        '明天再回想一次；想不起来的，翻回课本再看。',
+      ]),
+    ],
+    selfCheck: [
+      '我能说出这一课主要讲了什么。',
+      '我能指出课本上的关键图和例子。',
+      '我能讲清自己是怎么想的。',
+    ],
+    encouragement: '先自己想，再问老师；能用自己的话讲出来，才是真的学会。',
+  };
+}
+
+/** 有备课卡但没有模型时的本地建议：从备课卡的目标、重难点和教学流程整理。 */
+function guideFromCard(lesson, card) {
+  const { from, to } = lessonRange(lesson);
+  const pages = `${from}${to ? `–${to}` : ''}`;
+  const title = lesson?.title || '这一课';
+  const flow = Array.isArray(card?.flow) ? card.flow : [];
+  const learnSteps = flow
+    .slice(0, 4)
+    .map((item) => [guideText(item?.stage, 30), guideText(item?.how, 240)].filter(Boolean).join('：'))
+    .filter(Boolean);
+  const keyPoints = [];
+  if (card?.key_point) {
+    keyPoints.push({ name: '本课重点', explain: kidFacing(card.key_point), use: '先用自己的话说一遍，再回到课本对照。' });
+  }
+  if (card?.goals?.knowledge) {
+    keyPoints.push({ name: '要记住的内容', explain: kidFacing(card.goals.knowledge), use: '合上课本后，试着回忆并说出来。' });
+  }
+  if (card?.goals?.ability) {
+    keyPoints.push({ name: '要会做的事', explain: kidFacing(card.goals.ability), use: `用课本 ${pages} 的例子练一遍，再换一个例子试试。` });
+  }
+  if (card?.difficulty) {
+    keyPoints.push({ name: '容易卡住的地方', explain: kidFacing(card.difficulty), use: '卡住时停下来，先说自己的想法，再找线索。' });
+  }
+  const objective = kidFacing(card?.objective) || kidFacing(card?.goals?.knowledge);
+  return {
+    available: true,
+    headline: `今天学《${title}》`,
+    summary: objective ? `这一课在课本 ${pages}。${objective}` : `这一课在课本 ${pages}，先读一遍再动手。`,
+    keyPoints: keyPoints.slice(0, 4),
+    stages: [
+      stageBlock('preview', '预习', '带着问题去看课本，先猜后看。', [
+        `看 ${pages} 的标题、插图和加粗的字，猜一猜这一课讲什么。`,
+        '出声读一遍，把不认识的字词圈出来。',
+        '想一想：这一课和上一课有什么联系？',
+      ]),
+      stageBlock('learn', '学习', '边读边想，把图和文字对起来。', learnSteps.length ? learnSteps : [
+        '一边读一边用手指着课本，把图和文字对起来。',
+        '遇到不懂的地方先自己猜，再把想法说给老师听。',
+        '用自己的话讲一遍这一页在说什么。',
+      ]),
+      stageBlock('review', '复习', '合上书先回忆，再动手练。', [
+        `合上课本，用自己的话讲一遍《${title}》。`,
+        `做课本 ${pages} 的练习，每一步都说清为什么。`,
+        '明天再回想一次；想不起来的，翻回课本再看。',
+      ]),
+    ],
+    selfCheck: [
+      `我能用自己的话讲清《${title}》主要讲了什么。`,
+      '我能用课本里的方法完成任务，并说出为什么这样做。',
+      '遇到不懂的地方，我能先说自己的想法，再问老师。',
+    ],
+    encouragement: '先想再问，能用自己的话讲出来才算真的会。',
+  };
+}
+
+function normalizeGuide(raw, fallback) {
+  const input = raw && typeof raw === 'object' ? raw : {};
+  const stageKeys = [['preview', '预习'], ['learn', '学习'], ['review', '复习']];
+  const stages = stageKeys.map(([key, label], index) => {
+    const src = input[key] && typeof input[key] === 'object' ? input[key] : {};
+    const fb = fallback.stages[index];
+    const steps = guideSteps(src.steps, 5);
+    return {
+      key,
+      label,
+      goal: guideText(src.goal, 260) || fb.goal,
+      steps: steps.length ? steps : fb.steps,
+    };
+  });
+  const keyPoints = (Array.isArray(input.keyPoints) ? input.keyPoints : [])
+    .slice(0, 6)
+    .map((item) => ({
+      name: guideText(item?.name, 60),
+      explain: guideText(item?.explain, 400),
+      use: guideText(item?.use, 300),
+    }))
+    .filter((item) => item.name || item.explain);
+  const selfCheck = guideSteps(input.selfCheck, 8);
+  return {
+    available: true,
+    headline: guideText(input.headline, 80) || fallback.headline,
+    summary: guideText(input.summary, 800) || fallback.summary,
+    keyPoints: keyPoints.length ? keyPoints : fallback.keyPoints,
+    stages,
+    selfCheck: selfCheck.length ? selfCheck : fallback.selfCheck,
+    encouragement: guideText(input.encouragement, 200) || fallback.encouragement,
+  };
+}
+
+function buildGuidePrompt(ctx, card) {
+  const { lesson, pages, learner } = ctx;
+  const lines = [
+    `年级:${learner?.grade || ''} 学期:${learner?.term || ''} 版本:${lesson.edition} 学科:${lesson.book_subject} 课时:${lesson.title}(${lesson.page_from}-${lesson.page_to})`,
+    '## 教材本课原文',
+  ];
+  let budget = 6000;
+  for (const [p, text] of Object.entries(pages || {})) {
+    const body = String(text || '').slice(0, 1500);
+    if (budget <= 0) break;
+    lines.push(`<<<${p}>>>\n${body.slice(0, budget)}\n<<<END ${p}>>>`);
+    budget -= body.length;
+  }
+  const brief = { ...card };
+  delete brief.citations;
+  delete brief.parent_selfcheck;
+  delete brief.generated_at;
+  delete brief.generated_by;
+  lines.push('## 家长备课卡(参考,不要照抄给家长看)');
+  lines.push(JSON.stringify(brief).slice(0, 7000));
+  lines.push('请按系统提示的 JSON 结构输出孩子端学习建议。');
+  return lines.join('\n');
+}
+
+function saveLessonGuide(lessonId, guide, generatedBy) {
+  const at = nowIso();
+  const stored = { ...guide, available: true, generatedBy, generatedAt: at };
+  db.prepare(
+    `INSERT INTO lesson_learning_guides(lesson_id,guide,generated_by,generated_at)
+     VALUES(?,?,?,?)
+     ON CONFLICT(lesson_id) DO UPDATE SET
+       guide=excluded.guide, generated_by=excluded.generated_by, generated_at=excluded.generated_at`,
+  ).run(lessonId, JSON.stringify(stored), generatedBy, at);
+  return stored;
+}
+
+async function generateLearningGuide(ctx, card, { lessonId, legacyLearnerId = null }) {
+  const fallback = guideFromCard(ctx.lesson, card);
+  if (!modelStatus().usable) return saveLessonGuide(lessonId, fallback, 'template');
+  const user = buildGuidePrompt(ctx, card);
+  const learnerName = ctx.learner?.name || '';
+  const traceRefId = legacyLearnerId || `guide:${lessonId}`;
+  const traceTitle = legacyLearnerId
+    ? (learnerName || '孩子')
+    : `学习建议 · ${ctx.lesson.book_subject || ''} · ${ctx.lesson.title || ''}`;
+  let lastError = null;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const raw = await chat({
+        system: attempt
+          ? `${GUIDE_SYSTEM_PROMPT}\n上一次输出不是合法 JSON。这次务必只输出一个合法 JSON 对象,字符串内不要出现英文双引号。`
+          : GUIDE_SYSTEM_PROMPT,
+        user,
+        temperature: attempt ? 0.1 : 0.3,
+        timeoutMs: 120000,
+        trace: {
+          scope: legacyLearnerId ? 'learner' : 'system',
+          feature: 'prep_guide',
+          learnerId: legacyLearnerId || null,
+          learnerName,
+          refId: traceRefId,
+          refTitle: traceTitle,
+          lessonId,
+          meta: { grade: ctx.learner?.grade || '', subject: ctx.lesson.book_subject, lesson: ctx.lesson.title },
+        },
+      });
+      return saveLessonGuide(lessonId, normalizeGuide(extractJson(raw), fallback), 'llm');
+    } catch (e) {
+      lastError = e;
+      // 只有 JSON 解析问题值得重试；网络或模型错误直接回退，避免重复等待。
+      if (!/JSON|Unexpected|Expected|position/i.test(e.message || '')) break;
+      console.warn(`[prep] 学习建议 JSON 解析失败，重试一次: ${e.message}`);
+    }
+  }
+  console.warn(`[prep] 学习建议生成失败，回退本地模板: ${lastError?.message || '未知错误'}`);
+  return saveLessonGuide(lessonId, fallback, 'template');
+}
+
+/** 孩子端读取：优先已生成建议，其次从备课卡整理，最后给通用自学路径。 */
+export function getLessonGuide(lesson) {
+  if (!lesson?.id) return null;
+  const row = db.prepare('SELECT * FROM lesson_learning_guides WHERE lesson_id = ?').get(lesson.id);
+  if (row) {
+    try {
+      return {
+        ...JSON.parse(row.guide),
+        available: true,
+        generatedBy: row.generated_by,
+        generatedAt: row.generated_at,
+      };
+    } catch { /* fall through */ }
+  }
+  const cardRow = db.prepare('SELECT card, generated_at FROM lesson_prep_cards WHERE lesson_id = ?').get(lesson.id);
+  if (cardRow) {
+    try {
+      return {
+        ...guideFromCard(lesson, JSON.parse(cardRow.card)),
+        generatedBy: 'prep',
+        generatedAt: cardRow.generated_at,
+      };
+    } catch { /* fall through */ }
+  }
+  return { ...starterGuide(lesson), generatedBy: 'starter', generatedAt: '' };
+}
+
+/**
+ * 旧数据升级：已有备课卡但还没有学习建议的课时，启动后按顺序补生成。
+ * 家庭部署通常只有几十节课，顺序执行避免同时打满模型接口。
+ */
+export async function backfillLearningGuides({ limit = 50 } = {}) {
+  const rows = db.prepare(
+    `SELECT p.lesson_id, p.card, t.grade, t.term, t.edition
+       FROM lesson_prep_cards p
+       JOIN lessons l ON l.id = p.lesson_id
+       JOIN textbooks t ON t.id = l.textbook_id
+       LEFT JOIN lesson_learning_guides g ON g.lesson_id = p.lesson_id
+      WHERE g.lesson_id IS NULL
+      ORDER BY p.generated_at DESC
+      LIMIT ?`,
+  ).all(limit);
+  let done = 0;
+  for (const row of rows) {
+    const ctx = getLessonContextByGrade(row.grade, row.term, row.edition, row.lesson_id);
+    if (!ctx) continue;
+    try {
+      await generateLearningGuide(ctx, JSON.parse(row.card), { lessonId: row.lesson_id });
+      done += 1;
+    } catch (e) {
+      console.warn(`[prep] 补生成学习建议失败 ${row.lesson_id}: ${e.message}`);
+    }
+  }
+  if (done) console.log(`[prep] 已补生成学习建议 ${done} 节`);
+  return done;
 }
 
 /**
@@ -182,6 +490,11 @@ function extractJson(text) {
  */
 async function generateFromContext(ctx, { lessonId, legacyLearnerId = null }) {
   const status = modelStatus();
+  const learnerName = ctx.learner?.name || '';
+  const traceRefId = legacyLearnerId || `prep:${lessonId}`;
+  const traceTitle = legacyLearnerId
+    ? (learnerName || '孩子')
+    : `备课 · ${ctx.lesson.book_subject || ''} · ${ctx.lesson.title || ''}`;
   let card;
   let generatedBy = 'template';
   let warning = '';
@@ -193,9 +506,12 @@ async function generateFromContext(ctx, { lessonId, legacyLearnerId = null }) {
         user: buildUserPrompt(ctx),
         timeoutMs: 180000,
         trace: {
+          scope: legacyLearnerId ? 'learner' : 'system',
           feature: 'prep',
           learnerId: legacyLearnerId || null,
-          learnerName: '',
+          learnerName,
+          refId: traceRefId,
+          refTitle: traceTitle,
           lessonId,
           meta: { grade: ctx.learner?.grade || '', subject: ctx.lesson.book_subject, lesson: ctx.lesson.title },
         },
@@ -260,7 +576,16 @@ async function generateFromContext(ctx, { lessonId, legacyLearnerId = null }) {
     },
   });
 
-  return { card: dbCard, validation, generatedBy, warning };
+  // 备课卡生成后同步生成孩子端学习建议；失败时仍保留可用的本地建议。
+  let guide;
+  try {
+    guide = await generateLearningGuide(ctx, dbCard, { lessonId, legacyLearnerId });
+  } catch (e) {
+    console.warn('[prep] 学习建议保存失败:', e.message);
+    guide = { ...guideFromCard(ctx.lesson, dbCard), generatedBy: 'template', generatedAt: nowIso() };
+  }
+
+  return { card: dbCard, validation, generatedBy, warning, guide };
 }
 
 /** 兼容旧入口：按某个孩子的年级/学期/版本定位课时，但卡片写入共享备课库。 */
@@ -285,13 +610,14 @@ export function listPrepLessonsByGrade(grade, term, edition, subject = '') {
        FROM lessons l
        JOIN textbooks t ON t.id = l.textbook_id
        LEFT JOIN lesson_prep_cards p ON p.lesson_id = l.id
-      WHERE t.grade = ? AND (t.term = ? OR t.term = '全') ${subject ? 'AND t.subject = ?' : ''}
+      WHERE t.grade = ? AND t.archived=0 AND (t.term = ? OR t.term = '全') ${subject ? 'AND t.subject = ?' : ''}
       ORDER BY t.subject, l.seq`,
   ).all(...(subject ? [grade, term, subject] : [grade, term]));
   return rows
     .filter((r) => r.edition === editionFor(r.subject, edition))
     .map((r) => ({
       id: r.id, unit: r.unit, no: r.no, title: r.title,
+      textbookId: r.textbook_id,
       pageFrom: r.page_from, pageTo: r.page_to,
       subject: r.subject, book: r.book_title, version: r.version,
       term: r.book_term,

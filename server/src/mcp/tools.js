@@ -1,6 +1,7 @@
+import { CONNECTION_TOOLS } from './capabilities/connection.js';
 import { TEXTBOOK_TOOLS } from './capabilities/textbooks.js';
 
-const ALL_TOOLS = [...TEXTBOOK_TOOLS];
+const ALL_TOOLS = [...CONNECTION_TOOLS, ...TEXTBOOK_TOOLS];
 
 export function parseClientScopes(client) {
   try {

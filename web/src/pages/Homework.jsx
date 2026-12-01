@@ -126,6 +126,27 @@ export default function Homework({ learner, learners, lid, setLid }) {
   const heatmapRef = useRef(null);
   const heatmapScrolledRef = useRef(false);
   const today = dkey();
+  const weekStart = monday(today);
+  const navAnchor = period === 'week' ? monday(anchor) : anchor;
+  const navStep = period === 'day' ? 1 : 7;
+  const prevLabel = period === 'day' ? '前一天' : '上一周';
+  const nextLabel = period === 'day' ? '后一天' : '下一周';
+  const quickPicks = period === 'week'
+    ? [
+      { label: '上周', value: shift(weekStart, -7) },
+      { label: '本周', value: weekStart },
+      { label: '下周', value: shift(weekStart, 7) },
+    ].map((item) => ({ ...item, selected: navAnchor === item.value }))
+    : period === 'calendar'
+      ? [
+        { label: '上月', value: shiftMonth(today, -1) },
+        { label: '本月', value: today },
+        { label: '下月', value: shiftMonth(today, 1) },
+      ].map((item) => ({ ...item, selected: anchor.slice(0, 7) === item.value.slice(0, 7) }))
+      : QUICK_DAYS.map((item) => {
+        const value = quickDay(item.offset);
+        return { ...item, value, selected: navAnchor === value };
+      });
 
   const range = useMemo(() => {
     if (period === 'week') {
@@ -254,55 +275,78 @@ export default function Homework({ learner, learners, lid, setLid }) {
         </aside>
 
         <div className="learner-main">
-          <div className="homework-toolbar">
-            <div className="chips homework-view-modes">
+          <div className={`admin-hw-toolbar admin-hw-${period}`}>
+            <div className="admin-hw-viewswitch" role="group" aria-label="作业查看方式">
               {[['day', '按天'], ['week', '按周'], ['calendar', '月历'], ['heatmap', '热力图']].map(([key, label]) => (
                 <button key={key} type="button" className={period === key ? 'on' : ''}
                   onClick={() => setPeriod(key)}>{label}</button>
               ))}
             </div>
 
-            {period === 'calendar' ? (
-              <div className="homework-month-nav">
-                <button type="button" className="iconbtn" aria-label="上个月" title="上个月"
-                  onClick={() => setAnchor(shiftMonth(anchor, -1))}><IconChevronLeft size={16} /></button>
-                <b>{monthLabelOf(anchor)}</b>
-                <button type="button" className="iconbtn" aria-label="下个月" title="下个月"
-                  onClick={() => setAnchor(shiftMonth(anchor, 1))}><IconChevronRight size={16} /></button>
+            <div className="admin-hw-datezone">
+              {(period === 'day' || period === 'week') ? (
+                <>
+                  <div className="admin-hw-date-nav">
+                    <button type="button" className="admin-hw-navbtn" aria-label={prevLabel} title={prevLabel}
+                      onClick={() => setAnchor(shift(navAnchor, -navStep))}>
+                      <IconChevronLeft size={16} />
+                    </button>
+                    <label className="homework-date admin-hw-date-picker">
+                      <input type="date" className="i" value={navAnchor} aria-label="选择作业日期"
+                        onChange={(e) => setAnchor(e.target.value || dkey())} />
+                    </label>
+                    <button type="button" className="admin-hw-navbtn" aria-label={nextLabel} title={nextLabel}
+                      onClick={() => setAnchor(shift(navAnchor, navStep))}>
+                      <IconChevronRight size={16} />
+                    </button>
+                  </div>
+                  <div className="date-quick-picks admin-hw-quick-days" aria-label="快速选择日期">
+                    {quickPicks.map((item) => (
+                      <button key={item.label} type="button" className={item.selected ? 'on' : ''}
+                        onClick={() => setAnchor(item.value)}>{item.label}</button>
+                    ))}
+                  </div>
+                </>
+              ) : null}
+
+              {period === 'calendar' ? (
+                <>
+                  <div className="admin-hw-date-nav">
+                    <button type="button" className="admin-hw-navbtn" aria-label="上个月" title="上个月"
+                      onClick={() => setAnchor(shiftMonth(anchor, -1))}>
+                      <IconChevronLeft size={16} />
+                    </button>
+                    <label className="homework-date admin-hw-date-picker">
+                      <input type="month" className="i" value={anchor.slice(0, 7)} aria-label="选择作业月份"
+                        onChange={(e) => { if (e.target.value) setAnchor(`${e.target.value}-01`); }} />
+                    </label>
+                    <button type="button" className="admin-hw-navbtn" aria-label="下个月" title="下个月"
+                      onClick={() => setAnchor(shiftMonth(anchor, 1))}>
+                      <IconChevronRight size={16} />
+                    </button>
+                  </div>
+                  <div className="date-quick-picks admin-hw-quick-days" aria-label="快速选择月份">
+                    {quickPicks.map((item) => (
+                      <button key={item.label} type="button" className={item.selected ? 'on' : ''}
+                        onClick={() => setAnchor(item.value)}>{item.label}</button>
+                    ))}
+                  </div>
+                </>
+              ) : null}
+
+              {period === 'heatmap' ? (
+                <span className="pill">近一年 · {heatmap.from} ~ {today}</span>
+              ) : null}
+            </div>
+
+            <span className="muted admin-hw-count">{assignments.length} 份作业</span>
+
+            {period === 'week' ? (
+              <div className="admin-hw-range">
+                <IconCalendar size={13} />
+                本周范围：{dateLabel(range.from)} — {dateLabel(range.to)}
               </div>
             ) : null}
-
-            {(period === 'day' || period === 'week') ? (
-              <>
-                <label className="homework-date">
-                  <IconCalendar size={14} />
-                  <input type="date" className="i" value={anchor} onChange={(e) => setAnchor(e.target.value || dkey())} />
-                </label>
-                <div className="date-quick-picks" aria-label="快速选择日期">
-                  {QUICK_DAYS.map((item) => (
-                    <button key={item.label} type="button" className={anchor === quickDay(item.offset) ? 'on' : ''}
-                      onClick={() => setAnchor(quickDay(item.offset))}>{item.label}</button>
-                  ))}
-                </div>
-              </>
-            ) : null}
-
-            {period === 'heatmap' ? (
-              <span className="pill">近一年 · {heatmap.from} ~ {today}</span>
-            ) : null}
-
-            {(period === 'calendar' || period === 'heatmap') ? (
-              <>
-                <button type="button" className="btn ghost mini homework-today"
-                  onClick={() => setAnchor(today)}><IconCalendar size={14} />今天</button>
-                <span className="pill">{dateLabel(anchor)}</span>
-              </>
-            ) : (
-              <span className="pill">{period === 'day' ? dateLabel(anchor) : `${range.from} ~ ${range.to}`}</span>
-            )}
-
-            <span className="spacer" />
-            <span className="muted">{assignments.length} 份作业</span>
           </div>
 
           {period === 'calendar' ? (
@@ -312,7 +356,19 @@ export default function Homework({ learner, learners, lid, setLid }) {
                   <h3>{monthLabelOf(anchor)}作业月历</h3>
                   <p className="muted">点击日期查看当天作业；圆点数字表示当天作业份数。</p>
                 </div>
-                <span className="pill">{summary ? `${summary.total} 份` : '统计中'}</span>
+                <div className="homework-calendar-actions">
+                  <button type="button" className="btn ghost mini"
+                    onClick={() => setAnchor(shiftMonth(anchor, -1))}>
+                    <IconChevronLeft size={14} />上个月
+                  </button>
+                  <button type="button" className={`btn ${anchor.slice(0, 7) === today.slice(0, 7) ? 'pri' : 'ghost'} mini`}
+                    onClick={() => setAnchor(today)}>当月</button>
+                  <button type="button" className="btn ghost mini"
+                    onClick={() => setAnchor(shiftMonth(anchor, 1))}>
+                    下个月<IconChevronRight size={14} />
+                  </button>
+                  <span className="pill">{summary ? `${summary.total} 份` : '统计中'}</span>
+                </div>
               </div>
               <div className="homework-calendar-weekdays" aria-hidden="true">
                 {['一', '二', '三', '四', '五', '六', '日'].map((day) => <span key={day}>{day}</span>)}

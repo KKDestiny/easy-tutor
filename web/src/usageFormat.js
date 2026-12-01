@@ -3,6 +3,12 @@
 export const FEATURE_LABELS = {
   qa: '问答',
   prep: '备课',
+  prep_guide: '学习建议',
+  homework_parse: '作业识别',
+  homework_evaluate: '作业评价',
+  homework_tutor: '作业辅导',
+  textbook_toc: '教材目录解析',
+  tts_script: '朗读稿',
   chat: '其他对话',
   app: 'AI 应用',
 };

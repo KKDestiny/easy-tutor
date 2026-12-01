@@ -108,9 +108,9 @@ export function usageOverview(q = {}) {
   ).all(...params).map((r) => ({ scope: r.scope, ...pick(r) }));
 
   const byFeature = db.prepare(
-    `SELECT feature, ${SUM_COLS} FROM ai_usage_events ${where}
-      GROUP BY feature ORDER BY totalTokens DESC`,
-  ).all(...params).map((r) => ({ feature: r.feature, ...pick(r) }));
+    `SELECT scope, feature, ${SUM_COLS} FROM ai_usage_events ${where}
+      GROUP BY scope, feature ORDER BY totalTokens DESC`,
+  ).all(...params).map((r) => ({ scope: r.scope, feature: r.feature, ...pick(r) }));
 
   const byModel = db.prepare(
     `SELECT provider_id AS providerId, provider_name AS providerName, model, ${SUM_COLS}
@@ -180,6 +180,49 @@ export function usageApps(q = {}) {
   return { apps: groupedEntities(where, params) };
 }
 
+/** 系统任务列表:教材目录解析、按年级批量备课等不归属孩子或应用的调用 */
+export function usageSystem(q = {}) {
+  const { where, params } = rangeWhere({ ...q, scope: 'system' });
+  const rows = db.prepare(
+    `SELECT ref_id AS refId, ref_title AS refTitle, ${SUM_COLS}
+       FROM ai_usage_events ${where}
+      GROUP BY ref_id, ref_title
+      ORDER BY totalTokens DESC LIMIT 200`,
+  ).all(...params);
+  const featureRows = db.prepare(
+    `SELECT ref_id AS refId, ref_title AS refTitle, feature,
+            COALESCE(SUM(prompt_tokens),0) AS promptTokens,
+            COALESCE(SUM(completion_tokens),0) AS completionTokens,
+            COUNT(*) AS calls
+       FROM ai_usage_events ${where}
+      GROUP BY ref_id, ref_title, feature`,
+  ).all(...params);
+  const byTask = new Map();
+  for (const f of featureRows) {
+    const key = `${f.refId}\u0000${f.refTitle}`;
+    if (!byTask.has(key)) byTask.set(key, []);
+    const promptTokens = Number(f.promptTokens) || 0;
+    const completionTokens = Number(f.completionTokens) || 0;
+    byTask.get(key).push({
+      feature: f.feature,
+      promptTokens,
+      completionTokens,
+      totalTokens: promptTokens + completionTokens,
+      calls: Number(f.calls) || 0,
+    });
+  }
+  return {
+    tasks: rows.map((r) => ({
+      scope: 'system',
+      refId: r.refId,
+      refTitle: r.refTitle || '系统',
+      ...pick(r),
+      features: (byTask.get(`${r.refId}\u0000${r.refTitle}`) || [])
+        .sort((a, b) => b.totalTokens - a.totalTokens),
+    })),
+  };
+}
+
 /** 筛选下拉用:历史上出现过的供应商/模型 */
 export function usageOptions() {
   const models = db.prepare(
@@ -225,13 +268,14 @@ export function usageDaily(days = 365) {
 }
 
 /** 单实体详情:总卡 + 能力拆分 + 近 N 天柱状 + 模型 + 最近 50 次 */
-export function usageEntityDetail(refId, days = 30, scope = 'learner') {
+export function usageEntityDetail(refId, days = 30, scope = 'learner', refTitle = '') {
   if (!refId) return null;
   const span = Math.min(365, Math.max(1, Number(days) || 30));
   const from = new Date();
   from.setHours(0, 0, 0, 0);
   from.setDate(from.getDate() - (span - 1));
-  const base = { scope, refId };
+  const titleClause = refTitle ? ' AND ref_title=?' : '';
+  const titleParams = refTitle ? [refTitle] : [];
 
   const daily = db.prepare(
     `SELECT date(created_at, 'localtime') AS day,
@@ -240,9 +284,9 @@ export function usageEntityDetail(refId, days = 30, scope = 'learner') {
             COALESCE(SUM(prompt_tokens + completion_tokens),0) AS totalTokens,
             COUNT(*) AS calls
        FROM ai_usage_events
-      WHERE scope=? AND ref_id=? AND created_at >= ?
+      WHERE scope=? AND ref_id=?${titleClause} AND created_at >= ?
       GROUP BY day ORDER BY day`,
-  ).all(scope, refId, from.toISOString()).map((r) => ({
+  ).all(scope, refId, ...titleParams, from.toISOString()).map((r) => ({
     day: r.day,
     promptTokens: Number(r.promptTokens) || 0,
     completionTokens: Number(r.completionTokens) || 0,
@@ -252,16 +296,16 @@ export function usageEntityDetail(refId, days = 30, scope = 'learner') {
 
   const features = db.prepare(
     `SELECT feature, ${SUM_COLS} FROM ai_usage_events
-      WHERE scope=? AND ref_id=? GROUP BY feature ORDER BY totalTokens DESC`,
-  ).all(scope, refId).map((r) => ({ feature: r.feature, ...pick(r) }));
+      WHERE scope=? AND ref_id=?${titleClause} GROUP BY feature ORDER BY totalTokens DESC`,
+  ).all(scope, refId, ...titleParams).map((r) => ({ feature: r.feature, ...pick(r) }));
 
   const models = db.prepare(
     `SELECT provider_id AS providerId, provider_name AS providerName, model, ${SUM_COLS}
        FROM ai_usage_events
-      WHERE scope=? AND ref_id=?
+      WHERE scope=? AND ref_id=?${titleClause}
       GROUP BY provider_id, provider_name, model
       ORDER BY totalTokens DESC LIMIT 20`,
-  ).all(scope, refId).map((r) => ({
+  ).all(scope, refId, ...titleParams).map((r) => ({
     providerId: r.providerId || '',
     providerName: r.providerName || '（未记录）',
     model: r.model || '（未记录）',
@@ -273,8 +317,8 @@ export function usageEntityDetail(refId, days = 30, scope = 'learner') {
             prompt_tokens AS promptTokens, completion_tokens AS completionTokens,
             duration_ms AS durationMs, ok, created_at AS createdAt
        FROM ai_usage_events
-      WHERE scope=? AND ref_id=? ORDER BY created_at DESC LIMIT 50`,
-  ).all(scope, refId).map((r) => ({
+      WHERE scope=? AND ref_id=?${titleClause} ORDER BY created_at DESC LIMIT 50`,
+  ).all(scope, refId, ...titleParams).map((r) => ({
     ...r,
     promptTokens: Number(r.promptTokens) || 0,
     completionTokens: Number(r.completionTokens) || 0,

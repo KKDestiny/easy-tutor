@@ -96,6 +96,13 @@ r.get('/items/:id/file', (req, res) => {
   res.sendFile(path.resolve(file));
 });
 
+r.get('/items/:id/play', (req, res) => {
+  const row = itemOr404(req.params.id);
+  if (!row || !canViewItem(req, row)) return res.status(404).json({ error: 'not_found' });
+  const group = row.group_id ? groupOr404(row.group_id) : null;
+  res.json({ item: itemView(row), group: group ? groupView(group) : null });
+});
+
 r.get('/items/:id/cover', (req, res) => {
   const row = itemOr404(req.params.id);
   if (!row || !canViewItem(req, row)) return res.status(404).json({ error: 'not_found' });
@@ -248,6 +255,51 @@ r.patch('/groups/:id', (req, res) => {
 r.delete('/groups/:id', (req, res) => {
   const cur = groupOr404(req.params.id);
   if (!cur) return res.status(404).json({ error: 'not_found' });
+  const mode = req.query.mode === 'purge' ? 'purge' : 'keep';
+
+  // 彻底删除：先收集整棵子树，再在同一事务里删授权、条目和分组。
+  if (mode === 'purge') {
+    const groupIds = db.prepare(
+      `WITH RECURSIVE subtree(id) AS (
+         SELECT id FROM media_groups WHERE id=?
+         UNION ALL
+         SELECT g.id FROM media_groups g JOIN subtree s ON g.parent_id = s.id
+       )
+       SELECT id FROM subtree`,
+    ).all(cur.id).map((row) => row.id);
+    const placeholders = groupIds.map(() => '?').join(',');
+    const items = db.prepare(
+      `SELECT id,file_path FROM media_items WHERE group_id IN (${placeholders})`,
+    ).all(...groupIds);
+    db.exec('BEGIN');
+    try {
+      for (const groupId of groupIds) {
+        db.prepare("DELETE FROM media_grants WHERE source_type='group' AND source_id=?").run(groupId);
+      }
+      for (const item of items) {
+        db.prepare("DELETE FROM media_grants WHERE source_type='item' AND source_id=?").run(item.id);
+      }
+      db.prepare(`DELETE FROM media_items WHERE group_id IN (${placeholders})`).run(...groupIds);
+      db.prepare(`DELETE FROM media_groups WHERE id IN (${placeholders})`).run(...groupIds);
+      db.exec('COMMIT');
+    } catch (e) {
+      try { db.exec('ROLLBACK'); } catch { /* ignore */ }
+      return res.status(500).json({ error: 'delete_failed' });
+    }
+    // 文件删除放在事务提交之后，避免数据库回滚后文件已经丢失。
+    for (const item of items) {
+      if (item.file_path) { try { fs.unlinkSync(item.file_path); } catch { /* ignore */ } }
+    }
+    logEvent({
+      actor: 'parent',
+      type: 'media.group.delete',
+      payload: { id: cur.id, name: cur.name, mode, deletedGroups: groupIds.length, deletedItems: items.length },
+    });
+    return res.json({
+      ok: true, mode, deletedGroups: groupIds.length, deletedItems: items.length,
+    });
+  }
+
   // 删除分组：子分组与条目上移到被删分组的父级，不丢内容
   db.exec('BEGIN');
   try {
@@ -260,8 +312,8 @@ r.delete('/groups/:id', (req, res) => {
     try { db.exec('ROLLBACK'); } catch { /* ignore */ }
     return res.status(500).json({ error: 'delete_failed' });
   }
-  logEvent({ actor: 'parent', type: 'media.group.delete', payload: { id: cur.id, name: cur.name } });
-  res.json({ ok: true });
+  logEvent({ actor: 'parent', type: 'media.group.delete', payload: { id: cur.id, name: cur.name, mode } });
+  res.json({ ok: true, mode });
 });
 
 /* ---------- 条目 ---------- */

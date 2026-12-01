@@ -5,8 +5,8 @@ import {
   ConfirmDialog, ErrBox, Loading, Modal, PageHead, Select, useToast,
 } from '../components.jsx';
 import {
-  IconChevronDown, IconChevronLeft, IconChevronRight, IconCloudDownload, IconExternal, IconFolderPlus, IconKey,
-  IconFolderTree, IconGrid, IconLink, IconList, IconDetails, IconMusic, IconPencil, IconPlay, IconRefresh, IconTrash, IconUpload,
+  IconChevronDown, IconChevronLeft, IconChevronRight, IconCloudDownload, IconExternal, IconFolder, IconFolderPlus, IconKey,
+  IconFolderTree, IconGrid, IconLink, IconList, IconDetails, IconMusic, IconPencil, IconPlay, IconRefresh, IconTrash, IconUpload, IconAlert,
   IconVideo,
 } from '../icons.jsx';
 
@@ -113,6 +113,7 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
   const [addTarget, setAddTarget] = useState('');
   const [groupModal, setGroupModal] = useState(null); // { mode:'create'|'edit', id?, name, parentId }
   const [deleteGroup, setDeleteGroup] = useState(null);
+  const [deleteMode, setDeleteMode] = useState('keep');
   const [addModal, setAddModal] = useState(''); // upload | link | download
   const [editItem, setEditItem] = useState(null);
   const [deleteItem, setDeleteItem] = useState(null);
@@ -149,8 +150,7 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
     return chain;
   }, [selected, groupMap]);
 
-  const folderCounts = useMemo(() => {
-    const children = new Map();
+  const folderCounts = useMemo(() => {    const children = new Map();
     for (const g of groups) {
       const parentId = g.parentId || '';
       if (!children.has(parentId)) children.set(parentId, []);
@@ -173,6 +173,22 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
     }
     return counts;
   }, [groups, groupMap]);
+
+  const deleteStats = useMemo(() => {
+    if (!deleteGroup) return { subfolders: 0, files: 0, parent: null };
+    const ids = descendantIds(groups, deleteGroup.id);
+    let files = Number(groupMap.get(deleteGroup.id)?.itemCount) || 0;
+    for (const id of ids) files += Number(groupMap.get(id)?.itemCount) || 0;
+    return {
+      subfolders: ids.size,
+      files,
+      parent: deleteGroup.parentId ? groupMap.get(deleteGroup.parentId) || null : null,
+    };
+  }, [deleteGroup, groups, groupMap]);
+
+  useEffect(() => {
+    if (deleteGroup) setDeleteMode('keep');
+  }, [deleteGroup]);
 
   const loadMeta = useCallback(async () => {
     const [g, summary] = await Promise.all([
@@ -370,9 +386,16 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
     if (!deleteGroup) return;
     setBusy(true);
     try {
-      await api.deleteMediaGroup(deleteGroup.id);
-      if (selectedGroup === deleteGroup.id) setSelectedGroup(deleteGroup.parentId || '');
-      toast('文件夹已删除，内容已上移');
+      const group = deleteGroup;
+      const mode = deleteMode;
+      const doomed = descendantIds(groups, group.id);
+      const out = await api.deleteMediaGroup(group.id, mode);
+      if (selectedGroup === group.id || doomed.has(selectedGroup)) {
+        setSelectedGroup(group.parentId || '');
+      }
+      toast(mode === 'purge'
+        ? `文件夹已删除，同时删除 ${Number(out.deletedItems) || 0} 个文件`
+        : '文件夹已删除，内容已移到上一级');
       setDeleteGroup(null);
       refresh();
     } catch (e) { toast(e.message); }
@@ -404,7 +427,7 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
     e.preventDefault();
     e.stopPropagation();
     const kind = target?.kind === 'folder' ? 'folder' : (target?.kind === 'item' ? 'item' : 'blank');
-    const menuHeight = kind === 'folder' ? 360 : (kind === 'item' ? 220 : 230);
+    const menuHeight = kind === 'folder' ? 470 : (kind === 'item' ? 300 : 285);
     const folderId = kind === 'folder'
       ? target.folder.id
       : (viewMode === 'folders' ? selectedGroup : '');
@@ -811,6 +834,7 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
 
           {contextMenu.kind === 'folder' ? (
             <>
+              <div className="media-context-label">浏览</div>
               <button type="button" role="menuitem" onClick={() => { const id = contextMenu.folder.id; setContextMenu(null); openFolder(id); }}>
                 <IconFolderTree size={15} />打开文件夹
               </button>
@@ -818,6 +842,8 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
                 onClick={() => { const id = contextMenu.folder.id; setGroupModal({ mode: 'create', name: '', parentId: id }); setContextMenu(null); }}>
                 <IconFolderPlus size={15} />新建子文件夹
               </button>
+
+              <div className="media-context-label">添加内容</div>
               <button type="button" role="menuitem" onClick={() => openAddModal('upload', contextMenu.folder.id)}>
                 <IconUpload size={15} />上传到此文件夹
               </button>
@@ -829,10 +855,14 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
                   <IconCloudDownload size={15} />智能导入到此文件夹
                 </button>
               ) : null}
+
+              <div className="media-context-label">访问权限</div>
               <button type="button" role="menuitem"
                 onClick={() => { setGrantSource({ type: 'group', id: contextMenu.folder.id, name: contextMenu.folder.name }); setContextMenu(null); }}>
                 <IconKey size={15} />{grantLabel}
               </button>
+
+              <div className="media-context-label">管理</div>
               <button type="button" role="menuitem"
                 onClick={() => { setGroupModal({ mode: 'edit', id: contextMenu.folder.id, name: contextMenu.folder.name, parentId: contextMenu.folder.parentId }); setContextMenu(null); }}>
                 <IconPencil size={15} />重命名文件夹
@@ -844,15 +874,20 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
             </>
           ) : contextMenu.kind === 'item' ? (
             <>
+              <div className="media-context-label">浏览</div>
               <button type="button" role="menuitem"
                 onClick={() => { const item = contextMenu.item; setContextMenu(null); openItem(item); }}>
                 {contextMenu.item.source === 'link' ? <IconExternal size={15} /> : <IconPlay size={15} />}
                 {contextMenu.item.source === 'link' ? '打开链接' : '播放文件'}
               </button>
+
+              <div className="media-context-label">访问权限</div>
               <button type="button" role="menuitem"
                 onClick={() => { setGrantSource({ type: 'item', id: contextMenu.item.id, name: contextMenu.item.title }); setContextMenu(null); }}>
                 <IconKey size={15} />{grantLabel}
               </button>
+
+              <div className="media-context-label">管理</div>
               <button type="button" role="menuitem"
                 onClick={() => { setEditItem(contextMenu.item); setContextMenu(null); }}>
                 <IconPencil size={15} />编辑信息
@@ -864,10 +899,13 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
             </>
           ) : (
             <>
+              <div className="media-context-label">新建</div>
               <button type="button" role="menuitem"
                 onClick={() => { setGroupModal({ mode: 'create', name: '', parentId: contextMenu.folderId }); setContextMenu(null); }}>
                 <IconFolderPlus size={15} />新建文件夹
               </button>
+
+              <div className="media-context-label">添加内容</div>
               <button type="button" role="menuitem" onClick={() => openAddModal('upload', contextMenu.folderId)}>
                 <IconUpload size={15} />上传文件
               </button>
@@ -905,10 +943,49 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
       ) : null}
 
       {deleteGroup ? (
-        <ConfirmDialog title="删除文件夹"
-          message={`删除「${deleteGroup.name}」？其中的 ${deleteGroup.count || 0} 项内容与子文件夹会移动到上一级，不会删除文件。`}
-          confirmText="删除文件夹" danger busy={busy}
-          onCancel={() => setDeleteGroup(null)} onConfirm={removeGroup} />
+        <Modal title="删除文件夹"
+          onClose={() => { if (!busy) setDeleteGroup(null); }}
+          footer={<div className="modal-actions">
+            <button type="button" className="btn ghost mini" disabled={busy}
+              onClick={() => setDeleteGroup(null)}>取消</button>
+            <button type="button" className={`btn ${deleteMode === 'purge' ? 'danger' : 'pri'} mini`}
+              disabled={busy} onClick={removeGroup}>
+              {busy ? '处理中…' : (deleteMode === 'purge' ? '删除全部内容' : '仅删除文件夹')}
+            </button>
+          </div>}>
+          <p className="media-delete-lead">
+            「<b>{deleteGroup.name}</b>」中有 <b>{deleteStats.subfolders}</b> 个子文件夹、<b>{deleteStats.files}</b> 个文件。请选择处理方式：
+          </p>
+          <div className="media-delete-options" role="radiogroup" aria-label="文件夹删除方式">
+            <label className={`media-delete-option${deleteMode === 'keep' ? ' on' : ''}`}>
+              <input type="radio" name="media-delete-mode" value="keep"
+                checked={deleteMode === 'keep'} onChange={() => setDeleteMode('keep')} />
+              <span className="media-delete-option-icon"><IconFolder size={16} /></span>
+              <span className="media-delete-option-copy">
+                <b>保留里面的内容</b>
+                <span>{deleteStats.parent
+                  ? `子文件夹和文件会移到上一级「${deleteStats.parent.name}」，不会删除任何内容。`
+                  : '子文件夹和文件会留在根目录，不会删除任何内容。'}</span>
+              </span>
+            </label>
+            <label className={`media-delete-option danger${deleteMode === 'purge' ? ' on' : ''}`}>
+              <input type="radio" name="media-delete-mode" value="purge"
+                checked={deleteMode === 'purge'} onChange={() => setDeleteMode('purge')} />
+              <span className="media-delete-option-icon"><IconTrash size={16} /></span>
+              <span className="media-delete-option-copy">
+                <b>删除文件夹及全部内容</b>
+                <span>{deleteStats.files || deleteStats.subfolders
+                  ? `连同 ${deleteStats.subfolders} 个子文件夹和 ${deleteStats.files} 个文件一起永久删除，无法恢复。`
+                  : '这个文件夹目前是空的，删除后无法恢复。'}</span>
+              </span>
+            </label>
+          </div>
+          {deleteMode === 'purge' && (deleteStats.files || deleteStats.subfolders) ? (
+            <p className="media-delete-warning">
+              <IconAlert size={14} />会先删除所有子文件夹和文件，再删除当前文件夹，请确认不再需要这些内容。
+            </p>
+          ) : null}
+        </Modal>
       ) : null}
 
       {addModal === 'upload' ? (

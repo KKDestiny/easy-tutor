@@ -122,7 +122,7 @@ ${folder}/
 Authorization: Bearer <MCP Token>
 ~~~
 
-这是 Streamable HTTP MCP 端点，使用 JSON-RPC 2.0。Agent 通常会自动完成 <code>initialize</code>，然后通过 <code>tools/list</code> 发现工具、通过 <code>tools/call</code> 调用工具。
+这是 Streamable HTTP MCP 端点，使用 JSON-RPC 2.0。Agent 通常会自动完成 <code>initialize</code>，然后通过 <code>tools/list</code> 发现工具、通过 <code>tools/call</code> 调用工具。接入后先调用 <code>connection_test</code>，返回 <code>ok:true</code> 才表示链路已连通。
 
 ## 当前可用工具
 
@@ -130,6 +130,7 @@ ${tools.length ? tools.map((tool) => `- ${tool.name}：${tool.description}`).joi
 `;
 
   const skillRules = [
+    '接入后先调用 <code>connection_test</code>（参数 <code>{}</code>）验证链路；只有返回 <code>ok:true</code> 才算连接成功，并把 server、version、client 和 time 回报给用户。',
     `先用 <code>${toolNames.includes('textbook_library_overview') ? 'textbook_library_overview' : 'tools/list'}</code> 了解教材库现状，不要凭空猜书 ID。`,
     ...(toolNames.includes('textbook_get') || toolNames.includes('textbook_pages')
       ? ['读取教材目录用 <code>textbook_get</code>；读取正文用 <code>textbook_pages</code>，一次不要请求超过 20 页。']
@@ -182,6 +183,14 @@ ${toolDocs.length ? toolDocs.map((doc) => doc.reference).join('\n') : '当前 To
 所有调用都是 JSON-RPC 2.0，发送到 <code>${endpoint}</code>，并带 <code>Authorization</code> 请求头。
 
 下面按系统支持的教材工具列出示例；当前 Token 实际能调用哪些，以 <code>tools/list</code> 返回为准。
+
+## 0. 验证连接
+
+~~~json
+{"jsonrpc":"2.0","id":0,"method":"tools/call","params":{"name":"connection_test","arguments":{}}}
+~~~
+
+返回 <code>ok:true</code> 即表示 MCP 链路已连通；把返回的 server、version、client 和 time 原样回报给用户。
 
 ## 1. 查看工具列表
 

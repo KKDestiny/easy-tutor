@@ -30,7 +30,7 @@ export function BrandLockup({
   sub = '',
   showEnglish = false,
   wordmark = '易启学',
-  english = 'EASYTUTOR',
+  english = 'EasyTutor',
   className = '',
   ...rest
 }) {
@@ -43,8 +43,10 @@ export function BrandLockup({
     >
       <FoldLampMark tone={markTone} size={size} className="brand-lockup__mark" />
       <span className="brand-lockup__text">
-        <span className="brand-lockup__cn">{wordmark}</span>
-        {showEnglish ? <span className="brand-lockup__en">{english}</span> : null}
+        <span className="brand-lockup__line">
+          <span className="brand-lockup__cn">{wordmark}</span>
+          {showEnglish ? <span className="brand-lockup__en">{english}</span> : null}
+        </span>
         {sub ? <span className="brand-lockup__sub">{sub}</span> : null}
       </span>
     </span>

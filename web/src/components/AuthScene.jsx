@@ -1,5 +1,6 @@
 import React from 'react';
 import PixelLampBackground from './PixelLampBackground.jsx';
+import { IconChevronLeft } from '../icons.jsx';
 import './auth-scene.css';
 
 /**
@@ -10,6 +11,10 @@ export default function AuthScene({ children }) {
   return (
     <div className="auth-scene">
       <PixelLampBackground />
+      <a className="auth-home" href="/">
+        <IconChevronLeft size={15} />
+        <span>返回首页</span>
+      </a>
       {children}
     </div>
   );
