@@ -31,6 +31,7 @@ import migrationRoutes from './routes/migration.js';
 import usageRoutes from './routes/usage.js';
 import agentRoutes from './routes/agent.js';
 import kbRoutes from './routes/kb.js';
+import { supervisor } from './agent/supervisor.js';
 import importRoutes from './routes/imports.js';
 import textbookPackageRoutes from './routes/textbookPackages.js';
 import readingPackageRoutes from './routes/readingPackages.js';
@@ -183,3 +184,16 @@ setTimeout(() => {
 // 全量备份/恢复可能持续很久，关闭 Node 的请求总超时。
 server.requestTimeout = 0;
 server.headersTimeout = 0;
+
+// 优雅关闭：先停 Agent worker，再停 HTTP；失败也强制退出，避免容器卡住。
+let shuttingDown = false;
+async function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`[easy-tutor] ${signal}，正在关闭…`);
+  try { await supervisor.shutdown(); } catch (e) { console.warn('[agent] 关闭失败:', e.message); }
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 5000).unref();
+}
+process.once('SIGTERM', () => { shutdown('SIGTERM'); });
+process.once('SIGINT', () => { shutdown('SIGINT'); });

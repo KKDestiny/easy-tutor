@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { auth, requireParent } from '../auth.js';
 import { AGENT_RUNTIMES, AGENT_STATUSES, getRunWithEvents, listRuns } from '../agent/runs.js';
+import { supervisor } from '../agent/supervisor.js';
 
 const r = Router();
 r.use(auth, requireParent);
@@ -8,6 +9,25 @@ r.use(auth, requireParent);
 function one(value, max = 80) {
   return String(value ?? '').trim().slice(0, max);
 }
+
+r.get('/health', async (req, res, next) => {
+  try {
+    res.json(await supervisor.status());
+  } catch (e) {
+    next(e);
+  }
+});
+
+r.post('/runtimes/:name/restart', async (req, res, next) => {
+  try {
+    const name = one(req.params.name, 40);
+    if (!supervisor.get(name)) return res.status(404).json({ error: 'runtime_not_found' });
+    const worker = await supervisor.restart(name);
+    res.json({ ok: true, runtime: await supervisor.health(worker.name) });
+  } catch (e) {
+    next(e);
+  }
+});
 
 r.get('/runs', (req, res) => {
   const runtime = one(req.query.runtime, 40);
