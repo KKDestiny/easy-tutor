@@ -190,6 +190,9 @@ export default function Kid() {
     validate: (value) => ['music', 'video'].includes(value),
   });
   const [mediaPlayer, setMediaPlayer] = useState(null);
+  const [mediaStudy, setMediaStudy] = useState(null);
+  const [studyReflection, setStudyReflection] = useState('');
+  const [studyBusy, setStudyBusy] = useState(false);
   const [specialCategory, setSpecialCategory] = useUiState(`${kidScope}:specialCategory`, '');
   const [activeSpecial, setActiveSpecial] = useState(null);
   const [completingSpecial, setCompletingSpecial] = useState(false);
@@ -632,11 +635,60 @@ export default function Kid() {
     }
     setMediaPlaying(false);
     setMediaPlayer(item);
+    setMediaStudy(null);
+    setStudyReflection('');
+    api.mediaStudy(item.id, learner?.id).then((out) => {
+      setMediaStudy(out.plan || null);
+      setStudyReflection(out.plan?.reflection || '');
+    }).catch(() => setMediaStudy(null));
   }
 
   function closeMedia() {
     setMediaPlaying(false);
     setMediaPlayer(null);
+    setMediaStudy(null);
+    setStudyReflection('');
+  }
+
+  async function generateMediaStudy() {
+    if (!mediaPlayer || !learner?.id || studyBusy) return;
+    setStudyBusy(true);
+    try {
+      const out = await api.mediaStudyGenerate(mediaPlayer.id, learner.id);
+      setMediaStudy(out);
+      setStudyReflection(out.reflection || '');
+      toast(out.warning || '学习任务已生成');
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      setStudyBusy(false);
+    }
+  }
+
+  async function saveMediaStudy(checked, complete = false) {
+    if (!mediaPlayer || !learner?.id || !mediaStudy) return;
+    setStudyBusy(true);
+    try {
+      const out = await api.mediaStudyProgress(mediaPlayer.id, {
+        learnerId: learner.id,
+        checked,
+        reflection: studyReflection,
+        complete,
+      });
+      setMediaStudy(out);
+      if (complete) toast('这次影音学习已完成');
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      setStudyBusy(false);
+    }
+  }
+
+  function toggleStudyTask(task) {
+    if (!mediaStudy) return;
+    const checked = mediaStudy.tasks.filter((item) => (item.id === task.id ? !item.done : item.done)).map((item) => item.id);
+    setMediaStudy({ ...mediaStudy, tasks: mediaStudy.tasks.map((item) => (item.id === task.id ? { ...item, done: !item.done } : item)) });
+    saveMediaStudy(checked, false);
   }
 
   function openStandalone(item) {
@@ -1558,6 +1610,46 @@ export default function Kid() {
             onRequestMore={() => requestMoreTime(mediaPlayer.kind === 'video' ? 'video' : 'audio')}
             requestingMore={requestingUsage === (mediaPlayer.kind === 'video' ? 'video' : 'audio')}
           />
+          <div style={{ padding: 12, borderTop: '1px solid var(--line)' }}>
+            <div className="row" style={{ marginBottom: 8 }}>
+              <b style={{ flex: 1 }}>学习任务</b>
+              <button className="btn ghost mini" onClick={generateMediaStudy} disabled={studyBusy}>
+                {studyBusy ? '生成中…' : mediaStudy ? '重新生成' : '生成学习任务'}
+              </button>
+            </div>
+            {mediaStudy?.tasks?.length ? (
+              <>
+                {mediaStudy.tasks.map((task) => (
+                  <button
+                    type="button"
+                    key={task.id}
+                    className={`row${task.done ? ' done' : ''}`}
+                    onClick={() => toggleStudyTask(task)}
+                    style={{ width: '100%', textAlign: 'left', border: 0, background: 'transparent', padding: '6px 0', opacity: task.done ? 0.6 : 1 }}
+                  >
+                    <span className={`pill ${task.done ? 'ok' : 'pen'}`}>{task.done ? '完成' : '任务'}</span>
+                    <span className="grow" style={{ fontSize: '.84rem', textDecoration: task.done ? 'line-through' : 'none' }}>{task.text}</span>
+                  </button>
+                ))}
+                <p className="muted" style={{ fontSize: '.76rem', margin: '8px 0 4px' }}>{mediaStudy.reflectionPrompt}</p>
+                <textarea
+                  className="i"
+                  rows={2}
+                  value={studyReflection}
+                  onChange={(e) => setStudyReflection(e.target.value)}
+                  placeholder="写下你的收获或还想再看一遍的地方…"
+                  style={{ width: '100%', marginBottom: 6 }}
+                />
+                <button
+                  className="btn ok mini"
+                  onClick={() => saveMediaStudy(mediaStudy.tasks.filter((task) => task.done).map((task) => task.id), true)}
+                  disabled={studyBusy || Boolean(mediaStudy.completedAt)}
+                >
+                  {mediaStudy.completedAt ? '已完成' : '完成这次学习'}
+                </button>
+              </>
+            ) : <p className="muted" style={{ margin: 0, fontSize: '.8rem' }}>生成 3 个可暂停完成的任务，看完/听完后写一句反思。</p>}
+          </div>
         </Modal>
       ) : null}
 

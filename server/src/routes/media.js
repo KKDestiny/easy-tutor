@@ -8,6 +8,7 @@ import { auth, requireParent } from '../auth.js';
 import { buildCoverForItem } from '../mediaCover.js';
 import { canLearnerSeeItem, grantSummary, grantsForSource, learnerMediaScope, replaceGrants } from '../mediaAccess.js';
 import { isUsageBlocked } from '../screenTime.js';
+import { generateMediaPlan, getMediaPlan, mediaStudySummary, saveMediaProgress } from '../mediaStudy.js';
 import {
   AUDIO_EXT, VIDEO_EXT, inspectMediaPlaylist, isBilibiliUrl, mediaFilePath, mediaJobView, runMediaJob, ytdlpStatus,
 } from '../mediaDownload.js';
@@ -79,6 +80,59 @@ function coverPayload(cover) {
   if (!m) return null;
   return { type: m[1], buffer: Buffer.from(m[2], 'base64') };
 }
+
+function studyLearner(req, explicit) {
+  if (req.session?.role === 'learner') return req.session.learner_id;
+  return String(explicit || '');
+}
+
+/* 影音学习任务：孩子端生成/打卡，家长可按孩子查看。 */
+r.get('/items/:id/study', (req, res) => {
+  const item = itemOr404(req.params.id);
+  if (!item || !canViewItem(req, item)) return res.status(404).json({ error: 'not_found' });
+  const learnerId = studyLearner(req, req.query.learnerId);
+  if (!learnerId) return res.status(400).json({ error: 'learner_required' });
+  res.json({ plan: getMediaPlan(learnerId, item.id) });
+});
+
+r.post('/items/:id/study/generate', async (req, res) => {
+  const item = itemOr404(req.params.id);
+  if (!item || !canViewItem(req, item)) return res.status(404).json({ error: 'not_found' });
+  const learnerId = studyLearner(req, req.body?.learnerId);
+  const learner = learnerId ? db.prepare('SELECT * FROM learners WHERE id=?').get(learnerId) : null;
+  if (!learner) return res.status(400).json({ error: 'learner_required' });
+  try {
+    res.json(await generateMediaPlan({ learner, item }));
+  } catch (e) {
+    res.status(e.code === 'item_required' ? 400 : 500).json({ error: e.code || 'study_generate_failed', message: e.message });
+  }
+});
+
+r.post('/items/:id/study/progress', (req, res) => {
+  const item = itemOr404(req.params.id);
+  if (!item || !canViewItem(req, item)) return res.status(404).json({ error: 'not_found' });
+  const learnerId = studyLearner(req, req.body?.learnerId);
+  if (!learnerId) return res.status(400).json({ error: 'learner_required' });
+  try {
+    res.json(saveMediaProgress({
+      learnerId,
+      itemId: item.id,
+      checked: req.body?.checked || [],
+      reflection: req.body?.reflection || '',
+      complete: Boolean(req.body?.complete),
+    }));
+  } catch (e) {
+    res.status(e.code === 'plan_not_found' ? 404 : 400).json({ error: e.code || 'study_progress_failed', message: e.message });
+  }
+});
+
+r.get('/learners/:id/study', (req, res) => {
+  const learnerId = studyLearner(req, req.params.id);
+  if (!learnerId || (req.session?.role === 'learner' && learnerId !== req.session.learner_id)) {
+    return res.status(403).json({ error: 'forbidden' });
+  }
+  res.json({ items: mediaStudySummary(learnerId) });
+});
 
 /* 孩子端可访问：文件流与封面（音视频标签用 ?token= 直接引用） */
 r.get('/items/:id/file', (req, res) => {

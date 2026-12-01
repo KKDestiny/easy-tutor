@@ -1084,6 +1084,23 @@ CREATE TABLE IF NOT EXISTS media_items (
 );
 CREATE INDEX IF NOT EXISTS idx_media_item_kind ON media_items(kind, group_id);
 
+-- 影音学习：观看/收听任务、反思与完成记录；按孩子保存。
+CREATE TABLE IF NOT EXISTS media_study_plans (
+  id               TEXT PRIMARY KEY,
+  item_id          TEXT NOT NULL REFERENCES media_items(id) ON DELETE CASCADE,
+  learner_id       TEXT NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+  kind             TEXT NOT NULL DEFAULT 'video',
+  tasks            TEXT NOT NULL DEFAULT '[]',
+  reflection_prompt TEXT NOT NULL DEFAULT '',
+  reflection       TEXT NOT NULL DEFAULT '',
+  completed_at     TEXT NOT NULL DEFAULT '',
+  generated_by     TEXT NOT NULL DEFAULT 'template',
+  created_at       TEXT NOT NULL,
+  updated_at       TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_media_study_unique ON media_study_plans(item_id, learner_id);
+CREATE INDEX IF NOT EXISTS idx_media_study_learner ON media_study_plans(learner_id, updated_at DESC);
+
 CREATE TABLE IF NOT EXISTS media_jobs (
   id         TEXT PRIMARY KEY,
   kind       TEXT NOT NULL,

@@ -7,6 +7,7 @@ const root = path.resolve(import.meta.dirname, '..');
 const scripts = [
   'research-smoke.mjs',
   'partners-smoke.mjs',
+  'media-study-smoke.mjs',
 ];
 
 let failed = 0;
