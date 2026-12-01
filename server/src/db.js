@@ -612,6 +612,88 @@ CREATE TABLE IF NOT EXISTS kb_queries (
 CREATE INDEX IF NOT EXISTS idx_kb_queries_created ON kb_queries(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_kb_queries_used ON kb_queries(used_in, created_at DESC);
 
+-- 学习记忆 MVP：事件 -> 证据 -> 知识点状态 -> 事实/上下文。
+CREATE TABLE IF NOT EXISTS learning_events (
+  id          TEXT PRIMARY KEY,
+  learner_id  TEXT NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+  type        TEXT NOT NULL,
+  subject     TEXT NOT NULL DEFAULT '',
+  lesson_id   TEXT NOT NULL DEFAULT '',
+  object_type TEXT NOT NULL DEFAULT '',
+  object_id   TEXT NOT NULL DEFAULT '',
+  payload     TEXT NOT NULL DEFAULT '{}',
+  occurred_at TEXT NOT NULL,
+  created_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_learning_events_learner ON learning_events(learner_id, occurred_at DESC);
+CREATE INDEX IF NOT EXISTS idx_learning_events_type ON learning_events(learner_id, type, occurred_at DESC);
+
+CREATE TABLE IF NOT EXISTS learning_evidence (
+  id            TEXT PRIMARY KEY,
+  learner_id    TEXT NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+  type          TEXT NOT NULL DEFAULT '',          -- practice / homework / exam / qa / explanation
+  source_id     TEXT NOT NULL DEFAULT '',
+  skill         TEXT NOT NULL DEFAULT '',
+  lesson_id     TEXT NOT NULL DEFAULT '',
+  subject       TEXT NOT NULL DEFAULT '',
+  outcome       TEXT NOT NULL DEFAULT '',          -- correct / wrong / asked / partial
+  score         REAL,
+  error_type    TEXT NOT NULL DEFAULT '',
+  independence  INTEGER NOT NULL DEFAULT 1,
+  confidence    REAL NOT NULL DEFAULT 0.5,
+  meta          TEXT NOT NULL DEFAULT '{}',
+  created_at    TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_learning_evidence_learner ON learning_evidence(learner_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_learning_evidence_skill ON learning_evidence(learner_id, skill, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS learner_skill_state (
+  learner_id       TEXT NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+  skill            TEXT NOT NULL,
+  subject          TEXT NOT NULL DEFAULT '',
+  mastery          REAL NOT NULL DEFAULT 0,
+  confidence       REAL NOT NULL DEFAULT 0,
+  evidence_count   INTEGER NOT NULL DEFAULT 0,
+  correct_count    INTEGER NOT NULL DEFAULT 0,
+  error_patterns   TEXT NOT NULL DEFAULT '[]',
+  last_practiced_at TEXT NOT NULL DEFAULT '',
+  next_review_at   TEXT NOT NULL DEFAULT '',
+  updated_at       TEXT NOT NULL,
+  PRIMARY KEY (learner_id, skill)
+);
+CREATE INDEX IF NOT EXISTS idx_skill_state_learner ON learner_skill_state(learner_id, mastery, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS learner_facts (
+  id           TEXT PRIMARY KEY,
+  learner_id   TEXT NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+  domain       TEXT NOT NULL DEFAULT 'preference', -- preference / habit / constraint / goal
+  key          TEXT NOT NULL,
+  value        TEXT NOT NULL DEFAULT '',
+  confidence   REAL NOT NULL DEFAULT 0.5,
+  status       TEXT NOT NULL DEFAULT 'candidate',  -- candidate / confirmed / retired
+  source       TEXT NOT NULL DEFAULT '',
+  evidence_ids TEXT NOT NULL DEFAULT '[]',
+  first_seen_at TEXT NOT NULL,
+  last_seen_at TEXT NOT NULL,
+  created_at   TEXT NOT NULL,
+  updated_at   TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_learner_fact_unique ON learner_facts(learner_id, domain, key);
+CREATE INDEX IF NOT EXISTS idx_learner_fact_status ON learner_facts(learner_id, status, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS context_packs (
+  id         TEXT PRIMARY KEY,
+  learner_id TEXT NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+  task_type  TEXT NOT NULL DEFAULT '',
+  task_id    TEXT NOT NULL DEFAULT '',
+  hash       TEXT NOT NULL DEFAULT '',
+  content    TEXT NOT NULL DEFAULT '{}',
+  token_count INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_context_packs_learner ON context_packs(learner_id, created_at DESC);
+
 CREATE TABLE IF NOT EXISTS recommended_books (
   id       TEXT PRIMARY KEY,
   title    TEXT NOT NULL,

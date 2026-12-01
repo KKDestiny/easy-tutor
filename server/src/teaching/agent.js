@@ -4,6 +4,7 @@ import { paths } from '../db.js';
 import { ensurePiModel, recordAgentModelUsage, usageFromPiMessage } from '../agent/model.js';
 import { kbRetrieve } from '../kb/index.js';
 import { getLessonContext } from '../prep.js';
+import { learnerContext as buildLearnerMemory } from '../learner/memory.js';
 import { TEACHING_TOOL_NAMES, buildTeachingTools } from './tools.js';
 
 const queues = new Map();
@@ -92,7 +93,9 @@ function buildSeed(learner, message, { subject = '', lessonId = '' } = {}) {
     seen.add(key);
     dedup.push(c);
   }
-  return { kb, lesson, lessonPages, citations: dedup };
+  let memory = null;
+  try { memory = buildLearnerMemory(learner, { type: 'teaching' }); } catch { memory = null; }
+  return { kb, lesson, lessonPages, citations: dedup, memory };
 }
 
 /**
@@ -197,9 +200,17 @@ export async function runTeachingAgent({
       const lessonBlock = seed.lessonPages.length
         ? `当前课时教材页：\n${seed.lessonPages.map((p) => `【${p.page}】${p.text}`).join('\n')}`
         : '';
+      const preferenceBlock = seed.memory?.facts?.length
+        ? `已确认的学习偏好：${seed.memory.facts.map((f) => f.value).filter(Boolean).join('；')}`
+        : '';
+      const weakBlock = seed.memory?.weakSkills?.length
+        ? `近期薄弱知识点：${seed.memory.weakSkills.map((s) => `${s.skill}（掌握度 ${Math.round((Number(s.mastery) || 0) * 100)}%）`).join('、')}`
+        : '';
       const prompt = [
         `孩子：${learner.name || ''}（${learner.grade || ''}${learner.term || ''}学期，${learner.edition || ''}）`,
         lessonBlock,
+        preferenceBlock,
+        weakBlock,
         seed.kb.context ? `知识库依据：\n${seed.kb.context}` : '知识库依据：（暂无）',
         historyText(history) ? `最近对话：\n${historyText(history)}` : '',
         `孩子的提问：\n${text}`,

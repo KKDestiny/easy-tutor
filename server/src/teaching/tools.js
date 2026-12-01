@@ -2,6 +2,7 @@ import { Type } from 'typebox';
 import { db } from '../db.js';
 import { kbRetrieve } from '../kb/index.js';
 import { getLessonContext } from '../prep.js';
+import { learnerContext as buildLearnerMemory } from '../learner/memory.js';
 
 export const TEACHING_TOOL_NAMES = ['kb_search', 'read_textbook_page', 'get_learner_context'];
 
@@ -137,7 +138,14 @@ export function buildTeachingTools(pi, { learner, lessonId = '' } = {}) {
     parameters: Type.Object({}),
     execute: async () => {
       try {
-        return toolOk(learnerContext(learner));
+        const memory = buildLearnerMemory(learner, { type: 'teaching' });
+        return toolOk({
+          ...learnerContext(learner),
+          facts: memory.facts,
+          weakSkills: memory.weakSkills,
+          skills: memory.skills.slice(0, 8),
+          evidence: memory.evidence.slice(0, 6),
+        });
       } catch (e) {
         return toolFail(e.message);
       }

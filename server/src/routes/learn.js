@@ -12,6 +12,7 @@ import { modelStatus } from '../llm.js';
 import { recordWrongAnswer } from '../mistakes.js';
 import { stageOfGrade } from '../aiTeachers.js';
 import { synthesizeTts } from '../tts.js';
+import { recordPracticeEvidence } from '../learner/memory.js';
 
 const r = Router();
 r.use(auth);
@@ -255,8 +256,16 @@ r.post('/learners/:id/attempts', (req, res) => {
   if (!q) return res.status(404).json({ error: 'question_not_found' });
   const choice = Number(req.body?.choice);
   const correct = choice === q.answer_idx;
+  const attemptedAt = nowIso();
   db.prepare('INSERT INTO attempts(id,learner_id,question_id,choice,correct,created_at) VALUES(?,?,?,?,?,?)')
-    .run(uid('at_'), req.params.id, q.id, choice, correct ? 1 : 0, nowIso());
+    .run(uid('at_'), req.params.id, q.id, choice, correct ? 1 : 0, attemptedAt);
+  try {
+    recordPracticeEvidence({
+      learnerId: req.params.id, question: q, correct, choice, occurredAt: attemptedAt,
+    });
+  } catch (e) {
+    console.warn(`[memory] 练习证据写入失败: ${e.message}`);
+  }
 
   let intervalI = q.interval_i;
   let due;
