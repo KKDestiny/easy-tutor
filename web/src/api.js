@@ -390,6 +390,20 @@ export const api = {
     for (const [key, value] of Object.entries(params)) if (value) qs.set(key, value);
     return request(`/kb/search?${qs}`);
   },
+  kbCards: (params = {}) => {
+    const qs = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) if (value) qs.set(key, value);
+    return request(`/kb/cards${qs.toString() ? `?${qs}` : ''}`);
+  },
+  kbCard: (id) => request(`/kb/cards/${id}`),
+  kbCardCreate: (body) => request('/kb/cards', { method: 'POST', body }),
+  kbCardUpdate: (id, body) => request(`/kb/cards/${id}`, { method: 'PATCH', body }),
+  kbCardAddRef: (id, body) => request(`/kb/cards/${id}/refs`, { method: 'POST', body }),
+  kbCardRemoveRef: (id, refId) => request(`/kb/cards/${id}/refs/${refId}`, { method: 'DELETE' }),
+  kbCardSubmit: (id) => request(`/kb/cards/${id}/submit`, { method: 'POST', body: {} }),
+  kbCardPublish: (id) => request(`/kb/cards/${id}/publish`, { method: 'POST', body: {} }),
+  kbCardArchive: (id) => request(`/kb/cards/${id}/archive`, { method: 'POST', body: {} }),
+  kbCardVersions: (id) => request(`/kb/cards/${id}/versions`),
 
   learnerMemory: (id) => request(`/learners/${id}/memory`),
   setMemoryFactStatus: (id, factId, status) => request(`/learners/${id}/memory/facts/${factId}`, { method: 'PATCH', body: { status } }),

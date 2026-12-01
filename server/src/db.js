@@ -612,6 +612,52 @@ CREATE TABLE IF NOT EXISTS kb_queries (
 CREATE INDEX IF NOT EXISTS idx_kb_queries_created ON kb_queries(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_kb_queries_used ON kb_queries(used_in, created_at DESC);
 
+-- 知识库 P1：知识卡 + 可回查引用 + 版本快照。发布前必须所有引用校验通过。
+CREATE TABLE IF NOT EXISTS kb_cards (
+  id           TEXT PRIMARY KEY,
+  subject      TEXT NOT NULL DEFAULT '',
+  grade        TEXT NOT NULL DEFAULT '',
+  term         TEXT NOT NULL DEFAULT '',
+  edition      TEXT NOT NULL DEFAULT '',
+  lesson_id    TEXT NOT NULL DEFAULT '',
+  type         TEXT NOT NULL DEFAULT 'concept',    -- concept / example / misconception / method / exercise / standard
+  title        TEXT NOT NULL DEFAULT '',
+  body         TEXT NOT NULL DEFAULT '',
+  status       TEXT NOT NULL DEFAULT 'draft',      -- draft / review / published / stale / archived
+  owner        TEXT NOT NULL DEFAULT '',
+  reviewer     TEXT NOT NULL DEFAULT '',
+  review_due_at TEXT NOT NULL DEFAULT '',
+  version      INTEGER NOT NULL DEFAULT 0,
+  created_at   TEXT NOT NULL,
+  updated_at   TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_kb_cards_status ON kb_cards(status, updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_kb_cards_scope ON kb_cards(subject, grade, lesson_id, status);
+
+CREATE TABLE IF NOT EXISTS kb_card_refs (
+  id         TEXT PRIMARY KEY,
+  card_id    TEXT NOT NULL REFERENCES kb_cards(id) ON DELETE CASCADE,
+  chunk_id   TEXT NOT NULL REFERENCES kb_chunks(id) ON DELETE CASCADE,
+  quote      TEXT NOT NULL DEFAULT '',
+  locator    TEXT NOT NULL DEFAULT '{}',
+  verified   INTEGER NOT NULL DEFAULT 0,            -- 0 待校验 / 1 通过 / 2 不通过
+  reason     TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_kb_card_refs_card ON kb_card_refs(card_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_kb_card_refs_unique ON kb_card_refs(card_id, chunk_id, quote);
+
+CREATE TABLE IF NOT EXISTS kb_card_versions (
+  id         TEXT PRIMARY KEY,
+  card_id    TEXT NOT NULL REFERENCES kb_cards(id) ON DELETE CASCADE,
+  version_no INTEGER NOT NULL,
+  card       TEXT NOT NULL DEFAULT '{}',
+  created_by TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_kb_card_versions_unique ON kb_card_versions(card_id, version_no);
+CREATE INDEX IF NOT EXISTS idx_kb_card_versions_card ON kb_card_versions(card_id, created_at DESC);
+
 -- 学习记忆 MVP：事件 -> 证据 -> 知识点状态 -> 事实/上下文。
 CREATE TABLE IF NOT EXISTS learning_events (
   id          TEXT PRIMARY KEY,

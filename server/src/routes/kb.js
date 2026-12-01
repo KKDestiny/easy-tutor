@@ -1,13 +1,35 @@
 import { Router } from 'express';
 import { auth, requireParent } from '../auth.js';
+import {
+  archiveCard, addCardRef, cardStats, createCard, getCard, listCards, listCardVersions,
+  publishCard, removeCardRef, revalidateCardRefs, submitCard, updateCard,
+} from '../kb/cards.js';
 import { kbSearchDebug, kbStats, listSources, syncAllSources } from '../kb/index.js';
 
 const r = Router();
 r.use(auth, requireParent);
 
+function actor(req) {
+  return req.staff?.username || req.session?.username || req.session?.role || 'admin';
+}
+
+function handle(res, fn) {
+  try {
+    return res.json(fn());
+  } catch (e) {
+    const status = e.code === 'card_not_found' || e.code === 'chunk_not_found' || e.code === 'ref_not_found'
+      ? 404
+      : e.code === 'card_not_editable' || e.code === 'invalid_transition' || e.code === 'ref_duplicate'
+        ? 409
+        : 400;
+    return res.status(status).json({ error: e.code || 'kb_card_error', message: e.message, ...e });
+  }
+}
+
 r.get('/overview', (req, res) => {
   res.json({
     ...kbStats(),
+    ...cardStats(),
     sources: listSources({ limit: 300 }),
   });
 });
@@ -33,5 +55,39 @@ r.get('/search', (req, res) => {
   });
   res.json(out);
 });
+
+r.get('/cards', (req, res) => {
+  res.json({
+    items: listCards({
+      status: req.query.status,
+      subject: req.query.subject,
+      grade: req.query.grade,
+      lessonId: req.query.lessonId,
+      type: req.query.type,
+      q: req.query.q,
+      limit: req.query.limit,
+    }),
+  });
+});
+
+r.post('/cards', (req, res) => handle(res, () => createCard(req.body || {}, actor(req))));
+
+r.get('/cards/:id', (req, res) => handle(res, () => getCard(req.params.id, { includeVersions: true })));
+
+r.patch('/cards/:id', (req, res) => handle(res, () => updateCard(req.params.id, req.body || {})));
+
+r.post('/cards/:id/refs', (req, res) => handle(res, () => addCardRef(req.params.id, req.body || {})));
+
+r.delete('/cards/:id/refs/:refId', (req, res) => handle(res, () => removeCardRef(req.params.id, req.params.refId)));
+
+r.post('/cards/:id/revalidate', (req, res) => handle(res, () => revalidateCardRefs(req.params.id)));
+
+r.post('/cards/:id/submit', (req, res) => handle(res, () => submitCard(req.params.id, actor(req))));
+
+r.post('/cards/:id/publish', (req, res) => handle(res, () => publishCard(req.params.id, actor(req))));
+
+r.post('/cards/:id/archive', (req, res) => handle(res, () => archiveCard(req.params.id)));
+
+r.get('/cards/:id/versions', (req, res) => handle(res, () => ({ items: listCardVersions(req.params.id) })));
 
 export default r;

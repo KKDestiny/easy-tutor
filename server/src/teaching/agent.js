@@ -3,7 +3,7 @@ import path from 'node:path';
 import { paths } from '../db.js';
 import { ensurePiModel, recordAgentModelUsage, usageFromPiMessage } from '../agent/model.js';
 import { policyPrompt } from '../agent/policy.js';
-import { kbRetrieve } from '../kb/index.js';
+import { kbRetrieve, retrieveCards } from '../kb/index.js';
 import { getLessonContext } from '../prep.js';
 import { learnerContext as buildLearnerMemory } from '../learner/memory.js';
 import { TEACHING_TOOL_NAMES, buildTeachingTools } from './tools.js';
@@ -69,6 +69,12 @@ function buildSeed(learner, message, { subject = '', lessonId = '' } = {}) {
   } catch (e) {
     console.warn(`[teaching] KB 预取失败: ${e.message}`);
   }
+  let cards = { context: '', citations: [], items: [] };
+  try {
+    cards = retrieveCards(message, filters, { limit: 3 });
+  } catch (e) {
+    console.warn(`[teaching] 知识卡预取失败: ${e.message}`);
+  }
   let lesson = null;
   if (lessonId) {
     try { lesson = getLessonContext(learner.id, lessonId); } catch { lesson = null; }
@@ -77,6 +83,7 @@ function buildSeed(learner, message, { subject = '', lessonId = '' } = {}) {
     ? Object.entries(lesson.pages).map(([page, text]) => ({ page, text }))
     : [];
   const citations = [
+    ...cards.citations,
     ...kb.citations,
     ...lessonPages.map((page) => ({
       page: page.page,
@@ -96,7 +103,7 @@ function buildSeed(learner, message, { subject = '', lessonId = '' } = {}) {
   }
   let memory = null;
   try { memory = buildLearnerMemory(learner, { type: 'teaching' }); } catch { memory = null; }
-  return { kb, lesson, lessonPages, citations: dedup, memory };
+  return { kb, cards, lesson, lessonPages, citations: dedup, memory };
 }
 
 /**
@@ -213,6 +220,7 @@ export async function runTeachingAgent({
         lessonBlock,
         preferenceBlock,
         weakBlock,
+        seed.cards?.context ? `已审核知识卡（按教材原文整理，可直接用于讲解）：\n${seed.cards.context}` : '',
         seed.kb.context ? `知识库依据：\n${seed.kb.context}` : '知识库依据：（暂无）',
         historyText(history) ? `最近对话：\n${historyText(history)}` : '',
         `孩子的提问：\n${text}`,

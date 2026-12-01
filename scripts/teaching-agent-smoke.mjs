@@ -27,7 +27,7 @@ const mock = http.createServer((req, res) => {
   req.on('end', () => {
     let json = {};
     try { json = JSON.parse(body || '{}'); } catch { /* ignore */ }
-    requests.push({ path: req.url, stream: json.stream, tools: json.tools?.length || 0 });
+    requests.push({ path: req.url, stream: json.stream, tools: json.tools?.length || 0, body });
     const created = Math.floor(Date.now() / 1000);
     const plan = requests.length === 1 ? { tool: 'get_learner_context', args: {} } : null;
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
@@ -47,7 +47,7 @@ await new Promise((resolve) => mock.listen(8098, '127.0.0.1', resolve));
 
 const { db } = await import('../server/src/db.js');
 const { saveLlmSettings } = await import('../server/src/llm.js');
-const { syncAllSources } = await import('../server/src/kb/index.js');
+const { createCard, addCardRef, submitCard, publishCard, syncAllSources } = await import('../server/src/kb/index.js');
 const { createRun, getRun } = await import('../server/src/agent/runs.js');
 const { runTeachingAgent } = await import('../server/src/teaching/agent.js');
 
@@ -68,6 +68,14 @@ try {
   db.prepare('INSERT INTO learners(id,name,initial,grade,term,edition,created_at) VALUES(?,?,?,?,?,?,?)')
     .run('lrn_teach', '小明', '小', '一年级', '上', '人教版', now);
   syncAllSources();
+  const chunk = db.prepare("SELECT * FROM kb_chunks WHERE lesson_id='ls_teach' LIMIT 1").get();
+  const card = createCard({
+    subject: '数学', grade: '一年级', term: '上', edition: '人教版', lessonId: 'ls_teach',
+    type: 'method', title: '凑十法', body: '先把 9 凑成 10，再加剩下的数。',
+  }, 'teacher');
+  addCardRef(card.id, { chunkId: chunk.id, quote: '把 7 分成 1 和 6' });
+  submitCard(card.id, 'teacher');
+  publishCard(card.id, 'admin');
 
   saveLlmSettings({
     currentId: 'prov_mock',
@@ -91,6 +99,8 @@ try {
   ok(out.promptTokens === 20 && out.completionTokens === 10, '累计 token', `${out.promptTokens}/${out.completionTokens}`);
   ok(out.citations.some((c) => c.page === 'P6'), '引用课时页码', JSON.stringify(out.citations));
   ok(requests.length === 2 && requests.every((r) => r.stream && r.tools === 3), 'PI 流式且带 3 个教学工具');
+  ok(out.citations.some((c) => c.kind === 'card'), '已发布知识卡进入教学引用');
+  ok(requests[0].body.includes('凑十法') && requests[0].body.includes('先把 9 凑成 10'), '知识卡正文进入教学 prompt');
 
   const saved = getRun(run.id);
   ok(saved.status === 'running', 'run 仍为 running（由路由负责收口）');
