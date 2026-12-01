@@ -35,6 +35,8 @@ import AppCredentialSettings from './AppCredentialSettings.jsx';
 import ResourceSummaryCard from './ResourceSummaryCard.jsx';
 import AvatarCrop from '../components/AvatarCrop.jsx';
 import SchoolOverview from './SchoolOverview.jsx';
+import AgentRuns from './AgentRuns.jsx';
+import KnowledgeBase from './KnowledgeBase.jsx';
 
 const CONTENT_SECTIONS = [
   { key: 'content', label: '教材管理', icon: IconBookMarked, group: '内容' },
@@ -42,10 +44,12 @@ const CONTENT_SECTIONS = [
   { key: 'music', label: '音乐', icon: IconMusic, group: '内容' },
   { key: 'video', label: '视频', icon: IconVideo, group: '内容' },
   { key: 'specials', label: '专项训练', icon: IconTarget, group: '内容' },
+  { key: 'kb', label: '知识库', icon: IconBookMarked, group: '内容' },
   { key: 'aiapps', label: 'AI 应用', icon: IconSparkles, group: '内容' },
 ];
 const SYSTEM_SECTIONS = [
   { key: 'system', label: '系统设置', icon: IconSettings, group: '系统' },
+  { key: 'agentruns', label: 'Agent 运行', icon: IconModel, group: '系统' },
   { key: 'usage', label: 'AI 用量', icon: IconUsage, group: '系统' },
   { key: 'audit', label: '审计日志', icon: IconAudit, group: '系统' },
 ];
@@ -431,11 +435,13 @@ export default function Parent() {
           )}
           {mode === 'family' && section === 'messages' && <Messages learners={learners} />}
           {mode === 'family' && section === 'aiteachers' && <AiTeachers />}
+          {section === 'kb' && <KnowledgeBase />}
           {mode === 'family' && section === 'qa' && learner && <QA key={learner.id} learner={learner} learners={learners} groups={groups} lid={lid} setLid={setLid} />}
           {mode === 'family' && section === 'reports' && learner && <Reports learner={learner} learners={learners} groups={groups} lid={lid} setLid={setLid} />}
           {mode === 'school' && section === 'staff' && <Staff />}
           {mode === 'school' && section === 'evaluation' && <Evaluation />}
           {section === 'usage' && <Usage />}
+          {section === 'agentruns' && <AgentRuns />}
           {section === 'audit' && <Audit />}
           {mode === 'school' && section === 'school' && <SchoolSettings onSchoolChanged={loadLearners} />}
           {section === 'system' && <SystemSettings mode={mode} onSwitchMode={switchMode} otherLabel={otherLabel} initialSection={settingsSection}

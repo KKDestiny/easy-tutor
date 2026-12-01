@@ -374,6 +374,23 @@ export const api = {
   aiAppPreviewUrl: (id, versionId) => `/api/ai-apps/${id}/preview/${versionId}/${encodeURIComponent(auth.token)}/`,
   aiAppHostUrl: (id) => `/api/ai-apps/${id}/host/${encodeURIComponent(auth.token)}/`,
 
+  agentHealth: () => request('/agent/health'),
+  agentRuns: (params = {}) => {
+    const qs = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) if (value) qs.set(key, value);
+    return request(`/agent/runs${qs.toString() ? `?${qs}` : ''}`);
+  },
+  agentRun: (id) => request(`/agent/runs/${id}`),
+  agentRestart: (name) => request(`/agent/runtimes/${name}/restart`, { method: 'POST' }),
+
+  kbOverview: () => request('/kb/overview'),
+  kbRebuild: () => request('/kb/rebuild', { method: 'POST', body: {} }),
+  kbSearch: (params = {}) => {
+    const qs = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) if (value) qs.set(key, value);
+    return request(`/kb/search?${qs}`);
+  },
+
   ask: (id, text, lessonId) => request(`/learners/${id}/ask`, { method: 'POST', body: { text, lessonId } }),
   qaList: (id, date, kind = '') => request(`/learners/${id}/qa?${new URLSearchParams({ ...(date ? { date } : {}), ...(kind ? { kind } : {}) })}`),
 
