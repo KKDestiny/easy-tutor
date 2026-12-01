@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { db, nowIso, uid } from '../db.js';
+import { classifyError, estimateMastery, masteryBand, reviewPriority, scheduleReview } from '../learning/index.js';
 
 function jsonText(value, max = 100_000) {
   if (value == null) return '{}';
@@ -48,23 +49,22 @@ const EVIDENCE_WEIGHTS = {
   qa: 0,
 };
 
-const OUTCOME_VALUE = { correct: 1, wrong: 0, partial: 0.5, asked: 0 };
-
-function nextReview(outcome, mastery) {
-  const days = outcome === 'wrong' ? 1 : mastery >= 0.7 ? 7 : mastery >= 0.4 ? 3 : 1;
-  return new Date(Date.now() + days * 86400_000).toISOString();
+function nextReview(outcome, mastery) {  return scheduleReview({ outcome, mastery }).dueAt;
 }
 
-function updateSkillState({ learnerId, skill, subject, outcome, errorType, evidenceType }) {
+function updateSkillState({
+  learnerId, skill, subject, outcome, errorType, evidenceType, independence = true, confidence = 0.7,
+}) {
   const key = clean(skill, 120);
   if (!key) return null;
   const current = db.prepare('SELECT * FROM learner_skill_state WHERE learner_id=? AND skill=?').get(learnerId, key);
   const weight = EVIDENCE_WEIGHTS[evidenceType] ?? 0.5;
-  const value = OUTCOME_VALUE[outcome] ?? 0;
-  const alpha = Math.min(0.6, Math.max(0.15, weight * 0.35));
   const now = nowIso();
   if (!current) {
-    const mastery = value;
+    const estimated = estimateMastery({
+      outcome, evidenceType, independence, confidence, isNew: true,
+    });
+    const mastery = estimated.mastery;
     const patterns = errorType ? [clean(errorType, 60)] : [];
     db.prepare(
       `INSERT INTO learner_skill_state(
@@ -78,7 +78,10 @@ function updateSkillState({ learnerId, skill, subject, outcome, errorType, evide
     );
     return db.prepare('SELECT * FROM learner_skill_state WHERE learner_id=? AND skill=?').get(learnerId, key);
   }
-  const mastery = current.mastery + alpha * (value - current.mastery);
+  const estimated = estimateMastery({
+    prior: current.mastery, outcome, evidenceType, independence, confidence, isNew: false,
+  });
+  const mastery = estimated.mastery;
   const patterns = parseJson(current.error_patterns, []);
   if (errorType && !patterns.includes(clean(errorType, 60))) patterns.push(clean(errorType, 60));
   const count = Number(current.evidence_count) + 1;
@@ -87,7 +90,7 @@ function updateSkillState({ learnerId, skill, subject, outcome, errorType, evide
        error_patterns=?, last_practiced_at=?, next_review_at=?, updated_at=? WHERE learner_id=? AND skill=?`,
   ).run(
     clean(subject, 40) || current.subject,
-    Math.max(0, Math.min(1, mastery)),
+    mastery,
     Math.min(1, count / 5),
     count,
     Number(current.correct_count) + (outcome === 'correct' ? 1 : 0),
@@ -129,20 +132,27 @@ export function recordLearningEvidence({
     clean(errorType, 60), independence ? 1 : 0, Math.max(0, Math.min(1, Number(confidence) || 0.5)),
     jsonText(meta), occurredAt || now,
   );
-  if (skill) updateSkillState({ learnerId, skill, subject, outcome, errorType, evidenceType: type });
+  if (skill) {
+    updateSkillState({
+      learnerId, skill, subject, outcome, errorType, evidenceType: type, independence, confidence,
+    });
+  }
   return id;
 }
 
 /** 练习提交时的便捷入口：写事件 + 证据 + 更新知识点状态。 */
-export function recordPracticeEvidence({ learnerId, question, correct, choice = null, occurredAt = '' } = {}) {
+export function recordPracticeEvidence({
+  learnerId, question, correct, choice = null, errorType = '', occurredAt = '',
+} = {}) {
   if (!learnerId || !question) return { eventId: null, evidenceId: null };
+  const classified = correct ? '' : (errorType || classifyError({ question, choice, correct }));
   const eventId = recordLearningEvent({
     learnerId,
     type: 'practice.attempt',
     subject: question.subject || '',
     objectType: 'question',
     objectId: question.id || '',
-    payload: { correct: Boolean(correct), choice, tag: question.tag || '' },
+    payload: { correct: Boolean(correct), choice, tag: question.tag || '', errorType: classified },
     occurredAt,
   });
   const evidenceId = recordLearningEvidence({
@@ -152,13 +162,13 @@ export function recordPracticeEvidence({ learnerId, question, correct, choice = 
     skill: question.tag || '',
     subject: question.subject || '',
     outcome: correct ? 'correct' : 'wrong',
-    errorType: correct ? '' : 'procedure',
+    errorType: classified,
     independence: true,
     confidence: 0.7,
     meta: { choice, stem: String(question.stem || '').slice(0, 300) },
     occurredAt,
   });
-  return { eventId, evidenceId };
+  return { eventId, evidenceId, errorType: classified };
 }
 
 export function listFacts(learnerId, { status = '', domain = '' } = {}) {
@@ -232,10 +242,14 @@ export function learnerContext(learner, task = {}) {
     skill: row.skill,
     subject: row.subject,
     mastery: Number(row.mastery) || 0,
+    band: masteryBand(row.mastery),
     confidence: Number(row.confidence) || 0,
     evidenceCount: Number(row.evidence_count) || 0,
     errorPatterns: parseJson(row.error_patterns, []),
     nextReviewAt: row.next_review_at,
+    reviewPriority: reviewPriority({
+      mastery: row.mastery, nextReviewAt: row.next_review_at,
+    }),
   }));
   const events = db.prepare(
     'SELECT * FROM learning_events WHERE learner_id=? ORDER BY occurred_at DESC LIMIT 12',

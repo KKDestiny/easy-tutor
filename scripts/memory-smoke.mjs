@@ -36,6 +36,7 @@ try {
     choice: 1,
   });
   ok(Boolean(wrong.eventId && wrong.evidenceId), '错误作答写入事件与证据');
+  ok(wrong.errorType === 'calculation', '练习题错因分类为计算', wrong.errorType);
   ok(db.prepare('SELECT COUNT(*) AS c FROM learning_events WHERE learner_id=?').get('lrn_mem').c === 1, 'learning_events 1 条');
   ok(db.prepare('SELECT COUNT(*) AS c FROM learning_evidence WHERE learner_id=?').get('lrn_mem').c === 1, 'learning_evidence 1 条');
 
@@ -43,7 +44,7 @@ try {
     .get('lrn_mem', '20以内进位加法');
   ok(Boolean(state), '生成知识点状态');
   ok(Number(state.mastery) === 0, '首次答错 mastery=0');
-  ok(JSON.parse(state.error_patterns).includes('procedure'), '记录错因');
+  ok(JSON.parse(state.error_patterns).includes('calculation'), '记录错因');
   ok(Boolean(state.next_review_at), '安排下次复习');
 
   recordPracticeEvidence({
@@ -73,6 +74,8 @@ try {
   const learner = db.prepare('SELECT * FROM learners WHERE id=?').get('lrn_mem');
   const ctx = learnerContext(learner, { type: 'tutoring' });
   ok(ctx.weakSkills.some((s) => s.skill === '20以内进位加法'), '上下文包含薄弱知识点');
+  ok(ctx.skills.some((s) => s.band?.key === 'weak'), '知识点带掌握度分档');
+  ok(ctx.skills.some((s) => Number(s.reviewPriority) > 0), '知识点带复习优先级');
   ok(ctx.facts.length === 1 && ctx.facts[0].key === 'attention_span', '上下文只使用已确认事实');
   ok(ctx.events.length === 2 && ctx.evidence.length === 2, '上下文包含事件与证据');
 

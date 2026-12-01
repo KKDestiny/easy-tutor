@@ -13,6 +13,7 @@ import { recordWrongAnswer } from '../mistakes.js';
 import { stageOfGrade } from '../aiTeachers.js';
 import { synthesizeTts } from '../tts.js';
 import { recordPracticeEvidence } from '../learner/memory.js';
+import { classifyError, gradeChoice, scheduleReview } from '../learning/index.js';
 
 const r = Router();
 r.use(auth);
@@ -248,36 +249,35 @@ r.get('/learners/:id/practice', (req, res) => {
   })));
 });
 
-const INTERVALS = [1, 3, 7, 15, 30];
-
-r.post('/learners/:id/attempts', (req, res) => {
-  if (!canAccessLearner(req, req.params.id)) return res.status(403).json({ error: 'forbidden' });
+r.post('/learners/:id/attempts', (req, res) => {  if (!canAccessLearner(req, req.params.id)) return res.status(403).json({ error: 'forbidden' });
   const q = db.prepare('SELECT * FROM questions WHERE id=? AND learner_id=?').get(req.body?.questionId, req.params.id);
   if (!q) return res.status(404).json({ error: 'question_not_found' });
-  const choice = Number(req.body?.choice);
-  const correct = choice === q.answer_idx;
+  const graded = gradeChoice(q, req.body?.choice);
+  const choice = graded.chosen;
+  const correct = graded.correct;
+  const errorType = classifyError({ question: q, choice, correct });
   const attemptedAt = nowIso();
   db.prepare('INSERT INTO attempts(id,learner_id,question_id,choice,correct,created_at) VALUES(?,?,?,?,?,?)')
     .run(uid('at_'), req.params.id, q.id, choice, correct ? 1 : 0, attemptedAt);
   try {
     recordPracticeEvidence({
-      learnerId: req.params.id, question: q, correct, choice, occurredAt: attemptedAt,
+      learnerId: req.params.id, question: q, correct, choice, errorType, occurredAt: attemptedAt,
     });
   } catch (e) {
     console.warn(`[memory] 练习证据写入失败: ${e.message}`);
   }
 
-  let intervalI = q.interval_i;
-  let due;
-  if (correct) {
-    intervalI = Math.min(INTERVALS.length - 1, intervalI + 1);
-    due = new Date(Date.now() + INTERVALS[intervalI] * 864e5).toISOString();
-  } else {
-    intervalI = 0;
-    due = new Date(Date.now() + 1 * 864e5).toISOString();
-  }
+  const skillState = q.tag
+    ? db.prepare('SELECT mastery FROM learner_skill_state WHERE learner_id=? AND skill=?').get(req.params.id, q.tag)
+    : null;
+  const scheduled = scheduleReview({
+    outcome: correct ? 'correct' : 'wrong',
+    mastery: skillState?.mastery || 0,
+    lapses: q.lapses,
+    previousIndex: q.interval_i,
+  });
   db.prepare('UPDATE questions SET interval_i=?, due_at=?, lapses=lapses+? WHERE id=?')
-    .run(intervalI, due, correct ? 0 : 1, q.id);
+    .run(scheduled.intervalIndex, scheduled.dueAt, correct ? 0 : 1, q.id);
 
   if (!correct) {
     try {
@@ -297,7 +297,7 @@ r.post('/learners/:id/attempts', (req, res) => {
     logEvent({ learnerId: req.params.id, actor: req.session.role, type: 'practice.completed', payload: {} });
   }
 
-  res.json({ correct, answerIdx: q.answer_idx, explanation: q.explanation, nextDue: due, remaining });
+  res.json({ correct, answerIdx: q.answer_idx, explanation: q.explanation, nextDue: scheduled.dueAt, intervalDays: scheduled.intervalDays, errorType, remaining });
 });
 
 r.get('/learners/:id/mistakes', (req, res) => {
