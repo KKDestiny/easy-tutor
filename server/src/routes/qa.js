@@ -1,11 +1,13 @@
 import { Router } from 'express';
-import { db, logEvent, nowIso, uid } from '../db.js';
+import { db, getSetting, getSchoolDb, logEvent, nowIso, uid } from '../db.js';
 import { auth, canAccessLearner } from '../auth.js';
 import { chat, modelStatus } from '../llm.js';
 import { getLessonContext } from '../prep.js';
 import { qaSystemPrompt } from '../qaPrompt.js';
 import { isUsageBlocked } from '../screenTime.js';
 import { kbRetrieve } from '../kb/index.js';
+import { createRun, finishRun } from '../agent/runs.js';
+import { runTeachingAgent } from '../teaching/agent.js';
 
 const r = Router();
 r.use(auth);
@@ -61,26 +63,90 @@ r.post('/learners/:id/ask', async (req, res, next) => {
   }
 
   let answer;
-  try {
-    const out = await chat({
-      system: qaSystemPrompt(learner),
-      user: `学生:${learner?.name || ''}(${learner?.grade || ''})\n课本内容:\n${context || '(无)'}\n\n学生问:${text}`,
-      trace: {
-        feature: 'qa',
-        learnerId: req.params.id,
-        learnerName: learner?.name || '',
-        lessonId,
-        meta: { subject },
-      },
+  const teachingMode = getSetting('agent_teaching_mode', 'off');
+  const agentSpace = db === getSchoolDb() ? 'school' : 'family';
+
+  // on：PI 教学 Agent 直接回答；失败回退原生提示词。shadow：原生照常回答，PI 后台跑并记录 run。
+  if (teachingMode === 'on') {
+    const run = createRun({
+      runtime: 'pi',
+      capability: 'tutor',
+      space: agentSpace,
+      learnerId: req.params.id,
+      input: { message: text, lessonId, subject },
     });
-    answer = {
-      html: out,
-      cite: citations.map((c) => c.page || c.ref || '').filter(Boolean).join('、'),
-    };
-  } catch (e) {
-    return res.status(502).json({
-      error: 'model_failed',
-      message: 'AI 老师暂时无法回答，请稍后再试。',
+    try {
+      const out = await runTeachingAgent({
+        learner,
+        message: text,
+        subject,
+        lessonId: lessonId || '',
+        runId: run.id,
+      });
+      citations = out.citations;
+      answer = {
+        html: out.answer,
+        cite: citations.map((c) => c.page || c.ref || '').filter(Boolean).join('、'),
+      };
+      finishRun(run.id, {
+        status: 'done',
+        output: { citations: citations.length, turns: out.turns || 0 },
+      });
+    } catch (e) {
+      finishRun(run.id, { status: 'failed', error: e.message || '教学 Agent 失败' });
+      console.warn(`[teaching] Agent 失败，回退原生回答: ${e.message}`);
+    }
+  }
+
+  if (!answer) {
+    try {
+      const out = await chat({
+        system: qaSystemPrompt(learner),
+        user: `学生:${learner?.name || ''}(${learner?.grade || ''})\n课本内容:\n${context || '(无)'}\n\n学生问:${text}`,
+        trace: {
+          feature: 'qa',
+          learnerId: req.params.id,
+          learnerName: learner?.name || '',
+          lessonId,
+          meta: { subject },
+        },
+      });
+      answer = {
+        html: out,
+        cite: citations.map((c) => c.page || c.ref || '').filter(Boolean).join('、'),
+      };
+    } catch (e) {
+      return res.status(502).json({
+        error: 'model_failed',
+        message: 'AI 老师暂时无法回答，请稍后再试。',
+      });
+    }
+  }
+
+  if (teachingMode === 'shadow') {
+    const run = createRun({
+      runtime: 'pi',
+      capability: 'tutor',
+      space: agentSpace,
+      learnerId: req.params.id,
+      input: { message: text, lessonId, subject },
+    });
+    setImmediate(async () => {
+      try {
+        const out = await runTeachingAgent({
+          learner,
+          message: text,
+          subject,
+          lessonId: lessonId || '',
+          runId: run.id,
+        });
+        finishRun(run.id, {
+          status: 'done',
+          output: { answer: out.answer, citations: out.citations, turns: out.turns || 0 },
+        });
+      } catch (e) {
+        finishRun(run.id, { status: 'failed', error: e.message || '教学 Agent 失败' });
+      }
     });
   }
 
