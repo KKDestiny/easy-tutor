@@ -40,6 +40,8 @@ export default function CreativeStudio() {
   const [active, setActive] = useState(null);
   const [busy, setBusy] = useState(false);
   const [artIndex, setArtIndex] = useState(-1);
+  const [previewIndex, setPreviewIndex] = useState(0);
+  const [previewPlaying, setPreviewPlaying] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -54,6 +56,20 @@ export default function CreativeStudio() {
     api.learners().then((rows) => setLearners(rows || [])).catch(() => setLearners([]));
   }, []);
   useEffect(() => { load(); }, [load]);
+
+  useEffect(() => {
+    if (!previewPlaying || !active?.scenes?.length) return undefined;
+    const timer = setInterval(() => {
+      setPreviewIndex((index) => {
+        if (index + 1 >= active.scenes.length) {
+          setPreviewPlaying(false);
+          return index;
+        }
+        return index + 1;
+      });
+    }, 2200);
+    return () => clearInterval(timer);
+  }, [previewPlaying, active]);
 
   async function create() {
     const value = topic.trim();
@@ -93,6 +109,12 @@ export default function CreativeStudio() {
     } finally {
       setBusy(false);
     }
+  }
+
+  function startPreview() {
+    if (!active?.scenes?.length) return;
+    setPreviewIndex(0);
+    setPreviewPlaying(true);
   }
 
   async function makeArt(index) {
@@ -175,7 +197,27 @@ export default function CreativeStudio() {
               <div className="row" style={{ marginBottom: 8 }}>
                 <span className={`pill ${active.generatedBy === 'llm' ? 'ok' : 'warn'}`}>{active.generatedBy === 'llm' ? 'AI 分镜' : '本地模板'}</span>
                 <span className="muted">{active.scenes.length} 个分镜 · 共 {active.totalDuration} 秒</span>
+                <button className="btn ghost mini" onClick={startPreview}>预览分镜</button>
               </div>
+              {previewPlaying || previewIndex > 0 ? (
+                <div style={{ marginBottom: 10, padding: 10, border: '1px solid var(--line)', borderRadius: 10, background: '#fbfaf7' }}>
+                  <div className="row" style={{ marginBottom: 6 }}>
+                    <span className="pill pen">{previewIndex + 1} / {active.scenes.length}</span>
+                    <b className="grow">{active.scenes[previewIndex]?.title}</b>
+                    <button className="btn ghost mini" onClick={() => setPreviewPlaying((value) => !value)}>
+                      {previewPlaying ? '暂停' : '继续'}
+                    </button>
+                  </div>
+                  {active.scenes[previewIndex]?.svg ? (
+                    <img
+                      src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(active.scenes[previewIndex].svg)}`}
+                      alt=""
+                      style={{ width: '100%', maxHeight: 300, objectFit: 'contain', borderRadius: 8 }}
+                    />
+                  ) : null}
+                  <p style={{ margin: '6px 0 0', lineHeight: 1.7, fontSize: '.84rem' }}>{active.scenes[previewIndex]?.narration}</p>
+                </div>
+              ) : null}
               {active.scenes.map((scene, index) => (
                 <SceneCard key={scene.id || index} scene={scene} index={index} onArt={makeArt} busy={artIndex === index} />
               ))}
