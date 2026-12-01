@@ -14,6 +14,7 @@ import { stageOfGrade } from '../aiTeachers.js';
 import { synthesizeTts } from '../tts.js';
 import { recordPracticeEvidence } from '../learner/memory.js';
 import { classifyError, generateQuiz, gradeChoice, scheduleReview } from '../learning/index.js';
+import { askReading } from '../readingTutor.js';
 
 const r = Router();
 r.use(auth);
@@ -415,8 +416,35 @@ r.get('/reading/:bookId/chapter/:index', (req, res) => {
   });
 });
 
-r.post('/reading/:bookId/chapter-done', (req, res) => {
+r.post('/reading/:bookId/chat', async (req, res) => {
+  const book = readingBookForRequest(req, req.params.bookId);
+  if (!book) return res.status(404).json({ error: 'not_found' });
   const learnerId = resolveLearner(req, req.body?.learnerId);
+  if (!learnerId || !canAccessLearner(req, learnerId)) return res.status(403).json({ error: 'forbidden' });
+  if (req.session.role === 'learner' && isUsageBlocked(db, learnerId, 'reading')) {
+    return res.status(429).json({ error: 'usage_limit', category: 'reading', message: '今天的课外阅读时间已经用完' });
+  }
+  const learner = db.prepare('SELECT * FROM learners WHERE id=?').get(learnerId);
+  if (!learner) return res.status(404).json({ error: 'learner_not_found' });
+  try {
+    const out = await askReading({
+      learner,
+      book,
+      chapterIndex: req.body?.chapterIndex,
+      question: req.body?.question,
+      history: Array.isArray(req.body?.history) ? req.body.history : [],
+    });
+    res.json(out);
+  } catch (e) {
+    const status = e.code === 'model_unavailable' ? 503
+      : e.code === 'chapter_text_required' ? 422
+        : e.code === 'learner_required' || e.code === 'question_required' ? 400
+          : 500;
+    res.status(status).json({ error: e.code || 'reading_chat_failed', message: e.message });
+  }
+});
+
+r.post('/reading/:bookId/chapter-done', (req, res) => {  const learnerId = resolveLearner(req, req.body?.learnerId);
   if (!learnerId) return res.status(400).json({ error: 'learner_required' });
   const hit = readingBookForLearner(learnerId, req.params.bookId);
   if (!hit) return res.status(404).json({ error: 'not_found' });

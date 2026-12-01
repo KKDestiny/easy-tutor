@@ -416,7 +416,15 @@ export default function Kid() {
     setMsgs((m) => [...m, { role: 'me', text: value }]);
     setAskBusy(true);
     try {
-      const out = await api.ask(learner.id, value, view === 'book' ? lessonId : null);
+      const readingMode = view === 'shelf' && chapterData && bookId;
+      const out = readingMode
+        ? await api.readingChat(bookId, {
+          learnerId: learner.id,
+          chapterIndex: chapterIdx,
+          question: value,
+          history: msgs.slice(-6),
+        })
+        : await api.ask(learner.id, value, view === 'book' ? lessonId : null);
       setMsgs((m) => [...m, { role: 'ai', text: out.html, cite: out.cite }]);
     } catch (e) {
       if (e.status === 503) {
@@ -1144,7 +1152,7 @@ export default function Kid() {
                 <p style={{ margin: '.4em 0' }}>{currentReading.question || '这一章里，哪一句让你停了一下？先读给老师听，再说说为什么。'}</p>
                 <div className="acts">
                   <button className="btn ghost mini" onClick={openAsk} disabled={aiBlocked || aiUnavailable}
-                    title={aiUnavailable ? aiStatus.message : ''}><IconAsk size={14} />和老师聊</button>
+                    title={aiUnavailable ? aiStatus.message : ''}><IconAsk size={14} />就这一章提问</button>
                   <button className="btn ok mini" onClick={chapterDone} disabled={currentReading.chapter >= currentReading.total}>
                     <IconCheck size={14} />本章读完
                   </button>

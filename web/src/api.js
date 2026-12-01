@@ -410,6 +410,7 @@ export const api = {
   setMemoryFactStatus: (id, factId, status) => request(`/learners/${id}/memory/facts/${factId}`, { method: 'PATCH', body: { status } }),
 
   ask: (id, text, lessonId) => request(`/learners/${id}/ask`, { method: 'POST', body: { text, lessonId } }),
+  readingChat: (bookId, body) => request(`/reading/${bookId}/chat`, { method: 'POST', body }),
   qaList: (id, date, kind = '') => request(`/learners/${id}/qa?${new URLSearchParams({ ...(date ? { date } : {}), ...(kind ? { kind } : {}) })}`),
 
   prepLessons: (q = {}) => {
