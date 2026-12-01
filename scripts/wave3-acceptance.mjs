@@ -6,6 +6,7 @@ const execFileAsync = promisify(execFile);
 const root = path.resolve(import.meta.dirname, '..');
 const scripts = [
   'research-smoke.mjs',
+  'partners-smoke.mjs',
 ];
 
 let failed = 0;

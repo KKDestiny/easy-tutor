@@ -769,6 +769,29 @@ CREATE TABLE IF NOT EXISTS research_reports (
 CREATE INDEX IF NOT EXISTS idx_research_created ON research_reports(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_research_learner ON research_reports(learner_id, created_at DESC);
 
+-- 成人协作：家长/教师的 AI 伙伴，只在成人端使用；不向孩子开放。
+CREATE TABLE IF NOT EXISTS partner_threads (
+  id          TEXT PRIMARY KEY,
+  owner_role  TEXT NOT NULL DEFAULT 'parent',
+  owner_name  TEXT NOT NULL DEFAULT '',
+  learner_id  TEXT NOT NULL DEFAULT '',
+  persona_key TEXT NOT NULL DEFAULT 'planner',
+  title       TEXT NOT NULL DEFAULT '',
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_partner_threads_owner ON partner_threads(owner_role, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS partner_messages (
+  id         TEXT PRIMARY KEY,
+  thread_id  TEXT NOT NULL REFERENCES partner_threads(id) ON DELETE CASCADE,
+  role       TEXT NOT NULL DEFAULT 'user',
+  content    TEXT NOT NULL DEFAULT '',
+  citations  TEXT NOT NULL DEFAULT '[]',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_partner_messages_thread ON partner_messages(thread_id, created_at);
+
 -- 学习记忆 MVP：事件 -> 证据 -> 知识点状态 -> 事实/上下文。
 CREATE TABLE IF NOT EXISTS learning_events (
   id          TEXT PRIMARY KEY,

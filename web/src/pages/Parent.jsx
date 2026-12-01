@@ -39,6 +39,7 @@ import AgentRuns from './AgentRuns.jsx';
 import KnowledgeBase from './KnowledgeBase.jsx';
 import VisualLab from './VisualLab.jsx';
 import DeepResearch from './DeepResearch.jsx';
+import Partners from './Partners.jsx';
 import LearnerMemory from './LearnerMemory.jsx';
 
 const CONTENT_SECTIONS = [
@@ -80,6 +81,7 @@ const MODES = {
       { key: 'aiteachers', label: 'AI 老师', icon: IconTeacher, group: '管理' },
       { key: 'memory', label: '学习记忆', icon: IconTarget, group: '管理' },
       { key: 'messages', label: '站内信', icon: IconMail, group: '管理' },
+      { key: 'partners', label: 'AI 伙伴', icon: IconMessages, group: '管理' },
       ...SYSTEM_SECTIONS,
     ],
     groups: ['内容', '教学', '管理', '系统'],
@@ -446,6 +448,7 @@ export default function Parent() {
           {section === 'visuals' && <VisualLab />}
           {mode === 'family' && section === 'qa' && learner && <QA key={learner.id} learner={learner} learners={learners} groups={groups} lid={lid} setLid={setLid} />}
           {mode === 'family' && section === 'research' && <DeepResearch />}
+          {mode === 'family' && section === 'partners' && <Partners />}
           {mode === 'family' && section === 'reports' && learner && <Reports learner={learner} learners={learners} groups={groups} lid={lid} setLid={setLid} />}
           {mode === 'school' && section === 'staff' && <Staff />}
           {mode === 'school' && section === 'evaluation' && <Evaluation />}

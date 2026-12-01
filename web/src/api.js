@@ -392,6 +392,16 @@ export const api = {
     return request(`/research${qs.toString() ? `?${qs}` : ''}`);
   },
   researchGet: (id) => request(`/research/${id}`),
+  partnerPersonas: () => request('/partners/personas'),
+  partnerThreads: (params = {}) => {
+    const qs = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) if (value) qs.set(key, value);
+    return request(`/partners/threads${qs.toString() ? `?${qs}` : ''}`);
+  },
+  partnerThread: (id) => request(`/partners/threads/${id}`),
+  partnerCreateThread: (body) => request('/partners/threads', { method: 'POST', body }),
+  partnerSend: (id, content) => request(`/partners/threads/${id}/messages`, { method: 'POST', body: { content } }),
+  partnerDeleteThread: (id) => request(`/partners/threads/${id}`, { method: 'DELETE' }),
   kbOverview: () => request('/kb/overview'),
   kbRebuild: () => request('/kb/rebuild', { method: 'POST', body: {} }),
   kbSearch: (params = {}) => {
