@@ -64,10 +64,10 @@ const FAMILY_CONTENT_SECTIONS = [
 ];
 const KB_SECTION = CONTENT_SECTIONS.find((item) => item.key === 'kb');
 const SYSTEM_SECTIONS = [
-  { key: 'system', label: '系统设置', icon: IconSettings, group: '系统' },
   { key: 'agentruns', label: 'Agent 运行状态', icon: IconModel, group: '系统' },
   { key: 'usage', label: 'AI 用量', icon: IconUsage, group: '系统' },
   { key: 'audit', label: '审计日志', icon: IconAudit, group: '系统' },
+  { key: 'system', label: '系统设置', icon: IconSettings, group: '系统' },
 ];
 
 const TEACHING_SECTIONS = [
@@ -126,9 +126,9 @@ const MODES = {
       { key: 'staff', label: '教师', icon: IconTeacher, group: '教学管理' },
       { key: 'evaluation', label: '评价中心', icon: IconCheckCircle, group: '教学管理' },
       ...CONTENT_SECTIONS,
-      SYSTEM_SECTIONS[0],
       { key: 'school', label: '学校设置', icon: IconSchool, group: '系统' },
-      ...SYSTEM_SECTIONS.slice(1),
+      ...SYSTEM_SECTIONS.filter((item) => item.key !== 'system'),
+      SYSTEM_SECTIONS.find((item) => item.key === 'system'),
     ],
     groups: ['教学管理', '内容', '系统'],
   },
