@@ -277,7 +277,7 @@ export default function LearningReport({ learner, hideIdentity = false }) {
               <div className="lr-hero-id">
                 <LearnerAvatar learner={learner} />
                 <div>
-                  <span className="lr-eyebrow">学习总览 · {semester?.semester?.label}</span>
+                  <span className="lr-eyebrow">学习统计 · {semester?.semester?.label}</span>
                   <h2>{learner.name}</h2>
                   <p>{learner.edition} · {(semester?.subjects || []).join('、') || '还没有设置学科'}</p>
                 </div>

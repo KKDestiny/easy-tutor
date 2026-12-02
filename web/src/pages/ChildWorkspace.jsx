@@ -24,7 +24,7 @@ import Partners from './Partners.jsx';
 const NAV_GROUPS = [
   {
     label: '总览',
-    items: [{ key: 'overview', label: '概览', icon: IconDashboard }],
+    items: [{ key: 'overview', label: '统计', icon: IconDashboard }],
   },
   {
     label: '教学',
@@ -97,7 +97,7 @@ function ChildHero({ learner, teachers, onGo }) {
       <div className="child-hero-actions">
         <button className="btn pri" type="button" onClick={() => onGo('planning')}><IconNotebook size={15} />查看备课</button>
         <button className="btn" type="button" onClick={() => onGo('homework')}><IconHomework size={15} />布置作业</button>
-        <button className="btn ghost" type="button" onClick={() => onGo('overview')}><IconDashboard size={15} />查看概览</button>
+        <button className="btn ghost" type="button" onClick={() => onGo('overview')}><IconDashboard size={15} />查看统计</button>
       </div>
     </section>
   );
