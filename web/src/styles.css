@@ -5608,10 +5608,10 @@ a.hl-scroll { text-decoration: none; }
 }
 .side-child-manage:hover { color: var(--pen-deep); }
 
-.child-workspace { display: grid; grid-template-columns: 188px minmax(0, 1fr); gap: 18px; align-items: start; }
+.child-workspace { display: grid; grid-template-columns: 188px minmax(0, 1fr); gap: 18px; align-items: start; padding: 14px 22px 32px; }
 .admin-content.child-page-content { width: 100%; max-width: none; padding: 0; }
 .child-page-content .child-hero {
-  margin: 0 0 14px; border-radius: 0; border-top: 0; border-left: 0; border-right: 0; box-shadow: none;
+  margin: 0; border-radius: 0; border-top: 0; border-left: 0; border-right: 0; box-shadow: none;
 }
 .child-subnav {
   position: sticky; top: 80px; align-self: start; padding: 12px 8px;
@@ -5704,7 +5704,7 @@ a.hl-scroll { text-decoration: none; }
 .usage-limit-card.embedded { box-shadow: none; }
 
 @media (max-width: 1180px) {
-  .child-workspace { grid-template-columns: 1fr; gap: 12px; }
+  .child-workspace { grid-template-columns: 1fr; gap: 10px; padding: 10px 12px 24px; }
   .child-subnav { position: static; padding: 8px; overflow-x: auto; }
   .child-subnav nav { display: flex; gap: 12px; width: max-content; }
   .child-nav-group { flex-direction: row; align-items: center; margin: 0; gap: 3px; }
