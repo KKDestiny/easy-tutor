@@ -81,6 +81,50 @@ export function usageSummary(conn, learnerId, date = localDayKey()) {
   };
 }
 
+export function usageHistory(conn, learnerId, { days = 7, endDate = localDayKey() } = {}) {
+  const learner = conn.prepare('SELECT id FROM learners WHERE id=?').get(String(learnerId || ''));
+  if (!learner) return null;
+  const span = Math.max(1, Math.min(90, Math.round(Number(days) || 7)));
+  const end = DATE_RE.test(String(endDate)) ? String(endDate) : localDayKey();
+  const [year, month, day] = end.split('-').map(Number);
+  const dates = [];
+  for (let i = span - 1; i >= 0; i -= 1) {
+    const date = new Date(year, month - 1, day);
+    date.setDate(date.getDate() - i);
+    dates.push(localDayKey(date));
+  }
+  const byDate = new Map(dates.map((date) => [date, Object.fromEntries(USAGE_KEYS.map((key) => [key, 0]))]));
+  const rows = conn.prepare(
+    'SELECT date,category,seconds FROM learner_usage_daily WHERE learner_id=? AND date>=? AND date<=?',
+  ).all(learner.id, dates[0], end);
+  for (const row of rows) {
+    const bucket = byDate.get(row.date);
+    if (!bucket || !USAGE_SET.has(row.category)) continue;
+    bucket[row.category] += Math.max(0, Number(row.seconds) || 0);
+  }
+  const items = dates.map((date) => {
+    const categories = byDate.get(date);
+    return {
+      date,
+      categories,
+      totalSeconds: USAGE_KEYS.reduce((sum, key) => sum + categories[key], 0),
+    };
+  });
+  const totals = Object.fromEntries(USAGE_KEYS.map((key) => [
+    key,
+    items.reduce((sum, item) => sum + item.categories[key], 0),
+  ]));
+  totals.totalSeconds = items.reduce((sum, item) => sum + item.totalSeconds, 0);
+  return {
+    learnerId: learner.id,
+    from: dates[0],
+    to: end,
+    days: span,
+    categories: items,
+    totals,
+  };
+}
+
 export function addUsage(conn, learnerId, category, seconds, date = localDayKey()) {
   const key = normalizeUsageCategory(category);
   const amount = Math.max(0, Math.min(600, Math.round(Number(seconds) || 0)));

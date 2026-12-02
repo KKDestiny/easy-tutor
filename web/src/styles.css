@@ -4145,36 +4145,82 @@ html[data-theme='dark'] .home-hero h1 em::after { background: color-mix(in srgb,
 
 /* 家长端：分项使用时长 */
 .usage-mini { font-size: .7rem; font-weight: 600; text-align: right; line-height: 1.5; }
-.usage-limit-card { margin: 14px 0; }
-.usage-limit-card .card-head { align-items: flex-start; }
-.usage-limit-card .card-head p { margin-top: 2px; }
-.usage-limit-list { display: flex; flex-direction: column; margin-top: 4px; }
-.usage-limit-row {
-  display: grid; grid-template-columns: minmax(132px, 1.1fr) minmax(210px, 1.15fr) minmax(100px, .8fr) auto;
-  align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--rule);
+.usage-today-card { margin: 0; }
+.usage-today-card .card-head { align-items: flex-start; }
+.usage-today-card .card-head p { margin-top: 2px; }
+.usage-today-head-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.usage-today-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 6px; }
+.usage-today-item {
+  display: flex; flex-direction: column; gap: 8px; padding: 12px;
+  border: 1px solid var(--rule); border-radius: 10px; background: var(--paper-2);
 }
-.usage-limit-row:first-child { border-top: 0; }
-.usage-limit-row.blocked .usage-limit-now b { color: var(--mark); }
-.usage-limit-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.usage-limit-copy b { font-size: .78rem; }
-.usage-limit-copy span { color: var(--ink3); font-size: .63rem; line-height: 1.45; }
-.usage-limit-row .usage-limit-input { margin: 0; }
-.usage-limit-row .usage-limit-input > span:first-child { display: none; }
-.usage-limit-row .input-suffix .i { min-height: 34px; padding: 5px 8px; }
-.usage-limit-control { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; }
-.usage-limit-control .checkbox { flex: none; color: var(--ink2); font-size: .72rem; }
-.usage-limit-control .checkbox-box { width: 16px; height: 16px; border-radius: 4px; }
-.usage-limit-control input.i:disabled { background: var(--paper-2); color: var(--ink3); }
-.usage-limit-now { display: flex; flex-direction: column; gap: 1px; }
-.usage-limit-now span { color: var(--ink3); font-size: .62rem; }
-.usage-limit-now b { font-size: .82rem; font-variant-numeric: tabular-nums; }
-.usage-limit-now small { color: var(--ink3); font-size: .61rem; }
+.usage-today-item.blocked { border-color: color-mix(in srgb, var(--mark) 45%, var(--rule)); }
+.usage-today-head { display: flex; align-items: center; gap: 7px; }
+.usage-today-head b { font-size: .8rem; }
+.usage-today-head .pill { margin-left: auto; }
+.usage-today-icon {
+  display: grid; place-items: center; flex: none; width: 26px; height: 26px;
+  border: 1px solid var(--rule); border-radius: 7px; background: var(--card); color: var(--ink2);
+}
+.usage-today-number { font-family: var(--serif); line-height: 1; }
+.usage-today-number b { font-size: 1.7rem; letter-spacing: -.03em; }
+.usage-today-number small { font-family: var(--sans); color: var(--ink3); font-size: .72rem; letter-spacing: 0; }
+.usage-today-meter { height: 7px; border-radius: 999px; background: var(--rule); overflow: hidden; }
+.usage-today-meter i { display: block; height: 100%; border-radius: inherit; background: var(--pen); transition: width .3s ease; }
+.usage-today-meter.blocked i { background: var(--mark); }
+.usage-today-meter.unlimited i { background: var(--rule-strong); opacity: .55; }
+.usage-today-controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.usage-today-controls input.i { width: 64px; min-height: 30px; padding: 4px 6px; font-size: .76rem; }
+.usage-today-unit { color: var(--ink3); font-size: .66rem; }
+.usage-today-controls .checkbox { gap: 5px; font-size: .66rem; }
+.usage-today-controls .checkbox-box { width: 15px; height: 15px; border-radius: 4px; }
+.usage-today-controls .btn { margin-left: auto; }
+.usage-today-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--ink3); font-size: .62rem; }
+.usage-today-actions {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--rule);
+}
+.usage-lower { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(280px, .8fr); gap: 14px; align-items: start; margin-top: 14px; }
+.usage-chart-card, .usage-summary-card, .usage-share-card, .usage-tips-card, .usage-daily-card { margin: 0; }
+.usage-chart-scroll { width: 100%; overflow-x: auto; margin-top: 4px; }
+.usage-chart { display: block; width: 100%; min-width: 520px; height: auto; }
+.usage-chart-legend { display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; margin-top: 8px; color: var(--ink2); font-size: .7rem; }
+.usage-chart-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.usage-chart-legend i { width: 8px; height: 8px; border-radius: 50%; }
+.usage-chart-unit { margin-left: auto; color: var(--ink3); }
+.usage-side { display: flex; flex-direction: column; gap: 14px; }
+.usage-summary-stats { display: flex; flex-direction: column; }
+.usage-summary-stats > div { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 7px 0; border-top: 1px solid var(--rule); }
+.usage-summary-stats > div:first-child { border-top: 0; }
+.usage-summary-stats span { color: var(--ink2); font-size: .74rem; }
+.usage-summary-stats b { font-size: .95rem; font-variant-numeric: tabular-nums; }
+.usage-summary-stats b.up { color: var(--mark); }
+.usage-summary-stats b.down { color: var(--ok); }
+.usage-share-row { display: grid; grid-template-columns: 76px minmax(0, 1fr) 38px; align-items: center; gap: 8px; padding: 6px 0; }
+.usage-share-label { display: inline-flex; align-items: center; gap: 5px; color: var(--ink2); font-size: .7rem; }
+.usage-share-label i { flex: none; width: 7px; height: 7px; border-radius: 50%; }
+.usage-share-meter { height: 6px; border-radius: 999px; background: var(--paper-2); overflow: hidden; }
+.usage-share-meter i { display: block; height: 100%; border-radius: inherit; }
+.usage-share-row b { text-align: right; font-size: .72rem; font-variant-numeric: tabular-nums; }
+.usage-tips { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.usage-tips li { position: relative; padding-left: 14px; color: var(--ink2); font-size: .72rem; line-height: 1.7; }
+.usage-tips li::before { content: ''; position: absolute; left: 0; top: .55em; width: 5px; height: 5px; border-radius: 50%; background: var(--pen); }
+.usage-daily-card { margin-top: 14px; }
+.usage-daily-card .table-wrap { max-height: 360px; overflow: auto; }
+.usage-today-card.embedded { box-shadow: none; }
+.usage-today-card.embedded .usage-today-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 1180px) {
+  .usage-today-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .usage-lower { grid-template-columns: 1fr; }
+  .usage-side { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .usage-side .usage-tips-card { grid-column: 1 / -1; }
+}
 @media (max-width: 760px) {
-  .usage-limit-row { grid-template-columns: 1fr auto; gap: 6px 10px; }
-  .usage-limit-copy { grid-column: 1; }
-  .usage-limit-input { grid-column: 1; }
-  .usage-limit-now { grid-column: 2; grid-row: 1 / span 2; text-align: right; }
-  .usage-limit-row > .btn { grid-column: 2; grid-row: 3; justify-self: end; }
+  .usage-today-grid { grid-template-columns: 1fr; }
+  .usage-today-card.embedded .usage-today-grid { grid-template-columns: 1fr; }
+  .usage-side { grid-template-columns: 1fr; }
+  .usage-chart { min-width: 480px; }
+  .usage-today-actions { align-items: flex-start; }
 }
 
 /* 家庭站内信 */
@@ -5810,7 +5856,6 @@ a.hl-scroll { text-decoration: none; }
 .profile-group-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; }
 .profile-group-head h3 { margin: 0; font-size: 1.02rem; }
 .profile-group-head p { margin: 0; color: var(--ink3); font-size: .74rem; }
-.usage-limit-card.embedded { box-shadow: none; }
 
 @media (max-width: 760px) {
   .child-workspace-page { min-height: 0; }

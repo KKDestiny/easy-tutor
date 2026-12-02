@@ -159,6 +159,7 @@ export const api = {
   aiStatus: () => request('/ai-status'),
   heartbeat: (id, body = {}) => request(`/learners/${id}/heartbeat`, { method: 'POST', body }),
   learnerUsage: (id) => request(`/learners/${id}/usage`),
+  learnerUsageHistory: (id, days = 7) => request(`/learners/${id}/usage/history?days=${days}`),
   semesterOverview: (id, grade, term) => request(`/learners/${id}/semester-overview?${new URLSearchParams({ grade, term })}`),
   setTextbookProgress: (id, body) => request(`/learners/${id}/textbook-progress`, { method: 'PUT', body }),
   learnerExams: (id, grade, term) => request(`/learners/${id}/exams?${new URLSearchParams({ grade, term })}`),

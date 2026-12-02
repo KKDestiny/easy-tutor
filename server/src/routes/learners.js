@@ -18,7 +18,7 @@ import { readingBooksForLearner } from '../reading.js';
 import { specialForLearner, specialsForLearner } from '../specials.js';
 import { aiAppsForLearner } from '../aiApps.js';
 import {
-  addUsage, normalizeUsageCategory, normalizeUsageLimits, resetUsage, usageSummary,
+  addUsage, normalizeUsageCategory, normalizeUsageLimits, resetUsage, usageHistory, usageSummary,
 } from '../screenTime.js';
 import {
   clearUsageMailNotices, notifyUsageExhausted, notifyUsageRequest,
@@ -291,6 +291,16 @@ r.get('/:id/usage', (req, res) => {
   const summary = usageSummary(db, req.params.id);
   if (!summary) return res.status(404).json({ error: 'not_found' });
   res.json(summary);
+});
+
+r.get('/:id/usage/history', (req, res) => {
+  if (!canAccessLearner(req, req.params.id)) return res.status(403).json({ error: 'forbidden' });
+  const history = usageHistory(db, req.params.id, {
+    days: req.query.days,
+    endDate: req.query.endDate,
+  });
+  if (!history) return res.status(404).json({ error: 'not_found' });
+  res.json(history);
 });
 
 r.post('/:id/usage/reset', requireParent, (req, res) => {
