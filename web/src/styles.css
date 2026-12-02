@@ -5682,6 +5682,15 @@ a.hl-scroll { text-decoration: none; }
 .child-subnav nav button.on { background: var(--pen-tint); color: var(--pen-deep); font-weight: 700; border-color: var(--rule); }
 .child-subnav nav button svg { flex: none; opacity: .8; }
 .child-main { min-width: 0; padding-top: 14px; }
+.child-main .pagehead {
+  gap: 14px;
+  margin: 0 0 14px;
+  padding: 18px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--card);
+  box-shadow: var(--shadow);
+}
 .child-semester-bar {
   display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap;
   margin-bottom: 14px; padding: 10px 14px;
@@ -5827,6 +5836,7 @@ a.hl-scroll { text-decoration: none; }
   .child-semester-hint { flex: 1 1 100%; }
   .child-semester-controls { width: 100%; }
   .child-semester-select { flex: 1 1 140px; width: auto; }
+  .child-main .pagehead { padding: 14px; }
   .child-profile-grid { grid-template-columns: 1fr; }
   .child-progress-grid { grid-template-columns: 1fr; }
 }
