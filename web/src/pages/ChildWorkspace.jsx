@@ -131,10 +131,6 @@ export default function ChildWorkspace({ learner, learners, lid, setLid, onReloa
       <ChildHero learner={learner} teachers={teachers} onGo={setTab} />
       <div className="child-workspace">
         <aside className="child-subnav" aria-label="孩子工作台导航">
-          <div className="child-subnav-head">
-            <LearnerAvatar learner={learner} className="sm" />
-            <div><b>{learner.name}</b><span>{learner.grade} · {learner.term}学期</span></div>
-          </div>
           <nav>
             {NAV_GROUPS.map((group) => (
               <div className="child-nav-group" key={group.label}>

@@ -483,7 +483,7 @@ export default function Parent() {
           </button>
         </header>
 
-        <main className="admin-content">
+        <main className={`admin-content${mode === 'family' && section === 'child' ? ' child-page-content' : ''}`}>
           {error ? <ErrBox error={error} onRetry={loadLearners} /> : null}
 
           {mode === 'family' && section === 'child' && (
