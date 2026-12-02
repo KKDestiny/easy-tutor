@@ -5606,6 +5606,7 @@ a.hl-scroll { text-decoration: none; }
 .side-child-copy b { font-size: .86rem; }
 .side-child-copy small { color: var(--ink3); font-size: .7rem; }
 .side-child-entry .pill { margin-left: auto; }
+.admin .side-nav .side-child-entry { min-height: 56px; padding: 7px 8px; }
 .side-child-manage {
   display: inline-flex; align-items: center; gap: 4px; width: auto; min-height: 26px;
   margin: 2px 8px 0; padding: 0; border: 0; background: transparent; color: var(--ink3); font-size: .7rem;
