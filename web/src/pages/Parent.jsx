@@ -487,7 +487,7 @@ export default function Parent() {
           {error ? <ErrBox error={error} onRetry={loadLearners} /> : null}
 
           {mode === 'family' && section === 'child' && (
-            learner ? <ChildWorkspace learner={learner} learners={learners} lid={lid} setLid={setLid} onReload={loadLearners} />
+            learner ? <ChildWorkspace key={learner.id} learner={learner} learners={learners} lid={lid} setLid={setLid} onReload={loadLearners} />
               : <LearnerEmpty mode={mode} onCreated={async () => { await loadLearners(); setSection('learners'); }} />
           )}
 

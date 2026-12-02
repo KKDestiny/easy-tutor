@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { LearnerAvatar, PageHead } from '../components.jsx';
 import { stageLabel, stageOfGrade } from '../aiStages.js';
+import { useUiState } from '../uiState.js';
 import {
   IconBookOpen, IconClock, IconDashboard, IconHomework, IconMessages, IconNotebook,
   IconReport, IconSparkles, IconTeacher, IconUsers,
@@ -55,6 +56,8 @@ const NAV_GROUPS = [
   },
 ];
 
+const NAV_KEYS = new Set(NAV_GROUPS.flatMap((group) => group.items.map((item) => item.key)));
+
 function ChildHero({ learner, teachers, onGo }) {
   const shownTeachers = teachers.slice(0, 4);
   return (
@@ -97,10 +100,12 @@ function ChildHero({ learner, teachers, onGo }) {
 }
 
 export default function ChildWorkspace({ learner, learners, lid, setLid, onReload }) {
-  const [tab, setTab] = useState('overview');
+  // 按标签页与会话保存所选入口，刷新后仍停留在原来的模块。
+  const [tab, setTab] = useUiState(`child-workspace:${learner.id}:tab`, 'overview', {
+    validate: (value) => NAV_KEYS.has(value),
+  });
   const [teachers, setTeachers] = useState([]);
 
-  useEffect(() => { setTab('overview'); }, [learner.id]);
   useEffect(() => { setTeachers([]); }, [learner?.id]);
 
   useEffect(() => {
