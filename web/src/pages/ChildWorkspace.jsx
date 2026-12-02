@@ -139,7 +139,7 @@ export default function ChildWorkspace({ learner, learners, lid, setLid, onReloa
                   const Icon = item.icon;
                   return (
                     <button type="button" key={item.key} className={tab === item.key ? 'on' : ''} onClick={() => setTab(item.key)}>
-                      <Icon size={15} /><span>{item.label}</span>
+                      <Icon size={17} /><span>{item.label}</span>
                     </button>
                   );
                 })}
