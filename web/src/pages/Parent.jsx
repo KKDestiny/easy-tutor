@@ -188,6 +188,7 @@ export default function Parent() {
   const [lid, setLid] = useState(null);
   const [error, setError] = useState(null);
   const [pairTarget, setPairTarget] = useState(null);
+  const [showAddChild, setShowAddChild] = useState(false);
   const [loading, setLoading] = useState(true);
   const [aiDash, setAiDash] = useState({ loading: true, total: null, entities: [], models: null, apps: null });
 
@@ -425,7 +426,13 @@ export default function Parent() {
               </div>
               {group === '内容' && mode === 'family' ? (
                 <div className="side-group">
-                  <span className="side-group-label">孩子</span>
+                  <div className="side-group-head">
+                    <span className="side-group-label">孩子</span>
+                    <button type="button" className="side-group-add" onClick={() => setShowAddChild(true)}
+                      title="添加孩子" aria-label="添加孩子">
+                      <IconPlus size={13} />
+                    </button>
+                  </div>
                   <div className="side-children">
                     {learners.map((item) => (
                       <button type="button" key={item.id} className={`side-child-entry${section === 'child' && lid === item.id ? ' on' : ''}`}
@@ -435,8 +442,7 @@ export default function Parent() {
                         {item.disabled ? <span className="pill warn">禁用</span> : null}
                       </button>
                     ))}
-                    {!learners.length ? <p className="muted" style={{ padding: '4px 8px' }}>还没有孩子，请先在「孩子」管理里添加。</p> : null}
-                    <button type="button" className="side-child-manage" onClick={() => setSection('learners')}>管理孩子 <IconPlus size={12} /></button>
+                    {!learners.length ? <p className="muted" style={{ padding: '4px 8px' }}>还没有孩子，点击右上角 + 添加。</p> : null}
                   </div>
                 </div>
               ) : null}
@@ -562,6 +568,14 @@ export default function Parent() {
           <PairCodeInline learner={pairTarget} noun={mode === 'family' ? '孩子端' : '学生端'} large />
           <p className="hint">如果担心配对码外泄，可以点「重置」生成新的；已登录的设备不会被强制退出。</p>
         </Modal>
+      ) : null}
+      {showAddChild ? (
+        <LearnerCreateModal mode="family" onClose={() => setShowAddChild(false)}
+          onCreated={async (body) => {
+            await api.createLearner(body);
+            await loadLearners();
+            toast('孩子已创建');
+          }} />
       ) : null}
     </div>
   );
@@ -1110,12 +1124,11 @@ function PairCodeInline({ learner, noun = '孩子端', large = false }) {
   );
 }
 
-function LearnerEmpty({ mode = 'family', onCreated }) {
+function LearnerCreateModal({ mode = 'family', onClose, onCreated }) {
   const toast = useToast();
   const isFamily = mode !== 'school';
   const [schools, setSchools] = useState([]);
   const [groups, setGroups] = useState([]);
-  const [showAdd, setShowAdd] = useState(false);
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({ name: '', grade: '一年级', term: '上', edition: '人教版', dailyLimit: 30, schoolId: '', groupId: '' });
 
@@ -1137,9 +1150,55 @@ function LearnerEmpty({ mode = 'family', onCreated }) {
         dailyLimit: Number(form.dailyLimit) || 30,
         ...(isFamily ? {} : { schoolId: form.schoolId, groupId: form.groupId || undefined }),
       });
-      setShowAdd(false);
+      onClose();
+    } catch (e) {
+      toast(e.message);
     } finally { setBusy(false); }
   }
+
+  return (
+    <Modal title={isFamily ? '添加孩子' : '添加学生'} onClose={onClose}
+      footer={<div className="modal-actions">
+        <button className="btn ghost mini" onClick={onClose}>取消</button>
+        <button className="btn pri mini" onClick={create} disabled={busy}>{busy ? '创建中…' : '创建'}</button>
+      </div>}>
+      {!isFamily && schools.length > 1 ? (
+        <label className="f"><span>所属学校</span>
+          <Select value={form.schoolId} onChange={(v) => setForm({ ...form, schoolId: v, groupId: '' })}
+            ariaLabel="所属学校"
+            options={[{ value: '', label: '选择学校' }, ...schools.map((s) => ({ value: s.id, label: s.name }))]} />
+        </label>
+      ) : null}
+      <label className="f"><span>称呼</span>
+        <input className="i" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })}
+          placeholder={isFamily ? '孩子的名字或昵称' : '学生姓名'} maxLength={20} />
+      </label>
+      <div className="field-pair">
+        <label className="f"><span>年级</span>
+          <Select value={form.grade} onChange={(v) => setForm({ ...form, grade: v })} options={GRADE_OPTIONS} ariaLabel="年级" />
+        </label>
+        <label className="f"><span>学期</span>
+          <Select value={form.term} onChange={(v) => setForm({ ...form, term: v })} options={TERM_OPTIONS} ariaLabel="学期" />
+        </label>
+      </div>
+      <label className="f"><span>教材版本</span>
+        <Select value={form.edition} onChange={(v) => setForm({ ...form, edition: v })} options={EDITION_OPTIONS} ariaLabel="教材版本" />
+      </label>
+      {!isFamily ? (
+        <label className="f"><span>班级</span>
+          <Select value={form.groupId} onChange={(v) => setForm({ ...form, groupId: v })}
+            ariaLabel="班级"
+            options={[{ value: '', label: '未分组' }, ...visibleGroups.map((g) => ({ value: g.id, label: g.grade ? `${g.grade} · ${g.name}` : g.name }))]} />
+        </label>
+      ) : null}
+      <p className="hint">统编科目固定使用统编版；教材本身在「教材管理」的公共课本库中维护。</p>
+    </Modal>
+  );
+}
+
+function LearnerEmpty({ mode = 'family', onCreated }) {
+  const isFamily = mode !== 'school';
+  const [showAdd, setShowAdd] = useState(false);
 
   return (
     <>
@@ -1159,42 +1218,7 @@ function LearnerEmpty({ mode = 'family', onCreated }) {
       </div>
 
       {showAdd && (
-        <Modal title={isFamily ? '添加孩子' : '添加学生'} onClose={() => setShowAdd(false)}
-          footer={<div className="modal-actions">
-            <button className="btn ghost mini" onClick={() => setShowAdd(false)}>取消</button>
-            <button className="btn pri mini" onClick={create} disabled={busy}>{busy ? '创建中…' : '创建'}</button>
-          </div>}>
-          {!isFamily && schools.length > 1 ? (
-            <label className="f"><span>所属学校</span>
-              <Select value={form.schoolId} onChange={(v) => setForm({ ...form, schoolId: v, groupId: '' })}
-                ariaLabel="所属学校"
-                options={[{ value: '', label: '选择学校' }, ...schools.map((s) => ({ value: s.id, label: s.name }))]} />
-            </label>
-          ) : null}
-          <label className="f"><span>称呼</span>
-            <input className="i" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })}
-              placeholder={isFamily ? '孩子的名字或昵称' : '学生姓名'} maxLength={20} />
-          </label>
-          <div className="field-pair">
-            <label className="f"><span>年级</span>
-              <Select value={form.grade} onChange={(v) => setForm({ ...form, grade: v })} options={GRADE_OPTIONS} ariaLabel="年级" />
-            </label>
-            <label className="f"><span>学期</span>
-              <Select value={form.term} onChange={(v) => setForm({ ...form, term: v })} options={TERM_OPTIONS} ariaLabel="学期" />
-            </label>
-          </div>
-          <label className="f"><span>教材版本</span>
-            <Select value={form.edition} onChange={(v) => setForm({ ...form, edition: v })} options={EDITION_OPTIONS} ariaLabel="教材版本" />
-          </label>
-          {!isFamily ? (
-            <label className="f"><span>班级</span>
-              <Select value={form.groupId} onChange={(v) => setForm({ ...form, groupId: v })}
-                ariaLabel="班级"
-                options={[{ value: '', label: '未分组' }, ...visibleGroups.map((g) => ({ value: g.id, label: g.grade ? `${g.grade} · ${g.name}` : g.name }))]} />
-            </label>
-          ) : null}
-          <p className="hint">统编科目固定使用统编版；教材本身在「教材管理」的公共课本库中维护。</p>
-        </Modal>
+        <LearnerCreateModal mode={mode} onClose={() => setShowAdd(false)} onCreated={onCreated} />
       )}
     </>
   );
