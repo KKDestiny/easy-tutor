@@ -405,7 +405,7 @@ html[data-theme='dark'] .admin[data-mode='family'] {
 .side-group { display: flex; flex-direction: column; gap: 2px; }
 .side-group-top { padding-bottom: 0; }
 .side-group-label {
-  padding: 0 10px 3px; color: var(--ink3); font-size: .66rem;
+  padding: 0 10px 3px; color: color-mix(in srgb, var(--ink3) 68%, transparent); font-size: .66rem;
   font-weight: 700; letter-spacing: .12em;
 }
 .side-nav button {
@@ -5672,7 +5672,7 @@ a.hl-scroll { text-decoration: none; }
 }
 .child-nav-group { display: flex; flex-direction: column; gap: 3px; margin-top: 14px; }
 .child-nav-group:first-child { margin-top: 0; }
-.child-nav-label { padding: 0 11px 4px; color: var(--ink3); font-size: .76rem; font-weight: 700; letter-spacing: .08em; }
+.child-nav-label { padding: 0 11px 4px; color: color-mix(in srgb, var(--ink3) 68%, transparent); font-size: .76rem; font-weight: 700; letter-spacing: .08em; }
 .child-subnav nav button {
   display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px;
   padding: 0 11px; border: 1px solid transparent; border-radius: var(--radius-sm);
