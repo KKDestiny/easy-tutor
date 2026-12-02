@@ -79,11 +79,11 @@ export function getSemesterPlan(learner, { grade = '', term = '' } = {}) {
   return planView(ensurePlan(learner, grade, term));
 }
 
-export function addSemesterGoal(learner, { subject = '', title = '', measure = '' } = {}) {
+export function addSemesterGoal(learner, { subject = '', title = '', measure = '', grade = '', term = '' } = {}) {
   if (!learner?.id) throw fail('learner_required', '缺少孩子');
   const value = clean(title, 200);
   if (!value) throw fail('goal_title_required', '目标不能为空');
-  const plan = ensurePlan(learner);
+  const plan = ensurePlan(learner, grade, term);
   const now = nowIso();
   const id = uid('sg_');
   const sort = Number(db.prepare('SELECT COALESCE(MAX(sort),0) AS n FROM semester_plan_goals WHERE plan_id=?').get(plan.id).n) + 1;
@@ -97,7 +97,7 @@ export function addSemesterGoal(learner, { subject = '', title = '', measure = '
 
 export function updateSemesterGoal(learner, goalId, patch = {}) {
   if (!learner?.id) throw fail('learner_required', '缺少孩子');
-  const plan = ensurePlan(learner);
+  const plan = ensurePlan(learner, patch.grade, patch.term);
   const goal = db.prepare('SELECT * FROM semester_plan_goals WHERE id=? AND plan_id=?').get(String(goalId || ''), plan.id);
   if (!goal) throw fail('goal_not_found', '目标不存在');
   const status = patch.done == null
@@ -119,9 +119,9 @@ export function updateSemesterGoal(learner, goalId, patch = {}) {
   return planView(plan);
 }
 
-export function deleteSemesterGoal(learner, goalId) {
+export function deleteSemesterGoal(learner, goalId, { grade = '', term = '' } = {}) {
   if (!learner?.id) throw fail('learner_required', '缺少孩子');
-  const plan = ensurePlan(learner);
+  const plan = ensurePlan(learner, grade, term);
   const changes = db.prepare('DELETE FROM semester_plan_goals WHERE id=? AND plan_id=?').run(String(goalId || ''), plan.id).changes;
   if (!changes) throw fail('goal_not_found', '目标不存在');
   db.prepare('UPDATE semester_plans SET updated_at=? WHERE id=?').run(nowIso(), plan.id);
@@ -214,14 +214,19 @@ function fallbackGoals(learner) {
   ].filter(Boolean).slice(0, 5);
 }
 
-export async function generateSemesterPlan(learner, { brief = '' } = {}) {
+export async function generateSemesterPlan(learner, { brief = '', grade = '', term = '' } = {}) {
   if (!learner?.id) throw fail('learner_required', '缺少孩子');
+  const scopedLearner = {
+    ...learner,
+    grade: grade || learner.grade,
+    term: term || learner.term,
+  };
   let goals;
   let generatedBy = 'template';
   let warning = '';
   if (modelStatus().usable) {
     try {
-      const prompt = buildPrompt(learner, clean(brief, 1000));
+      const prompt = buildPrompt(scopedLearner, clean(brief, 1000));
       const raw = await chat({
         system: prompt.system,
         user: prompt.user,
@@ -233,7 +238,7 @@ export async function generateSemesterPlan(learner, { brief = '' } = {}) {
           learnerName: learner.name,
           refId: learner.id,
           refTitle: learner.name,
-          meta: { grade: learner.grade, term: learner.term },
+          meta: { grade: scopedLearner.grade, term: scopedLearner.term },
         },
       });
       goals = parsePlanGoals(raw, { limit: 8 });
@@ -244,8 +249,8 @@ export async function generateSemesterPlan(learner, { brief = '' } = {}) {
   } else {
     warning = '当前没有可用模型，已使用本地计划模板';
   }
-  if (!goals?.length) goals = fallbackGoals(learner);
-  const plan = ensurePlan(learner);
+  if (!goals?.length) goals = fallbackGoals(scopedLearner);
+  const plan = ensurePlan(learner, scopedLearner.grade, scopedLearner.term);
   const now = nowIso();
   db.exec('BEGIN');
   try {

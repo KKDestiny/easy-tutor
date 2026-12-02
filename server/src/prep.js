@@ -21,7 +21,7 @@ export function pagesInRange(pages, from, to) {
   return out;
 }
 
-export function getLessonContext(learnerId, lessonId) {
+export function getLessonContext(learnerId, lessonId, { grade = '', term = '' } = {}) {
   const lesson = db.prepare(
     `SELECT l.*, t.title AS book_title, t.version, t.subject AS book_subject, t.pages,
             t.grade, t.term AS term, t.edition
@@ -31,8 +31,9 @@ export function getLessonContext(learnerId, lessonId) {
 
   const learner = db.prepare('SELECT * FROM learners WHERE id = ?').get(learnerId);
   if (!learner) return null;
+  const scoped = { ...learner, grade: grade || learner.grade, term: term || learner.term };
   const vis = { grade: lesson.grade, term: lesson.term, subject: lesson.book_subject, edition: lesson.edition };
-  if (!textbookVisibleTo(vis, learner)) return null;
+  if (!textbookVisibleTo(vis, scoped)) return null;
   const standards = db.prepare('SELECT ref, quote FROM standards').all();
 
   const mistakes = db.prepare(
@@ -42,7 +43,7 @@ export function getLessonContext(learnerId, lessonId) {
 
   return {
     lesson,
-    learner,
+    learner: scoped,
     pages: pagesInRange(typeof lesson.pages === 'string' ? JSON.parse(lesson.pages || '{}') : lesson.pages, lesson.page_from, lesson.page_to),
     standards,
     student: { recent_mistakes: [...new Set(mistakes)] },
@@ -680,8 +681,8 @@ async function generateFromContext(rawCtx, { lessonId, legacyLearnerId = null, p
 }
 
 /** 兼容旧入口：按某个孩子的年级/学期/版本定位课时，写入这个孩子的个性化备课卡。 */
-export async function generatePrep(learnerId, lessonId) {
-  const ctx = getLessonContext(learnerId, lessonId);
+export async function generatePrep(learnerId, lessonId, { grade = '', term = '' } = {}) {
+  const ctx = getLessonContext(learnerId, lessonId, { grade, term });
   if (!ctx) return null;
   return generateFromContext(ctx, { lessonId, legacyLearnerId: learnerId, persist: 'learner' });
 }
@@ -719,10 +720,15 @@ export function listPrepLessonsByGrade(grade, term, edition, subject = '') {
 }
 
 /** 兼容旧入口：按孩子的年级/学期/版本列出课时，状态来自这个孩子的个性化备课卡。 */
-export function listPrepLessons(learnerId, subject) {
+export function listPrepLessons(learnerId, subject, { grade = '', term = '' } = {}) {
   const learner = db.prepare('SELECT * FROM learners WHERE id = ?').get(learnerId);
   if (!learner) return [];
-  const base = listPrepLessonsByGrade(learner.grade, learner.term, learner.edition, subject);
+  const base = listPrepLessonsByGrade(
+    grade || learner.grade,
+    term || learner.term,
+    learner.edition,
+    subject,
+  );
   const own = new Map(
     db.prepare(
       'SELECT lesson_id, status, generated_by, generated_at FROM learner_prep_cards WHERE learner_id=?',

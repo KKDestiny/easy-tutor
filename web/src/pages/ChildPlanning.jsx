@@ -7,8 +7,10 @@ import { IconNotebook, IconRefresh } from '../icons.jsx';
  * 孩子工作台的「备课」页：复用现有 curriculum / textbook-progress /
  * learner-prep API，左侧是学科进度，右侧是该孩子的学科备课。
  */
-export default function ChildPlanning({ learner }) {
+export default function ChildPlanning({ learner, grade = '', term = '' }) {
   const toast = useToast();
+  const planGrade = grade || learner.grade;
+  const planTerm = term || learner.term;
   const [curriculum, setCurriculum] = useState([]);
   const [lessons, setLessons] = useState([]);
   const [subject, setSubject] = useState('');
@@ -22,12 +24,12 @@ export default function ChildPlanning({ learner }) {
 
   const loadCurriculum = useCallback(async () => {
     try {
-      setCurriculum(await api.curriculum(learner.id));
+      setCurriculum(await api.curriculum(learner.id, { grade: planGrade, term: planTerm }));
     } catch (e) {
       toast(e.message);
       setCurriculum([]);
     }
-  }, [learner.id, toast]);
+  }, [learner.id, planGrade, planTerm, toast]);
 
   const loadLessons = useCallback(async () => {
     if (!subject) {
@@ -37,7 +39,7 @@ export default function ChildPlanning({ learner }) {
       return;
     }
     try {
-      const list = await api.learnerPrepLessons(learner.id, subject);
+      const list = await api.learnerPrepLessons(learner.id, subject, { grade: planGrade, term: planTerm });
       setLessons(list || []);
       setSelected((cur) => (cur && list.some((item) => item.id === cur) ? cur : (list[0]?.id || '')));
     } catch (e) {
@@ -46,7 +48,7 @@ export default function ChildPlanning({ learner }) {
     } finally {
       setLoading(false);
     }
-  }, [learner.id, subject, toast]);
+  }, [learner.id, subject, planGrade, planTerm, toast]);
 
   useEffect(() => { loadCurriculum(); }, [loadCurriculum]);
   useEffect(() => { setLoading(true); loadLessons(); }, [loadLessons]);
@@ -92,7 +94,7 @@ export default function ChildPlanning({ learner }) {
     if (!selected) return;
     setBusy(true);
     try {
-      const out = await api.learnerPrepGenerate(learner.id, selected);
+      const out = await api.learnerPrepGenerate(learner.id, selected, { grade: planGrade, term: planTerm });
       const fresh = await api.learnerPrepCard(learner.id, selected);
       setCard(fresh);
       setNote(fresh?.note || '');
@@ -144,7 +146,7 @@ export default function ChildPlanning({ learner }) {
 
   return (
     <>
-      <PageHead icon={IconNotebook} title="备课" desc="这个孩子的各学科进度和学科备课；备课按孩子独立保存，不会和其他孩子共用。" />
+      <PageHead icon={IconNotebook} title="备课" desc={`正在查看 ${planGrade}${planTerm}学期。这个孩子的各学科进度和学科备课按孩子独立保存，不会和其他孩子共用。`} />
       <section className="card child-progress-card">
         <div className="card-head">
           <div><h3>各学科当前进度</h3><p className="hint" style={{ margin: 0 }}>设置最新学到的课时，备课会按这个进度调整。</p></div>

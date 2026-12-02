@@ -5682,6 +5682,23 @@ a.hl-scroll { text-decoration: none; }
 .child-subnav nav button.on { background: var(--pen-tint); color: var(--pen-deep); font-weight: 700; border-color: var(--rule); }
 .child-subnav nav button svg { flex: none; opacity: .8; }
 .child-main { min-width: 0; padding-top: 14px; }
+.child-semester-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap;
+  margin-bottom: 14px; padding: 10px 14px;
+  border: 1px solid var(--rule); border-radius: var(--radius); background: var(--card);
+}
+.child-semester-copy { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.child-semester-label { display: inline-flex; align-items: center; gap: 6px; color: var(--ink2); font-size: .8rem; font-weight: 600; }
+.child-semester-hint { color: var(--ink3); font-size: .7rem; }
+.child-semester-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.child-semester-select { width: 168px; }
+.child-semester-step {
+  display: grid; place-items: center; flex: none; width: 32px; height: 32px;
+  border: 1px solid var(--rule); border-radius: 8px; background: var(--card);
+  color: var(--ink2); cursor: pointer;
+}
+.child-semester-step:hover:not(:disabled) { border-color: var(--pen); color: var(--pen-deep); background: var(--pen-tint); }
+.child-semester-step:disabled { opacity: .38; cursor: not-allowed; }
 .child-hero {
   position: relative; display: flex; align-items: flex-start; gap: 20px;
   margin-bottom: 14px; padding: 20px 22px; overflow: hidden;
@@ -5806,6 +5823,10 @@ a.hl-scroll { text-decoration: none; }
   .child-hero-actions { flex-direction: row; flex-wrap: wrap; width: 100%; }
   .child-hero-actions .btn { flex: 1 1 120px; }
   .child-hero-pair, .child-hero-usage { flex: 1 1 100%; }
+  .child-semester-bar { padding: 10px 12px; }
+  .child-semester-hint { flex: 1 1 100%; }
+  .child-semester-controls { width: 100%; }
+  .child-semester-select { flex: 1 1 140px; width: auto; }
   .child-profile-grid { grid-template-columns: 1fr; }
   .child-progress-grid { grid-template-columns: 1fr; }
 }

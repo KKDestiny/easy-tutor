@@ -19,8 +19,10 @@ function GoalRow({ goal, busy, onToggle, onDelete }) {
   );
 }
 
-export default function SemesterPlan({ learner }) {
+export default function SemesterPlan({ learner, grade = '', term = '' }) {
   const toast = useToast();
+  const planGrade = grade || learner.grade;
+  const planTerm = term || learner.term;
   const [plan, setPlan] = useState(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -53,21 +55,21 @@ export default function SemesterPlan({ learner }) {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      setPlan(await api.semesterPlan(learner.id));
+      setPlan(await api.semesterPlan(learner.id, { grade: planGrade, term: planTerm }));
     } catch (e) {
       toast(e.message);
       setPlan(null);
     } finally {
       setLoading(false);
     }
-  }, [learner.id, toast]);
+  }, [learner.id, planGrade, planTerm, toast]);
 
   useEffect(() => { load(); }, [load]);
 
   async function toggle(goal, done) {
     setBusy(true);
     try {
-      setPlan(await api.updateSemesterGoal(learner.id, goal.id, { done }));
+      setPlan(await api.updateSemesterGoal(learner.id, goal.id, { done, grade: planGrade, term: planTerm }));
       toast(done ? '目标已完成，达成率已更新' : '目标已恢复为进行中');
     } catch (e) { toast(e.message); }
     finally { setBusy(false); }
@@ -77,7 +79,7 @@ export default function SemesterPlan({ learner }) {
     if (!window.confirm(`删除目标「${goal.title}」？`)) return;
     setBusy(true);
     try {
-      setPlan(await api.deleteSemesterGoal(learner.id, goal.id));
+      setPlan(await api.deleteSemesterGoal(learner.id, goal.id, { grade: planGrade, term: planTerm }));
       toast('目标已删除');
     } catch (e) { toast(e.message); }
     finally { setBusy(false); }
@@ -87,7 +89,7 @@ export default function SemesterPlan({ learner }) {
     if (!form.title.trim()) { toast('请填写目标'); return; }
     setBusy(true);
     try {
-      setPlan(await api.addSemesterGoal(learner.id, form));
+      setPlan(await api.addSemesterGoal(learner.id, { ...form, grade: planGrade, term: planTerm }));
       setAddOpen(false);
       setForm((current) => ({ ...current, title: '', measure: '' }));
       toast(`${form.subject}目标已添加`);
@@ -98,7 +100,7 @@ export default function SemesterPlan({ learner }) {
   async function generate() {
     setBusy(true);
     try {
-      const out = await api.generateSemesterPlan(learner.id, brief);
+      const out = await api.generateSemesterPlan(learner.id, { brief, grade: planGrade, term: planTerm });
       setPlan(out);
       setAiOpen(false);
       toast(out.warning || 'AI 已生成本学期计划');
@@ -120,7 +122,7 @@ export default function SemesterPlan({ learner }) {
 
   return (
     <>
-      <PageHead icon={IconTarget} title="学期计划" desc="本学期目标会持续保留；勾选目标即可评估达成情况，AI 生成时会保留已完成目标。" >
+      <PageHead icon={IconTarget} title="学期计划" desc={`正在查看 ${planGrade}${planTerm}学期。目标会持续保留；勾选目标即可评估达成情况，AI 生成时会保留已完成目标。`} >
         <button className="btn ghost mini" onClick={() => setAiOpen(true)} disabled={busy}><IconSparkles size={14} />AI 帮我制定</button>
         <button className="btn pri mini" onClick={() => openAdd()} disabled={busy}><IconPlus size={14} />添加目标</button>
       </PageHead>
@@ -180,7 +182,7 @@ export default function SemesterPlan({ learner }) {
       {aiOpen ? (
         <Modal title="AI 帮我制定学期计划" onClose={() => { if (!busy) setAiOpen(false); }}
           footer={<div className="modal-actions"><button className="btn ghost mini" onClick={() => setAiOpen(false)} disabled={busy}>取消</button><button className="btn pri mini" onClick={generate} disabled={busy}><IconSparkles size={14} />{busy ? '生成中…' : '生成计划'}</button></div>}>
-          <p className="hint">AI 会结合当前年级、教材进度、薄弱点和学习记忆生成目标；已完成目标会保留，未完成目标会被替换。</p>
+          <p className="hint">AI 会结合所选学期的年级、教材进度、薄弱点和学习记忆生成目标；已完成目标会保留，未完成目标会被替换。</p>
           <label className="f"><span>本学期希望优先解决什么？</span><textarea className="i" rows={4} value={brief} onChange={(e) => setBrief(e.target.value)} placeholder="例如：每天可投入 30 分钟；优先补数学进位加法；希望养成每天阅读的习惯。" /></label>
         </Modal>
       ) : null}

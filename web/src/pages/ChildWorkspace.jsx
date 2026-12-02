@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api.js';
-import { LearnerAvatar, PageHead } from '../components.jsx';
+import { LearnerAvatar, PageHead, Select } from '../components.jsx';
 import { stageLabel, stageOfGrade } from '../aiStages.js';
 import { useUiState } from '../uiState.js';
+import { SEMESTER_GRADES, SEMESTER_TERMS } from '../semester.js';
 import {
-  IconAudit, IconBookOpen, IconClock, IconDashboard, IconEye, IconEyeOff, IconHomework, IconMail, IconMessages, IconNotebook,
-  IconPencil, IconReport, IconSparkles, IconTeacher, IconUsers,
+  IconAudit, IconBookOpen, IconCalendar, IconChevronLeft, IconChevronRight, IconClock, IconDashboard, IconEye, IconEyeOff,
+  IconHomework, IconMail, IconMessages, IconNotebook, IconPencil, IconReport, IconSparkles, IconTeacher, IconUsers,
 } from '../icons.jsx';
 import { USAGE_CATEGORIES, fmtSeconds, usageCategory, useLearnerUsage } from '../screenTime.js';
 import ChildPlanning from './ChildPlanning.jsx';
@@ -62,6 +63,16 @@ const NAV_GROUPS = [
 ];
 
 const NAV_KEYS = new Set(NAV_GROUPS.flatMap((group) => group.items.map((item) => item.key)));
+const SEMESTER_OPTIONS = SEMESTER_GRADES.flatMap((grade) => SEMESTER_TERMS.map((term) => ({
+  value: `${grade}|${term.value}`,
+  label: `${grade}${term.label}`,
+})));
+const SEMESTER_AWARE_TABS = new Set(['overview', 'semester', 'planning']);
+
+function semesterOrder(grade, term) {
+  const index = SEMESTER_GRADES.indexOf(grade);
+  return (index < 0 ? 0 : index) * 2 + (term === '下' ? 1 : 0);
+}
 
 function ChildHero({ learner, teachers, pairCode, usage, onGo }) {
   const [pairVisible, setPairVisible] = useState(false);
@@ -135,6 +146,30 @@ export default function ChildWorkspace({ learner, learners, lid, setLid, onReloa
   const [tab, setTab] = useUiState(`child-workspace:${learner.id}:tab`, 'overview', {
     validate: (value) => NAV_KEYS.has(value),
   });
+  const [semesterGrade, setSemesterGrade] = useUiState(`child-workspace:${learner.id}:semester-grade`, learner.grade, {
+    validate: (value) => SEMESTER_GRADES.includes(value),
+  });
+  const [semesterTerm, setSemesterTerm] = useUiState(`child-workspace:${learner.id}:semester-term`, learner.term, {
+    validate: (value) => ['上', '下'].includes(value),
+  });
+  const currentSemesterOrder = semesterOrder(learner.grade, learner.term);
+  const selectedSemesterOrder = semesterOrder(semesterGrade, semesterTerm);
+  const semesterRelation = selectedSemesterOrder === currentSemesterOrder
+    ? '当前学期'
+    : (selectedSemesterOrder < currentSemesterOrder ? '历史学期' : '未来学期');
+
+  function shiftSemester(delta) {
+    const max = SEMESTER_GRADES.length * 2 - 1;
+    const next = Math.min(Math.max(selectedSemesterOrder + delta, 0), max);
+    setSemesterGrade(SEMESTER_GRADES[Math.floor(next / 2)]);
+    setSemesterTerm(next % 2 === 0 ? '上' : '下');
+  }
+
+  function resetSemester() {
+    setSemesterGrade(learner.grade);
+    setSemesterTerm(learner.term);
+  }
+
   const [teachers, setTeachers] = useState([]);
   const [pairCode, setPairCode] = useState('');
   const { usage } = useLearnerUsage(learner.id);
@@ -197,9 +232,45 @@ export default function ChildWorkspace({ learner, learners, lid, setLid, onReloa
         </aside>
 
         <div className="child-main">
-          {tab === 'overview' ? <LearningReport learner={learner} hideIdentity /> : null}
-          {tab === 'planning' ? <ChildPlanning learner={learner} /> : null}
-          {tab === 'semester' ? <SemesterPlan learner={learner} /> : null}
+          {SEMESTER_AWARE_TABS.has(tab) ? (
+            <div className="child-semester-bar">
+              <div className="child-semester-copy">
+                <span className="child-semester-label"><IconCalendar size={14} />查看学期</span>
+                <span className={`pill ${semesterRelation === '当前学期' ? 'ok' : 'warn'}`}>{semesterRelation}</span>
+                <span className="child-semester-hint">统计、学期计划、备课会按所选学期显示</span>
+              </div>
+              <div className="child-semester-controls">
+                <button type="button" className="child-semester-step" aria-label="上一学期" title="上一学期"
+                  disabled={selectedSemesterOrder <= 0} onClick={() => shiftSemester(-1)}>
+                  <IconChevronLeft size={16} />
+                </button>
+                <Select className="child-semester-select" value={`${semesterGrade}|${semesterTerm}`}
+                  options={SEMESTER_OPTIONS} ariaLabel="查看学期"
+                  onChange={(value) => {
+                    const [nextGrade, nextTerm] = String(value).split('|');
+                    setSemesterGrade(nextGrade);
+                    setSemesterTerm(nextTerm);
+                  }} />
+                <button type="button" className="child-semester-step" aria-label="下一学期" title="下一学期"
+                  disabled={selectedSemesterOrder >= SEMESTER_GRADES.length * 2 - 1} onClick={() => shiftSemester(1)}>
+                  <IconChevronRight size={16} />
+                </button>
+                {semesterRelation !== '当前学期' ? (
+                  <button type="button" className="btn ghost mini" onClick={resetSemester}>回到当前学期</button>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+          {tab === 'overview' ? (
+            <LearningReport learner={learner} hideIdentity
+              semesterGrade={semesterGrade} semesterTerm={semesterTerm}
+              onSemesterChange={(nextGrade, nextTerm) => {
+                setSemesterGrade(nextGrade);
+                setSemesterTerm(nextTerm);
+              }} />
+          ) : null}
+          {tab === 'planning' ? <ChildPlanning learner={learner} grade={semesterGrade} term={semesterTerm} /> : null}
+          {tab === 'semester' ? <SemesterPlan learner={learner} grade={semesterGrade} term={semesterTerm} /> : null}
           {tab === 'homework' ? <Homework learner={learner} learners={learners} lid={lid} setLid={setLid} embedded /> : null}
           {tab === 'qa' ? <ChildQA learner={learner} /> : null}
           {tab === 'research' ? <DeepResearch initialLearnerId={learner.id} /> : null}

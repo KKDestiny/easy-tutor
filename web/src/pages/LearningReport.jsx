@@ -48,11 +48,15 @@ const SEMESTER_OPTIONS = SEMESTER_GRADES.flatMap((grade) => SEMESTER_TERMS.map((
   label: `${grade}${term.label}`,
 })));
 
-export default function LearningReport({ learner, hideIdentity = false }) {
+export default function LearningReport({
+  learner, hideIdentity = false, semesterGrade = '', semesterTerm = '', onSemesterChange = null,
+}) {
   const toast = useToast();
   const scope = `learning-report:${learner.id}`;
   const [grade, setGrade] = useUiState(`${scope}:grade`, learner.grade);
   const [term, setTerm] = useUiState(`${scope}:term`, learner.term);
+  const activeGrade = semesterGrade || grade;
+  const activeTerm = semesterTerm || term;
   const [period, setPeriod] = useUiState(`${scope}:period`, 'month', {
     validate: (value) => ['day', 'week', 'month', 'term', 'range'].includes(value),
   });
@@ -76,16 +80,16 @@ export default function LearningReport({ learner, hideIdentity = false }) {
       const validRange = period !== 'range' || (rangeFrom && rangeTo && rangeFrom <= rangeTo);
       const [report, semester, reading, examAnalysis] = await Promise.all([
         validRange ? api.report(learner.id, period, query) : Promise.resolve(null),
-        api.semesterOverview(learner.id, grade, term),
+        api.semesterOverview(learner.id, activeGrade, activeTerm),
         api.reading(learner.id).catch(() => []),
-        api.examAnalysis(learner.id, { grade, term }).catch(() => null),
+        api.examAnalysis(learner.id, { grade: activeGrade, term: activeTerm }).catch(() => null),
       ]);
       setData({ report, semester, reading: reading || [], examAnalysis });
     } catch (e) {
       setData(null);
       setError(e.message);
     } finally { setLoading(false); }
-  }, [learner.id, grade, term, period, anchor, rangeFrom, rangeTo, tick]);
+  }, [learner.id, activeGrade, activeTerm, period, anchor, rangeFrom, rangeTo, tick]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -118,7 +122,7 @@ export default function LearningReport({ learner, hideIdentity = false }) {
   const homeworkPct = homework.total ? Math.round((homework.reviewed / homework.total) * 100) : 0;
   const examAvg = semester?.stats?.examAverage;
   const activeReading = reading.filter((book) => book.status === 'ready' && (Number(book.chapter) || 0) < (Number(book.total) || 0));
-  const semesterLabel = `${grade}${term === '上' ? '上学期' : '下学期'}`;
+  const semesterLabel = `${activeGrade}${activeTerm === '上' ? '上学期' : '下学期'}`;
   const periodName = period === 'day' ? '当天' : period === 'week' ? '本周' : period === 'month' ? '本月' : period === 'term' ? semesterLabel : '所选时段';
 
   const subjectNames = [...new Set([
@@ -244,12 +248,16 @@ export default function LearningReport({ learner, hideIdentity = false }) {
             </div>
           ) : null}
           {period === 'term' ? (
-            <Select className="lr-term-select" value={`${grade}|${term}`}
+            <Select className="lr-term-select" value={`${activeGrade}|${activeTerm}`}
               ariaLabel="选择学期" options={SEMESTER_OPTIONS}
               onChange={(value) => {
                 const [nextGrade, nextTerm] = String(value).split('|');
-                setGrade(nextGrade);
-                setTerm(nextTerm);
+                if (semesterGrade || semesterTerm) {
+                  onSemesterChange?.(nextGrade, nextTerm);
+                } else {
+                  setGrade(nextGrade);
+                  setTerm(nextTerm);
+                }
               }} />
           ) : null}
           {period === 'range' ? (
@@ -284,7 +292,7 @@ export default function LearningReport({ learner, hideIdentity = false }) {
               </div>
             ) : null}
             <div className="lr-hero-summary">
-              <span className="pill">{semester?.semester?.label || `${grade}${term === '上' ? '上学期' : '下学期'}`}</span>
+              <span className="pill">{semester?.semester?.label || `${activeGrade}${activeTerm === '上' ? '上学期' : '下学期'}`}</span>
               <p>{report?.summary ? report.summary.replace(/本周期/g, periodName) : '正在汇总这个孩子的学习情况。'}</p>
               <small>报告由本机学习记录汇总，供家长和教师阅读，不构成正式测评。</small>
             </div>
@@ -514,7 +522,7 @@ export default function LearningReport({ learner, hideIdentity = false }) {
       ) : null}
 
       {examEditor ? (
-        <ExamEditor learner={learner} grade={grade} term={term}
+        <ExamEditor learner={learner} grade={activeGrade} term={activeTerm}
           exam={examEditor.exam} subjects={semester?.subjects || []}
           onClose={() => setExamEditor(null)}
           onSaved={() => { setExamEditor(null); setTick((value) => value + 1); }} />

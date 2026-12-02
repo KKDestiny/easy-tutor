@@ -42,19 +42,24 @@ const parse = (l, withProfile = false) => {
 };
 
 /** 该学习者当前可用的教材(年级一致、册次匹配或全一册、版本匹配、科目开启) */
-function textbooksFor(learner, { onlyEnabled = true } = {}) {
+function textbooksFor(learner, { onlyEnabled = true, grade = '', term = '' } = {}) {
+  const scoped = {
+    ...learner,
+    grade: grade || learner.grade,
+    term: term || learner.term,
+  };
   const rows = db.prepare(
     'SELECT * FROM textbooks WHERE grade = ? AND archived=0 ORDER BY subject, term',
-  ).all(learner.grade);
-  const enabled = new Set(enabledSubjects(learner));
-  const order = learnerSubjects(learner).map((s) => s.key);
+  ).all(scoped.grade);
+  const enabled = new Set(enabledSubjects(scoped));
+  const order = learnerSubjects(scoped).map((s) => s.key);
   const rank = (subject) => {
     const i = order.indexOf(subject);
     return i < 0 ? 99 : i;
   };
   return rows
     .filter((t) => (onlyEnabled ? enabled.has(t.subject) : true))
-    .filter((t) => textbookVisibleTo(t, learner))
+    .filter((t) => textbookVisibleTo(t, scoped))
     .sort((a, b) => rank(a.subject) - rank(b.subject) || a.term.localeCompare(b.term));
 }
 
@@ -191,7 +196,7 @@ r.delete('/:id/plan/goals/:goalId', requireParent, (req, res) => {
   const learner = db.prepare('SELECT * FROM learners WHERE id=?').get(req.params.id);
   if (!learner || !canAccessLearner(req, req.params.id)) return res.status(404).json({ error: 'not_found' });
   try {
-    res.json(deleteSemesterGoal(learner, req.params.goalId));
+    res.json(deleteSemesterGoal(learner, req.params.goalId, { grade: req.query.grade, term: req.query.term }));
   } catch (e) {
     res.status(e.code === 'goal_not_found' ? 404 : 400).json({ error: e.code || 'goal_failed', message: e.message });
   }
@@ -201,7 +206,11 @@ r.post('/:id/plan/ai', requireParent, async (req, res) => {
   const learner = db.prepare('SELECT * FROM learners WHERE id=?').get(req.params.id);
   if (!learner || !canAccessLearner(req, req.params.id)) return res.status(404).json({ error: 'not_found' });
   try {
-    res.json(await generateSemesterPlan(learner, { brief: req.body?.brief }));
+    res.json(await generateSemesterPlan(learner, {
+      brief: req.body?.brief,
+      grade: req.body?.grade,
+      term: req.body?.term,
+    }));
   } catch (e) {
     res.status(500).json({ error: e.code || 'plan_ai_failed', message: e.message });
   }
@@ -450,7 +459,10 @@ r.get('/:id/curriculum', (req, res) => {
   const learner = db.prepare('SELECT * FROM learners WHERE id = ?').get(req.params.id);
   if (!learner) return res.status(404).json({ error: 'not_found' });
 
-  const out = textbooksFor(learner).map((t) => {
+  const out = textbooksFor(learner, {
+    grade: String(req.query.grade || '').trim(),
+    term: req.query.term === '下' ? '下' : (req.query.term === '上' ? '上' : ''),
+  }).map((t) => {
     const lessons = db.prepare(
       `SELECT l.*, p.status AS progress FROM lessons l
          LEFT JOIN progress p ON p.lesson_id = l.id AND p.learner_id = ?

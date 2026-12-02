@@ -191,7 +191,11 @@ export const api = {
   migrationExportUrl: () => `/api/migration/export?token=${encodeURIComponent(auth.token)}`,
   inspectMigration: (form) => request('/migration/inspect', { method: 'POST', form }),
   importMigration: (body) => request('/migration/import', { method: 'POST', body }),
-  curriculum: (id) => request(`/learners/${id}/curriculum`),
+  curriculum: (id, q = {}) => {
+    const params = new URLSearchParams();
+    for (const [k, v] of Object.entries(q)) if (v) params.set(k, v);
+    return request(`/learners/${id}/curriculum${params.toString() ? `?${params}` : ''}`);
+  },
   semesterPlan: (id, q = {}) => {
     const params = new URLSearchParams();
     for (const [k, v] of Object.entries(q)) if (v) params.set(k, v);
@@ -199,8 +203,12 @@ export const api = {
   },
   addSemesterGoal: (id, body) => request(`/learners/${id}/plan/goals`, { method: 'POST', body }),
   updateSemesterGoal: (id, goalId, body) => request(`/learners/${id}/plan/goals/${goalId}`, { method: 'PATCH', body }),
-  deleteSemesterGoal: (id, goalId) => request(`/learners/${id}/plan/goals/${goalId}`, { method: 'DELETE' }),
-  generateSemesterPlan: (id, brief) => request(`/learners/${id}/plan/ai`, { method: 'POST', body: { brief } }),
+  deleteSemesterGoal: (id, goalId, q = {}) => {
+    const params = new URLSearchParams();
+    for (const [k, v] of Object.entries(q)) if (v) params.set(k, v);
+    return request(`/learners/${id}/plan/goals/${goalId}${params.toString() ? `?${params}` : ''}`, { method: 'DELETE' });
+  },
+  generateSemesterPlan: (id, body = {}) => request(`/learners/${id}/plan/ai`, { method: 'POST', body }),
   learnerAudit: (id, limit = 30) => request(`/learners/${id}/audit?limit=${limit}`),
   kidPrefs: (id, body) => request(`/learners/${id}/kid-prefs`, { method: 'PUT', body }),
   library: (edition) => request(`/library?edition=${encodeURIComponent(edition || '人教版')}`),
@@ -472,9 +480,14 @@ export const api = {
     for (const [k, v] of Object.entries(q)) if (v) params.set(k, v);
     return request(`/prep/lessons${params.toString() ? `?${params}` : ''}`);
   },
-  learnerPrepLessons: (id, subject = '') => request(`/learners/${id}/prep${subject ? `?${new URLSearchParams({ subject })}` : ''}`),
+  learnerPrepLessons: (id, subject = '', q = {}) => {
+    const params = new URLSearchParams();
+    if (subject) params.set('subject', subject);
+    for (const [k, v] of Object.entries(q)) if (v) params.set(k, v);
+    return request(`/learners/${id}/prep${params.toString() ? `?${params}` : ''}`);
+  },
   learnerPrepCard: (id, lessonId) => request(`/learners/${id}/prep/${lessonId}`),
-  learnerPrepGenerate: (id, lessonId) => request(`/learners/${id}/prep/${lessonId}/generate`, { method: 'POST', body: {} }),
+  learnerPrepGenerate: (id, lessonId, body = {}) => request(`/learners/${id}/prep/${lessonId}/generate`, { method: 'POST', body }),
   learnerPrepNote: (id, lessonId, note) => request(`/learners/${id}/prep/${lessonId}/note`, { method: 'PUT', body: { note } }),
   examAnalysis: (id, q = {}) => {
     const params = new URLSearchParams();

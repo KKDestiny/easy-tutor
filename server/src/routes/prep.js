@@ -48,7 +48,10 @@ r.put('/prep/lessons/:lessonId/note', familyOnly, (req, res) => {
 
 r.get('/learners/:id/prep', familyOnly, (req, res) => {
   const subject = req.query.subject ? String(req.query.subject) : '';
-  res.json(listPrepLessons(req.params.id, subject));
+  res.json(listPrepLessons(req.params.id, subject, {
+    grade: String(req.query.grade || '').trim(),
+    term: req.query.term === '下' ? '下' : (req.query.term === '上' ? '上' : ''),
+  }));
 });
 
 r.get('/learners/:id/prep/:lessonId', familyOnly, (req, res) => {
@@ -59,7 +62,10 @@ r.get('/learners/:id/prep/:lessonId', familyOnly, (req, res) => {
 
 r.post('/learners/:id/prep/:lessonId/generate', familyOnly, async (req, res, next) => {
   try {
-    const out = await generatePrep(req.params.id, req.params.lessonId);
+    const out = await generatePrep(req.params.id, req.params.lessonId, {
+      grade: String(req.body?.grade || '').trim(),
+      term: req.body?.term === '下' ? '下' : (req.body?.term === '上' ? '上' : ''),
+    });
     if (!out) return res.status(404).json({ error: 'lesson_not_found' });
     res.json(out);
   } catch (e) {
