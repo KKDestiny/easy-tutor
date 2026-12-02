@@ -94,7 +94,7 @@ export default function Partners({ initialLearnerId = '' }) {
     <>
       <PageHead
         icon={IconMessages}
-        title="AI 专家"
+        title="AI 教育专家"
         desc="只在家长/教师端使用的成人协作专家；不会出现在孩子端，也不接外部 IM。"
       />
       <div className="card">

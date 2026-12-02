@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { USAGE_CATEGORIES, fmtSeconds, usageCategory } from '../screenTime.js';
-import { ConfirmDialog, useToast } from '../components.jsx';
+import { Checkbox, ConfirmDialog, useToast } from '../components.jsx';
 
 /**
  * 孩子级使用时长与限额。复用于家长孩子详情和孩子工作台，
@@ -76,20 +76,27 @@ export default function ChildUsage({ learner, onSaved, embedded = false }) {
                 <b>{cat.label}</b>
                 <span>{cat.description}</span>
               </div>
-              <label className="f usage-limit-input">
+              <div className="f usage-limit-input">
                 <span>每日限额</span>
-                <span className="input-suffix">
-                  <input className="i" type="number" min={0} max={1440}
-                    aria-label={`${cat.label}每日限额（分钟）`}
-                    value={limits[cat.key] == null ? '' : limits[cat.key]}
-                    placeholder="不限"
-                    onChange={(e) => {
-                      const raw = e.target.value;
-                      setLimits((cur) => ({ ...cur, [cat.key]: raw === '' ? null : Math.max(0, Number(raw)) }));
-                    }} />
-                  <em>分钟</em>
-                </span>
-              </label>
+                <div className="usage-limit-control">
+                  <span className="input-suffix">
+                    <input className="i" type="number" min={0} max={1440} disabled={limits[cat.key] == null}
+                      aria-label={`${cat.label}每日限额（分钟）`}
+                      value={limits[cat.key] == null ? '' : limits[cat.key]}
+                      placeholder={limits[cat.key] == null ? '不限' : ''}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        setLimits((cur) => ({ ...cur, [cat.key]: raw === '' ? null : Math.max(0, Number(raw)) }));
+                      }} />
+                    <em>分钟</em>
+                  </span>
+                  <Checkbox
+                    checked={limits[cat.key] == null}
+                    onChange={(next) => setLimits((cur) => ({ ...cur, [cat.key]: next ? null : (cur[cat.key] ?? 30) }))}
+                    ariaLabel={`${cat.label}不限时`}
+                  >不限时</Checkbox>
+                </div>
+              </div>
               <div className="usage-limit-now">
                 <span>今日已用</span>
                 <b>{info ? fmtSeconds(info.usedSeconds) : '读取中…'}</b>

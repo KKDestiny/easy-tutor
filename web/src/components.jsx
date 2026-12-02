@@ -57,6 +57,26 @@ export function LearnerAvatar({ learner, className = '', title }) {
   );
 }
 
+/* ---------- 复选框（避免浏览器原生控件） ---------- */
+export function Checkbox({
+  checked = false, onChange, disabled = false, children, ariaLabel, className = '',
+}) {
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={checked}
+      aria-label={ariaLabel}
+      className={`checkbox${checked ? ' on' : ''}${className ? ` ${className}` : ''}`}
+      disabled={disabled}
+      onClick={() => onChange?.(!checked)}
+    >
+      <span className="checkbox-box" aria-hidden="true">{checked ? <IconCheck size={12} strokeWidth={2.6} /> : null}</span>
+      {children ? <span className="checkbox-text">{children}</span> : null}
+    </button>
+  );
+}
+
 /* ---------- 弹窗 ---------- */
 export function Modal({
   title, onClose, children, footer, wide = false,

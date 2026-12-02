@@ -4,7 +4,7 @@ import { LearnerAvatar, PageHead } from '../components.jsx';
 import { stageLabel, stageOfGrade } from '../aiStages.js';
 import { useUiState } from '../uiState.js';
 import {
-  IconBookOpen, IconClock, IconDashboard, IconHomework, IconMessages, IconNotebook,
+  IconAudit, IconBookOpen, IconClock, IconDashboard, IconHomework, IconMail, IconMessages, IconNotebook,
   IconReport, IconSparkles, IconTeacher, IconUsers,
 } from '../icons.jsx';
 import ChildPlanning from './ChildPlanning.jsx';
@@ -12,6 +12,8 @@ import SemesterPlan from './SemesterPlan.jsx';
 import ChildQA from './ChildQA.jsx';
 import ChildUsage from './ChildUsage.jsx';
 import ChildProfile from './ChildProfile.jsx';
+import ChildMessages from './ChildMessages.jsx';
+import ChildAudit from './ChildAudit.jsx';
 import Homework from './Homework.jsx';
 import LearningReport from './LearningReport.jsx';
 import DeepResearch from './DeepResearch.jsx';
@@ -44,13 +46,15 @@ const NAV_GROUPS = [
     label: 'AI 协作',
     items: [
       { key: 'teachers', label: 'AI 老师', icon: IconTeacher },
-      { key: 'expert', label: 'AI 专家', icon: IconUsers },
+      { key: 'expert', label: 'AI 教育专家', icon: IconUsers },
     ],
   },
   {
     label: '数据与管理',
     items: [
+      { key: 'messages', label: '家长留言', icon: IconMail },
       { key: 'usage', label: '用时与限制', icon: IconClock },
+      { key: 'audit', label: '审计日志', icon: IconAudit },
       { key: 'profile', label: '档案与账号', icon: IconUsers },
     ],
   },
@@ -99,7 +103,7 @@ function ChildHero({ learner, teachers, onGo }) {
   );
 }
 
-export default function ChildWorkspace({ learner, learners, lid, setLid, onReload }) {
+export default function ChildWorkspace({ learner, learners, lid, setLid, onReload, onOpenSection }) {
   // 按标签页与会话保存所选入口，刷新后仍停留在原来的模块。
   const [tab, setTab] = useUiState(`child-workspace:${learner.id}:tab`, 'overview', {
     validate: (value) => NAV_KEYS.has(value),
@@ -161,14 +165,16 @@ export default function ChildWorkspace({ learner, learners, lid, setLid, onReloa
           {tab === 'qa' ? <ChildQA learner={learner} /> : null}
           {tab === 'research' ? <DeepResearch initialLearnerId={learner.id} /> : null}
           {tab === 'creative' ? <CreativeStudio initialLearnerId={learner.id} /> : null}
-          {tab === 'teachers' ? <AiTeachers initialLearnerId={learner.id} /> : null}
+          {tab === 'teachers' ? <AiTeachers initialLearnerId={learner.id} onManageAll={() => onOpenSection?.('aiteachers')} /> : null}
           {tab === 'expert' ? <Partners initialLearnerId={learner.id} /> : null}
+          {tab === 'messages' ? <ChildMessages learner={learner} /> : null}
           {tab === 'usage' ? (
             <>
               <PageHead icon={IconClock} title="用时与限制" desc={`${learner.name} 的视频、音频、课外阅读和 AI 提问每日时长。`} />
               <ChildUsage learner={learner} onSaved={onReload} />
             </>
           ) : null}
+          {tab === 'audit' ? <ChildAudit learner={learner} /> : null}
           {tab === 'profile' ? <ChildProfile learner={learner} onSaved={onReload} /> : null}
         </div>
       </div>

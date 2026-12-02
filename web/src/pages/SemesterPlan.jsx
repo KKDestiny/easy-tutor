@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
-import { Loading, Modal, PageHead, Select, useToast } from '../components.jsx';
+import { Checkbox, Loading, Modal, PageHead, Select, useToast } from '../components.jsx';
 import { IconPlus, IconSparkles, IconTarget } from '../icons.jsx';
 
 const SUBJECT_ORDER = ['语文', '数学', '英语', '科学', '道德与法治', '习惯', '其他'];
@@ -8,7 +8,7 @@ const SUBJECT_ORDER = ['语文', '数学', '英语', '科学', '道德与法治'
 function GoalRow({ goal, busy, onToggle, onDelete }) {
   return (
     <div className="row" style={{ alignItems: 'flex-start', opacity: busy ? 0.6 : 1 }}>
-      <input type="checkbox" checked={goal.done} disabled={busy} onChange={(e) => onToggle(goal, e.target.checked)} aria-label={`完成 ${goal.title}`} />
+      <Checkbox checked={goal.done} disabled={busy} onChange={(next) => onToggle(goal, next)} ariaLabel={`完成 ${goal.title}`} />
       <div className="grow">
         <div style={{ fontSize: '.86rem', fontWeight: 600, textDecoration: goal.done ? 'line-through' : 'none' }}>{goal.title}</div>
         <div className="muted" style={{ fontSize: '.72rem' }}>{goal.measure || '未设置衡量方式'}</div>

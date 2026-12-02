@@ -164,6 +164,22 @@ svg { flex: none; }
 .chips button.on { border-color: var(--pen); background: var(--pen-tint); color: var(--pen-deep); font-weight: 700; }
 .chips button:disabled { opacity: .42; cursor: not-allowed; }
 
+/* 自定义复选框 */
+.checkbox {
+  display: inline-flex; align-items: center; gap: 8px; min-width: 0;
+  padding: 0; border: 0; background: none; color: var(--ink);
+  font-family: inherit; font-size: .8rem; line-height: 1.5; text-align: left; cursor: pointer;
+}
+.checkbox-box {
+  flex: none; width: 18px; height: 18px; display: grid; place-items: center;
+  border: 1.5px solid var(--rule-strong); border-radius: 5px; background: var(--card);
+  color: var(--on-pen); transition: background .15s ease, border-color .15s ease;
+}
+.checkbox.on .checkbox-box { background: var(--pen); border-color: var(--pen); }
+.checkbox:disabled { opacity: .5; cursor: not-allowed; }
+.checkbox:focus-visible { outline: 2px solid var(--pen); outline-offset: 2px; border-radius: 5px; }
+.checkbox-text { min-width: 0; }
+
 label.f {
   display: flex; flex-direction: column; gap: 6px;
   margin: 12px 0; font-size: .82rem;
@@ -3280,6 +3296,25 @@ html[data-theme='dark'] .app-summary .mcp-summary-icon { color: #5fd4c8; }
 .homework-chat p { margin: 0; }
 
 /* AI 老师 */
+.ai-teacher-manage { position: relative; }
+.ai-teacher-manage-menu {
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 80;
+  width: min(224px, calc(100vw - 32px)); padding: 6px;
+  background: var(--card); border: 1px solid var(--rule); border-radius: var(--radius);
+  box-shadow: var(--shadow-pop);
+}
+.ai-teacher-manage-menu button {
+  display: flex; align-items: center; gap: 9px; width: 100%;
+  padding: 9px 10px; border: 0; border-radius: 7px; background: none;
+  color: var(--ink); font-family: inherit; font-size: .8rem; text-align: left;
+}
+.ai-teacher-manage-menu button:hover { background: var(--pen-tint); color: var(--pen-deep); }
+.checkbox.ai-teacher-pick {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  padding: 9px 0; border-top: 1px solid var(--rule); border-radius: 0;
+}
+.checkbox.ai-teacher-pick:first-of-type { border-top: none; }
+.checkbox.ai-teacher-pick:hover { color: var(--pen-deep); }
 .ai-teacher-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .ai-teacher-card { margin: 0; display: flex; flex-direction: column; gap: 9px; }
 .ai-teacher-card.disabled { opacity: .62; }
@@ -4115,7 +4150,7 @@ html[data-theme='dark'] .home-hero h1 em::after { background: color-mix(in srgb,
 .usage-limit-card .card-head p { margin-top: 2px; }
 .usage-limit-list { display: flex; flex-direction: column; margin-top: 4px; }
 .usage-limit-row {
-  display: grid; grid-template-columns: minmax(132px, 1.1fr) minmax(135px, 1fr) minmax(100px, .8fr) auto;
+  display: grid; grid-template-columns: minmax(132px, 1.1fr) minmax(210px, 1.15fr) minmax(100px, .8fr) auto;
   align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--rule);
 }
 .usage-limit-row:first-child { border-top: 0; }
@@ -4126,6 +4161,10 @@ html[data-theme='dark'] .home-hero h1 em::after { background: color-mix(in srgb,
 .usage-limit-row .usage-limit-input { margin: 0; }
 .usage-limit-row .usage-limit-input > span:first-child { display: none; }
 .usage-limit-row .input-suffix .i { min-height: 34px; padding: 5px 8px; }
+.usage-limit-control { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; }
+.usage-limit-control .checkbox { flex: none; color: var(--ink2); font-size: .72rem; }
+.usage-limit-control .checkbox-box { width: 16px; height: 16px; border-radius: 4px; }
+.usage-limit-control input.i:disabled { background: var(--paper-2); color: var(--ink3); }
 .usage-limit-now { display: flex; flex-direction: column; gap: 1px; }
 .usage-limit-now span { color: var(--ink3); font-size: .62rem; }
 .usage-limit-now b { font-size: .82rem; font-variant-numeric: tabular-nums; }
@@ -5713,7 +5752,11 @@ a.hl-scroll { text-decoration: none; }
 .child-profile-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
 .child-profile-grid .card { margin: 0; }
 .child-pair-code { margin: 6px 0 8px; font-family: var(--mono); font-size: 1.55rem; letter-spacing: .12em; }
-.child-audit-card { grid-column: 1 / -1; }
+.profile-group { margin-top: 18px; }
+.profile-group:first-of-type { margin-top: 0; }
+.profile-group-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; }
+.profile-group-head h3 { margin: 0; font-size: 1.02rem; }
+.profile-group-head p { margin: 0; color: var(--ink3); font-size: .74rem; }
 .usage-limit-card.embedded { box-shadow: none; }
 
 @media (max-width: 760px) {
@@ -5737,5 +5780,4 @@ a.hl-scroll { text-decoration: none; }
   .child-hero-actions .btn { flex: 1 1 120px; }
   .child-profile-grid { grid-template-columns: 1fr; }
   .child-progress-grid { grid-template-columns: 1fr; }
-  .child-audit-card { grid-column: auto; }
 }

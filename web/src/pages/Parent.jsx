@@ -76,7 +76,7 @@ const TEACHING_SECTIONS = [
   { key: 'research', label: '深度研究', icon: IconReport, group: '教学' },
   { key: 'creative', label: '创作工坊', icon: IconVideo, group: '教学' },
   { key: 'reports', label: '统计报告', icon: IconReport, group: '教学' },
-  { key: 'partners', label: 'AI 专家', icon: IconMessages, group: '教学' },
+  { key: 'partners', label: 'AI 教育专家', icon: IconMessages, group: '教学' },
 ];
 const TEACHING_NAV = {
   key: 'teaching-management',
@@ -493,7 +493,7 @@ export default function Parent() {
           {error ? <ErrBox error={error} onRetry={loadLearners} /> : null}
 
           {mode === 'family' && section === 'child' && (
-            learner ? <ChildWorkspace key={learner.id} learner={learner} learners={learners} lid={lid} setLid={setLid} onReload={loadLearners} />
+            learner ? <ChildWorkspace key={learner.id} learner={learner} learners={learners} lid={lid} setLid={setLid} onReload={loadLearners} onOpenSection={setSection} />
               : <LearnerEmpty mode={mode} onCreated={async () => { await loadLearners(); setSection('learners'); }} />
           )}
 
@@ -1524,7 +1524,7 @@ function Learners({ learners, groups, learner, lid, setLid, onSaved, onGroupsCha
 
       <section className="card tutor-profile-card">
         <div className="card-head">
-          <h3>AI 辅导提示词</h3>
+          <h3>AI 辅导偏好</h3>
           <span className="muted">{aiProfile.length} / 4000</span>
         </div>
         <p className="hint">写下孩子的情况、学习习惯、薄弱点或希望老师采用的讲解方式。孩子每次提问时，这段内容会作为背景一起告诉大模型，让回答更有针对性。</p>
@@ -1538,7 +1538,7 @@ function Learners({ learners, groups, learner, lid, setLid, onSaved, onGroupsCha
         />
         <div className="privacy-note">
           <b>仅家长可见</b>
-          <span>这段提示词不会显示在孩子端，也不会被孩子的问题覆盖。它只作背景参考，不改变“先反问、不直接给答案”等教学规则。</span>
+          <span>这段偏好不会显示在孩子端，也不会被孩子的问题覆盖。它只作背景参考，不改变“先反问、不直接给答案”等教学规则。</span>
         </div>
         <div className="form-actions">
           <button className="btn pri" disabled={profileBusy} onClick={saveProfile}>
