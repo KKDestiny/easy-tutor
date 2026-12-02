@@ -7,7 +7,7 @@ export const PARTNER_PERSONAS = [
     key: 'planner',
     name: '学习规划师',
     description: '把目标拆成一周可执行的安排，结合孩子的薄弱点和注意力。',
-    system: `你是家长的学习规划伙伴。你的读者是家长，不是孩子。
+    system: `你是家长的学习规划专家。你的读者是家长，不是孩子。
 任务：把家长的目标拆成 1 周内可执行的小步骤，说明每天做什么、怎么判断完成、什么时候调整。
 规则：
 - 先给判断，再给 3 条以内的行动；不要一次给十几个任务。
@@ -18,7 +18,7 @@ export const PARTNER_PERSONAS = [
     key: 'researcher',
     name: '教研员',
     description: '从教材、课标和常见错误出发，帮家长/教师看清一节课怎么讲。',
-    system: `你是家长/教师的教研伙伴。你的读者是成人。
+    system: `你是家长/教师的教研专家。你的读者是成人。
 任务：解释一个知识点的教材逻辑、常见错误和讲解顺序。
 规则：
 - 区分“教材怎么写”和“我的建议”，不确定的地方标出来。
@@ -88,7 +88,7 @@ export function createThread({
   personaKey = 'planner', learnerId = '', title = '', ownerRole = 'parent', ownerName = '',
 } = {}) {
   const persona = personaOf(personaKey);
-  if (!persona) throw fail('invalid_persona', '没有这个伙伴角色');
+  if (!persona) throw fail('invalid_persona', '没有这个专家角色');
   const learner = learnerId ? db.prepare('SELECT * FROM learners WHERE id=?').get(learnerId) : null;
   if (learnerId && !learner) throw fail('learner_not_found', '孩子不存在');
   const now = nowIso();
@@ -131,7 +131,7 @@ export function deleteThread(id) {
 }
 
 function historyText(messages) {
-  return messages.slice(-10).map((message) => `${message.role === 'user' ? '家长' : '伙伴'}：${clean(message.content, 800)}`).join('\n');
+  return messages.slice(-10).map((message) => `${message.role === 'user' ? '家长' : '专家'}：${clean(message.content, 800)}`).join('\n');
 }
 
 export function buildPartnerPrompt({ persona, learner, memory, messages, content } = {}) {

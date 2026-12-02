@@ -223,6 +223,8 @@ export default function Kid() {
   const [msgs, setMsgs] = useState([]);
   const [askText, setAskText] = useState('');
   const [askBusy, setAskBusy] = useState(false);
+  const [askTeachers, setAskTeachers] = useState([]);
+  const [askTeacherId, setAskTeacherId] = useState('');
   const msgRef = useRef(null);
 
   useEffect(() => {
@@ -468,6 +470,7 @@ export default function Kid() {
     setAskBusy(true);
     try {
       const readingMode = view === 'shelf' && chapterData && bookId;
+      const selectedTeacher = askTeachers.find((teacher) => teacher.id === askTeacherId);
       const out = readingMode
         ? await api.readingChat(bookId, {
           learnerId: learner.id,
@@ -475,7 +478,7 @@ export default function Kid() {
           question: value,
           history: msgs.slice(-6),
         })
-        : await api.ask(learner.id, value, view === 'book' ? lessonId : null);
+        : await api.ask(learner.id, value, view === 'book' ? lessonId : null, askTeacherId, selectedTeacher?.subject || '');
       setMsgs((m) => [...m, { role: 'ai', text: out.html, cite: out.cite }]);
     } catch (e) {
       if (e.status === 503) {
@@ -496,6 +499,15 @@ export default function Kid() {
     if (aiStatus.usable === false) { toast(aiStatus.message || '家长还没有配置可用的大模型，AI 提问暂不可用'); return; }
     if (!askOpen) {
       setAskOpen(true);
+      if (learner?.id) {
+        api.learnerAiTeachers(learner.id).then((out) => {
+          const allRows = (out.subjects || []).flatMap((item) => (item.teachers || []).map((teacher) => ({ ...teacher, subject: item.subject })));
+          const subject = view === 'book' ? lesson?.subject : '';
+          const rows = subject ? allRows.filter((row) => row.subject === subject) : allRows;
+          setAskTeachers(rows);
+          setAskTeacherId(rows[0]?.id || '');
+        }).catch(() => { setAskTeachers([]); setAskTeacherId(''); });
+      }
       if (msgs.length === 0) {
         setMsgs([{ role: 'ai', text: '我是你的老师。有不理解的地方就问我。我会先问你几个问题，再一起找答案，不会直接给答案哦。' }]);
       }
@@ -1238,7 +1250,7 @@ export default function Kid() {
                     {chapterData ? chapterData.text : '正在打开这一章…'}
                   </div>
                   {chapterData ? (
-                    <div style={{ marginTop: 12, padding: '10px 12px', border: '1px solid var(--line)', borderRadius: 10 }}>
+                    <div style={{ marginTop: 12, padding: '10px 12px', border: '1px solid var(--rule)', borderRadius: 10 }}>
                       <div className="row" style={{ marginBottom: 8 }}>
                         <b style={{ flex: 1 }}>章节学习卡</b>
                         <button className="btn ghost mini" onClick={generateBookCards} disabled={cardsBusy || readingBlocked}>
@@ -1256,7 +1268,7 @@ export default function Kid() {
                             </div>
                           ))}
                           {bookCards.flashcards?.length ? (
-                            <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px dashed var(--line)' }}>
+                            <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px dashed var(--rule)' }}>
                               <div className="muted" style={{ fontSize: '.72rem', marginBottom: 6 }}>
                                 记忆卡 {flashcardIndex + 1} / {bookCards.flashcards.length}
                               </div>
@@ -1610,7 +1622,7 @@ export default function Kid() {
             onRequestMore={() => requestMoreTime(mediaPlayer.kind === 'video' ? 'video' : 'audio')}
             requestingMore={requestingUsage === (mediaPlayer.kind === 'video' ? 'video' : 'audio')}
           />
-          <div style={{ padding: 12, borderTop: '1px solid var(--line)' }}>
+          <div style={{ padding: 12, borderTop: '1px solid var(--rule)' }}>
             <div className="row" style={{ marginBottom: 8 }}>
               <b style={{ flex: 1 }}>学习任务</b>
               <button className="btn ghost mini" onClick={generateMediaStudy} disabled={studyBusy}>
@@ -1866,6 +1878,21 @@ export default function Kid() {
               <div className="spacer" />
               <button className="iconbtn" onClick={() => setAskOpen(false)} aria-label="关闭问答"><IconClose size={18} /></button>
             </div>
+            {askTeachers.length && !(view === 'shelf' && chapterData) ? (
+              <div className="chips ask-teacher-picker" style={{ padding: '6px 12px 0' }}>
+                <span className="muted" style={{ fontSize: '.7rem' }}>老师</span>
+                {askTeachers.map((teacher) => (
+                  <button
+                    key={teacher.id}
+                    className={askTeacherId === teacher.id ? 'on' : ''}
+                    onClick={() => setAskTeacherId(teacher.id)}
+                    title={teacher.subject}
+                  >
+                    {teacher.name}
+                  </button>
+                ))}
+              </div>
+            ) : null}
             <div className="msgs" ref={msgRef}>
               {msgs.map((m, i) => (
                 <div key={i} className={`msg ${m.role}`}>

@@ -24,9 +24,9 @@ function ok(cond, label, detail = '') {
 
 try {
   let status = await supervisor.status();
-  ok(status.runtimes.length === 3, '注册 native/pi/deeptutor 三个运行时', String(status.runtimes.length));
+  ok(status.runtimes.length === 2, '注册 native/pi 两个运行时', String(status.runtimes.length));
   ok(status.runtimes.some((r) => r.name === 'pi' && r.kind === 'in-process'), 'PI 为 in-process');
-  ok(status.runtimes.some((r) => r.name === 'deeptutor' && r.status === 'not_configured'), 'DeepTutor 预留为 not_configured');
+  ok(!status.runtimes.some((r) => r.name === 'deeptutor'), '不再注册未接入的 DeepTutor 占位运行时');
   ok(status.model.configured === false, '未配置模型时 status.model.configured=false');
 
   const native = status.runtimes.find((r) => r.name === 'native');

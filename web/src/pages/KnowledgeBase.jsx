@@ -347,7 +347,7 @@ export default function KnowledgeBase() {
             </div>
 
             {selectedCard ? (
-              <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid var(--line)' }}>
+              <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid var(--rule)' }}>
                 <div className="row" style={{ alignItems: 'flex-start' }}>
                   <div className="grow">
                     <div><b>{selectedCard.title}</b> <StatusPill status={selectedCard.status} /> <span className="muted">v{selectedCard.version || 0}</span></div>
@@ -401,7 +401,7 @@ export default function KnowledgeBase() {
               </>
             ) : <p className="muted">正在读取覆盖率…</p>}
 
-            <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px dashed var(--line)' }}>
+            <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px dashed var(--rule)' }}>
               <div className="row" style={{ marginBottom: 6 }}>
                 <b style={{ flex: 1 }}>黄金评测集</b>
                 <button className="btn pri mini" onClick={runEval} disabled={qualityBusy || !evalCases.length}>运行评测</button>

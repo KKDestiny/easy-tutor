@@ -173,7 +173,7 @@ export function MathVisual({ spec }) {
   if (!spec || spec.type === 'none') return null;
   const params = spec.params || {};
   return (
-    <div style={{ padding: 12, border: '1px solid var(--line)', borderRadius: 10, background: '#fff' }}>
+    <div style={{ padding: 12, border: '1px solid var(--rule)', borderRadius: 10, background: 'var(--card)' }}>
       {spec.type === 'fraction' ? <FractionVisual params={params} /> : null}
       {spec.type === 'numberline' ? <NumberLineVisual params={params} /> : null}
       {spec.type === 'rectangle' ? <RectangleVisual params={params} /> : null}

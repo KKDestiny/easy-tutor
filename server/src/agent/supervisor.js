@@ -5,7 +5,7 @@ import { agentModelStatus } from './model.js';
  * Agent 运行时监督器。
  *
  * Wave 1 的 PI 跑在 Node 进程内，不需要 spawn；这里仍保留统一的 register/health/restart 接口，
- * 后续接 DeepTutor Python worker 或把 PI 拆成 worker 时，路由与观测不需要改。
+ * 后续把 PI 或教学能力拆成外部 worker 时，路由与观测不需要改。
  */
 class AgentSupervisor {
   constructor() {
@@ -212,12 +212,6 @@ function registerBuiltins() {
       return { ok: true, installed: true, configured: model.configured, model: model.model };
     },
     meta: { purpose: 'coding/content agent' },
-  });
-  supervisor.register('deeptutor', {
-    kind: 'external',
-    status: 'not_configured',
-    health: async () => ({ ok: false, configured: false, reason: 'not_installed' }),
-    meta: { purpose: 'teaching agent (later)' },
   });
 }
 

@@ -5,7 +5,7 @@ import { IconSparkles, IconVideo } from '../icons.jsx';
 
 function SceneCard({ scene, index, onArt, busy }) {
   return (
-    <div style={{ padding: '10px 12px', border: '1px solid var(--line)', borderRadius: 10, marginBottom: 8 }}>
+    <div style={{ padding: '10px 12px', border: '1px solid var(--rule)', borderRadius: 10, marginBottom: 8 }}>
       <div className="row" style={{ marginBottom: 4 }}>
         <span className="pill pen">分镜 {index + 1}</span>
         <b className="grow">{scene.title}</b>
@@ -17,7 +17,7 @@ function SceneCard({ scene, index, onArt, busy }) {
         <img
           src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(scene.svg)}`}
           alt={`分镜 ${index + 1} 插图`}
-          style={{ width: '100%', maxWidth: 520, borderRadius: 10, marginTop: 8, border: '1px solid var(--line)' }}
+          style={{ width: '100%', maxWidth: 520, borderRadius: 10, marginTop: 8, border: '1px solid var(--rule)' }}
         />
       ) : null}
       <div className="row" style={{ marginTop: 6 }}>
@@ -30,10 +30,10 @@ function SceneCard({ scene, index, onArt, busy }) {
   );
 }
 
-export default function CreativeStudio() {
+export default function CreativeStudio({ initialLearnerId = '' }) {
   const toast = useToast();
   const [learners, setLearners] = useState([]);
-  const [learnerId, setLearnerId] = useState('');
+  const [learnerId, setLearnerId] = useState(initialLearnerId || '');
   const [topic, setTopic] = useState('');
   const [subject, setSubject] = useState('数学');
   const [projects, setProjects] = useState([]);
@@ -55,6 +55,10 @@ export default function CreativeStudio() {
   useEffect(() => {
     api.learners().then((rows) => setLearners(rows || [])).catch(() => setLearners([]));
   }, []);
+
+  useEffect(() => {
+    if (initialLearnerId) setLearnerId(initialLearnerId);
+  }, [initialLearnerId]);
   useEffect(() => { load(); }, [load]);
 
   useEffect(() => {
@@ -200,7 +204,7 @@ export default function CreativeStudio() {
                 <button className="btn ghost mini" onClick={startPreview}>预览分镜</button>
               </div>
               {previewPlaying || previewIndex > 0 ? (
-                <div style={{ marginBottom: 10, padding: 10, border: '1px solid var(--line)', borderRadius: 10, background: '#fbfaf7' }}>
+                <div style={{ marginBottom: 10, padding: 10, border: '1px solid var(--rule)', borderRadius: 10, background: 'var(--card-2)' }}>
                   <div className="row" style={{ marginBottom: 6 }}>
                     <span className="pill pen">{previewIndex + 1} / {active.scenes.length}</span>
                     <b className="grow">{active.scenes[previewIndex]?.title}</b>

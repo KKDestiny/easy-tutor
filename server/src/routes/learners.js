@@ -2,6 +2,14 @@ import { Router } from 'express';
 import { db, logEvent, nowIso, uid } from '../db.js';
 import { auth, canAccessLearner, ensurePairCode, requireParent, resetPairCode } from '../auth.js';
 import { deploymentMode } from '../setup.js';
+import { stageOfGrade } from '../aiTeachers.js';
+import {
+  addSemesterGoal, deleteSemesterGoal, generateSemesterPlan, getSemesterPlan, updateSemesterGoal,
+} from '../semesterPlan.js';
+import {
+  applyStageSwitch, ensureLearnerAiTeachers, listLearnerAiTeachers, saveLearnerAssignments,
+  stageChangeFor,
+} from '../learnerAiTeachers.js';
 import { currentSchool, schoolById, visibleToAdmin } from '../school.js';
 import {
   GRADES, enabledSubjects, learnerSubjects, textbookVisibleTo,
@@ -87,8 +95,10 @@ r.post('/', requireParent, (req, res) => {
     school.id,
     nowIso(),
   );
+  const created = db.prepare('SELECT * FROM learners WHERE id = ?').get(id);
+  ensureLearnerAiTeachers(created);
   logEvent({ learnerId: id, actor: 'parent', type: 'learner.create', payload: { name, grade, term, edition, groupId, schoolId: school.id } });
-  res.status(201).json(parse(db.prepare('SELECT * FROM learners WHERE id = ?').get(id), true));
+  res.status(201).json(parse(created, true));
 });
 
 r.get('/:id', (req, res) => {
@@ -96,6 +106,144 @@ r.get('/:id', (req, res) => {
   const learner = db.prepare('SELECT * FROM learners WHERE id = ?').get(req.params.id);
   if (!learner) return res.status(404).json({ error: 'not_found' });
   res.json(parse(learner, req.session.role === 'parent'));
+});
+
+function auditDevice(ua) {
+  const text = String(ua || '');
+  if (!text) return '孩子端';
+  const browser = /Edg\//i.test(text) ? 'Edge' : /Chrome\//i.test(text) ? 'Chrome' : /Safari\//i.test(text) ? 'Safari' : /Firefox\//i.test(text) ? 'Firefox' : '浏览器';
+  const device = /iPad/i.test(text) ? 'iPad' : /iPhone/i.test(text) ? 'iPhone' : /Android/i.test(text) ? 'Android' : /Windows/i.test(text) ? 'Windows' : /Macintosh/i.test(text) ? 'Mac' : '设备';
+  return `${browser} · ${device}`;
+}
+
+function auditLabel(type) {
+  if (type === 'auth.learner.login') return '登录成功';
+  if (type === 'auth.learner.login_failed') return '登录失败';
+  if (type === 'learner.ai_teachers.save') return 'AI 老师授权';
+  if (type === 'learner.ai_teachers.stage_switch') return 'AI 老师学段切换';
+  if (type === 'learner.usage.reset') return '重置使用时长';
+  if (type === 'learner.update') return '资料或设置更新';
+  if (type === 'message.parent.send') return '家长留言';
+  return type;
+}
+
+r.get('/:id/audit', requireParent, (req, res) => {
+  if (!canAccessLearner(req, req.params.id)) return res.status(403).json({ error: 'forbidden' });
+  const learner = db.prepare('SELECT id FROM learners WHERE id=?').get(req.params.id);
+  if (!learner) return res.status(404).json({ error: 'not_found' });
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 30));
+  const rows = db.prepare(
+    `SELECT id,type,payload,created_at FROM events
+      WHERE learner_id=? AND (type LIKE 'auth.learner.%' OR type IN
+        ('learner.update','learner.ai_teachers.save','learner.ai_teachers.stage_switch','learner.usage.reset','message.parent.send'))
+      ORDER BY created_at DESC LIMIT ?`,
+  ).all(learner.id, limit);
+  res.json({
+    items: rows.map((row) => {
+      const payload = (() => { try { return JSON.parse(row.payload || '{}'); } catch { return {}; } })();
+      const failed = row.type === 'auth.learner.login_failed';
+      return {
+        id: row.id,
+        type: row.type,
+        label: auditLabel(row.type),
+        status: failed ? 'failed' : 'success',
+        ip: payload.ip || '',
+        device: auditDevice(payload.ua),
+        reason: payload.reason || '',
+        createdAt: row.created_at,
+      };
+    }),
+  });
+});
+
+r.get('/:id/plan', (req, res) => {
+  if (!canAccessLearner(req, req.params.id)) return res.status(403).json({ error: 'forbidden' });
+  const learner = db.prepare('SELECT * FROM learners WHERE id=?').get(req.params.id);
+  if (!learner) return res.status(404).json({ error: 'not_found' });
+  try {
+    res.json(getSemesterPlan(learner, { grade: req.query.grade, term: req.query.term }));
+  } catch (e) {
+    res.status(400).json({ error: e.code || 'plan_failed', message: e.message });
+  }
+});
+
+r.post('/:id/plan/goals', requireParent, (req, res) => {
+  const learner = db.prepare('SELECT * FROM learners WHERE id=?').get(req.params.id);
+  if (!learner || !canAccessLearner(req, req.params.id)) return res.status(404).json({ error: 'not_found' });
+  try {
+    res.status(201).json(addSemesterGoal(learner, req.body || {}));
+  } catch (e) {
+    res.status(400).json({ error: e.code || 'goal_failed', message: e.message });
+  }
+});
+
+r.patch('/:id/plan/goals/:goalId', requireParent, (req, res) => {
+  const learner = db.prepare('SELECT * FROM learners WHERE id=?').get(req.params.id);
+  if (!learner || !canAccessLearner(req, req.params.id)) return res.status(404).json({ error: 'not_found' });
+  try {
+    res.json(updateSemesterGoal(learner, req.params.goalId, req.body || {}));
+  } catch (e) {
+    res.status(e.code === 'goal_not_found' ? 404 : 400).json({ error: e.code || 'goal_failed', message: e.message });
+  }
+});
+
+r.delete('/:id/plan/goals/:goalId', requireParent, (req, res) => {
+  const learner = db.prepare('SELECT * FROM learners WHERE id=?').get(req.params.id);
+  if (!learner || !canAccessLearner(req, req.params.id)) return res.status(404).json({ error: 'not_found' });
+  try {
+    res.json(deleteSemesterGoal(learner, req.params.goalId));
+  } catch (e) {
+    res.status(e.code === 'goal_not_found' ? 404 : 400).json({ error: e.code || 'goal_failed', message: e.message });
+  }
+});
+
+r.post('/:id/plan/ai', requireParent, async (req, res) => {
+  const learner = db.prepare('SELECT * FROM learners WHERE id=?').get(req.params.id);
+  if (!learner || !canAccessLearner(req, req.params.id)) return res.status(404).json({ error: 'not_found' });
+  try {
+    res.json(await generateSemesterPlan(learner, { brief: req.body?.brief }));
+  } catch (e) {
+    res.status(500).json({ error: e.code || 'plan_ai_failed', message: e.message });
+  }
+});
+
+r.get('/:id/ai-teachers', (req, res) => {
+  if (!canAccessLearner(req, req.params.id)) return res.status(403).json({ error: 'forbidden' });
+  const learner = db.prepare('SELECT * FROM learners WHERE id = ?').get(req.params.id);
+  if (!learner) return res.status(404).json({ error: 'not_found' });
+  ensureLearnerAiTeachers(learner);
+  res.json(listLearnerAiTeachers(learner));
+});
+
+r.put('/:id/ai-teachers', requireParent, (req, res) => {
+  const learner = db.prepare('SELECT * FROM learners WHERE id = ?').get(req.params.id);
+  if (!visibleToAdmin(learner)) return res.status(404).json({ error: 'not_found' });
+  try {
+    const out = saveLearnerAssignments(learner.id, req.body?.assignments);
+    logEvent({
+      learnerId: learner.id, actor: 'parent', type: 'learner.ai_teachers.save',
+      payload: { assignments: (req.body?.assignments || []).map((item) => ({ subject: item?.subject, count: item?.teacherIds?.length || 0 })) },
+    });
+    res.json(out);
+  } catch (e) {
+    res.status(400).json({ error: e.code || 'save_failed', message: e.message });
+  }
+});
+
+r.post('/:id/ai-teachers/stage-switch', requireParent, (req, res) => {
+  const learner = db.prepare('SELECT * FROM learners WHERE id = ?').get(req.params.id);
+  if (!visibleToAdmin(learner)) return res.status(404).json({ error: 'not_found' });
+  const action = req.body?.action === 'keep' ? 'keep' : 'switch';
+  try {
+    const out = applyStageSwitch(learner, action);
+    logEvent({
+      learnerId: learner.id, actor: 'parent', type: 'learner.ai_teachers.stage_switch',
+      payload: { action, stage: stageOfGrade(learner.grade) },
+    });
+    res.json({ ...out, action });
+  } catch (e) {
+    res.status(400).json({ error: e.code || 'stage_switch_failed', message: e.message });
+  }
 });
 
 /** 孩子端上报主动使用秒数；单纯打开页面不会增加任何分类时长。 */
@@ -243,7 +391,10 @@ r.patch('/:id', requireParent, (req, res) => {
       ...(changedProfile !== undefined ? { aiProfileChars: nextProfile.length } : {}),
     },
   });
-  res.json(parse(db.prepare('SELECT * FROM learners WHERE id = ?').get(req.params.id), true));
+  const updated = db.prepare('SELECT * FROM learners WHERE id = ?').get(req.params.id);
+  ensureLearnerAiTeachers(updated);
+  const stageChange = grade ? stageChangeFor(cur, grade) : null;
+  res.json({ ...parse(updated, true), stageChange });
 });
 
 r.delete('/:id', requireParent, (req, res) => {

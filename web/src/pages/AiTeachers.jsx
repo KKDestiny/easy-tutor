@@ -12,7 +12,7 @@ import {
 const SOURCE_LABEL = { builtin: '内置', custom: '自定义', imported: '外部导入' };
 const SUBJECTS = ['语文', '数学', '英语', '科学', '道德与法治', '思想政治', '历史', '地理', '物理', '化学', '生物', '其他'];
 
-export default function AiTeachers() {
+export default function AiTeachers({ initialLearnerId = '' }) {
   const toast = useToast();
   const [teachers, setTeachers] = useState(null);
   const [error, setError] = useState('');
@@ -26,6 +26,11 @@ export default function AiTeachers() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [expertiseTarget, setExpertiseTarget] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [learners, setLearners] = useState([]);
+  const [learnerId, setLearnerId] = useState(initialLearnerId || '');
+  const [assignmentData, setAssignmentData] = useState(null);
+  const [assignmentDraft, setAssignmentDraft] = useState({});
+  const [assignmentBusy, setAssignmentBusy] = useState(false);
 
   const load = useCallback(async () => {
     setError('');
@@ -36,8 +41,66 @@ export default function AiTeachers() {
   useEffect(() => {
     let alive = true;
     load().catch((e) => { if (alive) setError(e.message); });
+    api.learners().then((rows) => {
+      if (!alive) return;
+      setLearners(rows || []);
+      setLearnerId((cur) => cur || initialLearnerId || rows?.[0]?.id || '');
+    }).catch(() => {});
     return () => { alive = false; };
-  }, [load]);
+  }, [load, initialLearnerId]);
+
+  useEffect(() => {
+    if (initialLearnerId) setLearnerId(initialLearnerId);
+  }, [initialLearnerId]);
+
+  const loadAssignments = useCallback(async () => {
+    if (!learnerId) { setAssignmentData(null); setAssignmentDraft({}); return; }
+    setAssignmentBusy(true);
+    try {
+      const out = await api.learnerAiTeachers(learnerId);
+      setAssignmentData(out);
+      setAssignmentDraft(Object.fromEntries((out.subjects || []).map((item) => [
+        item.subject, (item.teachers || []).map((teacher) => teacher.id),
+      ])));
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      setAssignmentBusy(false);
+    }
+  }, [learnerId, toast]);
+
+  useEffect(() => { loadAssignments(); }, [loadAssignments]);
+
+  function toggleAssignment(subject, teacherId) {
+    setAssignmentDraft((cur) => {
+      const selected = new Set(cur[subject] || []);
+      if (selected.has(teacherId)) selected.delete(teacherId);
+      else selected.add(teacherId);
+      return { ...cur, [subject]: [...selected] };
+    });
+  }
+
+  async function saveAssignments() {
+    if (!learnerId || !assignmentData) return;
+    const missing = (assignmentData.subjects || []).filter((item) => !(assignmentDraft[item.subject] || []).length);
+    if (missing.length) {
+      toast(`每个学科至少保留一位老师：${missing.map((item) => item.subject).join('、')}`);
+      return;
+    }
+    setAssignmentBusy(true);
+    try {
+      await api.saveLearnerAiTeachers(learnerId, assignmentData.subjects.map((item) => ({
+        subject: item.subject,
+        teacherIds: assignmentDraft[item.subject] || [],
+      })));
+      await loadAssignments();
+      toast('孩子可用的 AI 老师已更新');
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      setAssignmentBusy(false);
+    }
+  }
 
   const subjects = useMemo(() => [...new Set((teachers || []).map((t) => t.subject).filter(Boolean))], [teachers]);
   const shown = (teachers || []).filter((t) => (!subject || t.subject === subject)
@@ -91,6 +154,58 @@ export default function AiTeachers() {
           <IconPlus size={14} />新建 AI 老师
         </button>
       </PageHead>
+
+      <div className="card" style={{ marginTop: 0 }}>
+        <div className="card-head">
+          <div>
+            <h3>按孩子授权 AI 老师</h3>
+            <p className="muted" style={{ margin: '2px 0 0' }}>每个学科至少保留 1 位，可多选；孩子提问时只会在已授权老师中匹配。</p>
+          </div>
+          {assignmentData ? <span className="pill pen">{stageLabel(assignmentData.stage)}</span> : null}
+        </div>
+        <div className="teacher-toolbar" style={{ marginBottom: 8 }}>
+          <Select
+            value={learnerId}
+            onChange={setLearnerId}
+            options={learners.map((learner) => ({ value: learner.id, label: `${learner.name} · ${learner.grade}` }))}
+            ariaLabel="选择孩子"
+            className="ug-select"
+          />
+          <button type="button" className="btn ghost mini" onClick={loadAssignments} disabled={assignmentBusy || !learnerId}>刷新</button>
+          <button type="button" className="btn pri mini" onClick={saveAssignments} disabled={assignmentBusy || !assignmentData}>保存授权</button>
+        </div>
+        {assignmentBusy && !assignmentData ? <Loading text="正在读取孩子授权…" /> : null}
+        {assignmentData ? (
+          <div className="grid2">
+            {(assignmentData.subjects || []).map((item) => (
+              <div key={item.subject} className="card" style={{ margin: 0, boxShadow: 'none' }}>
+                <div className="row" style={{ paddingTop: 0 }}>
+                  <b className="grow">{item.subject}</b>
+                  <span className={`pill ${item.satisfied ? 'ok' : 'mark'}`}>{(assignmentDraft[item.subject] || []).length} 位</span>
+                </div>
+                {!item.available.length ? <p className="muted">这个学科还没有启用的 AI 老师，请先新建或启用。</p> : null}
+                {item.available.map((teacher) => (
+                  <label className="row" key={teacher.id} style={{ cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={(assignmentDraft[item.subject] || []).includes(teacher.id)}
+                      onChange={() => toggleAssignment(item.subject, teacher.id)}
+                    />
+                    <span className="grow">
+                      <b style={{ fontSize: '.82rem' }}>{teacher.name}</b>
+                      <span className="muted" style={{ display: 'block', fontSize: '.7rem' }}>
+                        {stageLabel(teacher.stage)}
+                        {teacher.stageMatch ? ' · 当前学段' : teacher.allStages ? ' · 全学段' : ' · 跨学段'}
+                      </span>
+                    </span>
+                  </label>
+                ))}
+                {!(assignmentDraft[item.subject] || []).length ? <p className="hint">至少勾选一位老师后才能保存。</p> : null}
+              </div>
+            ))}
+          </div>
+        ) : (!learners.length ? <p className="muted">还没有孩子，先创建孩子后会自动分配老师。</p> : null)}
+      </div>
 
       <div className="homework-toolbar">
         <div className="chips">

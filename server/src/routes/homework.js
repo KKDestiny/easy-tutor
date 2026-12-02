@@ -12,7 +12,7 @@ import {
   addDays, assignmentView, createAssignment, evaluateHomeworkSubmission, extractHomeworkText,
   homeworkTutorContext, listAssignments, localDayKey, mondayOf, normalizeDate, parseHomeworkFileWithAI, parseHomeworkQuestions, submissionVisionInput, tesseractAvailable,
 } from '../homework.js';
-import { pickAiTeacher } from '../aiTeachers.js';
+import { pickAuthorizedTeacher } from '../learnerAiTeachers.js';
 
 const r = Router();
 r.use(auth);
@@ -342,7 +342,8 @@ r.post('/learners/:id/homework/:homeworkId/tutor', familyOnly, async (req, res, 
     const questionText = question
       ? `${asked ? `${asked}\n` : ''}第 ${question.seq} 题：${question.text}`
       : asked;
-    const teacher = pickAiTeacher(db, { id: row.ai_teacher_id, subject: row.subject, stage: stageOfGrade(learner.grade) });
+    let teacher = pickAuthorizedTeacher(learner, row.subject, row.ai_teacher_id);
+    if (!teacher) teacher = pickAuthorizedTeacher(learner, row.subject, '');
     if (!teacher) return res.status(409).json({ error: 'no_ai_teacher', message: '这个学科还没有可用的 AI 老师，请让家长在 AI 老师中启用一个' });
     const context = homeworkTutorContext(db, learner, row, questionText);
 
@@ -510,9 +511,8 @@ async function runSubmissionEvaluation(row, homework) {
   }
   const learner = learnerOr404(homework.learner_id);
   if (!learner) throw Object.assign(new Error('学习档案不存在'), { status: 404 });
-  const teacher = pickAiTeacher(db, {
-    id: homework.ai_teacher_id, subject: homework.subject, stage: stageOfGrade(learner.grade),
-  });
+  let teacher = pickAuthorizedTeacher(learner, homework.subject, homework.ai_teacher_id);
+  if (!teacher) teacher = pickAuthorizedTeacher(learner, homework.subject, '');
   if (!teacher) {
     throw Object.assign(new Error('这个学科和学段还没有可用的 AI 老师'), { status: 409 });
   }

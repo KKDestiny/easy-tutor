@@ -3,11 +3,11 @@ import { api } from '../api.js';
 import { PageHead, Select, useToast } from '../components.jsx';
 import { IconMessages, IconSparkles } from '../icons.jsx';
 
-export default function Partners() {
+export default function Partners({ initialLearnerId = '' }) {
   const toast = useToast();
   const [personas, setPersonas] = useState([]);
   const [learners, setLearners] = useState([]);
-  const [learnerId, setLearnerId] = useState('');
+  const [learnerId, setLearnerId] = useState(initialLearnerId || '');
   const [personaKey, setPersonaKey] = useState('planner');
   const [threads, setThreads] = useState([]);
   const [active, setActive] = useState(null);
@@ -29,6 +29,10 @@ export default function Partners() {
   }, [toast]);
 
   useEffect(() => { loadThreads(); }, [loadThreads]);
+
+  useEffect(() => {
+    if (initialLearnerId) setLearnerId(initialLearnerId);
+  }, [initialLearnerId]);
 
   async function createThread() {
     setBusy(true);
@@ -90,8 +94,8 @@ export default function Partners() {
     <>
       <PageHead
         icon={IconMessages}
-        title="AI 伙伴"
-        desc="只在家长/教师端使用的成人协作伙伴；不会出现在孩子端，也不接外部 IM。"
+        title="AI 专家"
+        desc="只在家长/教师端使用的成人协作专家；不会出现在孩子端，也不接外部 IM。"
       />
       <div className="card">
         <div className="row" style={{ flexWrap: 'wrap', marginBottom: 8 }}>
@@ -111,7 +115,7 @@ export default function Partners() {
             value={learnerId}
             onChange={setLearnerId}
             options={[{ value: '', label: '不绑定孩子' }, ...learners.map((l) => ({ value: l.id, label: `${l.name} · ${l.grade}` }))]}
-            ariaLabel="伙伴对话绑定的孩子"
+            ariaLabel="专家对话绑定的孩子"
             className="ug-select"
           />
           <button className="btn pri mini" onClick={createThread} disabled={busy}>新建对话</button>
@@ -133,7 +137,7 @@ export default function Partners() {
               <span className="muted" style={{ fontSize: '.68rem' }}>{thread.lastMessage || '还没有消息'}</span>
             </button>
           ))}
-          {!threads.length ? <p className="muted">还没有对话。选一个伙伴，再点「新建对话」。</p> : null}
+          {!threads.length ? <p className="muted">还没有对话。选一个专家，再点「新建对话」。</p> : null}
         </div>
 
         <div className="card" style={{ flex: 1, minWidth: 320 }}>
@@ -146,12 +150,12 @@ export default function Partners() {
               <div style={{ maxHeight: 420, overflowY: 'auto', padding: '4px 0' }}>
                 {active.messages.map((message) => (
                   <div key={message.id} style={{ marginBottom: 10, textAlign: message.role === 'user' ? 'right' : 'left' }}>
-                    <span className={`pill ${message.role === 'user' ? '' : 'pen'}`}>{message.role === 'user' ? '我' : '伙伴'}</span>
+                    <span className={`pill ${message.role === 'user' ? '' : 'pen'}`}>{message.role === 'user' ? '我' : '专家'}</span>
                     <div
                       style={{
                         display: 'inline-block', maxWidth: '86%', marginTop: 4, padding: '8px 10px',
-                        borderRadius: 10, background: message.role === 'user' ? '#e8f1ff' : '#f7f7f5',
-                        whiteSpace: 'pre-wrap', lineHeight: 1.7, fontSize: '.84rem', textAlign: 'left',
+                        borderRadius: 10, background: message.role === 'user' ? 'var(--pen-tint)' : 'var(--card-2)', color: 'var(--ink)', border: '1px solid var(--rule)',
+                        whiteSpace: 'pre-wrap', lineHeight: 1.7, fontSize: '.84rem', textAlign: 'left', wordBreak: 'break-word',
                       }}
                     >
                       {message.content}
@@ -171,9 +175,9 @@ export default function Partners() {
                 />
                 <button className="btn pri mini" onClick={send} disabled={busy || !text.trim()}>{busy ? '思考中…' : '发送'}</button>
               </div>
-              <p className="hint"><IconSparkles size={13} /> 伙伴会读取这个孩子已确认的记忆与薄弱点，但不会把对话展示给孩子。</p>
+              <p className="hint"><IconSparkles size={13} /> 专家会读取这个孩子已确认的记忆与薄弱点，但不会把对话展示给孩子。</p>
             </>
-          ) : <p className="muted">选择左侧对话，或新建一个。伙伴只给成人建议，不替代老师或专业支持。</p>}
+          ) : <p className="muted">选择左侧对话，或新建一个。专家只给成人建议，不替代老师或专业支持。</p>}
         </div>
       </div>
     </>

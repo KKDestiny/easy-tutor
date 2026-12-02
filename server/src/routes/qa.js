@@ -9,6 +9,7 @@ import { kbRetrieve } from '../kb/index.js';
 import { createRun, finishRun } from '../agent/runs.js';
 import { buildAgentPolicy, checkAnswerPolicy } from '../agent/policy.js';
 import { runTeachingAgent } from '../teaching/agent.js';
+import { pickAuthorizedTeacher } from '../learnerAiTeachers.js';
 
 const r = Router();
 r.use(auth);
@@ -56,6 +57,12 @@ r.post('/learners/:id/ask', async (req, res, next) => {
     }
   }
 
+  const requestedTeacherId = String(req.body?.teacherId || '');
+  const teacher = pickAuthorizedTeacher(learner, subject, requestedTeacherId);
+  if (requestedTeacherId && !teacher) {
+    return res.status(403).json({ error: 'teacher_not_authorized', message: '这位老师还没有得到家长授权' });
+  }
+
   if (!modelStatus().usable) {
     return res.status(503).json({
       error: 'model_not_configured',
@@ -90,6 +97,7 @@ r.post('/learners/:id/ask', async (req, res, next) => {
         lessonId: lessonId || '',
         runId: run.id,
         policy,
+        teacher,
       });
       const policyCheck = checkAnswerPolicy(out.answer, policy);
       if (!policyCheck.ok) {
@@ -113,7 +121,9 @@ r.post('/learners/:id/ask', async (req, res, next) => {
   if (!answer) {
     try {
       const out = await chat({
-        system: qaSystemPrompt(learner),
+        system: teacher?.systemPrompt
+          ? `${teacher.systemPrompt}\n\n${qaSystemPrompt(learner)}`
+          : qaSystemPrompt(learner),
         user: `学生:${learner?.name || ''}(${learner?.grade || ''})\n课本内容:\n${context || '(无)'}\n\n学生问:${text}`,
         trace: {
           feature: 'qa',
@@ -159,6 +169,7 @@ r.post('/learners/:id/ask', async (req, res, next) => {
           lessonId: lessonId || '',
           runId: run.id,
           policy,
+          teacher,
         });
         const check = checkAnswerPolicy(out.answer, policy);
         finishRun(run.id, {
@@ -176,7 +187,7 @@ r.post('/learners/:id/ask', async (req, res, next) => {
     'INSERT INTO qa(id,learner_id,subject,context,question,answer,citations,created_at) VALUES(?,?,?,?,?,?,?,?)',
   ).run(id, req.params.id, subject, lessonId || '', text, JSON.stringify(answer), JSON.stringify(citations), nowIso());
   logEvent({ learnerId: req.params.id, actor: req.session.role, type: 'qa.ask', payload: { qaId: id, lessonId } });
-  res.json({ id, ...answer, citations });
+  res.json({ id, ...answer, citations, teacher: teacher ? { id: teacher.id, name: teacher.name } : null });
 });
 
 r.get('/learners/:id/qa', (req, res) => {

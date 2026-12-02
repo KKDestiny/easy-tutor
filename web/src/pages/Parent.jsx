@@ -42,6 +42,8 @@ import DeepResearch from './DeepResearch.jsx';
 import Partners from './Partners.jsx';
 import CreativeStudio from './CreativeStudio.jsx';
 import LearnerMemory from './LearnerMemory.jsx';
+import ChildUsage from './ChildUsage.jsx';
+import ChildWorkspace from './ChildWorkspace.jsx';
 
 const CONTENT_SECTIONS = [
   { key: 'content', label: '教材管理', icon: IconBookMarked, group: '内容' },
@@ -53,12 +55,36 @@ const CONTENT_SECTIONS = [
   { key: 'visuals', label: '可视化', icon: IconTarget, group: '内容' },
   { key: 'aiapps', label: 'AI 应用', icon: IconSparkles, group: '内容' },
 ];
+
+// 家庭模式的「辅导」放在教材管理下面；知识库移到管理组最后，避免学校模式也出现家庭专属入口。
+const FAMILY_CONTENT_SECTIONS = [
+  CONTENT_SECTIONS.find((item) => item.key === 'content'),
+  { key: 'prep', label: '辅导', icon: IconNotebook, group: '内容' },
+  ...CONTENT_SECTIONS.filter((item) => !['content', 'kb'].includes(item.key)),
+];
+const KB_SECTION = CONTENT_SECTIONS.find((item) => item.key === 'kb');
 const SYSTEM_SECTIONS = [
   { key: 'system', label: '系统设置', icon: IconSettings, group: '系统' },
-  { key: 'agentruns', label: 'Agent 运行', icon: IconModel, group: '系统' },
+  { key: 'agentruns', label: 'Agent 运行状态', icon: IconModel, group: '系统' },
   { key: 'usage', label: 'AI 用量', icon: IconUsage, group: '系统' },
   { key: 'audit', label: '审计日志', icon: IconAudit, group: '系统' },
 ];
+
+const TEACHING_SECTIONS = [
+  { key: 'homework', label: '作业', icon: IconHomework, group: '教学' },
+  { key: 'qa', label: '问答记录', icon: IconMessages, group: '教学' },
+  { key: 'research', label: '深度研究', icon: IconReport, group: '教学' },
+  { key: 'creative', label: '创作工坊', icon: IconVideo, group: '教学' },
+  { key: 'reports', label: '统计报告', icon: IconReport, group: '教学' },
+  { key: 'partners', label: 'AI 专家', icon: IconMessages, group: '教学' },
+];
+const TEACHING_NAV = {
+  key: 'teaching-management',
+  label: '教学管理',
+  icon: IconNotebook,
+  group: '管理',
+  children: TEACHING_SECTIONS,
+};
 
 const MODES = {
   family: {
@@ -72,21 +98,18 @@ const MODES = {
     homeKey: 'dash',
     sections: [
       { key: 'dash', label: '概览', icon: IconDashboard },
-      ...CONTENT_SECTIONS,
-      { key: 'prep', label: '辅导', icon: IconNotebook, group: '教学' },
-      { key: 'homework', label: '作业', icon: IconHomework, group: '教学' },
-      { key: 'qa', label: '问答记录', icon: IconMessages, group: '教学' },
-      { key: 'research', label: '深度研究', icon: IconReport, group: '教学' },
-      { key: 'creative', label: '创作工坊', icon: IconVideo, group: '教学' },
-      { key: 'reports', label: '统计报告', icon: IconReport, group: '教学' },
+      { key: 'child', label: '孩子工作台', icon: IconUsers, group: '__hidden' },
+      ...FAMILY_CONTENT_SECTIONS,
+      ...TEACHING_SECTIONS,
       { key: 'learners', label: '孩子', icon: IconUsers, group: '管理' },
       { key: 'aiteachers', label: 'AI 老师', icon: IconTeacher, group: '管理' },
       { key: 'memory', label: '学习记忆', icon: IconTarget, group: '管理' },
+      TEACHING_NAV,
       { key: 'messages', label: '站内信', icon: IconMail, group: '管理' },
-      { key: 'partners', label: 'AI 伙伴', icon: IconMessages, group: '管理' },
+      { ...KB_SECTION, group: '管理' },
       ...SYSTEM_SECTIONS,
     ],
-    groups: ['内容', '教学', '管理', '系统'],
+    groups: ['内容', '管理', '系统'],
   },
   school: {
     key: 'school',
@@ -155,6 +178,7 @@ export default function Parent() {
   const [modeLoaded, setModeLoaded] = useState(false);
   const [navRestored, setNavRestored] = useState(false);
   const [section, setSection] = useState('dash');
+  const [teachingNavOpen, setTeachingNavOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useUiState('parent:settings', 'model', {
     validate: (value) => ['model', 'mcp', 'app', 'mail', 'password', 'data', 'mode'].includes(value),
   });
@@ -215,6 +239,11 @@ export default function Parent() {
   useEffect(() => {
     if (lid) writeUiState(`parent:${mode}:learner`, lid);
   }, [lid, mode]);
+
+  useEffect(() => {
+    if (TEACHING_SECTIONS.some((item) => item.key === section)) setTeachingNavOpen(true);
+  }, [section]);
+
 
   // 模式确认后再拉数据，避免学校部署先按家庭上下文误取一次。
   useEffect(() => {
@@ -306,6 +335,43 @@ export default function Parent() {
 
   const renderSideButton = (s) => {
     const Icon = s.icon;
+    if (s.children?.length) {
+      const childActive = s.children.some((child) => child.key === section);
+      return (
+        <div className={`side-nav-parent${teachingNavOpen ? ' open' : ''}`} key={s.key}>
+          <button
+            className={childActive ? 'parent-active' : ''}
+            aria-haspopup="true"
+            aria-expanded={teachingNavOpen}
+            title={s.label}
+            onClick={() => setTeachingNavOpen((open) => !open)}
+          >
+            <Icon size={17} />
+            <span>{s.label}</span>
+            <IconChevronRight size={14} className="side-caret" />
+          </button>
+          {teachingNavOpen ? (
+            <div className="side-submenu" role="menu">
+              {s.children.map((child) => {
+                const ChildIcon = child.icon;
+                return (
+                  <button
+                    key={child.key}
+                    className={section === child.key ? 'on' : ''}
+                    aria-current={section === child.key ? 'page' : undefined}
+                    onClick={() => setSection(child.key)}
+                    title={child.label}
+                  >
+                    <ChildIcon size={15} />
+                    <span>{child.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+        </div>
+      );
+    }
     return (
       <button
         key={s.key}
@@ -352,10 +418,29 @@ export default function Parent() {
             {sections.filter((s) => !s.group).map(renderSideButton)}
           </div>
           {currentMode.groups.map((group) => (
-            <div className="side-group" key={group}>
-              <span className="side-group-label">{group}</span>
-              {sections.filter((s) => s.group === group).map(renderSideButton)}
-            </div>
+            <React.Fragment key={group}>
+              <div className="side-group">
+                <span className="side-group-label">{group}</span>
+                {sections.filter((s) => s.group === group).map(renderSideButton)}
+              </div>
+              {group === '内容' && mode === 'family' ? (
+                <div className="side-group">
+                  <span className="side-group-label">孩子</span>
+                  <div className="side-children">
+                    {learners.map((item) => (
+                      <button type="button" key={item.id} className={`side-child-entry${section === 'child' && lid === item.id ? ' on' : ''}`}
+                        onClick={() => { setLid(item.id); setSection('child'); }} title={`${item.name} · ${item.grade}`}>
+                        <LearnerAvatar learner={item} className="sm" />
+                        <span className="side-child-copy"><b>{item.name}</b><small>{item.grade} · {item.term}学期</small></span>
+                        {item.disabled ? <span className="pill warn">禁用</span> : null}
+                      </button>
+                    ))}
+                    {!learners.length ? <p className="muted" style={{ padding: '4px 8px' }}>还没有孩子，请先在「孩子」管理里添加。</p> : null}
+                    <button type="button" className="side-child-manage" onClick={() => setSection('learners')}>管理孩子 <IconPlus size={12} /></button>
+                  </div>
+                </div>
+              ) : null}
+            </React.Fragment>
           ))}
         </nav>
 
@@ -366,7 +451,7 @@ export default function Parent() {
           <div className="crumb">
             <span>{currentMode.modeLabel}</span>
             <IconChevronRight size={13} />
-            <b>{active.label}</b>
+            <b>{section === 'child' && learner ? `${learner.name}的工作台` : active.label}</b>
           </div>
           <div className="spacer" />
           <button className="btn ghost mini kidlink" aria-label={`进入${currentMode.kidLabel}（新标签页）`} title={`在新标签页打开${currentMode.kidLabel}`} onClick={() => {
@@ -401,10 +486,15 @@ export default function Parent() {
         <main className="admin-content">
           {error ? <ErrBox error={error} onRetry={loadLearners} /> : null}
 
+          {mode === 'family' && section === 'child' && (
+            learner ? <ChildWorkspace learner={learner} learners={learners} lid={lid} setLid={setLid} onReload={loadLearners} />
+              : <LearnerEmpty mode={mode} onCreated={async () => { await loadLearners(); setSection('learners'); }} />
+          )}
+
           {mode === 'family' && section === 'dash' && (
             <Dash learners={learners} ai={aiDash}
               onPair={(id) => { const target = learners.find((l) => l.id === id); if (target) setPairTarget(target); }}
-              onImpersonate={impersonate} onPick={(id) => { setLid(id); setSection('prep'); }}
+              onImpersonate={impersonate} onPick={(id) => { setLid(id); setSection('child'); }}
               onOpenUsage={() => setSection('usage')} onOpenSettings={openModelSettings}
               onOpenApps={() => setSection('aiapps')} onSwitchModel={switchModel} onOpenMcp={openMcpSettings}
               onOpenAppCredential={openAppCredentialSettings} onOpenSection={(key) => setSection(key)} />
@@ -1110,117 +1200,6 @@ function LearnerEmpty({ mode = 'family', onCreated }) {
   );
 }
 
-function LearnerUsageCard({ learner, onSaved }) {
-  const toast = useToast();
-  const [usage, setUsage] = useState(null);
-  const [limits, setLimits] = useState(() => Object.fromEntries(
-    USAGE_CATEGORIES.map((cat) => [cat.key, learner.usageLimits?.[cat.key] ?? null]),
-  ));
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [resetTarget, setResetTarget] = useState(null);
-
-  const load = useCallback(async () => {
-    try {
-      setUsage(await api.learnerUsage(learner.id));
-      setError('');
-    } catch (e) { setError(e.message); }
-  }, [learner.id]);
-
-  useEffect(() => {
-    setUsage(null);
-    setLimits(Object.fromEntries(
-      USAGE_CATEGORIES.map((cat) => [cat.key, learner.usageLimits?.[cat.key] ?? null]),
-    ));
-    load();
-  }, [learner.id, learner.usageLimits, load]);
-
-  async function saveLimits() {
-    setBusy(true);
-    setError('');
-    try {
-      await api.patchLearner(learner.id, { usageLimits: limits });
-      toast('分类使用时长已保存');
-      await onSaved?.();
-      await load();
-    } catch (e) { setError(e.message); }
-    finally { setBusy(false); }
-  }
-
-  async function doReset() {
-    if (!resetTarget) return;
-    setBusy(true);
-    setError('');
-    try {
-      const out = await api.resetLearnerUsage(learner.id, resetTarget.key);
-      setUsage(out);
-      setResetTarget(null);
-      toast(`${resetTarget.label}时长已重置`);
-    } catch (e) { setError(e.message); }
-    finally { setBusy(false); }
-  }
-
-  return (
-    <section className="card usage-limit-card">
-      <div className="card-head">
-        <div>
-          <h3>使用时长与限额</h3>
-          <p className="hint" style={{ margin: 0 }}>只统计主动使用时间，打开页面不计时。空白表示不限制。</p>
-        </div>
-        <button type="button" className="btn ghost mini" disabled={busy} onClick={load}>刷新用量</button>
-      </div>
-      <div className="usage-limit-list">
-        {USAGE_CATEGORIES.map((cat) => {
-          const info = usageCategory(usage, cat.key);
-          const blocked = Boolean(info?.blocked);
-          return (
-            <div className={`usage-limit-row${blocked ? ' blocked' : ''}`} key={cat.key}>
-              <div className="usage-limit-copy">
-                <b>{cat.label}</b>
-                <span>{cat.description}</span>
-              </div>
-              <label className="f usage-limit-input">
-                <span>每日限额</span>
-                <span className="input-suffix">
-                  <input className="i" type="number" min={0} max={1440}
-                    aria-label={`${cat.label}每日限额（分钟）`}
-                    value={limits[cat.key] == null ? '' : limits[cat.key]}
-                    placeholder="不限"
-                    onChange={(e) => {
-                      const raw = e.target.value;
-                      setLimits((cur) => ({ ...cur, [cat.key]: raw === '' ? null : Math.max(0, Number(raw)) }));
-                    }} />
-                  <em>分钟</em>
-                </span>
-              </label>
-              <div className="usage-limit-now">
-                <span>今日已用</span>
-                <b>{info ? fmtSeconds(info.usedSeconds) : '读取中…'}</b>
-                <small>{info?.limitMinutes == null ? '不限制' : (blocked ? '已达上限' : `剩余 ${fmtSeconds(info.remainingSeconds)}`)}</small>
-              </div>
-              <button type="button" className="btn ghost mini" disabled={busy || !info?.usedSeconds}
-                onClick={() => setResetTarget(cat)}>重置</button>
-            </div>
-          );
-        })}
-      </div>
-      {error ? <div className="err" role="alert">{error}</div> : null}
-      <div className="form-actions">
-        <button type="button" className="btn pri" disabled={busy} onClick={saveLimits}>
-          {busy ? '保存中…' : '保存时长设置'}
-        </button>
-      </div>
-      {resetTarget ? (
-        <ConfirmDialog title={`重置${resetTarget.label}时长`}
-          message={`重置「${learner.name}」今天已累计的${resetTarget.label}时长？只会清零这一类别，其他类别不受影响。`}
-          confirmText="重置" danger busy={busy}
-          onCancel={() => { if (!busy) setResetTarget(null); }}
-          onConfirm={doReset} />
-      ) : null}
-    </section>
-  );
-}
-
 function Learners({ learners, groups, learner, lid, setLid, onSaved, onGroupsChanged, onAdd, mode = 'family' }) {
   const toast = useToast();
   const isFamily = mode !== 'school';
@@ -1241,6 +1220,8 @@ function Learners({ learners, groups, learner, lid, setLid, onSaved, onGroupsCha
   const [showGroups, setShowGroups] = useState(false);
   const [accountBusy, setAccountBusy] = useState(false);
   const [confirmAccount, setConfirmAccount] = useState(null);
+  const [stageChangePrompt, setStageChangePrompt] = useState(null);
+  const [stageChangeBusy, setStageChangeBusy] = useState(false);
   const [form, setForm] = useState({ name: '', grade: '一年级', term: '上', edition: '人教版', dailyLimit: 30, groupId: '', schoolId: '' });
 
   useEffect(() => {
@@ -1277,13 +1258,32 @@ function Learners({ learners, groups, learner, lid, setLid, onSaved, onGroupsCha
 
   async function save() {
     try {
-      await api.patchLearner(learner.id, {
+      const out = await api.patchLearner(learner.id, {
         subjects, grade, term, edition, groupId,
         ...(isFamily ? {} : { schoolId: schoolId || learner.schoolId }),
       });
-      toast('已保存(写入审计日志)');
       onSaved();
+      if (out?.stageChange) {
+        setStageChangePrompt(out.stageChange);
+        toast('孩子学段已变化，请确认是否更换 AI 老师');
+      } else {
+        toast('已保存(写入审计日志)');
+      }
     } catch (e) { toast(e.message); }
+  }
+
+  async function applyAiTeacherStageSwitch(action) {
+    setStageChangeBusy(true);
+    try {
+      await api.switchLearnerAiTeachers(learner.id, action);
+      setStageChangePrompt(null);
+      onSaved();
+      toast(action === 'switch' ? '已更换为对应学段的 AI 老师' : '已保留原来的 AI 老师');
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      setStageChangeBusy(false);
+    }
   }
 
   async function saveAvatar(compressed) {
@@ -1496,7 +1496,7 @@ function Learners({ learners, groups, learner, lid, setLid, onSaved, onGroupsCha
         </section>
       </div>
 
-      <LearnerUsageCard learner={learner} onSaved={onSaved} />
+      <ChildUsage learner={learner} onSaved={onSaved} embedded />
 
       <section className="card tutor-profile-card">
         <div className="card-head">
@@ -1589,6 +1589,18 @@ function Learners({ learners, groups, learner, lid, setLid, onSaved, onGroupsCha
           busy={accountBusy}
           onCancel={() => { if (!accountBusy) setConfirmAccount(null); }}
           onConfirm={confirmAccount === 'delete' ? removeLearner : () => applyDisabled(true)}
+        />
+      ) : null}
+
+      {stageChangePrompt ? (
+        <ConfirmDialog
+          title="更换 AI 老师"
+          message={`「${learner.name}」的学段从 ${stageChangePrompt.fromGrade || stageChangePrompt.fromStage} 变为 ${stageChangePrompt.toGrade || stageChangePrompt.toStage}。是否把已授权的老师更换为新学段老师？${stageChangePrompt.changes.map((item) => `${item.subject}：${item.from.map((t) => t.name).join('、')} → ${item.to.map((t) => t.name).join('、')}`).join('；')}`}
+          confirmText="更换为新学段老师"
+          cancelText="保留原来的老师"
+          busy={stageChangeBusy}
+          onCancel={() => { if (!stageChangeBusy) applyAiTeacherStageSwitch('keep'); }}
+          onConfirm={() => applyAiTeacherStageSwitch('switch')}
         />
       ) : null}
 

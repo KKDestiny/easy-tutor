@@ -13,7 +13,7 @@ function ReportDetail({ detail }) {
       </div>
       <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.85, fontSize: '.9rem' }}>{detail.report}</div>
       {detail.citations?.length ? (
-        <div style={{ marginTop: 14, paddingTop: 10, borderTop: '1px solid var(--line)' }}>
+        <div style={{ marginTop: 14, paddingTop: 10, borderTop: '1px solid var(--rule)' }}>
           <b style={{ fontSize: '.82rem' }}>引用来源</b>
           {detail.citations.slice(0, 12).map((item, index) => (
             <div className="row" key={`${item.chunkId}-${index}`} style={{ alignItems: 'flex-start', marginTop: 6 }}>
@@ -30,10 +30,10 @@ function ReportDetail({ detail }) {
   );
 }
 
-export default function DeepResearch() {
+export default function DeepResearch({ initialLearnerId = '' }) {
   const toast = useToast();
   const [learners, setLearners] = useState([]);
-  const [learnerId, setLearnerId] = useState('');
+  const [learnerId, setLearnerId] = useState(initialLearnerId || '');
   const [query, setQuery] = useState('');
   const [reports, setReports] = useState([]);
   const [detail, setDetail] = useState(null);
@@ -52,6 +52,10 @@ export default function DeepResearch() {
     api.learners().then((rows) => setLearners(rows || [])).catch(() => setLearners([]));
     load();
   }, [load]);
+
+  useEffect(() => {
+    if (initialLearnerId) setLearnerId(initialLearnerId);
+  }, [initialLearnerId]);
 
   async function create() {
     const value = query.trim();

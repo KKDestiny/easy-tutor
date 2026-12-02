@@ -1,7 +1,7 @@
 import { db, nowIso, uid } from '../db.js';
 import { appendEvent, jsonText, listEvents, parseJson } from './events.js';
 
-const RUNTIMES = new Set(['pi', 'deeptutor', 'native']);
+const RUNTIMES = new Set(['pi', 'native']);
 const STATUSES = new Set(['running', 'done', 'failed', 'cancelled']);
 const SPACES = new Set(['family', 'school']);
 

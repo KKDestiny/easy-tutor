@@ -6,7 +6,6 @@ import { IconModel, IconRefresh, IconSparkles } from '../icons.jsx';
 const RUNTIME_OPTIONS = [
   { value: '', label: '全部运行时' },
   { value: 'pi', label: 'PI' },
-  { value: 'deeptutor', label: 'DeepTutor' },
   { value: 'native', label: '原生' },
 ];
 const STATUS_OPTIONS = [
@@ -101,7 +100,7 @@ export default function AgentRuns() {
 
   return (
     <>
-      <PageHead icon={IconModel} title="Agent 运行" desc="PI / 教学 Agent / 原生模型的运行记录、健康状态与事件流。">
+      <PageHead icon={IconModel} title="Agent 运行状态" desc="PI 与原生模型的运行状态、健康检查与事件流。">
         <button className="btn ghost mini" onClick={load} disabled={loading}>
           <IconRefresh size={14} />刷新
         </button>

@@ -111,6 +111,9 @@ export function initialSetup({ username, password, mode, childName, grade, term,
 
   // 事务提交后再切换活动库（事务不能跨连接）。
   applyModeDb(deployMode);
+  if (learnerRow) {
+    try { ensureLearnerAiTeachers(learnerRow); } catch (e) { console.warn(`[ai-teachers] 初始孩子授权失败: ${e.message}`); }
+  }
 
   logEvent({
     actor: 'parent',

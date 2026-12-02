@@ -326,6 +326,19 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_ai_teacher_builtin
   ON ai_teacher_skills(builtin_key) WHERE builtin_key <> '';
 CREATE INDEX IF NOT EXISTS idx_ai_teacher_subject ON ai_teacher_skills(subject, enabled);
 
+-- 家长按孩子、按学科授权的 AI 老师；每个学科至少 1 位，可多选。
+CREATE TABLE IF NOT EXISTS learner_ai_teachers (
+  learner_id TEXT NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+  subject    TEXT NOT NULL,
+  teacher_id TEXT NOT NULL REFERENCES ai_teacher_skills(id) ON DELETE CASCADE,
+  source     TEXT NOT NULL DEFAULT 'auto',       -- auto / manual / stage_switch
+  sort       INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (learner_id, subject, teacher_id)
+);
+CREATE INDEX IF NOT EXISTS idx_learner_ai_teacher_subject
+  ON learner_ai_teachers(learner_id, subject, sort);
+
 -- 作业：按孩子、日期或周布置；AI 辅导开关按每条作业控制。
 CREATE TABLE IF NOT EXISTS homework_assignments (
   id             TEXT PRIMARY KEY,
@@ -565,7 +578,7 @@ CREATE TABLE IF NOT EXISTS events (
 -- Agent 运行记录：PI / 教学 Agent 的每一次任务都有可追踪的 run 与事件流。
 CREATE TABLE IF NOT EXISTS agent_runs (
   id                TEXT PRIMARY KEY,
-  runtime           TEXT NOT NULL DEFAULT '',           -- pi / deeptutor / native
+  runtime           TEXT NOT NULL DEFAULT '',           -- pi / native
   capability        TEXT NOT NULL DEFAULT '',            -- app.generate / tutor / homework ...
   space             TEXT NOT NULL DEFAULT 'family',      -- family / school
   learner_id        TEXT NOT NULL DEFAULT '',
@@ -769,7 +782,7 @@ CREATE TABLE IF NOT EXISTS research_reports (
 CREATE INDEX IF NOT EXISTS idx_research_created ON research_reports(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_research_learner ON research_reports(learner_id, created_at DESC);
 
--- 成人协作：家长/教师的 AI 伙伴，只在成人端使用；不向孩子开放。
+-- 成人协作：家长/教师的 AI 专家，只在成人端使用；不向孩子开放。
 CREATE TABLE IF NOT EXISTS partner_threads (
   id          TEXT PRIMARY KEY,
   owner_role  TEXT NOT NULL DEFAULT 'parent',
@@ -892,6 +905,32 @@ CREATE TABLE IF NOT EXISTS context_packs (
   expires_at TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_context_packs_learner ON context_packs(learner_id, created_at DESC);
+
+-- 学期教学计划：每个孩子每个年级/学期一份，目标可勾选完成。
+CREATE TABLE IF NOT EXISTS semester_plans (
+  id         TEXT PRIMARY KEY,
+  learner_id TEXT NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+  grade      TEXT NOT NULL DEFAULT '',
+  term       TEXT NOT NULL DEFAULT '',
+  title      TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_semester_plan_scope ON semester_plans(learner_id, grade, term);
+
+CREATE TABLE IF NOT EXISTS semester_plan_goals (
+  id           TEXT PRIMARY KEY,
+  plan_id      TEXT NOT NULL REFERENCES semester_plans(id) ON DELETE CASCADE,
+  subject      TEXT NOT NULL DEFAULT '',
+  title        TEXT NOT NULL,
+  measure      TEXT NOT NULL DEFAULT '',
+  status       TEXT NOT NULL DEFAULT 'pending',   -- pending / done
+  sort         INTEGER NOT NULL DEFAULT 0,
+  completed_at TEXT NOT NULL DEFAULT '',
+  created_at   TEXT NOT NULL,
+  updated_at   TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_semester_goal_plan ON semester_plan_goals(plan_id, sort);
 
 CREATE TABLE IF NOT EXISTS recommended_books (
   id       TEXT PRIMARY KEY,

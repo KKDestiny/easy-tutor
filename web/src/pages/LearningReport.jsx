@@ -48,7 +48,7 @@ const SEMESTER_OPTIONS = SEMESTER_GRADES.flatMap((grade) => SEMESTER_TERMS.map((
   label: `${grade}${term.label}`,
 })));
 
-export default function LearningReport({ learner }) {
+export default function LearningReport({ learner, hideIdentity = false }) {
   const toast = useToast();
   const scope = `learning-report:${learner.id}`;
   const [grade, setGrade] = useUiState(`${scope}:grade`, learner.grade);
@@ -272,15 +272,17 @@ export default function LearningReport({ learner }) {
 
       {data ? (
         <>
-          <section className="lr-hero card">
-            <div className="lr-hero-id">
-              <LearnerAvatar learner={learner} />
-              <div>
-                <span className="lr-eyebrow">学习总览 · {semester?.semester?.label}</span>
-                <h2>{learner.name}</h2>
-                <p>{learner.edition} · {(semester?.subjects || []).join('、') || '还没有设置学科'}</p>
+          <section className={`lr-hero card${hideIdentity ? ' no-id' : ''}`}>
+            {!hideIdentity ? (
+              <div className="lr-hero-id">
+                <LearnerAvatar learner={learner} />
+                <div>
+                  <span className="lr-eyebrow">学习总览 · {semester?.semester?.label}</span>
+                  <h2>{learner.name}</h2>
+                  <p>{learner.edition} · {(semester?.subjects || []).join('、') || '还没有设置学科'}</p>
+                </div>
               </div>
-            </div>
+            ) : null}
             <div className="lr-hero-summary">
               <span className="pill">{semester?.semester?.label || `${grade}${term === '上' ? '上学期' : '下学期'}`}</span>
               <p>{report?.summary ? report.summary.replace(/本周期/g, periodName) : '正在汇总这个孩子的学习情况。'}</p>

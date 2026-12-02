@@ -149,6 +149,9 @@ export const api = {
   deleteLearnerGroup: (id) => request(`/learner-groups/${id}`, { method: 'DELETE' }),
   createLearner: (body) => request('/learners', { method: 'POST', body }),
   patchLearner: (id, body) => request(`/learners/${id}`, { method: 'PATCH', body }),
+  learnerAiTeachers: (id) => request(`/learners/${id}/ai-teachers`),
+  saveLearnerAiTeachers: (id, assignments) => request(`/learners/${id}/ai-teachers`, { method: 'PUT', body: { assignments } }),
+  switchLearnerAiTeachers: (id, action) => request(`/learners/${id}/ai-teachers/stage-switch`, { method: 'POST', body: { action } }),
   deleteLearner: (id) => request(`/learners/${id}`, { method: 'DELETE' }),
   learnerPairCode: (id, kind = 'learner') => request(`/learners/${id}/pair-code?kind=${encodeURIComponent(kind)}`),
   resetLearnerPairCode: (id, kind = 'learner') => request(`/learners/${id}/pair-code`, { method: 'POST', body: { kind } }),
@@ -189,6 +192,16 @@ export const api = {
   inspectMigration: (form) => request('/migration/inspect', { method: 'POST', form }),
   importMigration: (body) => request('/migration/import', { method: 'POST', body }),
   curriculum: (id) => request(`/learners/${id}/curriculum`),
+  semesterPlan: (id, q = {}) => {
+    const params = new URLSearchParams();
+    for (const [k, v] of Object.entries(q)) if (v) params.set(k, v);
+    return request(`/learners/${id}/plan${params.toString() ? `?${params}` : ''}`);
+  },
+  addSemesterGoal: (id, body) => request(`/learners/${id}/plan/goals`, { method: 'POST', body }),
+  updateSemesterGoal: (id, goalId, body) => request(`/learners/${id}/plan/goals/${goalId}`, { method: 'PATCH', body }),
+  deleteSemesterGoal: (id, goalId) => request(`/learners/${id}/plan/goals/${goalId}`, { method: 'DELETE' }),
+  generateSemesterPlan: (id, brief) => request(`/learners/${id}/plan/ai`, { method: 'POST', body: { brief } }),
+  learnerAudit: (id, limit = 30) => request(`/learners/${id}/audit?limit=${limit}`),
   kidPrefs: (id, body) => request(`/learners/${id}/kid-prefs`, { method: 'PUT', body }),
   library: (edition) => request(`/library?edition=${encodeURIComponent(edition || '人教版')}`),
   textbookDetail: (id) => request(`/textbooks/${id}`),
@@ -446,7 +459,7 @@ export const api = {
   learnerMemory: (id) => request(`/learners/${id}/memory`),
   setMemoryFactStatus: (id, factId, status) => request(`/learners/${id}/memory/facts/${factId}`, { method: 'PATCH', body: { status } }),
 
-  ask: (id, text, lessonId) => request(`/learners/${id}/ask`, { method: 'POST', body: { text, lessonId } }),
+  ask: (id, text, lessonId, teacherId = '', subject = '') => request(`/learners/${id}/ask`, { method: 'POST', body: { text, lessonId, teacherId, subject } }),
   readingChat: (bookId, body) => request(`/reading/${bookId}/chat`, { method: 'POST', body }),
   readingCards: (bookId, index, learnerId) => request(`/reading/${bookId}/chapter/${index}/cards?learnerId=${encodeURIComponent(learnerId)}`),
   readingCardsGenerate: (bookId, index, learnerId) => request(`/reading/${bookId}/chapter/${index}/cards/generate`, { method: 'POST', body: { learnerId } }),

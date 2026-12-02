@@ -1,0 +1,2436 @@
+<!doctype html>
+<html lang="zh-CN" data-zcode-design>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>孩子工作台 · 易启学</title>
+<style>
+  :root {
+    --paper: #f2eee4;
+    --paper-deep: #e9e2d3;
+    --surface: #fffdf8;
+    --surface-2: #f8f4ea;
+    --ink: #1e2823;
+    --ink-2: #5d665e;
+    --ink-3: #687068;
+    --line: #dfd7c8;
+    --line-strong: #c9bfab;
+    --accent: #a55f22;
+    --accent-deep: #7b4314;
+    --accent-soft: #f1dfc3;
+    --green: #315c49;
+    --green-soft: #e4eee6;
+    --red: #a34b3f;
+    --red-soft: #f6e5e1;
+    --blue: #3f6079;
+    --blue-soft: #e7eef3;
+    --side: #1c2a23;
+    --side-2: #24362c;
+    --side-text: #e9e5d8;
+    --side-muted: #9fac9f;
+    --shadow: 0 1px 2px rgba(31, 40, 35, .04), 0 18px 44px -34px rgba(31, 40, 35, .42);
+    --radius: 18px;
+    --radius-sm: 10px;
+    --sans: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+    --serif: "Songti SC", "Noto Serif SC", "Source Han Serif SC", STSong, SimSun, serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sidebar: 252px;
+  }
+
+  * { box-sizing: border-box; }
+  html { background: var(--paper); }
+  body {
+    margin: 0; color: var(--ink); font-family: var(--sans); font-size: 15px;
+    line-height: 1.6; background-color: var(--paper);
+    background-image: radial-gradient(rgba(30, 40, 35, .035) .7px, transparent .7px);
+    background-size: 18px 18px;
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  a { color: inherit; }
+  svg { display: block; }
+  .icon { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .sr-only {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+  }
+
+  .app { display: grid; grid-template-columns: var(--sidebar) minmax(0, 1fr); min-height: 100vh; }
+
+  /* ---------------- Sidebar ---------------- */
+  .sidebar {
+    position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column;
+    padding: 18px 14px 14px; color: var(--side-text); background: var(--side);
+    border-right: 1px solid rgba(255, 255, 255, .06); overflow: hidden;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px 10px; }
+  .brand-mark {
+    width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center;
+    color: var(--accent-soft); background: rgba(255, 255, 255, .075); border: 1px solid rgba(255, 255, 255, .12);
+  }
+  .brand-copy { display: flex; flex-direction: column; line-height: 1.25; }
+  .brand-copy b { font-family: var(--serif); font-size: 18px; letter-spacing: .02em; }
+  .brand-copy small { color: var(--side-muted); font-size: 12px; letter-spacing: .08em; }
+
+  .side-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 2px 12px; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.16) transparent; }
+  .side-group { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
+  .side-group:first-child { margin-top: 4px; }
+  .side-heading {
+    display: flex; align-items: center; gap: 8px; padding: 0 8px 5px;
+    color: var(--side-muted); font-size: 12px; font-weight: 600; letter-spacing: .14em;
+  }
+  .side-heading .add-child {
+    margin-left: auto; width: 22px; height: 22px; display: grid; place-items: center;
+    border: 1px solid rgba(255,255,255,.16); border-radius: 7px;
+    background: transparent; color: var(--side-text);
+  }
+  .side-heading .add-child:hover { background: rgba(255,255,255,.08); }
+  .side-item {
+    display: flex; align-items: center; gap: 10px; width: 100%; min-height: 31px;
+    padding: 0 9px; border: 1px solid transparent; border-radius: 9px;
+    background: transparent; color: var(--side-muted); font-size: 14px; text-align: left;
+  }
+  .side-item:hover { color: var(--side-text); background: rgba(255,255,255,.055); }
+  .side-item .icon { width: 17px; height: 17px; opacity: .9; }
+  .side-item .count { margin-left: auto; color: var(--side-muted); font-size: 12px; font-family: var(--mono); }
+
+  .child-list { display: flex; flex-direction: column; gap: 3px; }
+  .child-entry {
+    display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px;
+    padding: 6px 8px; border: 1px solid transparent; border-radius: 11px;
+    background: transparent; color: var(--side-text); text-align: left;
+  }
+  .child-entry:hover { background: rgba(255,255,255,.055); }
+  .child-entry.is-active {
+    background: rgba(255,255,255,.09); border-color: rgba(255,255,255,.13);
+    box-shadow: inset 3px 0 0 var(--accent);
+  }
+  .child-entry .avatar { width: 32px; height: 32px; font-size: 14px; }
+  .child-entry-copy { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+  .child-entry-copy b { font-size: 14px; font-weight: 600; color: var(--side-text); }
+  .child-entry-copy small { color: var(--side-muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .child-entry .child-dot { margin-left: auto; width: 6px; height: 6px; border-radius: 50%; background: #7ca78c; flex: none; }
+
+  .side-foot {
+    border-top: 1px solid rgba(255,255,255,.09); padding: 10px 8px 2px;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .side-demo { display: inline-flex; align-items: center; gap: 6px; color: var(--side-muted); font-size: 12px; }
+  .side-demo i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+  .side-admin { display: flex; align-items: center; gap: 9px; color: var(--side-text); font-size: 12px; }
+  .side-admin .avatar { width: 28px; height: 28px; font-size: 12px; }
+
+  /* ---------------- Main ---------------- */
+  .main { min-width: 0; }
+  .topbar {
+    position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 16px;
+    min-height: 64px; padding: 0 28px; border-bottom: 1px solid var(--line);
+    background: color-mix(in srgb, var(--paper) 92%, transparent); backdrop-filter: blur(12px);
+  }
+  .crumb { display: flex; align-items: center; gap: 8px; color: var(--ink-3); font-size: 12px; }
+  .crumb b { color: var(--ink); font-weight: 600; }
+  .crumb .slash { color: var(--line-strong); }
+  .top-actions { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+  .demo-chip, .online, .soft-chip {
+    display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+    padding: 4px 9px; border-radius: 999px; font-size: 12px; color: var(--ink-2);
+    background: var(--surface-2); border: 1px solid var(--line);
+  }
+  .demo-chip { color: var(--accent-deep); background: var(--accent-soft); border-color: transparent; letter-spacing: .04em; }
+  .online i { width: 6px; height: 6px; border-radius: 50%; background: #4e8b6c; box-shadow: 0 0 0 3px rgba(78,139,108,.14); }
+  .user-chip { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-2); }
+
+  .content { width: min(1280px, 100%); margin: 0 auto; padding: 22px 28px 64px; }
+  .hero {
+    position: relative; display: flex; align-items: flex-start; gap: 22px;
+    padding: 24px 26px; border: 1px solid var(--line); border-radius: 22px;
+    background: var(--surface); box-shadow: var(--shadow); overflow: hidden;
+  }
+  .hero::after {
+    content: attr(data-index); position: absolute; right: 24px; bottom: -26px;
+    font-family: var(--serif); font-size: 120px; line-height: 1; color: var(--paper-deep);
+    opacity: .65; pointer-events: none;
+  }
+  .hero-main { display: flex; align-items: center; gap: 18px; min-width: 0; flex: 1; z-index: 1; }
+  .avatar {
+    display: inline-grid; place-items: center; flex: none; border-radius: 50%;
+    font-family: var(--serif); font-weight: 700; color: #fff; letter-spacing: .02em;
+    background: #7a8f82;
+  }
+  .avatar.xl { width: 76px; height: 76px; font-size: 30px; box-shadow: inset 0 0 0 5px rgba(255,255,255,.16); }
+  .avatar.sm { width: 30px; height: 30px; font-size: 13px; }
+  .avatar.tone-clay { background: #984b2b; }
+  .avatar.tone-moss { background: #4c694e; }
+  .avatar.tone-blue { background: #405d73; }
+  .avatar.tone-plum { background: #6d4b60; }
+  .hero-copy { min-width: 0; }
+  .eyebrow { color: var(--accent-deep); font-size: 12px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; }
+  .hero h1 { margin: 4px 0 3px; font-family: var(--serif); font-size: 42px; line-height: 1.05; letter-spacing: -.02em; font-weight: 700; }
+  .hero-meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; color: var(--ink-2); font-size: 13px; }
+  .hero-meta .dot { width: 3px; height: 3px; border-radius: 50%; background: var(--line-strong); }
+  .teacher-strip { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+  .teacher-strip .label { color: var(--ink-3); font-size: 12px; margin-right: 2px; }
+  .teacher-chip {
+    display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px 3px 4px;
+    border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2);
+    font-size: 12px; color: var(--ink-2);
+  }
+  .teacher-chip .avatar { width: 20px; height: 20px; font-size: 12px; }
+  .hero-actions { display: flex; flex-direction: column; gap: 8px; min-width: 146px; z-index: 1; }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    min-height: 36px; padding: 0 13px; border-radius: 9px; border: 1px solid var(--line-strong);
+    background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 550; white-space: nowrap;
+  }
+  .btn:hover { border-color: var(--ink-3); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff8ef; }
+  .btn.primary:hover { background: var(--accent-deep); border-color: var(--accent-deep); }
+  .btn.ghost { background: transparent; border-color: var(--line); color: var(--ink-2); }
+  .btn.ghost:hover { background: var(--surface-2); color: var(--ink); }
+  .btn.tiny { min-height: 30px; padding: 0 9px; font-size: 12px; border-radius: 7px; }
+  .btn.icon-only { width: 34px; min-width: 34px; padding: 0; }
+  .btn:disabled { opacity: .55; cursor: wait; }
+
+  .tabs-wrap {
+    position: sticky; top: 64px; z-index: 20; margin: 18px -28px 0; padding: 0 28px;
+    background: color-mix(in srgb, var(--paper) 94%, transparent); border-bottom: 1px solid var(--line);
+    backdrop-filter: blur(10px);
+  }
+  .tabs { display: flex; align-items: center; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab {
+    position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 47px;
+    padding: 0 11px; border: 0; background: transparent; color: var(--ink-3);
+    font-size: 12.5px; white-space: nowrap;
+  }
+  .tab .icon { width: 15px; height: 15px; opacity: .75; }
+  .tab:hover { color: var(--ink); }
+  .tab.is-active { color: var(--ink); font-weight: 700; }
+  .tab.is-active::after {
+    content: ''; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 2px;
+    border-radius: 2px 2px 0 0; background: var(--accent);
+  }
+  .tab.is-active .icon { opacity: 1; color: var(--accent-deep); }
+
+  .workspace-layout { display: grid; grid-template-columns: 194px minmax(0, 1fr); gap: 18px; align-items: start; margin-top: 18px; }
+  .workspace-rail {
+    position: sticky; top: 80px; padding: 13px 10px 10px; border: 1px solid var(--line);
+    border-radius: 16px; background: var(--surface); box-shadow: var(--shadow);
+  }
+  .ws-head { padding: 1px 7px 10px; border-bottom: 1px solid var(--line); margin-bottom: 7px; }
+  .ws-head .eyebrow { font-size: 12px; letter-spacing: .08em; }
+  .ws-head b { display: block; margin-top: 3px; font-family: var(--serif); font-size: 18px; line-height: 1.25; letter-spacing: -.01em; }
+  .ws-head small { display: block; margin-top: 2px; color: var(--ink-3); font-size: 12px; line-height: 1.45; }
+  .ws-nav { display: flex; flex-direction: column; }
+  .ws-group { display: flex; flex-direction: column; gap: 1px; margin-top: 9px; }
+  .ws-group:first-child { margin-top: 2px; }
+  .ws-label { padding: 0 8px 3px; color: var(--ink-3); font-size: 12px; font-weight: 600; letter-spacing: .1em; }
+  .ws-item {
+    display: flex; align-items: center; gap: 8px; width: 100%; min-height: 34px;
+    padding: 0 8px; border: 0; border-radius: 8px; background: transparent;
+    color: var(--ink-2); font-size: 12.5px; text-align: left;
+  }
+  .ws-item:hover { background: var(--surface-2); color: var(--ink); }
+  .ws-item.is-active { background: var(--accent-soft); color: var(--accent-deep); font-weight: 700; box-shadow: inset 3px 0 0 var(--accent); }
+  .ws-item .icon { width: 15px; height: 15px; opacity: .8; }
+  .ws-item.is-active .icon { opacity: 1; }
+  .ws-count { margin-left: auto; color: var(--ink-3); font-size: 12px; font-family: var(--mono); }
+  .ws-item.is-active .ws-count { color: var(--accent-deep); }
+  .ws-foot { margin-top: 9px; padding: 9px 8px 1px; border-top: 1px solid var(--line); color: var(--ink-3); font-size: 12px; line-height: 1.5; }
+  .workspace-main { min-width: 0; }
+  .workspace-main .panel { padding-top: 0; }
+  .panel { display: none; padding-top: 20px; animation: panel-in .28s ease both; }
+  .panel.is-active { display: block; }
+  @keyframes panel-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+
+  .grid { display: grid; gap: 14px; }
+  .kpis { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .kpi {
+    padding: 14px 15px; border: 1px solid var(--line); border-radius: 13px;
+    background: var(--surface); box-shadow: 0 1px 0 rgba(31,40,35,.02);
+  }
+  .kpi-label { color: var(--ink-3); font-size: 12px; letter-spacing: .04em; }
+  .kpi-value { margin: 3px 0 1px; font-family: var(--serif); font-size: 26px; line-height: 1.2; letter-spacing: -.02em; }
+  .kpi-value small { font-family: var(--sans); font-size: 12px; color: var(--ink-2); font-weight: 400; }
+  .kpi-note { display: flex; align-items: center; gap: 5px; color: var(--ink-3); font-size: 12px; }
+  .up { color: var(--green); }
+  .down { color: var(--red); }
+
+  .card {
+    min-width: 0; padding: 17px 18px; border: 1px solid var(--line); border-radius: var(--radius);
+    background: var(--surface); box-shadow: var(--shadow);
+  }
+  .card-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
+  .card-head h2, .card-head h3 { margin: 0; font-size: 15px; font-weight: 700; }
+  .card-head p { margin: 2px 0 0; color: var(--ink-3); font-size: 12px; }
+  .card-head .spacer { flex: 1; }
+  .section-title { margin: 26px 0 10px; font-family: var(--serif); font-size: 20px; font-weight: 700; letter-spacing: -.01em; }
+  .section-title small { margin-left: 8px; font-family: var(--sans); font-size: 12px; color: var(--ink-3); font-weight: 400; letter-spacing: 0; }
+
+  .dash-main { grid-template-columns: minmax(0, 1.5fr) minmax(0, .85fr); margin-top: 14px; }
+  .dash-lower { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.1fr); margin-top: 14px; }
+  .stack { display: flex; flex-direction: column; gap: 14px; }
+
+  .task-row {
+    display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 10px;
+    padding: 11px 0; border-top: 1px solid var(--line);
+  }
+  .task-row:first-of-type { border-top: 0; padding-top: 2px; }
+  .task-icon {
+    width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center;
+    background: var(--surface-2); color: var(--ink-2);
+  }
+  .task-copy b { display: block; font-size: 13px; font-weight: 600; }
+  .task-copy span { display: block; color: var(--ink-3); font-size: 12px; margin-top: 1px; }
+  .task-status { font-size: 12px; color: var(--ink-3); white-space: nowrap; }
+  .task-status.done { color: var(--green); }
+  .task-status.due { color: var(--accent-deep); }
+
+  .memory-note {
+    margin-top: 12px; padding: 10px 12px; border-radius: 10px;
+    background: var(--accent-soft); color: var(--accent-deep); font-size: 12px; line-height: 1.6;
+  }
+  .memory-note b { font-weight: 700; }
+
+  .chart { width: 100%; height: auto; }
+  .chart-scroll { width: 100%; min-width: 0; max-width: 100%; overflow-x: auto; overflow-y: hidden; }
+  .chart text { font-family: var(--sans); fill: #4f574f; font-size: 15px; }
+  .chart .grid-line { stroke: var(--line); stroke-width: 1; }
+  .chart .bar { fill: var(--green); opacity: .78; }
+  .chart .bar.hot { fill: var(--accent); opacity: .92; }
+  .chart .bar-label { display: none; }
+
+  .meter-row { display: grid; grid-template-columns: 58px minmax(0, 1fr) 38px; align-items: center; gap: 9px; margin: 9px 0; }
+  .meter-row b { font-size: 12px; font-weight: 550; }
+  .meter-row em { font-style: normal; text-align: right; color: var(--ink-2); font-size: 12px; font-family: var(--mono); }
+  .meter { height: 6px; border-radius: 999px; background: var(--paper-deep); overflow: hidden; }
+  .meter i { display: block; height: 100%; border-radius: inherit; background: var(--green); }
+  .meter i.warn { background: var(--accent); }
+  .meter i.low { background: var(--red); }
+
+  .timeline { display: flex; flex-direction: column; }
+  .timeline-item { display: grid; grid-template-columns: 45px 12px minmax(0, 1fr); gap: 8px; min-height: 42px; }
+  .timeline-time { color: var(--ink-3); font-size: 12px; font-family: var(--mono); padding-top: 2px; text-align: right; }
+  .timeline-mark { position: relative; display: flex; justify-content: center; }
+  .timeline-mark::before { content: ''; position: absolute; top: 5px; bottom: -2px; width: 1px; background: var(--line); }
+  .timeline-item:last-child .timeline-mark::before { display: none; }
+  .timeline-mark i { position: relative; width: 7px; height: 7px; margin-top: 4px; border-radius: 50%; background: var(--surface); border: 1.5px solid var(--green); }
+  .timeline-copy { font-size: 12px; line-height: 1.55; color: var(--ink-2); }
+  .timeline-copy b { color: var(--ink); font-weight: 600; }
+
+  .module-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .module {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
+    min-height: 114px; padding: 12px; border: 1px solid var(--line); border-radius: 12px;
+    background: var(--surface-2); text-align: left; transition: border-color .15s, transform .15s;
+  }
+  .module:hover { border-color: var(--line-strong); transform: translateY(-1px); }
+  .module .module-icon { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; background: var(--surface); border: 1px solid var(--line); color: var(--accent-deep); }
+  .module b { font-size: 12.5px; color: var(--ink); }
+  .module span { color: var(--ink-3); font-size: 12px; line-height: 1.5; }
+  .module .module-meta { margin-top: auto; color: var(--ink-2); font-size: 12px; font-family: var(--mono); }
+
+  /* ---------------- Split workspaces ---------------- */
+  .split { display: grid; grid-template-columns: 256px minmax(0, 1fr); gap: 14px; align-items: start; }
+  .rail { display: flex; flex-direction: column; gap: 5px; }
+  .rail-item {
+    display: flex; align-items: flex-start; gap: 9px; width: 100%; padding: 9px 10px;
+    border: 1px solid transparent; border-radius: 9px; background: transparent; text-align: left;
+  }
+  .rail-item:hover { background: var(--surface-2); }
+  .rail-item.is-active { background: var(--surface); border-color: var(--line); box-shadow: 0 1px 0 rgba(31,40,35,.03); }
+  .rail-item .rail-icon { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 7px; background: var(--surface-2); color: var(--ink-2); flex: none; }
+  .rail-copy b { display: block; font-size: 12px; font-weight: 600; }
+  .rail-copy span { display: block; color: var(--ink-3); font-size: 12px; margin-top: 1px; }
+  .rail-item .mini-status { margin-left: auto; font-size: 12px; color: var(--green); white-space: nowrap; }
+
+  .doc-head { display: flex; align-items: flex-start; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+  .doc-head h2 { margin: 0; font-family: var(--serif); font-size: 24px; line-height: 1.25; letter-spacing: -.02em; }
+  .doc-head p { margin: 3px 0 0; color: var(--ink-3); font-size: 12px; }
+  .doc-head .spacer { flex: 1; }
+  .meta-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 14px 0; }
+  .meta-box { padding: 9px 10px; border-radius: 9px; background: var(--surface-2); }
+  .meta-box span { display: block; color: var(--ink-3); font-size: 12px; }
+  .meta-box b { display: block; margin-top: 2px; font-size: 12px; font-weight: 550; }
+  .prose { color: var(--ink-2); font-size: 13px; line-height: 1.8; }
+  .prose p { margin: 0 0 8px; }
+  .prose strong { color: var(--ink); font-weight: 650; }
+  .flow { display: flex; flex-direction: column; margin-top: 6px; }
+  .flow-step { display: grid; grid-template-columns: 24px minmax(0, 1fr) 42px; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); }
+  .flow-step:first-child { border-top: 0; }
+  .flow-num { width: 23px; height: 23px; display: grid; place-items: center; border-radius: 50%; background: var(--green-soft); color: var(--green); font-size: 12px; font-weight: 700; }
+  .flow-copy b { display: block; font-size: 12px; font-weight: 600; }
+  .flow-copy span { display: block; color: var(--ink-3); font-size: 12px; line-height: 1.55; margin-top: 1px; }
+  .flow-min { color: var(--ink-3); font-size: 12px; font-family: var(--mono); text-align: right; padding-top: 3px; }
+  .cite-row { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; }
+  .cite {
+    display: inline-flex; align-items: center; gap: 4px; padding: 3px 7px; border: 1px solid var(--line);
+    border-radius: 6px; background: var(--surface-2); color: var(--ink-2); font-size: 12px;
+  }
+  .cite b { color: var(--accent-deep); font-weight: 650; }
+
+  /* ---------------- Homework ---------------- */
+  .toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .toolbar .spacer { flex: 1; }
+  .chips { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+  .chip {
+    min-height: 29px; padding: 0 10px; border: 1px solid var(--line); border-radius: 999px;
+    background: var(--surface); color: var(--ink-2); font-size: 12px;
+  }
+  .chip.is-active { background: var(--ink); border-color: var(--ink); color: var(--surface); }
+  .hw-list { display: flex; flex-direction: column; gap: 9px; margin-top: 12px; }
+  .hw-card {
+    display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: start; gap: 11px;
+    padding: 13px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface);
+  }
+  .hw-card:hover { border-color: var(--line-strong); }
+  .hw-subject { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 9px; background: var(--surface-2); color: var(--ink-2); font-size: 13px; font-family: var(--serif); font-weight: 700; }
+  .hw-copy b { display: block; font-size: 13px; font-weight: 600; }
+  .hw-copy p { margin: 2px 0 0; color: var(--ink-3); font-size: 12px; line-height: 1.55; }
+  .hw-meta { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+  .pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 999px; background: var(--surface-2); color: var(--ink-3); font-size: 12px; white-space: nowrap; }
+  .pill.ok { background: var(--green-soft); color: var(--green); }
+  .pill.warn { background: var(--accent-soft); color: var(--accent-deep); }
+  .pill.mark { background: var(--red-soft); color: var(--red); }
+  .hw-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .switch {
+    position: relative; width: 34px; height: 19px; border: 0; border-radius: 999px; background: var(--line-strong);
+    padding: 0; flex: none;
+  }
+  .switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 13px; height: 13px; border-radius: 50%; background: #fff; transition: transform .15s ease; }
+  .switch.is-on { background: var(--green); }
+  .switch.is-on::after { transform: translateX(15px); }
+
+  /* ---------------- Q&A ---------------- */
+  .qa-layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 14px; align-items: start; }
+  .qa-list { display: flex; flex-direction: column; gap: 5px; margin-top: 10px; }
+  .qa-item { display: block; width: 100%; padding: 10px; border: 1px solid transparent; border-radius: 9px; background: transparent; text-align: left; }
+  .qa-item:hover { background: var(--surface-2); }
+  .qa-item.is-active { border-color: var(--line); background: var(--surface); }
+  .qa-item b { display: block; font-size: 12px; font-weight: 600; line-height: 1.45; }
+  .qa-item span { display: block; margin-top: 3px; color: var(--ink-3); font-size: 12px; }
+  .qa-detail-head { display: flex; align-items: flex-start; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+  .qa-detail-head h2 { margin: 0; font-size: 16px; line-height: 1.45; }
+  .qa-detail-head p { margin: 2px 0 0; color: var(--ink-3); font-size: 12px; }
+  .qa-answer { padding: 13px 0; color: var(--ink-2); font-size: 13px; line-height: 1.85; }
+  .qa-answer strong { color: var(--ink); }
+  .qa-follow { border-top: 1px solid var(--line); padding-top: 12px; display: flex; gap: 8px; }
+  .qa-follow input { flex: 1; min-width: 0; height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+  .qa-thread { display: flex; flex-direction: column; gap: 7px; margin-top: 10px; }
+  .bubble { max-width: 88%; padding: 7px 9px; border-radius: 9px; font-size: 12px; line-height: 1.65; }
+  .bubble.user { align-self: flex-end; background: var(--accent-soft); color: var(--accent-deep); }
+  .bubble.ai { align-self: flex-start; background: var(--surface-2); }
+
+  /* ---------------- Research ---------------- */
+  .research-layout { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 14px; align-items: start; }
+  .research-query { display: flex; gap: 8px; }
+  .research-query input { flex: 1; min-width: 0; height: 38px; padding: 0 11px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
+  .research-report h2 { margin: 0 0 2px; font-family: var(--serif); font-size: 25px; letter-spacing: -.02em; }
+  .research-report h3 { margin: 18px 0 6px; font-size: 13px; font-weight: 700; }
+  .research-report p { margin: 0 0 7px; color: var(--ink-2); font-size: 12.5px; line-height: 1.8; }
+  .research-report ul { margin: 0; padding-left: 18px; color: var(--ink-2); font-size: 12.5px; line-height: 1.8; }
+  .plan-row { display: flex; align-items: flex-start; gap: 8px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 12px; }
+  .plan-row:first-child { border-top: 0; }
+  .plan-check { width: 18px; height: 18px; display: grid; place-items: center; border-radius: 50%; background: var(--green-soft); color: var(--green); flex: none; }
+  .plan-check.pending { background: var(--paper-deep); color: var(--ink-3); }
+
+  /* ---------------- Creative ---------------- */
+  .creative-layout { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 14px; align-items: start; }
+  .story-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+  .story-scene { padding: 9px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface); }
+  .scene-art { aspect-ratio: 16 / 10; border-radius: 8px; overflow: hidden; background: #f5eee1; }
+  .scene-art svg { width: 100%; height: 100%; }
+  .scene-copy { padding: 7px 2px 1px; }
+  .scene-copy b { display: block; font-size: 12px; }
+  .scene-copy span { display: block; margin-top: 2px; color: var(--ink-3); font-size: 12px; line-height: 1.5; }
+  .preview-box { margin-top: 12px; padding: 11px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+  .preview-stage { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 12px; align-items: center; }
+  .preview-art { aspect-ratio: 16 / 10; border-radius: 8px; overflow: hidden; background: #f5eee1; }
+  .preview-art svg { width: 100%; height: 100%; }
+  .preview-copy b { display: block; font-size: 12px; }
+  .preview-copy p { margin: 4px 0 0; color: var(--ink-3); font-size: 12px; line-height: 1.55; }
+  .dots { display: flex; gap: 5px; margin-top: 7px; }
+  .dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--line-strong); }
+  .dots i.on { background: var(--accent); }
+
+  /* ---------------- Teachers ---------------- */
+  .teacher-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .subject-card { padding: 12px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface-2); }
+  .subject-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .subject-head b { font-size: 12.5px; }
+  .subject-head .count { margin-left: auto; color: var(--ink-3); font-size: 12px; font-family: var(--mono); }
+  .teacher-option { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-top: 1px solid var(--line); cursor: pointer; }
+  .teacher-option:first-of-type { border-top: 0; }
+  .teacher-option input { width: 15px; height: 15px; accent-color: var(--green); flex: none; }
+  .teacher-option .avatar { width: 27px; height: 27px; font-size: 12px; }
+  .teacher-option-copy { min-width: 0; }
+  .teacher-option-copy b { display: block; font-size: 12px; font-weight: 600; }
+  .teacher-option-copy small { display: block; color: var(--ink-3); font-size: 12px; }
+  .teacher-option .stage-tag { margin-left: auto; font-size: 12px; color: var(--green); white-space: nowrap; }
+  .teacher-option .stage-tag.cross { color: var(--ink-3); }
+  .teacher-save { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .teacher-save span { color: var(--ink-3); font-size: 12px; }
+  .teacher-save .btn { margin-left: auto; }
+  .conv-list { display: flex; flex-direction: column; gap: 7px; margin-top: 10px; }
+  .conv-item {
+    display: flex; align-items: flex-start; gap: 9px; width: 100%; padding: 9px 10px;
+    border: 1px solid var(--line); border-radius: 10px; background: var(--surface); text-align: left;
+  }
+  .conv-item:hover { border-color: var(--line-strong); }
+  .conv-copy { min-width: 0; }
+  .conv-copy b { display: block; font-size: 12px; }
+  .conv-copy p { margin: 2px 0 0; color: var(--ink-3); font-size: 12px; line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .conv-time { margin-left: auto; color: var(--ink-3); font-size: 12px; white-space: nowrap; }
+
+  /* ---------------- Partner ---------------- */
+  .partner-layout { display: grid; grid-template-columns: 190px minmax(0, 1fr) 245px; gap: 14px; align-items: start; }
+  .persona-list { display: flex; flex-direction: column; gap: 5px; margin-top: 10px; }
+  .persona {
+    display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px; border: 1px solid transparent;
+    border-radius: 9px; background: transparent; text-align: left;
+  }
+  .persona:hover { background: var(--surface-2); }
+  .persona.is-active { background: var(--surface); border-color: var(--line); }
+  .persona-icon { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; background: var(--accent-soft); color: var(--accent-deep); flex: none; }
+  .persona b { display: block; font-size: 12px; }
+  .persona small { display: block; color: var(--ink-3); font-size: 12px; }
+  .chat-box { display: flex; flex-direction: column; min-height: 420px; }
+  .chat-stream { flex: 1; display: flex; flex-direction: column; gap: 10px; padding: 6px 0 12px; }
+  .chat-msg { max-width: 84%; }
+  .chat-msg .who { display: block; margin-bottom: 3px; color: var(--ink-3); font-size: 12px; }
+  .chat-msg .text { padding: 8px 10px; border-radius: 10px; font-size: 12px; line-height: 1.7; white-space: pre-wrap; }
+  .chat-msg.ai .text { background: var(--surface-2); color: var(--ink-2); border-top-left-radius: 3px; }
+  .chat-msg.user { align-self: flex-end; }
+  .chat-msg.user .text { background: var(--accent-soft); color: var(--accent-deep); border-top-right-radius: 3px; }
+  .chat-input { display: flex; gap: 7px; border-top: 1px solid var(--line); padding-top: 11px; }
+  .chat-input input { flex: 1; min-width: 0; height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
+  .context-list { display: flex; flex-direction: column; gap: 7px; }
+  .context-item { padding: 8px 9px; border-radius: 8px; background: var(--surface-2); }
+  .context-item b { display: block; color: var(--ink-3); font-size: 12px; letter-spacing: .04em; }
+  .context-item span { display: block; margin-top: 1px; color: var(--ink-2); font-size: 12px; line-height: 1.55; }
+
+  /* ---------------- Reports ---------------- */
+  .report-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .report-grid { grid-template-columns: minmax(0, 1.45fr) minmax(0, .9fr); margin-top: 14px; }
+  .table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .table th { padding: 7px 6px; border-bottom: 1px solid var(--line); color: var(--ink-3); font-size: 12px; font-weight: 500; text-align: left; }
+  .table td { padding: 8px 6px; border-bottom: 1px solid var(--line); color: var(--ink-2); }
+  .table tr:last-child td { border-bottom: 0; }
+  .table td.strong { color: var(--ink); font-weight: 600; }
+  .table .num { text-align: right; font-family: var(--mono); }
+  .table .pos { color: var(--green); }
+  .table .neg { color: var(--red); }
+  .finding { display: flex; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
+  .finding:first-child { border-top: 0; }
+  .finding-dot { width: 7px; height: 7px; border-radius: 50%; margin-top: 5px; flex: none; background: var(--accent); }
+  .finding-dot.ok { background: var(--green); }
+  .finding b { display: block; font-size: 12px; }
+  .finding span { display: block; color: var(--ink-3); font-size: 12px; line-height: 1.55; }
+
+  .semester-layout { display: grid; grid-template-columns: minmax(0, 1fr) 272px; gap: 14px; align-items: start; }
+  .semester-layout .plan-card { margin-bottom: 0; }
+  .plan-card { margin-bottom: 14px; }
+  .plan-top { display: flex; align-items: flex-start; gap: 14px; padding-bottom: 13px; border-bottom: 1px solid var(--line); }
+  .plan-top h2 { margin: 2px 0 2px; font-family: var(--serif); font-size: 23px; letter-spacing: -.02em; }
+  .plan-top p { margin: 0; color: var(--ink-3); font-size: 12px; line-height: 1.5; }
+  .plan-actions { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .plan-stats { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; padding: 12px 0 10px; }
+  .plan-stats > div:not(.plan-progress) { min-width: 62px; }
+  .plan-stats b { display: block; font-family: var(--serif); font-size: 23px; line-height: 1.1; letter-spacing: -.02em; }
+  .plan-stats span { display: block; color: var(--ink-3); font-size: 12px; }
+  .plan-progress { margin-left: auto; min-width: 180px; flex: 1; max-width: 330px; }
+  .plan-progress .meter { height: 7px; }
+  .plan-progress small { display: block; margin-top: 4px; color: var(--ink-3); font-size: 12px; text-align: right; }
+  .plan-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 3px 0 9px; }
+  .plan-toolbar .spacer { flex: 1; }
+  .plan-list { display: flex; flex-direction: column; gap: 10px; }
+  .plan-group { display: flex; flex-direction: column; gap: 3px; }
+  .plan-group-label { color: var(--ink-3); font-size: 12px; font-weight: 600; letter-spacing: .08em; }
+  .plan-item {
+    display: flex; align-items: center; gap: 8px; padding: 7px 8px;
+    border: 1px solid transparent; border-radius: 8px; cursor: pointer;
+  }
+  .plan-item:hover { background: var(--surface-2); }
+  .plan-item input { width: 15px; height: 15px; accent-color: var(--green); flex: none; }
+  .plan-copy { min-width: 0; }
+  .plan-copy b { display: block; font-size: 12.5px; font-weight: 600; }
+  .plan-copy small { display: block; margin-top: 1px; color: var(--ink-3); font-size: 12px; line-height: 1.45; }
+  .plan-item.is-done .plan-copy b { color: var(--ink-3); text-decoration: line-through; }
+  .plan-item .pill { margin-left: auto; }
+  .plan-empty { padding: 18px 4px; color: var(--ink-3); font-size: 12.5px; }
+  @media (max-width: 1180px) {
+    .semester-layout { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 760px) {
+    .plan-top { flex-direction: column; }
+    .plan-actions { margin-left: 0; justify-content: flex-start; }
+    .plan-progress { margin-left: 0; max-width: none; }
+  }
+
+  .progress-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .subject-progress-card { padding: 12px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface-2); }
+  .sp-head { display: flex; align-items: center; gap: 7px; }
+  .sp-head b { font-size: 12.5px; }
+  .sp-head .pill { margin-left: auto; }
+  .sp-lesson { min-height: 20px; margin-top: 7px; font-family: var(--serif); font-size: 15px; font-weight: 700; line-height: 1.35; }
+  .subject-progress-card .meter { margin-top: 7px; }
+  .sp-meta { display: flex; align-items: center; gap: 6px; margin-top: 8px; color: var(--ink-3); font-size: 12px; }
+  .sp-meta .btn { margin-left: auto; }
+  @media (max-width: 1180px) { .progress-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 760px) { .progress-grid { grid-template-columns: 1fr; } }
+
+  /* ---------------- Usage & profile ---------------- */
+  .usage-strip-card { margin-top: 14px; }
+  .usage-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto; gap: 12px; align-items: end; }
+  .usage-mini { min-width: 0; }
+  .usage-mini-head { display: flex; align-items: baseline; gap: 5px; }
+  .usage-mini-head b { font-family: var(--serif); font-size: 23px; line-height: 1.1; letter-spacing: -.02em; }
+  .usage-mini-head span { color: var(--ink-3); font-size: 12px; }
+  .usage-mini-label { display: flex; align-items: center; gap: 5px; color: var(--ink-2); font-size: 12px; }
+  .usage-mini .meter { margin-top: 6px; }
+  .usage-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .usage-card { padding: 13px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+  .usage-card-head { display: flex; align-items: center; gap: 7px; }
+  .usage-card-head .usage-icon { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 7px; color: var(--ink-2); background: var(--surface); border: 1px solid var(--line); }
+  .usage-card-head b { font-size: 12.5px; }
+  .usage-card-head .pill { margin-left: auto; }
+  .usage-number { margin: 10px 0 6px; font-family: var(--serif); font-size: 30px; line-height: 1; letter-spacing: -.03em; }
+  .usage-number small { font-family: var(--sans); font-size: 12px; color: var(--ink-3); letter-spacing: 0; }
+  .usage-card .meter { height: 7px; }
+  .usage-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: 10px; }
+  .usage-limit { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-3); font-size: 12px; }
+  .usage-limit input { width: 54px; height: 28px; padding: 0 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); font-size: 12px; }
+  .usage-unlimited { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-3); font-size: 12px; cursor: pointer; }
+  .usage-unlimited input { accent-color: var(--green); }
+  .usage-card .usage-reset { margin-left: auto; }
+  .usage-lower { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, .85fr); gap: 14px; margin-top: 14px; align-items: start; }
+  .legend { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; color: var(--ink-3); font-size: 12px; }
+  .legend i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 4px; }
+  .request-card { padding: 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
+  .request-card b { display: block; margin-top: 5px; font-size: 12.5px; }
+  .request-card p { margin: 3px 0 8px; color: var(--ink-3); font-size: 12px; line-height: 1.55; }
+  .request-actions { display: flex; gap: 6px; }
+  .schedule-row { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; padding: 9px 0; border-top: 1px solid var(--line); font-size: 12px; color: var(--ink-2); }
+  .schedule-row:first-of-type { border-top: 0; }
+  .schedule-row input[type="time"] { height: 30px; padding: 0 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+  .schedule-row .switch { margin-left: auto; }
+  .usage-records { margin-top: 14px; }
+  .profile-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+  .table-wrap { overflow-x: auto; }
+  .mono { font-family: var(--mono); font-size: 12px; }
+  .profile-card h3 { margin: 0 0 2px; font-size: 15px; }
+  .profile-card .muted { margin-bottom: 10px; }
+  .profile-field { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 12px; }
+  .profile-field:first-of-type { border-top: 0; }
+  .profile-field > span { color: var(--ink-3); }
+  .profile-field input, .profile-field select { width: 100%; min-height: 30px; padding: 4px 7px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); font-size: 12px; }
+  .subject-checks { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+  .subject-checks label { display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink-2); font-size: 12px; }
+  .subject-checks input { accent-color: var(--green); }
+  .pair-code { font-family: var(--mono); font-size: 26px; letter-spacing: .12em; color: var(--ink); margin: 7px 0 4px; }
+  .memory-fact { padding: 7px 0; border-top: 1px solid var(--line); font-size: 12px; color: var(--ink-2); }
+  .memory-fact:first-of-type { border-top: 0; }
+  .memory-fact b { color: var(--ink); }
+  .message-item { padding: 8px 0; border-top: 1px solid var(--line); }
+  .message-item:first-of-type { border-top: 0; }
+  .message-item b { display: block; font-size: 12px; }
+  .message-item p { margin: 2px 0 0; color: var(--ink-3); font-size: 12px; line-height: 1.55; }
+  .audit-card { grid-column: 1 / -1; }
+  .audit-summary { display: flex; gap: 22px; flex-wrap: wrap; padding: 2px 0 12px; }
+  .audit-summary b { display: block; font-family: var(--serif); font-size: 22px; line-height: 1.2; letter-spacing: -.02em; }
+  .audit-summary span { display: block; margin-top: 1px; color: var(--ink-3); font-size: 12px; }
+  .audit-table td, .audit-table th { white-space: nowrap; }
+  .danger-zone { border-color: #dfb7ae; background: #fffaf8; }
+  .danger-zone .btn.danger { color: var(--red); border-color: #d7a59a; }
+  @media (max-width: 1180px) {
+    .usage-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .usage-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .usage-strip .btn { grid-column: 1 / -1; justify-self: start; }
+  }
+  @media (max-width: 980px) {
+    .usage-lower { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 760px) {
+    .usage-grid, .profile-grid { grid-template-columns: 1fr; }
+  }
+
+  /* ---------------- Modal / toast ---------------- */
+  .modal-mask {
+    position: fixed; inset: 0; z-index: 90; display: grid; place-items: center;
+    padding: 20px; background: rgba(24, 30, 26, .45); backdrop-filter: blur(4px);
+  }
+  .modal-mask[hidden] { display: none; }
+  .modal {
+    width: min(520px, 100%); max-height: 88vh; overflow: auto; border-radius: 16px;
+    background: var(--surface); border: 1px solid var(--line); box-shadow: 0 30px 80px -24px rgba(24,30,26,.5);
+  }
+  .modal-head { display: flex; align-items: center; gap: 10px; padding: 16px 18px; border-bottom: 1px solid var(--line); }
+  .modal-head h2 { margin: 0; font-family: var(--serif); font-size: 20px; }
+  .modal-head .icon-only { margin-left: auto; }
+  .modal-body { padding: 16px 18px; }
+  .modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px 16px; border-top: 1px solid var(--line); }
+  .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 11px; }
+  .field label { color: var(--ink-3); font-size: 12px; }
+  .field input, .field select, .field textarea {
+    width: 100%; min-height: 36px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px;
+    background: var(--surface); font-size: 12.5px;
+  }
+  .field textarea { min-height: 72px; resize: vertical; }
+  .modal-tip { padding: 8px 10px; border-radius: 8px; background: var(--surface-2); color: var(--ink-3); font-size: 12px; line-height: 1.55; }
+  .toast {
+    position: fixed; left: 50%; bottom: 26px; z-index: 120; transform: translate(-50%, 14px);
+    max-width: min(440px, calc(100vw - 32px)); padding: 9px 14px; border-radius: 9px;
+    background: var(--ink); color: var(--surface); font-size: 12px; opacity: 0; pointer-events: none;
+    transition: opacity .18s ease, transform .18s ease; box-shadow: 0 18px 40px -18px rgba(0,0,0,.5);
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  @media (max-width: 1180px) {
+    .chart .axis-label, .chart .bar-label { display: none; }
+    .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .report-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .dash-main, .report-grid, .usage-lower, .split, .research-layout, .creative-layout, .qa-layout, .profile-grid { grid-template-columns: 1fr; }
+    .dash-lower { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .partner-layout { grid-template-columns: 180px minmax(0, 1fr); }
+    .partner-layout .context-card { grid-column: 1 / -1; }
+    .module-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .story-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 980px) {
+    :root { --sidebar: 210px; }
+    .workspace-layout { grid-template-columns: 1fr; gap: 12px; }
+    .workspace-rail { position: static; padding: 8px; overflow-x: auto; }
+    .ws-head, .ws-foot { display: none; }
+    .ws-nav { flex-direction: row; gap: 12px; align-items: center; width: max-content; }
+    .ws-group { flex-direction: row; align-items: center; gap: 3px; margin-top: 0; }
+    .ws-label { padding: 0 2px; white-space: nowrap; }
+    .ws-item { width: auto; min-height: 32px; padding: 0 7px; white-space: nowrap; flex: none; }
+    .ws-count { display: none; }
+    .content { padding-left: 24px; padding-right: 24px; }
+    .tabs-wrap { margin-left: -24px; margin-right: -24px; padding-left: 24px; padding-right: 24px; }
+    .topbar { padding-left: 24px; padding-right: 24px; }
+    .hero { flex-direction: column; }
+    .hero-actions { flex-direction: row; width: 100%; }
+    .hero-actions .btn { flex: 1; }
+    .dash-main, .report-grid { grid-template-columns: 1fr; }
+    .split, .research-layout, .creative-layout, .qa-layout { grid-template-columns: 220px minmax(0, 1fr); }
+    .story-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 900px) {
+    .crumb { display: none; }
+    .top-actions .demo-chip { display: none; }
+    .module-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 760px) {
+    .app { display: block; }
+    .sidebar {
+      position: static; height: auto; padding: 10px 16px; flex-direction: row; align-items: center;
+      overflow: visible; flex-wrap: wrap;
+    }
+    .brand { padding: 0; }
+    .brand-copy small { display: none; }
+    .side-scroll { order: 3; flex-basis: 100%; overflow: visible; display: flex; gap: 6px; flex-wrap: wrap; padding-top: 8px; }
+    .side-group { margin-top: 0; flex-direction: row; align-items: center; flex-wrap: wrap; }
+    .side-heading { display: none; }
+    .side-item { width: auto; min-height: 30px; font-size: 12px; padding: 0 6px; }
+    .side-item .count { display: none; }
+    .child-list { flex-direction: row; flex-wrap: wrap; }
+    .child-entry { width: auto; min-height: 34px; padding: 3px 7px; }
+    .child-entry-copy small { display: none; }
+    .child-entry .avatar { width: 24px; height: 24px; font-size: 12px; }
+    .side-foot { display: none; }
+    .topbar { position: static; min-height: 52px; padding: 0 16px; }
+    .top-actions .demo-chip, .top-actions .online, .user-chip span { display: none; }
+    .content { padding: 16px 16px 52px; }
+    .tabs-wrap { position: static; margin: 14px -16px 0; padding: 0 16px; }
+    .tab { min-height: 42px; padding: 0 8px; font-size: 12px; }
+    .tab .icon { display: none; }
+    .hero { padding: 18px; border-radius: 16px; }
+    .hero-actions { flex-direction: column; }
+    .hero-actions .btn { width: 100%; flex: none; }
+    .chart .axis-label, .chart .bar-label { display: none; }
+    .hero h1 { font-size: 34px; }
+    .avatar.xl { width: 60px; height: 60px; font-size: 23px; }
+    .kpis, .report-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .dash-lower { grid-template-columns: 1fr; }
+    .module-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .split, .research-layout, .creative-layout, .qa-layout, .partner-layout { grid-template-columns: 1fr; }
+    .rail { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .story-grid { grid-template-columns: 1fr; }
+    .preview-stage { grid-template-columns: 130px minmax(0, 1fr); }
+    .teacher-grid { grid-template-columns: 1fr; }
+    .partner-layout .context-card { grid-column: auto; }
+    .meta-grid { grid-template-columns: 1fr; }
+    .hw-card { grid-template-columns: 30px minmax(0, 1fr); }
+    .hw-actions { grid-column: 1 / -1; justify-content: flex-start; }
+    .top-actions .btn { min-height: 30px; font-size: 12px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true">
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5v-16Z"/><path d="M4 18.5A2.5 2.5 0 0 1 6.5 16H20"/><path d="M8 7h8M8 10h5"/></symbol>
+  <symbol id="i-notebook" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3v18M12 8h4M12 12h4M12 16h2"/></symbol>
+  <symbol id="i-library" viewBox="0 0 24 24"><path d="M4 5h5v16H4zM9 5h5v16H9zM14 6l4-1 3 15-4 1z"/><path d="M5.5 8h2M10.5 8h2"/></symbol>
+  <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></symbol>
+  <symbol id="i-video" viewBox="0 0 24 24"><rect x="3" y="5" width="13" height="14" rx="2"/><path d="m16 9 5-3v12l-5-3z"/></symbol>
+  <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V4M4 20h16"/><path d="M8 16v-4M12 16V8M16 16v-7M20 16V6"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="m12 3 1.4 5.1L18 10l-4.6 1.9L12 17l-1.4-5.1L6 10l4.6-1.9z"/><path d="M19 16l.7 2.3L22 19l-2.3.7L19 22l-.7-2.3L16 19l2.3-.7z"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.3"/><path d="M16 15c2.8.2 5 2.4 5 5"/></symbol>
+  <symbol id="i-teacher" viewBox="0 0 24 24"><circle cx="12" cy="7" r="3"/><path d="M6 21c0-4 2.7-7 6-7s6 3 6 7"/><path d="M9 4.8 12 2l3 2.8"/></symbol>
+  <symbol id="i-memory" viewBox="0 0 24 24"><path d="M9 4a3 3 0 0 0-3 3v1a3 3 0 0 0-1 5.8A3 3 0 0 0 8 19h1V4Z"/><path d="M15 4a3 3 0 0 1 3 3v1a3 3 0 0 1 1 5.8A3 3 0 0 1 16 19h-1V4Z"/><path d="M12 3v18M9 8h3M12 12h3M9 16h3"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></symbol>
+  <symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4v-.2a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.6-1H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1a1.7 1.7 0 0 0 1.9.3 1.7 1.7 0 0 0 1-1.6v-.2h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1Z"/></symbol>
+  <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4 18a9 9 0 1 1 16 0"/><path d="m12 14 4-4"/><circle cx="12" cy="14" r="1.5"/></symbol>
+  <symbol id="i-usage" viewBox="0 0 24 24"><path d="M4 20V9M10 20V4M16 20v-7M22 20H2"/></symbol>
+  <symbol id="i-audit" viewBox="0 0 24 24"><path d="M12 3 4.5 6v5.5c0 4.4 3 7.8 7.5 9.5 4.5-1.7 7.5-5.1 7.5-9.5V6z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="m4 11 8-7 8 7v9H4z"/><path d="M9 20v-6h6v6"/></symbol>
+  <symbol id="i-homework" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v5h4M9 12h6M9 16h4"/></symbol>
+  <symbol id="i-message" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="m8 5 11 7-11 7z"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="m3 11 18-7-7 18-3-7z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-15-4M4 13a8 8 0 0 0 15 4"/><path d="M4 5v5h5M20 19v-5h-5"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2 21h20z"/><path d="M12 9v5M12 17h.01"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+</svg>
+
+<div class="app">
+  <aside class="sidebar" data-od-id="sidebar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5v-16Z"/><path d="M4 18.5A2.5 2.5 0 0 1 6.5 16H20"/><path d="M8 7h8"/></svg>
+      </div>
+      <div class="brand-copy"><b>易启学</b><small>家庭模式</small></div>
+    </div>
+
+    <div class="side-scroll">
+      <div class="side-group">
+        <div class="side-heading">内容</div>
+        <button class="side-item" data-global="教材管理"><svg class="icon"><use href="#i-book"/></svg><span>教材管理</span></button>
+        <button class="side-item" data-global="辅导"><svg class="icon"><use href="#i-notebook"/></svg><span>辅导</span></button>
+        <button class="side-item" data-global="课外书管理"><svg class="icon"><use href="#i-library"/></svg><span>课外书管理</span></button>
+        <button class="side-item" data-global="音乐"><svg class="icon"><use href="#i-music"/></svg><span>音乐</span></button>
+        <button class="side-item" data-global="视频"><svg class="icon"><use href="#i-video"/></svg><span>视频</span></button>
+        <button class="side-item" data-global="专项训练"><svg class="icon"><use href="#i-target"/></svg><span>专项训练</span></button>
+        <button class="side-item" data-global="可视化"><svg class="icon"><use href="#i-chart"/></svg><span>可视化</span></button>
+        <button class="side-item" data-global="AI 应用"><svg class="icon"><use href="#i-spark"/></svg><span>AI 应用</span></button>
+      </div>
+
+      <div class="side-group">
+        <div class="side-heading">
+          孩子
+          <button class="add-child" id="add-child-btn" aria-label="添加孩子" title="添加孩子"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></button>
+        </div>
+        <div class="child-list" id="child-list">
+          <button class="child-entry is-active" data-child-id="yu">
+            <span class="avatar tone-clay">雨</span>
+            <span class="child-entry-copy"><b>小雨</b><small>一年级 · 1班</small></span>
+            <span class="child-dot" aria-label="在学习"></span>
+          </button>
+          <button class="child-entry" data-child-id="shu">
+            <span class="avatar tone-moss">树</span>
+            <span class="child-entry-copy"><b>小树</b><small>一年级 · 1班</small></span>
+            <span class="child-dot" aria-label="在学习"></span>
+          </button>
+        </div>
+      </div>
+
+      <div class="side-group">
+        <div class="side-heading">管理</div>
+        <button class="side-item" data-global="AI 老师库"><svg class="icon"><use href="#i-teacher"/></svg><span>AI 老师库</span></button>
+        <button class="side-item" data-global="学习记忆"><svg class="icon"><use href="#i-memory"/></svg><span>学习记忆</span></button>
+        <button class="side-item" data-global="站内信"><svg class="icon"><use href="#i-mail"/></svg><span>站内信</span><span class="count">2</span></button>
+        <button class="side-item" data-global="知识库"><svg class="icon"><use href="#i-database"/></svg><span>知识库</span></button>
+      </div>
+
+      <div class="side-group">
+        <div class="side-heading">系统</div>
+        <button class="side-item" data-global="系统设置"><svg class="icon"><use href="#i-settings"/></svg><span>系统设置</span></button>
+        <button class="side-item" data-global="Agent 运行状态"><svg class="icon"><use href="#i-gauge"/></svg><span>Agent 运行状态</span></button>
+        <button class="side-item" data-global="AI 用量"><svg class="icon"><use href="#i-usage"/></svg><span>AI 用量</span></button>
+        <button class="side-item" data-global="审计日志"><svg class="icon"><use href="#i-audit"/></svg><span>审计日志</span></button>
+      </div>
+    </div>
+
+    <div class="side-foot">
+      <span class="side-demo"><i></i>交互原型 · 演示数据</span>
+      <div class="side-admin"><span class="avatar sm tone-blue">管</span><span>管理员 · admin</span></div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar" data-od-id="topbar">
+      <div class="crumb"><span>家庭模式</span><span class="slash">/</span><span>孩子</span><span class="slash">/</span><b id="crumb-child">小雨</b></div>
+      <div class="top-actions">
+        <span class="demo-chip">演示数据</span>
+        <span class="online"><i></i>模型在线</span>
+        <button class="btn ghost tiny" id="top-add-child"><svg class="icon" width="14" height="14"><use href="#i-plus"/></svg>添加孩子</button>
+        <span class="user-chip"><span class="avatar sm tone-blue">管</span><span>管理员</span></span>
+      </div>
+    </header>
+
+    <div class="content">
+      <section class="hero" data-index="01" data-od-id="child-hero">
+        <div class="hero-main">
+          <span class="avatar xl tone-clay" data-child-avatar>雨</span>
+          <div class="hero-copy">
+            <div class="eyebrow">孩子工作台 · 所有学习事务从这里开始</div>
+            <h1 data-child-name>小雨</h1>
+            <div class="hero-meta">
+              <span data-child-grade>一年级</span><span class="dot"></span><span>上学期</span><span class="dot"></span><span>人教版</span><span class="dot"></span><span data-child-class>1班</span><span class="dot"></span><span class="pill ok" data-child-stage>小学低年级</span>
+            </div>
+            <div class="teacher-strip">
+              <span class="label">已授权老师</span>
+              <span class="teacher-chip"><span class="avatar tone-clay">书</span>书芽老师 · 语文</span>
+              <span class="teacher-chip"><span class="avatar tone-blue">算</span>小算珠老师 · 数学</span>
+              <span class="teacher-chip"><span class="avatar tone-plum">米</span>米娅老师 · 英语</span>
+              <span class="teacher-chip"><span class="avatar tone-moss">问</span>小问号老师 · 科学</span>
+              <button class="chip" data-go="teachers">管理授权</button>
+            </div>
+          </div>
+        </div>
+        <div class="hero-actions">
+          <button class="btn primary" data-go="prep"><svg class="icon" width="15" height="15"><use href="#i-calendar"/></svg>查看学习规划</button>
+          <button class="btn" id="hero-homework"><svg class="icon" width="15" height="15"><use href="#i-homework"/></svg>布置作业</button>
+          <button class="btn ghost" data-go="reports"><svg class="icon" width="15" height="15"><use href="#i-chart"/></svg>查看统计报告</button>
+        </div>
+      </section>
+
+      <div class="workspace-layout">
+        <aside class="workspace-rail" aria-label="孩子工作台导航">
+          <div class="ws-head">
+            <span class="eyebrow">孩子工作台</span>
+            <b><span data-child-name>小雨</span>的学习空间</b>
+            <small>所有模块只作用于当前孩子</small>
+          </div>
+          <nav class="ws-nav">
+            <div class="ws-group">
+              <span class="ws-label">总览</span>
+              <button class="ws-item is-active" data-tab="overview"><svg class="icon"><use href="#i-home"/></svg>概览</button>
+            </div>
+            <div class="ws-group">
+              <span class="ws-label">教学</span>
+              <button class="ws-item" data-tab="prep"><svg class="icon"><use href="#i-calendar"/></svg>规划</button>
+              <button class="ws-item" data-tab="semester"><svg class="icon"><use href="#i-target"/></svg>学期计划</button>
+              <button class="ws-item" data-tab="homework"><svg class="icon"><use href="#i-homework"/></svg>作业<span class="ws-count">1</span></button>
+              <button class="ws-item" data-tab="qa"><svg class="icon"><use href="#i-message"/></svg>问答记录<span class="ws-count">18</span></button>
+            </div>
+            <div class="ws-group">
+              <span class="ws-label">研究与创作</span>
+              <button class="ws-item" data-tab="research"><svg class="icon"><use href="#i-spark"/></svg>深度研究</button>
+              <button class="ws-item" data-tab="creative"><svg class="icon"><use href="#i-video"/></svg>创作工坊</button>
+            </div>
+            <div class="ws-group">
+              <span class="ws-label">AI 协作</span>
+              <button class="ws-item" data-tab="teachers"><svg class="icon"><use href="#i-teacher"/></svg>AI 老师<span class="ws-count">4</span></button>
+              <button class="ws-item" data-tab="partner"><svg class="icon"><use href="#i-users"/></svg>AI 专家</button>
+            </div>
+            <div class="ws-group">
+              <span class="ws-label">数据与管理</span>
+              <button class="ws-item" data-tab="reports"><svg class="icon"><use href="#i-chart"/></svg>统计报告</button>
+              <button class="ws-item" data-tab="usage"><svg class="icon"><use href="#i-clock"/></svg>用时与限制</button>
+              <button class="ws-item" data-tab="profile"><svg class="icon"><use href="#i-users"/></svg>档案与账号</button>
+            </div>
+          </nav>
+          <div class="ws-foot">当前孩子：<span data-child-name>小雨</span><br>切换孩子后，这里的所有内容都会随之切换。</div>
+        </aside>
+        <div class="workspace-main">
+
+      <section class="panel is-active" data-panel="overview" data-od-id="overview-panel">
+        <div class="grid kpis">
+          <div class="kpi"><div class="kpi-label">本周学习</div><div class="kpi-value" data-stat="weekly">3h 20m</div><div class="kpi-note up">↑ 12% 比上周</div></div>
+          <div class="kpi"><div class="kpi-label">作业完成</div><div class="kpi-value" data-stat="homework">4<small>/5</small></div><div class="kpi-note">80% · 1 份待完成</div></div>
+          <div class="kpi"><div class="kpi-label">平均掌握</div><div class="kpi-value" data-stat="mastery">72<small>%</small></div><div class="kpi-note up">↑ 4% 近 7 天</div></div>
+          <div class="kpi"><div class="kpi-label">待复习</div><div class="kpi-value" data-stat="review">6</div><div class="kpi-note">3 个知识点到期</div></div>
+          <div class="kpi"><div class="kpi-label">最近考试</div><div class="kpi-value" data-stat="exam">86<small>分</small></div><div class="kpi-note up">↑ 3 分</div></div>
+          <div class="kpi"><div class="kpi-label">AI 对话</div><div class="kpi-value" data-stat="ai">18<small>次</small></div><div class="kpi-note">本周 · 4 位老师</div></div>
+        </div>
+
+        <section class="card usage-strip-card">
+          <div class="card-head"><div><h2>今天用了多少</h2><p>实际使用时长；打开页面不计时</p></div><button class="btn ghost tiny" data-go="usage">管理用时与限制</button></div>
+          <div class="usage-strip">
+            <div class="usage-mini" data-overview-usage="ai"><div class="usage-mini-label"><svg class="icon" width="14" height="14"><use href="#i-message"/></svg>AI 提问</div><div class="usage-mini-head"><b data-overview-used>18</b><span>/ <span data-overview-limit>30</span> 分钟</span></div><div class="meter"><i data-overview-meter style="width:60%"></i></div></div>
+            <div class="usage-mini" data-overview-usage="video"><div class="usage-mini-label"><svg class="icon" width="14" height="14"><use href="#i-video"/></svg>看视频</div><div class="usage-mini-head"><b data-overview-used>18</b><span>/ <span data-overview-limit>30</span> 分钟</span></div><div class="meter"><i data-overview-meter style="width:60%"></i></div></div>
+            <div class="usage-mini" data-overview-usage="audio"><div class="usage-mini-label"><svg class="icon" width="14" height="14"><use href="#i-music"/></svg>听音频</div><div class="usage-mini-head"><b data-overview-used>12</b><span>/ <span data-overview-limit>30</span> 分钟</span></div><div class="meter"><i data-overview-meter style="width:40%"></i></div></div>
+            <div class="usage-mini" data-overview-usage="reading"><div class="usage-mini-label"><svg class="icon" width="14" height="14"><use href="#i-book"/></svg>课外阅读</div><div class="usage-mini-head"><b data-overview-used>22</b><span>/ <span data-overview-limit>30</span> 分钟</span></div><div class="meter"><i data-overview-meter style="width:73%"></i></div></div>
+            <span class="pill">总计 <b data-usage-total>70</b> 分钟</span>
+          </div>
+        </section>
+
+        <div class="grid dash-main">
+          <div class="stack">
+            <section class="card">
+              <div class="card-head"><div><h2>今天先做什么</h2><p>按到期复习、作业和薄弱点排序</p></div><span class="pill warn">3 件事</span></div>
+              <div class="task-row">
+                <span class="task-icon"><svg class="icon"><use href="#i-target"/></svg></span>
+                <div class="task-copy"><b>数学 · 20 以内进位加法</b><span>2 道错题到期 · 预计 9 分钟</span></div>
+                <button class="btn tiny" data-go="homework">去复习</button>
+              </div>
+              <div class="task-row">
+                <span class="task-icon"><svg class="icon"><use href="#i-book"/></svg></span>
+                <div class="task-copy"><b>语文 ·《秋天》朗读</b><span>第一遍已完成 · 还差一次录音</span></div>
+                <button class="btn tiny ghost" data-go="homework">查看</button>
+              </div>
+              <div class="task-row">
+                <span class="task-icon"><svg class="icon"><use href="#i-message"/></svg></span>
+                <div class="task-copy"><b>英语 · Unit 2 单词</b><span>5 个词待复习 · 上次错了 2 个</span></div>
+                <button class="btn tiny ghost" data-go="prep">看备课</button>
+              </div>
+              <div class="memory-note"><b>学习记忆提醒：</b><span data-child-name>小雨</span>连续学习约 15 分钟后容易走神。建议先做数学 10 分钟，休息 3 分钟，再读语文。</div>
+            </section>
+
+            <section class="card">
+              <div class="card-head"><div><h2>近 7 天学习时长</h2><p>打开页面不计时，只统计实际学习</p></div><span class="soft-chip">单位：分钟</span></div>
+              <div class="chart-scroll"><svg class="chart" viewBox="0 0 650 230" role="img" aria-label="近七天学习时长柱状图">
+                <g class="grid-line"><line x1="38" y1="28" x2="624" y2="28"/><line x1="38" y1="70" x2="624" y2="70"/><line x1="38" y1="112" x2="624" y2="112"/><line x1="38" y1="154" x2="624" y2="154"/></g>
+                <g class="bar"><rect x="68" y="112" width="34" height="96" rx="6"/><rect x="151" y="79" width="34" height="129" rx="6"/><rect x="234" y="130" width="34" height="78" rx="6"/><rect x="400" y="92" width="34" height="116" rx="6"/><rect x="483" y="53" width="34" height="155" rx="6"/><rect x="566" y="118" width="34" height="90" rx="6"/></g>
+                <rect class="bar hot" x="317" y="42" width="34" height="166" rx="6"/>
+                <g class="bar-label"><text x="85" y="103" text-anchor="middle">38</text><text x="168" y="70" text-anchor="middle">52</text><text x="251" y="121" text-anchor="middle">30</text><text x="334" y="33" text-anchor="middle">64</text><text x="417" y="83" text-anchor="middle">46</text><text x="500" y="44" text-anchor="middle">76</text><text x="583" y="109" text-anchor="middle">42</text></g>
+                <g class="axis-label" fill="#4f574f"><text x="85" y="224" text-anchor="middle">周一</text><text x="168" y="224" text-anchor="middle">周二</text><text x="251" y="224" text-anchor="middle">周三</text><text x="334" y="224" text-anchor="middle">周四</text><text x="417" y="224" text-anchor="middle">周五</text><text x="500" y="224" text-anchor="middle">周六</text><text x="583" y="224" text-anchor="middle">周日</text></g>
+              </svg></div>
+            </section>
+          </div>
+
+          <div class="stack">
+            <section class="card">
+              <div class="card-head"><div><h2>本学期计划</h2><p>目标达成情况会持续保留</p></div><button class="btn ghost tiny" data-go="semester">查看计划</button></div>
+              <div class="row" style="padding-top:0"><span class="pill ok" data-overview-plan-count>3/8 目标</span><span class="spacer"></span><b style="font-family:var(--serif);font-size:22px" data-overview-plan-percent>38%</b></div>
+              <div class="meter"><i data-overview-plan-meter style="width:38%"></i></div>
+              <div class="memory-fact" style="margin-top:8px"><b>下一步</b><br>数学进位加法正确率 90% · 还差 26 个百分点</div>
+              <div class="memory-fact"><b>本周</b><br>读完《小巴掌童话》第 4 章 · 每天阅读 20 分钟</div>
+            </section>
+            <section class="card">
+              <div class="card-head"><div><h2>学科掌握度</h2><p>来自练习、作业和考试证据</p></div><span class="pill">4 科</span></div>
+              <div class="meter-row"><b>语文</b><span class="meter"><i style="width:78%"></i></span><em>78%</em></div>
+              <div class="meter-row"><b>数学</b><span class="meter"><i class="warn" style="width:64%"></i></span><em>64%</em></div>
+              <div class="meter-row"><b>英语</b><span class="meter"><i style="width:71%"></i></span><em>71%</em></div>
+              <div class="meter-row"><b>科学</b><span class="meter"><i style="width:82%"></i></span><em>82%</em></div>
+              <div class="cite-row"><span class="cite"><b>薄弱</b>20以内进位加法</span><span class="cite"><b>薄弱</b>单词拼写</span><span class="cite"><b>稳定</b>课文朗读</span></div>
+            </section>
+            <section class="card">
+              <div class="card-head"><div><h2>学习进度</h2><p>教材、阅读和专项训练</p></div><button class="btn ghost tiny" data-go="prep">规划</button></div>
+              <div class="meter-row" data-progress-row="语文"><b>语文教材</b><span class="meter"><i data-progress-meter style="width:38%"></i></span><em data-progress-text>3/8</em></div>
+              <div class="meter-row" data-progress-row="数学"><b>数学教材</b><span class="meter"><i data-progress-meter style="width:50%"></i></span><em data-progress-text>5/10</em></div>
+              <div class="meter-row" data-progress-row="英语"><b>英语教材</b><span class="meter"><i data-progress-meter style="width:33%"></i></span><em data-progress-text>2/6</em></div>
+              <div class="meter-row" data-progress-row="科学"><b>科学教材</b><span class="meter"><i data-progress-meter style="width:25%"></i></span><em data-progress-text>1/4</em></div>
+              <div class="cite-row"><span class="cite"><b>阅读</b>《小巴掌童话》3/8 章</span><span class="cite"><b>专项</b>2/6 完成</span></div>
+            </section>
+            <section class="card">
+              <div class="card-head"><div><h2>最近动态</h2><p>孩子今天留下的学习证据</p></div><button class="btn ghost tiny" data-go="qa">全部</button></div>
+              <div class="timeline">
+                <div class="timeline-item"><span class="timeline-time">15:40</span><span class="timeline-mark"><i></i></span><div class="timeline-copy"><b>数学错题 2 道</b>，答对 1 道，错因：进位遗漏</div></div>
+                <div class="timeline-item"><span class="timeline-time">14:10</span><span class="timeline-mark"><i></i></span><div class="timeline-copy">问 <b>小算珠老师</b>：“9+7 为什么要进位？”</div></div>
+                <div class="timeline-item"><span class="timeline-time">昨天</span><span class="timeline-mark"><i></i></span><div class="timeline-copy">读完《小巴掌童话》第 3 章，写了 1 句感想</div></div>
+                <div class="timeline-item"><span class="timeline-time">昨天</span><span class="timeline-mark"><i></i></span><div class="timeline-copy">语文作业批改 <b>92 分</b>，朗读流利度提升</div></div>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <h2 class="section-title">这个孩子的全部工作 <small>从同一个入口进入，不再来回切换模块</small></h2>
+        <div class="module-grid">
+          <button class="module" data-go="prep"><span class="module-icon"><svg class="icon"><use href="#i-notebook"/></svg></span><b>学科规划</b><span>各学科当前进度和学科备课</span><span class="module-meta">4 科</span></button>
+          <button class="module" data-go="semester"><span class="module-icon"><svg class="icon"><use href="#i-target"/></svg></span><b>学期计划</b><span>本学期目标、checklist 和 AI 计划</span><span class="module-meta">3/8 目标</span></button>
+          <button class="module" data-go="homework"><span class="module-icon"><svg class="icon"><use href="#i-homework"/></svg></span><b>作业</b><span>布置、批改、AI 辅导与提交记录</span><span class="module-meta">1 份待完成</span></button>
+          <button class="module" data-go="qa"><span class="module-icon"><svg class="icon"><use href="#i-message"/></svg></span><b>问答记录</b><span>孩子问过的每一个问题和引用</span><span class="module-meta">18 次对话</span></button>
+          <button class="module" data-go="research"><span class="module-icon"><svg class="icon"><use href="#i-spark"/></svg></span><b>深度研究</b><span>围绕这个孩子的教学问题做证据研究</span><span class="module-meta">2 份简报</span></button>
+          <button class="module" data-go="creative"><span class="module-icon"><svg class="icon"><use href="#i-video"/></svg></span><b>创作工坊</b><span>为这个孩子生成微课脚本和分镜</span><span class="module-meta">1 个项目</span></button>
+          <button class="module" data-go="teachers"><span class="module-icon"><svg class="icon"><use href="#i-teacher"/></svg></span><b>AI 老师</b><span>按学科授权老师，查看对话内容</span><span class="module-meta">4 位已授权</span></button>
+          <button class="module" data-go="partner"><span class="module-icon"><svg class="icon"><use href="#i-users"/></svg></span><b>AI 专家</b><span>和家长/教师讨论这个孩子的情况</span><span class="module-meta">学习规划师</span></button>
+          <button class="module" data-go="reports"><span class="module-icon"><svg class="icon"><use href="#i-chart"/></svg></span><b>统计报告</b><span>成绩趋势、掌握度、错题与建议</span><span class="module-meta">本学期</span></button>
+          <button class="module" data-go="usage"><span class="module-icon"><svg class="icon"><use href="#i-clock"/></svg></span><b>用时与限制</b><span>视频、音频、阅读、AI 提问的每日额度</span><span class="module-meta">今日 70 分钟</span></button>
+          <button class="module" data-go="profile"><span class="module-icon"><svg class="icon"><use href="#i-users"/></svg></span><b>档案与账号</b><span>孩子资料、配对码、学习记忆和站内信</span><span class="module-meta">1 台设备</span></button>
+          <button class="module" data-go="profile"><span class="module-icon"><svg class="icon"><use href="#i-mail"/></svg></span><b>家长留言</b><span>查看和发送只给孩子看的站内信</span><span class="module-meta">2 条</span></button>
+        </div>
+      </section>
+
+      <section class="panel" data-panel="usage" data-od-id="usage-panel">
+        <div class="card">
+          <div class="card-head"><div><h2>今日用时与限制</h2><p>2026 年 12 月 2 日 · 只统计实际提问、播放和阅读</p></div><span class="pill">总计 <b data-usage-total>70</b> 分钟</span></div>
+          <div class="usage-grid">
+            <div class="usage-card" data-usage-card="ai">
+              <div class="usage-card-head"><span class="usage-icon"><svg class="icon"><use href="#i-message"/></svg></span><b>AI 提问</b><span class="pill">今天</span></div>
+              <div class="usage-number"><span data-used>18</span><small> / <span data-limit>30</span> 分钟</small></div>
+              <div class="meter"><i data-meter style="width:60%"></i></div>
+              <div class="usage-actions"><label class="usage-limit">每日 <input type="number" min="0" max="1440" value="30" data-limit-input="ai"> 分钟</label><label class="usage-unlimited"><input type="checkbox" data-unlimited="ai"> 不限</label><button class="btn ghost tiny usage-reset" data-usage-reset="ai">重置</button></div>
+            </div>
+            <div class="usage-card" data-usage-card="video">
+              <div class="usage-card-head"><span class="usage-icon"><svg class="icon"><use href="#i-video"/></svg></span><b>看视频</b><span class="pill">今天</span></div>
+              <div class="usage-number"><span data-used>18</span><small> / <span data-limit>30</span> 分钟</small></div>
+              <div class="meter"><i data-meter style="width:60%"></i></div>
+              <div class="usage-actions"><label class="usage-limit">每日 <input type="number" min="0" max="1440" value="30" data-limit-input="video"> 分钟</label><label class="usage-unlimited"><input type="checkbox" data-unlimited="video"> 不限</label><button class="btn ghost tiny usage-reset" data-usage-reset="video">重置</button></div>
+            </div>
+            <div class="usage-card" data-usage-card="audio">
+              <div class="usage-card-head"><span class="usage-icon"><svg class="icon"><use href="#i-music"/></svg></span><b>听音频</b><span class="pill">今天</span></div>
+              <div class="usage-number"><span data-used>12</span><small> / <span data-limit>30</span> 分钟</small></div>
+              <div class="meter"><i data-meter style="width:40%"></i></div>
+              <div class="usage-actions"><label class="usage-limit">每日 <input type="number" min="0" max="1440" value="30" data-limit-input="audio"> 分钟</label><label class="usage-unlimited"><input type="checkbox" data-unlimited="audio"> 不限</label><button class="btn ghost tiny usage-reset" data-usage-reset="audio">重置</button></div>
+            </div>
+            <div class="usage-card" data-usage-card="reading">
+              <div class="usage-card-head"><span class="usage-icon"><svg class="icon"><use href="#i-book"/></svg></span><b>课外阅读</b><span class="pill">今天</span></div>
+              <div class="usage-number"><span data-used>22</span><small> / <span data-limit>30</span> 分钟</small></div>
+              <div class="meter"><i data-meter style="width:73%"></i></div>
+              <div class="usage-actions"><label class="usage-limit">每日 <input type="number" min="0" max="1440" value="30" data-limit-input="reading"> 分钟</label><label class="usage-unlimited"><input type="checkbox" data-unlimited="reading"> 不限</label><button class="btn ghost tiny usage-reset" data-usage-reset="reading">重置</button></div>
+            </div>
+          </div>
+          <div class="teacher-save"><span>修改后立即生效，孩子端会按新限额使用；重置只清零今天。</span><button class="btn primary tiny" id="usage-save">保存用时设置</button></div>
+        </div>
+
+        <div class="usage-lower">
+          <section class="card">
+            <div class="card-head"><div><h2>近 7 天分类用时</h2><p>四类内容分别统计，不做合并</p></div><span class="soft-chip">分钟</span></div>
+            <div class="chart-scroll"><svg class="chart" viewBox="0 0 650 230" role="img" aria-label="近七天分类用时折线图">
+              <g class="grid-line"><line x1="38" y1="190" x2="624" y2="190"/><line x1="38" y1="150" x2="624" y2="150"/><line x1="38" y1="110" x2="624" y2="110"/><line x1="38" y1="70" x2="624" y2="70"/></g>
+              <polyline points="70,142 160,130 250,150 340,118 430,142 520,110 610,126" fill="none" stroke="#a55f22" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+              <polyline points="70,150 160,142 250,158 340,118 430,134 520,90 610,150" fill="none" stroke="#405d73" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+              <polyline points="70,158 160,166 250,150 340,142 430,158 520,130 610,158" fill="none" stroke="#6d4b60" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+              <polyline points="70,130 160,118 250,142 340,102 430,130 520,70 610,110" fill="none" stroke="#315c49" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+              <g class="axis-label" fill="#4f574f"><text x="70" y="218" text-anchor="middle">周一</text><text x="160" y="218" text-anchor="middle">周二</text><text x="250" y="218" text-anchor="middle">周三</text><text x="340" y="218" text-anchor="middle">周四</text><text x="430" y="218" text-anchor="middle">周五</text><text x="520" y="218" text-anchor="middle">周六</text><text x="610" y="218" text-anchor="middle">周日</text></g>
+            </svg></div>
+            <div class="legend"><span><i style="background:#a55f22"></i>AI 提问</span><span><i style="background:#405d73"></i>看视频</span><span><i style="background:#6d4b60"></i>听音频</span><span><i style="background:#315c49"></i>课外阅读</span></div>
+          </section>
+
+          <div class="stack">
+            <section class="card">
+              <div class="card-head"><div><h2>加时申请</h2><p>孩子端发起，家长在这里处理</p></div></div>
+              <div class="request-card" id="usage-request">
+                <span class="pill warn">待处理</span>
+                <b><span data-child-name>小雨</span>申请课外阅读加时 10 分钟</b>
+                <p>理由：这一章还剩 4 页，想读完。</p>
+                <div class="request-actions"><button class="btn primary tiny" data-usage-approve>同意加 10 分钟</button><button class="btn ghost tiny" data-usage-deny>拒绝</button></div>
+              </div>
+            </section>
+            <section class="card">
+              <div class="card-head"><div><h2>可用时段</h2><p>限制孩子端什么时候可以使用</p></div></div>
+              <div class="schedule-row"><span>允许时段</span><input type="time" value="16:30" aria-label="开始时间"><span>—</span><input type="time" value="21:00" aria-label="结束时间"><button class="btn ghost tiny" id="schedule-save">保存</button></div>
+              <div class="schedule-row"><span>只在允许时段使用</span><button class="switch is-on" data-schedule-toggle aria-label="切换允许时段"></button></div>
+              <div class="schedule-row"><span>周末可用</span><button class="switch is-on" data-schedule-toggle aria-label="切换周末可用"></button></div>
+              <div class="schedule-row"><span>加时需要家长同意</span><button class="switch is-on" data-schedule-toggle aria-label="切换加时同意"></button></div>
+            </section>
+          </div>
+        </div>
+
+        <section class="card usage-records">
+          <div class="card-head"><div><h2>今天的使用记录</h2><p>内容、时长和来源设备</p></div><span class="pill">4 条</span></div>
+          <div class="table-wrap">
+            <table class="table">
+              <thead><tr><th>时间</th><th>类别</th><th>内容</th><th class="num">时长</th><th>设备</th></tr></thead>
+              <tbody>
+                <tr><td class="mono">16:20</td><td>AI 提问</td><td>数学辅导 · 9+7 为什么进位</td><td class="num">8 分钟</td><td><span data-child-name>小雨</span>的 iPad</td></tr>
+                <tr><td class="mono">16:05</td><td>看视频</td><td>《跟着课本学数学》第 2 集</td><td class="num">18 分钟</td><td><span data-child-name>小雨</span>的 iPad</td></tr>
+                <tr><td class="mono">15:30</td><td>课外阅读</td><td>《小巴掌童话》第 3 章</td><td class="num">22 分钟</td><td><span data-child-name>小雨</span>的 iPad</td></tr>
+                <tr><td class="mono">15:00</td><td>听音频</td><td>《儿歌 300 首》第 12 首</td><td class="num">12 分钟</td><td><span data-child-name>小雨</span>的 iPad</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+
+      <section class="panel" data-panel="prep" data-od-id="prep-panel">
+        <section class="card" style="margin-bottom:14px">
+          <div class="card-head"><div><h2>各学科当前进度</h2><p>设置这个孩子这门课最新学到哪里，备课和复习会跟着调整</p></div><span class="pill">4 科</span></div>
+          <div class="progress-grid">
+            <div class="subject-progress-card" data-progress-card="语文">
+              <div class="sp-head"><b>语文</b><span class="pill">3/8 课</span></div>
+              <div class="sp-lesson" data-progress-title>《秋天》</div>
+              <div class="meter"><i data-progress-card-meter style="width:38%"></i></div>
+              <div class="sp-meta"><span data-progress-note>本周更新</span><button class="btn ghost tiny" data-progress-edit="语文">更新进度</button></div>
+            </div>
+            <div class="subject-progress-card" data-progress-card="数学">
+              <div class="sp-head"><b>数学</b><span class="pill">5/10 课</span></div>
+              <div class="sp-lesson" data-progress-title>9加几</div>
+              <div class="meter"><i data-progress-card-meter style="width:50%"></i></div>
+              <div class="sp-meta"><span data-progress-note>今天更新</span><button class="btn ghost tiny" data-progress-edit="数学">更新进度</button></div>
+            </div>
+            <div class="subject-progress-card" data-progress-card="英语">
+              <div class="sp-head"><b>英语</b><span class="pill">2/6 课</span></div>
+              <div class="sp-lesson" data-progress-title>Unit 2</div>
+              <div class="meter"><i data-progress-card-meter style="width:33%"></i></div>
+              <div class="sp-meta"><span data-progress-note>昨天更新</span><button class="btn ghost tiny" data-progress-edit="英语">更新进度</button></div>
+            </div>
+            <div class="subject-progress-card" data-progress-card="科学">
+              <div class="sp-head"><b>科学</b><span class="pill">1/4 课</span></div>
+              <div class="sp-lesson" data-progress-title>观察植物</div>
+              <div class="meter"><i data-progress-card-meter style="width:25%"></i></div>
+              <div class="sp-meta"><span data-progress-note>11 月 28 日更新</span><button class="btn ghost tiny" data-progress-edit="科学">更新进度</button></div>
+            </div>
+          </div>
+        </section>
+        <div class="split">
+          <aside class="card">
+            <div class="card-head"><div><h2>选择课时</h2><p>备课按这个孩子生成</p></div></div>
+            <div class="rail">
+              <button class="rail-item is-active" data-prep-lesson="math9"><span class="rail-icon"><svg class="icon"><use href="#i-target"/></svg></span><span class="rail-copy"><b>数学 · 9加几</b><span>一年级上 · 人教版</span></span><span class="mini-status">已生成</span></button>
+              <button class="rail-item" data-prep-lesson="chinese"><span class="rail-icon"><svg class="icon"><use href="#i-book"/></svg></span><span class="rail-copy"><b>语文 · 秋天</b><span>一年级上 · 人教版</span></span><span class="mini-status">已生成</span></button>
+              <button class="rail-item" data-prep-lesson="english"><span class="rail-icon"><svg class="icon"><use href="#i-message"/></svg></span><span class="rail-copy"><b>英语 · Unit 2</b><span>一年级上 · 人教版</span></span><span class="mini-status">未生成</span></button>
+            </div>
+            <div class="memory-note" style="margin-top:12px"><b>已读取：</b>学习记忆 3 条、薄弱点 2 个、知识卡 1 张、教材页 2 页。</div>
+          </aside>
+          <article class="card">
+            <div class="doc-head">
+              <div>
+                <div class="eyebrow">个性化备课 · 结合学习记忆</div>
+                <h2 id="prep-title">9加几 · <span data-child-name>小雨</span>专属备课</h2>
+                <p id="prep-sub">数学 · 一年级上 · 人教版 · P6–P7 · 生成于 11 月 28 日 19:20</p>
+              </div>
+              <span class="spacer"></span>
+              <button class="btn tiny" id="prep-regenerate"><svg class="icon" width="14" height="14"><use href="#i-refresh"/></svg>重新生成</button>
+            </div>
+            <div class="meta-grid">
+              <div class="meta-box"><span>本课目标</span><b>理解凑十，能说清先算什么</b></div>
+              <div class="meta-box"><span>重点</span><b>把第二个数拆成 1 和几</b></div>
+              <div class="meta-box"><span>难点</span><b>进位后不要漏掉剩下的数</b></div>
+            </div>
+            <div class="memory-note"><b>针对<span data-child-name>小雨</span>的调整：</b>先摆小棒再写算式；一次只示范一种方法；每 10 分钟停一次，让她用自己的话复述。依据：近期 2 次进位遗漏 + 已确认偏好“先看例子再做题”。</div>
+            <div class="flow">
+              <div class="flow-step"><span class="flow-num">1</span><div class="flow-copy"><b>导入 · 先猜一猜</b><span>“9+7 里，9 离 10 还差几？”让孩子先指出来，不急着算。</span></div><span class="flow-min">3 分钟</span></div>
+              <div class="flow-step"><span class="flow-num">2</span><div class="flow-copy"><b>探究 · 摆小棒</b><span>摆 9 根和 7 根，先捆成 10 根，再看剩下 6 根。</span></div><span class="flow-min">8 分钟</span></div>
+              <div class="flow-step"><span class="flow-num">3</span><div class="flow-copy"><b>练习 · 说过程</b><span>做 9+5、9+8，每题先让孩子说“把几分成几和几”。</span></div><span class="flow-min">7 分钟</span></div>
+              <div class="flow-step"><span class="flow-num">4</span><div class="flow-copy"><b>复盘 · 留一步</b><span>让孩子自己总结“凑十法”的第一步，家长只补充。</span></div><span class="flow-min">4 分钟</span></div>
+            </div>
+            <div class="cite-row"><span class="cite"><b>教材</b>P6 · 凑成十</span><span class="cite"><b>教材</b>P7 · 练习</span><span class="cite"><b>知识卡</b>凑十法 · 已审核</span></div>
+          </article>
+        </div>
+      </section>
+
+      <section class="panel" data-panel="semester" data-od-id="semester-panel">
+        <div class="semester-layout">
+          <div class="stack">
+        <section class="card plan-card">
+          <div class="plan-top">
+            <div>
+              <div class="eyebrow">本学期教学计划</div>
+              <h2><span data-child-name>小雨</span> · <span data-child-grade>一年级</span>上学期</h2>
+              <p>2026 秋季学期 · 目标会持续保留，可随时勾选评估达成情况</p>
+            </div>
+            <div class="plan-actions">
+              <button class="btn ghost tiny" id="plan-ai"><svg class="icon" width="14" height="14"><use href="#i-spark"/></svg>AI 帮我制定</button>
+              <button class="btn primary tiny" id="plan-add"><svg class="icon" width="14" height="14"><use href="#i-plus"/></svg>添加目标</button>
+            </div>
+          </div>
+          <div class="plan-stats">
+            <div><b data-plan-total>8</b><span>目标</span></div>
+            <div><b data-plan-done>3</b><span>已完成</span></div>
+            <div><b data-plan-percent>38%</b><span>达成率</span></div>
+            <div class="plan-progress"><div class="meter"><i data-plan-meter style="width:38%"></i></div><small data-plan-note>本周更新 · 3 项目标已完成</small></div>
+          </div>
+          <div class="plan-toolbar">
+            <div class="chips" id="plan-filters">
+              <button class="chip is-active" data-plan-filter="all">全部</button>
+              <button class="chip" data-plan-filter="pending">进行中</button>
+              <button class="chip" data-plan-filter="done">已完成</button>
+            </div>
+            <span class="spacer"></span>
+            <span class="muted" id="plan-updated">更新于 今天</span>
+          </div>
+          <div class="plan-list" id="plan-list"></div>
+        </section>
+
+          </div>
+          <aside class="stack">
+            <section class="card">
+              <div class="card-head"><div><h2>学期概览</h2><p>2026 秋季学期 · 一年级</p></div><span class="pill">第 12 周</span></div>
+              <div class="memory-fact"><b>学期周期</b><br>2026 年 9 月 1 日 — 2027 年 1 月 15 日</div>
+              <div class="memory-fact"><b>剩余周数</b><br>8 周 · 共 20 周</div>
+              <div class="memory-fact"><b>当前重点</b><br>数学进位加法、每天阅读、英语 Unit 2</div>
+              <div class="meter-row"><b>学期进度</b><span class="meter"><i style="width:60%"></i></span><em>60%</em></div>
+            </section>
+            <section class="card">
+              <div class="card-head"><div><h2>本周重点</h2><p>从计划里拆出的可执行动作</p></div></div>
+              <div class="task-row"><span class="task-icon"><svg class="icon"><use href="#i-target"/></svg></span><div class="task-copy"><b>数学 · 进位加法复测</b><span>周三、周日各 10 分钟</span></div><span class="pill warn">待做</span></div>
+              <div class="task-row"><span class="task-icon"><svg class="icon"><use href="#i-book"/></svg></span><div class="task-copy"><b>阅读 · 第 4 章</b><span>每天 20 分钟</span></div><span class="pill">进行中</span></div>
+              <div class="task-row"><span class="task-icon"><svg class="icon"><use href="#i-message"/></svg></span><div class="task-copy"><b>英语 · Unit 2 单词</b><span>听读 3 次</span></div><span class="pill warn">待做</span></div>
+            </section>
+            <section class="card">
+              <div class="card-head"><div><h2>计划说明</h2><p>目标会保留到本学期结束</p></div></div>
+              <p class="muted" style="line-height:1.7;font-size:12px">勾选目标会实时更新达成率；AI 重新生成时会保留已经完成的目标，只替换未完成项。学期结束后可以归档为下一学期的基础。</p>
+            </section>
+          </aside>
+        </div>
+      </section>
+
+      <section class="panel" data-panel="homework" data-od-id="homework-panel">
+        <div class="card">
+          <div class="card-head"><div><h2>作业</h2><p>布置、批改、提交和 AI 辅导都按这个孩子记录</p></div><span class="pill warn">1 份待完成</span></div>
+          <div class="toolbar">
+            <div class="chips" id="hw-filters">
+              <button class="chip is-active" data-filter="all">全部</button>
+              <button class="chip" data-filter="pending">待完成</button>
+              <button class="chip" data-filter="reviewed">已批改</button>
+              <button class="chip" data-filter="tutoring">辅导中</button>
+            </div>
+            <span class="spacer"></span>
+            <button class="btn primary tiny" id="new-homework"><svg class="icon" width="14" height="14"><use href="#i-plus"/></svg>布置作业</button>
+          </div>
+          <div class="hw-list" id="hw-list">
+            <article class="hw-card" data-hw-status="pending" data-hw-id="hw-math">
+              <span class="hw-subject">数</span>
+              <div class="hw-copy"><b>9加几练习</b><p>课本 P7 第 1–4 题 · 预计 15 分钟</p><div class="hw-meta"><span class="pill warn">待完成</span><span class="pill">小算珠老师</span><span class="pill ok">AI 辅导已开</span></div></div>
+              <div class="hw-actions"><button class="btn ghost tiny" data-hw-detail="hw-math">详情</button><button class="switch is-on" data-hw-ai aria-label="切换 AI 辅导"></button></div>
+            </article>
+            <article class="hw-card" data-hw-status="reviewed" data-hw-id="hw-chinese">
+              <span class="hw-subject">语</span>
+              <div class="hw-copy"><b>《秋天》朗读与仿写</b><p>朗读录音 1 次 + 仿写 2 句 · 已批改 92 分</p><div class="hw-meta"><span class="pill ok">已批改</span><span class="pill">书芽老师</span><span class="pill">昨天 18:00</span></div></div>
+              <div class="hw-actions"><button class="btn ghost tiny" data-hw-detail="hw-chinese">详情</button><span class="pill ok">AI 辅导已关</span></div>
+            </article>
+            <article class="hw-card" data-hw-status="tutoring" data-hw-id="hw-english">
+              <span class="hw-subject">英</span>
+              <div class="hw-copy"><b>Unit 2 单词复习</b><p>5 个词 · 已向 AI 老师提问 2 次</p><div class="hw-meta"><span class="pill mark">辅导中</span><span class="pill">米娅老师</span><span class="pill ok">AI 辅导已开</span></div></div>
+              <div class="hw-actions"><button class="btn ghost tiny" data-hw-detail="hw-english">详情</button><button class="switch is-on" data-hw-ai aria-label="切换 AI 辅导"></button></div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" data-panel="qa" data-od-id="qa-panel">
+        <div class="qa-layout">
+          <aside class="card">
+            <div class="card-head"><div><h2>问答记录</h2><p>孩子问过的问题与老师回答</p></div><span class="pill">18</span></div>
+            <div class="chips"><button class="chip is-active">全部</button><button class="chip">数学</button><button class="chip">语文</button><button class="chip">英语</button></div>
+            <div class="qa-list" id="qa-list">
+              <button class="qa-item is-active" data-qa="q1"><b>9+7 为什么要进位？</b><span>数学 · 小算珠老师 · 今天 14:10</span></button>
+              <button class="qa-item" data-qa="q2"><b>《秋天》里为什么说叶子是黄蝴蝶？</b><span>语文 · 书芽老师 · 昨天 16:20</span></button>
+              <button class="qa-item" data-qa="q3"><b>water 和 juice 都是不可数吗？</b><span>英语 · 米娅老师 · 周一 19:05</span></button>
+            </div>
+          </aside>
+          <article class="card" id="qa-detail">
+            <div class="qa-detail-head"><span class="avatar sm tone-blue">算</span><div><h2>9+7 为什么要进位？</h2><p>小算珠老师 · 数学 · 今天 14:10 · 引用教材 P6</p></div></div>
+            <div class="qa-answer"><p>因为 9 再加 1 就凑成 10 了。把 7 分成 <strong>1 和 6</strong>，先算 9+1=10，再把剩下的 6 加上去，所以 9+7=16。</p><p>你可以先摆 9 根小棒，再拿 7 根。先捆成 10 根，看看还剩几根？</p></div>
+            <div class="cite-row"><span class="cite"><b>教材</b>P6 · 先凑成十</span><span class="cite"><b>知识卡</b>凑十法</span></div>
+            <div class="qa-thread" id="qa-thread"><div class="bubble user">那 9+8 也要这样分吗？</div><div class="bubble ai">对。先想 9 加几等于 10，再把 8 分成 1 和 7。你先试试看。</div></div>
+            <form class="qa-follow" id="qa-follow"><input id="qa-follow-input" placeholder="继续追问小算珠老师…" aria-label="继续追问"><button class="btn primary tiny" type="submit"><svg class="icon" width="14" height="14"><use href="#i-send"/></svg>发送</button></form>
+          </article>
+        </div>
+      </section>
+
+      <section class="panel" data-panel="research" data-od-id="research-panel">
+        <div class="research-layout">
+          <aside class="card">
+            <div class="card-head"><div><h2>研究历史</h2><p>围绕这个孩子的问题</p></div></div>
+            <div class="rail">
+              <button class="rail-item is-active"><span class="rail-icon"><svg class="icon"><use href="#i-spark"/></svg></span><span class="rail-copy"><b>凑十法怎么教</b><span>3 个检索角度 · 8 条引用</span></span></button>
+              <button class="rail-item"><span class="rail-icon"><svg class="icon"><use href="#i-book"/></svg></span><span class="rail-copy"><b>一年级阅读习惯</b><span>昨天 · 5 条引用</span></span></button>
+            </div>
+            <div class="memory-note" style="margin-top:12px">研究只使用教材、课标和已审核知识卡；没有证据时会明确写出缺口。</div>
+          </aside>
+          <article class="card">
+            <div class="toolbar" style="margin-bottom:12px"><div class="research-query" style="flex:1"><input id="research-input" value="一年级凑十法怎么教" aria-label="研究问题"><button class="btn primary tiny" id="research-run">开始研究</button></div></div>
+            <div class="research-report">
+              <div class="eyebrow">教学研究简报 · 已生成</div>
+              <h2 id="research-title">一年级凑十法怎么教</h2>
+              <p class="muted" style="font-size:11px;color:var(--ink-3)">基于 3 个检索角度 · 8 条教材/课标引用 · 更新于 11 月 28 日</p>
+              <h3>研究计划</h3>
+              <div class="plan-row"><span class="plan-check"><svg class="icon" width="12" height="12"><use href="#i-check"/></svg></span><div><b>核心概念</b>：凑十、拆数、进位的关系</div></div>
+              <div class="plan-row"><span class="plan-check"><svg class="icon" width="12" height="12"><use href="#i-check"/></svg></span><div><b>教材依据</b>：P6 例题与 P7 练习</div></div>
+              <div class="plan-row"><span class="plan-check"><svg class="icon" width="12" height="12"><use href="#i-check"/></svg></span><div><b>常见错误</b>：忘记加上剩下的数、把拆数顺序写反</div></div>
+              <h3>关键结论</h3>
+              <ul><li>先让孩子理解“9 差 1 就成 10”，再进入算式，不要直接背口诀。</li><li>错误集中在“拆完数后漏加剩余部分”，需要用实物或图反复验证。</li><li>练习量不宜一次过大，10 分钟内完成 3–4 题更适合<span data-child-name>小雨</span>当前注意力。</li></ul>
+              <h3>教材依据</h3>
+              <p>【教材 P6】“9 加几：先凑成十，再加剩下的数。”<br>【教材 P7】“先想 8 加几等于 10，再把另一个数拆开。”</p>
+              <h3>教学建议</h3>
+              <p>第一轮只做 9 加几，用“摆—说—写”三步；第二轮加入 8 加几做对比；每次结束让孩子自己说出“先算什么”。</p>
+              <h3>待验证问题</h3>
+              <ul><li>孩子是否能脱离小棒，直接说出拆数过程？</li><li>连续两天练习后，进位遗漏是否减少？</li></ul>
+              <div class="cite-row"><span class="cite"><b>P6</b> 凑成十</span><span class="cite"><b>P7</b> 练习</span><span class="cite"><b>知识卡</b>凑十法</span><span class="cite"><b>课标</b>数与代数</span></div>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section class="panel" data-panel="creative" data-od-id="creative-panel">
+        <div class="creative-layout">
+          <aside class="card">
+            <div class="card-head"><div><h2>创作项目</h2><p>为<span data-child-name>小雨</span>生成微课</p></div></div>
+            <div class="rail">
+              <button class="rail-item is-active"><span class="rail-icon"><svg class="icon"><use href="#i-video"/></svg></span><span class="rail-copy"><b>认识分数 1/4</b><span>3 个分镜 · 37 秒</span></span></button>
+              <button class="rail-item"><span class="rail-icon"><svg class="icon"><use href="#i-book"/></svg></span><span class="rail-copy"><b>秋天的颜色</b><span>草稿 · 5 个分镜</span></span></button>
+            </div>
+          </aside>
+          <div class="stack">
+            <section class="card">
+              <div class="card-head"><div><h2>分镜脚本</h2><p>分镜插图已生成，可直接用于微课或投屏</p></div><button class="btn tiny" id="creative-generate"><svg class="icon" width="14" height="14"><use href="#i-spark"/></svg>生成新分镜</button></div>
+              <div class="story-grid" id="story-grid">
+                <article class="story-scene">
+                  <div class="scene-art"><svg viewBox="0 0 320 200" role="img" aria-label="披萨分成四份"><rect width="320" height="200" fill="#f6eee0"/><circle cx="160" cy="100" r="66" fill="#f6d49b" stroke="#a55f22" stroke-width="3"/><path d="M160 100 160 34A66 66 0 0 1 226 100Z" fill="#e9a23f"/><path d="M160 100 226 100A66 66 0 0 1 160 166Z" fill="#fff7e9"/><path d="M160 100 160 166A66 66 0 0 1 94 100Z" fill="#fff7e9"/><path d="M160 100 94 100A66 66 0 0 1 160 34Z" fill="#fff7e9"/><path d="M160 34v132M94 100h132" stroke="#a55f22" stroke-width="2"/></svg></div>
+                  <div class="scene-copy"><b>分镜 1 · 分披萨</b><span>把一块披萨平均分成 4 份。</span></div>
+                </article>
+                <article class="story-scene">
+                  <div class="scene-art"><svg viewBox="0 0 320 200" role="img" aria-label="四分之一分数"><rect width="320" height="200" fill="#f6eee0"/><text x="160" y="92" text-anchor="middle" font-family="Songti SC, serif" font-size="48" fill="#1e2823">1</text><line x1="110" y1="112" x2="210" y2="112" stroke="#a55f22" stroke-width="4"/><text x="160" y="164" text-anchor="middle" font-family="Songti SC, serif" font-size="48" fill="#1e2823">4</text><circle cx="250" cy="55" r="20" fill="#e9a23f"/><path d="M243 55h14M250 48v14" stroke="#fff7e9" stroke-width="2"/></svg></div>
+                  <div class="scene-copy"><b>分镜 2 · 写分数</b><span>涂色的 1 份，就是四分之一。</span></div>
+                </article>
+                <article class="story-scene">
+                  <div class="scene-art"><svg viewBox="0 0 320 200" role="img" aria-label="孩子思考分数"><rect width="320" height="200" fill="#f6eee0"/><circle cx="95" cy="70" r="24" fill="#b96c42"/><path d="M65 150c2-32 14-48 30-48s28 16 30 48" fill="#b96c42"/><rect x="165" y="44" width="100" height="82" rx="10" fill="#fffdf8" stroke="#dfd7c8"/><circle cx="190" cy="72" r="5" fill="#a55f22"/><circle cx="215" cy="72" r="5" fill="#a55f22"/><circle cx="240" cy="72" r="5" fill="#a55f22"/><path d="M190 96c16 12 34 12 50 0" fill="none" stroke="#a55f22" stroke-width="3"/><text x="215" y="168" text-anchor="middle" font-family="PingFang SC, sans-serif" font-size="14" fill="#5d665e">如果涂 3 份呢？</text></svg></div>
+                  <div class="scene-copy"><b>分镜 3 · 轮到你了</b><span>留下空白，让孩子说出新的分数。</span></div>
+                </article>
+              </div>
+              <div class="preview-box">
+                <div class="preview-stage">
+                  <div class="preview-art" id="preview-art"><svg viewBox="0 0 320 200" role="img" aria-label="分镜预览"><rect width="320" height="200" fill="#f6eee0"/><circle cx="160" cy="100" r="66" fill="#f6d49b" stroke="#a55f22" stroke-width="3"/><path d="M160 100 160 34A66 66 0 0 1 226 100Z" fill="#e9a23f"/></svg></div>
+                  <div class="preview-copy"><b id="preview-title">分镜 1 · 分披萨</b><p id="preview-text">把一块披萨平均分成 4 份。</p><div class="dots" id="preview-dots"><i class="on"></i><i></i><i></i></div></div>
+                </div>
+                <div class="toolbar" style="margin-top:10px"><span class="pill">共 37 秒</span><span class="spacer"></span><button class="btn ghost tiny" id="preview-next">下一幕</button><button class="btn primary tiny" id="preview-play"><svg class="icon" width="13" height="13"><use href="#i-play"/></svg>播放分镜</button></div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" data-panel="teachers" data-od-id="teachers-panel">
+        <div class="card">
+          <div class="card-head"><div><h2><span data-child-name>小雨</span>的 AI 老师</h2><p>每个学科至少 1 位，可多选；孩子提问时只在这里授权的老师中匹配</p></div><span class="pill ok">4 科已授权</span></div>
+          <div class="teacher-grid" id="teacher-grid">
+            <div class="subject-card" data-subject="语文">
+              <div class="subject-head"><b>语文</b><span class="pill">2 位</span><span class="count">小学低年级</span></div>
+              <label class="teacher-option"><input type="checkbox" checked><span class="avatar tone-clay">书</span><span class="teacher-option-copy"><b>书芽老师</b><small>阅读与写作引导</small></span><span class="stage-tag">当前学段</span></label>
+              <label class="teacher-option"><input type="checkbox" checked><span class="avatar tone-plum">文</span><span class="teacher-option-copy"><b>文心老师</b><small>低年级语文</small></span><span class="stage-tag">当前学段</span></label>
+            </div>
+            <div class="subject-card" data-subject="数学">
+              <div class="subject-head"><b>数学</b><span class="pill">1 位</span><span class="count">小学低年级</span></div>
+              <label class="teacher-option"><input type="checkbox" checked><span class="avatar tone-blue">算</span><span class="teacher-option-copy"><b>小算珠老师</b><small>数学思维教练</small></span><span class="stage-tag">当前学段</span></label>
+              <label class="teacher-option"><input type="checkbox"><span class="avatar tone-moss">方</span><span class="teacher-option-copy"><b>方圆老师</b><small>中高年级数学</small></span><span class="stage-tag cross">跨学段</span></label>
+            </div>
+            <div class="subject-card" data-subject="英语">
+              <div class="subject-head"><b>英语</b><span class="pill">1 位</span><span class="count">小学低年级</span></div>
+              <label class="teacher-option"><input type="checkbox" checked><span class="avatar tone-plum">米</span><span class="teacher-option-copy"><b>米娅老师</b><small>英语阅读与语法</small></span><span class="stage-tag">当前学段</span></label>
+            </div>
+            <div class="subject-card" data-subject="科学">
+              <div class="subject-head"><b>科学</b><span class="pill">1 位</span><span class="count">小学低年级</span></div>
+              <label class="teacher-option"><input type="checkbox" checked><span class="avatar tone-moss">问</span><span class="teacher-option-copy"><b>小问号老师</b><small>科学探究</small></span><span class="stage-tag">当前学段</span></label>
+            </div>
+          </div>
+          <div class="teacher-save"><span>修改后立即影响孩子端“问老师”和作业辅导。</span><button class="btn primary tiny" id="teacher-save">保存授权</button></div>
+        </div>
+
+        <div class="card" style="margin-top:14px">
+          <div class="card-head"><div><h2>老师对话内容</h2><p>只保留与这个孩子相关的对话</p></div><span class="pill">本周 18 次</span></div>
+          <div class="conv-list">
+            <button class="conv-item" data-conv="math"><span class="avatar sm tone-blue">算</span><span class="conv-copy"><b>小算珠老师 · 9+7 为什么要进位</b><p>孩子：那 9+8 也要这样分吗？ 老师：先想 9 加几等于 10…</p></span><span class="conv-time">今天 14:10</span></button>
+            <button class="conv-item" data-conv="chinese"><span class="avatar sm tone-clay">书</span><span class="conv-copy"><b>书芽老师 · 《秋天》里的黄蝴蝶</b><p>孩子：叶子为什么会飞？ 老师：你先把描写叶子的句子读一遍…</p></span><span class="conv-time">昨天 16:20</span></button>
+            <button class="conv-item" data-conv="english"><span class="avatar sm tone-plum">米</span><span class="conv-copy"><b>米娅老师 · water 和 juice</b><p>孩子：这两个词都不可数吗？ 老师：先看能不能一杯一杯数…</p></span><span class="conv-time">周一 19:05</span></button>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" data-panel="partner" data-od-id="partner-panel">
+        <div class="partner-layout">
+          <aside class="card">
+            <div class="card-head"><div><h2>选择专家</h2><p>只给家长/教师使用</p></div></div>
+            <div class="persona-list" id="persona-list">
+              <button class="persona is-active" data-persona="planner"><span class="persona-icon"><svg class="icon"><use href="#i-calendar"/></svg></span><span><b>学习规划师</b><small>拆解一周计划</small></span></button>
+              <button class="persona" data-persona="researcher"><span class="persona-icon"><svg class="icon"><use href="#i-book"/></svg></span><span><b>教研员</b><small>看教材与错因</small></span></button>
+              <button class="persona" data-persona="communicator"><span class="persona-icon"><svg class="icon"><use href="#i-message"/></svg></span><span><b>沟通顾问</b><small>把反馈说具体</small></span></button>
+            </div>
+            <div class="memory-note" style="margin-top:12px" id="persona-desc"><b>学习规划师：</b>把目标拆成一周可执行的小步骤，结合<span data-child-name>小雨</span>的薄弱点和注意力。</div>
+          </aside>
+
+          <section class="card chat-box">
+            <div class="card-head"><div><h2>关于 <span data-child-name>小雨</span> 的对话</h2><p>专家会读取已确认的记忆与薄弱点，但不会展示给孩子</p></div><span class="pill ok">成人端</span></div>
+            <div class="chat-stream" id="chat-stream">
+              <div class="chat-msg ai"><span class="who">学习规划师</span><div class="text"><span data-child-name>小雨</span>这周的数学错题集中在进位加法。先别加题量，建议每天 10 分钟：2 道错题重做 + 1 道变式，连续 3 天后再看正确率。</div></div>
+              <div class="chat-msg user"><span class="who">我</span><div class="text">她连续做题会走神，怎么办？</div></div>
+              <div class="chat-msg ai"><span class="who">学习规划师</span><div class="text">把 15 分钟拆成 10+3：10 分钟做题，3 分钟用自己的话讲一遍。讲不出来就回到教材 P6 的“先凑成十”，不要继续加新题。</div></div>
+            </div>
+            <div class="chips" style="margin-bottom:8px"><button class="chip" data-prompt="这周怎么安排？">这周怎么安排？</button><button class="chip" data-prompt="怎么和老师沟通？">怎么和老师沟通？</button><button class="chip" data-prompt="分析最近一次考试">分析最近一次考试</button></div>
+            <form class="chat-input" id="partner-form"><input id="partner-input" placeholder="说说你观察到的情况…" aria-label="给 AI 专家发消息"><button class="btn primary tiny" type="submit"><svg class="icon" width="14" height="14"><use href="#i-send"/></svg>发送</button></form>
+          </section>
+
+          <aside class="card context-card">
+            <div class="card-head"><div><h2>专家看到的上下文</h2><p>只读</p></div></div>
+            <div class="context-list">
+              <div class="context-item"><b>已确认记忆</b><span>先看例子再做题 · 连续 15 分钟需要休息</span></div>
+              <div class="context-item"><b>薄弱点</b><span>20 以内进位加法 64% · 单词拼写 71%</span></div>
+              <div class="context-item"><b>最近考试</b><span>数学 82 分 · 比上次提高 8 分</span></div>
+              <div class="context-item"><b>已授权老师</b><span>书芽、小算珠、米娅、小问号</span></div>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <section class="panel" data-panel="reports" data-od-id="reports-panel">
+        <div class="toolbar" style="margin-bottom:12px">
+          <div class="chips" id="report-periods"><button class="chip is-active" data-period="week">本周</button><button class="chip" data-period="month">本月</button><button class="chip" data-period="term">本学期</button></div>
+          <span class="spacer"></span>
+          <span class="pill" id="period-note">11 月 25 日–12 月 1 日</span>
+          <button class="btn ghost tiny" id="export-report"><svg class="icon" width="14" height="14"><use href="#i-download"/></svg>导出报告</button>
+        </div>
+        <div class="grid report-kpis">
+          <div class="kpi"><div class="kpi-label">平均分</div><div class="kpi-value" data-report-stat="score">86<small>分</small></div><div class="kpi-note up">↑ 3 分</div></div>
+          <div class="kpi"><div class="kpi-label">作业完成率</div><div class="kpi-value" data-report-stat="homework">80<small>%</small></div><div class="kpi-note">4 / 5 份</div></div>
+          <div class="kpi"><div class="kpi-label">平均掌握度</div><div class="kpi-value" data-report-stat="mastery">72<small>%</small></div><div class="kpi-note up">↑ 4%</div></div>
+          <div class="kpi"><div class="kpi-label">学习时长</div><div class="kpi-value" data-report-stat="time">3.3<small>h</small></div><div class="kpi-note">本周</div></div>
+        </div>
+
+        <div class="grid report-grid">
+          <section class="card">
+            <div class="card-head"><div><h2>成绩趋势</h2><p>最近三次考试 · 数学</p></div><span class="pill ok">↑ 12 分</span></div>
+            <div class="chart-scroll"><svg class="chart" viewBox="0 0 650 250" role="img" aria-label="数学成绩趋势">
+              <g class="grid-line"><line x1="40" y1="30" x2="620" y2="30"/><line x1="40" y1="80" x2="620" y2="80"/><line x1="40" y1="130" x2="620" y2="130"/><line x1="40" y1="180" x2="620" y2="180"/></g>
+              <path d="M70 176 L275 146 L480 103 L585 84 L585 205 L70 205 Z" fill="rgba(165,95,34,.12)"/>
+              <polyline points="70,176 275,146 480,103 585,84" fill="none" stroke="#a55f22" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+              <g fill="#fffdf8" stroke="#a55f22" stroke-width="3"><circle cx="70" cy="176" r="5"/><circle cx="275" cy="146" r="5"/><circle cx="480" cy="103" r="5"/><circle cx="585" cy="84" r="5"/></g>
+              <g><text x="70" y="160" text-anchor="middle">74</text><text x="275" y="130" text-anchor="middle">82</text><text x="480" y="87" text-anchor="middle">86</text><text x="585" y="68" text-anchor="middle">98</text><text x="70" y="228" text-anchor="middle">第一次月考</text><text x="275" y="228" text-anchor="middle">期中</text><text x="480" y="228" text-anchor="middle">第二次月考</text><text x="585" y="228" text-anchor="middle">目标</text></g>
+            </svg></div>
+            <div class="cite-row"><span class="cite"><b>最近</b>数学 82 分</span><span class="cite"><b>提升</b>+8 分</span><span class="cite"><b>目标</b>90 分</span></div>
+          </section>
+
+          <section class="card">
+            <div class="card-head"><div><h2>学科表现</h2><p>成绩与掌握度</p></div></div>
+            <table class="table">
+              <thead><tr><th>学科</th><th class="num">最近</th><th class="num">平均</th><th>趋势</th></tr></thead>
+              <tbody>
+                <tr><td class="strong">语文</td><td class="num">88</td><td class="num">86</td><td class="pos">↑ 2</td></tr>
+                <tr><td class="strong">数学</td><td class="num">82</td><td class="num">79</td><td class="pos">↑ 6</td></tr>
+                <tr><td class="strong">英语</td><td class="num">78</td><td class="num">80</td><td class="neg">↓ 3</td></tr>
+                <tr><td class="strong">科学</td><td class="num">91</td><td class="num">89</td><td class="pos">↑ 1</td></tr>
+              </tbody>
+            </table>
+          </section>
+        </div>
+
+        <div class="grid dash-main" style="margin-top:14px">
+          <section class="card">
+            <div class="card-head"><div><h2>知识点掌握</h2><p>薄弱点优先进入复习队列</p></div><span class="pill warn">2 个薄弱</span></div>
+            <div class="meter-row"><b>20以内进位加法</b><span class="meter"><i class="low" style="width:42%"></i></span><em>42%</em></div>
+            <div class="meter-row"><b>单词拼写</b><span class="meter"><i class="warn" style="width:55%"></i></span><em>55%</em></div>
+            <div class="meter-row"><b>课文朗读</b><span class="meter"><i style="width:78%"></i></span><em>78%</em></div>
+            <div class="meter-row"><b>观察与描述</b><span class="meter"><i style="width:84%"></i></span><em>84%</em></div>
+            <div class="cite-row"><span class="cite"><b>建议</b>先补进位加法</span><span class="cite"><b>下次复习</b>明天 16:30</span></div>
+          </section>
+          <section class="card">
+            <div class="card-head"><div><h2>考试分析</h2><p>来自成绩、错题和知识点证据</p></div></div>
+            <div class="finding"><span class="finding-dot ok"></span><div><b>数学进步明显</b><span>比上次提高 8 分，进位加法错误减少。</span></div></div>
+            <div class="finding"><span class="finding-dot"></span><div><b>英语需要关注</b><span>最近一次 78 分，单词拼写错误集中在元音组合。</span></div></div>
+            <div class="finding"><span class="finding-dot"></span><div><b>错题还有 4 道未掌握</b><span>建议本周分两次清完，不要一次刷太多。</span></div></div>
+            <div class="memory-note"><b>下一步：</b>数学每天 10 分钟错题重做；英语把 5 个单词放进睡前 3 分钟复习；周末再做一次完整复盘。</div>
+          </section>
+        </div>
+      </section>
+      <section class="panel" data-panel="profile" data-od-id="profile-panel">
+        <div class="profile-grid">
+          <section class="card profile-card">
+            <div class="card-head"><div><h3>孩子资料</h3><p>姓名、学段、教材和学科</p></div><span class="pill ok">在读</span></div>
+            <div class="row" style="padding-top:0"><span class="avatar xl tone-clay" style="width:54px;height:54px;font-size:21px" data-child-avatar>雨</span><div class="grow"><b data-child-name>小雨</b><div class="muted" data-child-grade>一年级 · 上学期 · 人教版</div></div><button class="btn ghost tiny" id="avatar-change">更换头像</button></div>
+            <div class="profile-field"><span>姓名</span><input id="profile-name" value="小雨" maxlength="20" aria-label="孩子姓名"></div>
+            <div class="profile-field"><span>年级</span><select id="profile-grade" aria-label="年级"><option>一年级</option><option>二年级</option><option>三年级</option><option>四年级</option><option>五年级</option><option>六年级</option></select></div>
+            <div class="profile-field"><span>学期</span><select id="profile-term" aria-label="学期"><option>上</option><option>下</option></select></div>
+            <div class="profile-field"><span>教材版本</span><input id="profile-edition" value="人教版" aria-label="教材版本"></div>
+            <div class="profile-field"><span>班级</span><input id="profile-class" value="1班" aria-label="班级"></div>
+            <div class="profile-field"><span>学校</span><input value="本校" readonly aria-label="学校"></div>
+            <div style="margin-top:10px"><div class="pill" style="margin-bottom:6px">已开启学科</div><div class="subject-checks"><label><input type="checkbox" checked> 语文</label><label><input type="checkbox" checked> 数学</label><label><input type="checkbox" checked> 英语</label><label><input type="checkbox" checked> 科学</label></div></div>
+            <div class="teacher-save"><span>修改学段时，系统会询问是否更换对应学段的 AI 老师。</span><button class="btn primary tiny" id="profile-save">保存资料</button></div>
+          </section>
+
+          <section class="card profile-card">
+            <div class="card-head"><div><h3>账号与设备</h3><p>孩子端登录和配对</p></div><span class="pill ok" id="account-status">使用中</span></div>
+            <div class="muted">长期配对码</div>
+            <div class="pair-code" id="pair-code">482 913</div>
+            <div class="toolbar"><button class="btn ghost tiny" id="copy-pair">复制配对码</button><button class="btn ghost tiny" id="reset-pair">重置配对码</button></div>
+            <div class="profile-field" style="margin-top:10px"><span>最近登录</span><b style="font-size:12px;font-weight:550">今天 07:42 · Chrome · iPad</b></div>
+            <div class="profile-field"><span>设备</span><b style="font-size:12px;font-weight:550"><span data-child-name>小雨</span>的 iPad · 已登录</b></div>
+            <div class="profile-field"><span>账号状态</span><b style="font-size:12px;font-weight:550" id="account-state-text">启用中，可配对登录</b></div>
+            <div class="teacher-save"><span>禁用后孩子端会立即退出，学习记录保留。</span><button class="btn ghost tiny" id="toggle-account">禁用账号</button></div>
+          </section>
+
+          <section class="card profile-card audit-card">
+            <div class="card-head"><div><h3>审计日志</h3><p>主要展示孩子端登录、失败和退出记录</p></div><button class="btn ghost tiny" id="audit-export"><svg class="icon" width="14" height="14"><use href="#i-download"/></svg>导出</button></div>
+            <div class="audit-summary">
+              <div><b>8</b><span>本周登录</span></div>
+              <div><b>今天 07:42</b><span>最近一次登录</span></div>
+              <div><b>1</b><span>失败尝试</span></div>
+              <div><b>2</b><span>已登录设备</span></div>
+            </div>
+            <div class="toolbar" style="margin-bottom:8px">
+              <div class="chips" id="audit-filters">
+                <button class="chip is-active" data-audit-filter="all">全部</button>
+                <button class="chip" data-audit-filter="success">成功</button>
+                <button class="chip" data-audit-filter="failed">失败</button>
+                <button class="chip" data-audit-filter="logout">退出</button>
+              </div>
+              <span class="spacer"></span>
+              <span class="muted">最近 30 天 · 演示数据</span>
+            </div>
+            <div class="table-wrap">
+              <table class="table audit-table">
+                <thead><tr><th>时间</th><th>事件</th><th>方式</th><th>设备</th><th>来源 IP</th><th>结果</th></tr></thead>
+                <tbody id="audit-rows">
+                  <tr data-audit-status="success"><td class="mono">今天 07:42</td><td>登录成功</td><td>配对码</td><td>Chrome · iPad</td><td class="mono">192.168.1.23</td><td><span class="pill ok">成功</span></td></tr>
+                  <tr data-audit-status="failed"><td class="mono">昨天 19:06</td><td>登录失败</td><td>配对码</td><td>Chrome · iPad</td><td class="mono">192.168.1.23</td><td><span class="pill mark">失败</span></td></tr>
+                  <tr data-audit-status="success"><td class="mono">昨天 19:05</td><td>登录成功</td><td>配对码</td><td>Chrome · iPad</td><td class="mono">192.168.1.23</td><td><span class="pill ok">成功</span></td></tr>
+                  <tr data-audit-status="logout"><td class="mono">昨天 18:52</td><td>退出登录</td><td>孩子端</td><td>Chrome · iPad</td><td class="mono">192.168.1.23</td><td><span class="pill">已退出</span></td></tr>
+                  <tr data-audit-status="success"><td class="mono">11 月 30 日 18:21</td><td>登录成功</td><td>配对码</td><td>Chrome · Windows</td><td class="mono">192.168.1.41</td><td><span class="pill ok">成功</span></td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="hint">登录记录用于发现异常设备或配对码泄露；学习行为不在这里重复记录。</p>
+          </section>
+
+          <section class="card profile-card">
+            <div class="card-head"><div><h3>AI 提示词</h3><p>老师需要知道的偏好、习惯和禁忌</p></div><span class="pill">已确认</span></div>
+            <textarea id="ai-profile" style="width:100%;min-height:112px;padding:9px;border:1px solid var(--line);border-radius:8px;background:var(--surface);font-size:12.5px;line-height:1.65" aria-label="孩子 AI 提示词">先看例子再做题；连续 15 分钟后需要休息；不直接给最终答案；数学先摆小棒再写算式。</textarea>
+            <div class="teacher-save"><span>会进入规划、问答和 AI 专家的上下文。</span><button class="btn primary tiny" id="profile-ai-save">保存提示词</button></div>
+          </section>
+
+          <section class="card profile-card">
+            <div class="card-head"><div><h3>学习记忆</h3><p>系统从学习证据形成，家长可确认</p></div><button class="btn ghost tiny" data-global="学习记忆">管理</button></div>
+            <div class="memory-fact"><b>学习偏好 · 已确认</b><br>先看例子再做题</div>
+            <div class="memory-fact"><b>注意力 · 已确认</b><br>连续 15-20 分钟需要换活动</div>
+            <div class="memory-fact"><b>薄弱点 · 20以内进位加法</b><br>掌握度 42% · 最近 3 次错因：进位遗漏</div>
+            <div class="memory-fact"><b>薄弱点 · 单词拼写</b><br>掌握度 55% · 元音组合容易混</div>
+            <div class="cite-row"><span class="cite"><b>证据</b>12 条</span><span class="cite"><b>已确认</b>2 条</span><span class="cite"><b>候选</b>1 条</span></div>
+          </section>
+
+          <section class="card profile-card">
+            <div class="card-head"><div><h3>内容权限</h3><p>孩子端可访问的影音、书籍和 AI 应用</p></div><button class="btn ghost tiny" data-global="内容授权">管理</button></div>
+            <div class="memory-fact"><b>视频</b><br>6 个已授权 · 最近新增《跟着课本学数学》</div>
+            <div class="memory-fact"><b>音频</b><br>4 个已授权 · 《儿歌 300 首》《古诗接龙》</div>
+            <div class="memory-fact"><b>课外书</b><br>3 本已授权 · 当前《小巴掌童话》</div>
+            <div class="memory-fact"><b>AI 应用</b><br>2 个可用 · 作文提纲、口算练习</div>
+          </section>
+
+          <section class="card profile-card">
+            <div class="card-head"><div><h3>本周目标</h3><p>家长和孩子共同约定</p></div><span class="pill">2/3</span></div>
+            <div class="memory-fact"><b>数学进位加法正确率 80%</b><br>当前 64% · 还差 16 个百分点</div>
+            <div class="memory-fact"><b>读完《小巴掌童话》第 6 章</b><br>当前第 3 章 · 本周读了 2 次</div>
+            <div class="memory-fact"><b>每天阅读 20 分钟</b><br>本周 5/7 天完成</div>
+            <div class="teacher-save"><span>目标会进入学习记忆和 AI 专家上下文。</span><button class="btn ghost tiny" id="goal-edit">调整目标</button></div>
+          </section>
+
+          <section class="card profile-card">
+            <div class="card-head"><div><h3>站内信</h3><p>只给孩子看的家长留言</p></div><button class="btn ghost tiny" id="send-message">发送</button></div>
+            <div id="message-list">
+              <div class="message-item"><b>今天 08:00 · 家长留言</b><p>今天先做数学错题，读完《小巴掌童话》第 4 章就可以休息。</p></div>
+              <div class="message-item"><b>昨天 20:10 · 系统提醒</b><p>今天的视频时间还剩 12 分钟。</p></div>
+            </div>
+          </section>
+
+          <section class="card profile-card danger-zone">
+            <div class="card-head"><div><h3>危险操作</h3><p>删除会同时移除学习记录，无法恢复</p></div></div>
+            <p class="muted" style="line-height:1.7">如果只是暂时停用，请使用「账号与设备」里的禁用账号；删除孩子会移除练习、问答、阅读进度和授权关系。</p>
+            <button class="btn ghost tiny" id="delete-child" style="color:var(--red);border-color:#d7a59a">删除孩子</button>
+          </section>
+        </div>
+      </section>
+
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div class="modal-mask" id="modal-mask" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-head"><h2 id="modal-title">标题</h2><button class="btn ghost icon-only" id="modal-close" aria-label="关闭"><svg class="icon"><use href="#i-close"/></svg></button></div>
+    <div class="modal-body" id="modal-body"></div>
+    <div class="modal-foot" id="modal-foot"></div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  var children = {
+    yu: { id: 'yu', name: '小雨', initial: '雨', tone: 'tone-clay', grade: '一年级', className: '1班', stage: '小学低年级', stats: { weekly: '3h 20m', homework: '4/5', mastery: '72%', review: '6', exam: '86 分', ai: '18 次' }, usage: { ai: { used: 18, limit: 30 }, video: { used: 18, limit: 30 }, audio: { used: 12, limit: 30 }, reading: { used: 22, limit: 30 } }, progress: { 语文: { current: 3, total: 8, title: '《秋天》', note: '本周更新' }, 数学: { current: 5, total: 10, title: '9加几', note: '今天更新' }, 英语: { current: 2, total: 6, title: 'Unit 2', note: '昨天更新' }, 科学: { current: 1, total: 4, title: '观察植物', note: '11 月 28 日更新' } }, plan: { updated: '今天', goals: [{ id: 'g1', subject: '语文', title: '完成 8 个单元识字', meta: '本学期 · 单元测', done: true }, { id: 'g2', subject: '语文', title: '朗读 6 篇课文', meta: '每周 1 篇 · 录音', done: true }, { id: 'g3', subject: '数学', title: '20 以内进位加法正确率 90%', meta: '当前 64% · 每周复测', done: false }, { id: 'g4', subject: '数学', title: '完成 10 个课时', meta: '当前 5/10 课', done: true }, { id: 'g5', subject: '英语', title: '掌握 Unit 1–6 核心单词', meta: '当前 Unit 2', done: false }, { id: 'g6', subject: '英语', title: '每周听读 3 次', meta: '每次 10 分钟', done: false }, { id: 'g7', subject: '习惯', title: '每天阅读 20 分钟', meta: '本周 5/7 天', done: false }, { id: 'g8', subject: '习惯', title: '每周复盘一次', meta: '周日晚上 · 10 分钟', done: false }] } },
+    shu: { id: 'shu', name: '小树', initial: '树', tone: 'tone-moss', grade: '一年级', className: '1班', stage: '小学低年级', stats: { weekly: '2h 45m', homework: '3/5', mastery: '68%', review: '8', exam: '81 分', ai: '11 次' }, usage: { ai: { used: 6, limit: 25 }, video: { used: 8, limit: 25 }, audio: { used: 0, limit: 25 }, reading: { used: 10, limit: 25 } }, progress: { 语文: { current: 2, total: 8, title: '识字 2', note: '昨天更新' }, 数学: { current: 3, total: 10, title: '比多少', note: '本周更新' }, 英语: { current: 1, total: 6, title: 'Unit 1', note: '11 月 28 日更新' }, 科学: { current: 1, total: 4, title: '观察植物', note: '11 月 25 日更新' } }, plan: { updated: '昨天', goals: [{ id: 's1', subject: '语文', title: '完成 8 个单元识字', meta: '当前 2/8 单元', done: false }, { id: 's2', subject: '数学', title: '10 以内加减法正确率 85%', meta: '当前 3/10 课', done: true }, { id: 's3', subject: '英语', title: '掌握 Unit 1–6 核心单词', meta: '当前 Unit 1', done: false }, { id: 's4', subject: '习惯', title: '每天阅读 15 分钟', meta: '本周 4/7 天', done: true }, { id: 's5', subject: '习惯', title: '每周复盘一次', meta: '周日晚', done: false }] } }
+  };
+  var progressData = JSON.parse(JSON.stringify(children.yu.progress));
+  var planData = JSON.parse(JSON.stringify(children.yu.plan));
+  var planFilter = 'all';
+
+  function emptyPlan() {
+    return { updated: '尚未设置', goals: [] };
+  }
+
+  function renderPlan() {
+    var goals = planData.goals || [];
+    var done = goals.filter(function (goal) { return goal.done; }).length;
+    var total = goals.length;
+    var percent = total ? Math.round((done / total) * 100) : 0;
+    document.querySelectorAll('[data-plan-total]').forEach(function (el) { el.textContent = String(total); });
+    document.querySelectorAll('[data-plan-done]').forEach(function (el) { el.textContent = String(done); });
+    document.querySelectorAll('[data-plan-percent]').forEach(function (el) { el.textContent = percent + '%'; });
+    document.querySelectorAll('[data-plan-meter]').forEach(function (el) { el.style.width = percent + '%'; });
+    var note = document.querySelector('[data-plan-note]');
+    if (note) note.textContent = total ? (done + ' 项目标已完成 · ' + (total - done) + ' 项进行中') : '还没有设置学期目标';
+    var updated = document.getElementById('plan-updated');
+    if (updated) updated.textContent = '更新于 ' + (planData.updated || '尚未设置');
+    var count = document.querySelector('[data-overview-plan-count]');
+    if (count) count.textContent = done + '/' + total + ' 目标';
+    var overviewPercent = document.querySelector('[data-overview-plan-percent]');
+    if (overviewPercent) overviewPercent.textContent = percent + '%';
+    var overviewMeter = document.querySelector('[data-overview-plan-meter]');
+    if (overviewMeter) overviewMeter.style.width = percent + '%';
+
+    var list = document.getElementById('plan-list');
+    if (!list) return;
+    var visible = goals.filter(function (goal) {
+      return planFilter === 'all' || (planFilter === 'done' ? goal.done : !goal.done);
+    });
+    if (!visible.length) {
+      list.innerHTML = '<div class="plan-empty">' + (goals.length ? '当前筛选下没有目标。' : '还没有学期目标。可以手动添加，或让 AI 老师根据当前学段和薄弱点制定。') + '</div>';
+      return;
+    }
+    var order = ['语文', '数学', '英语', '科学', '习惯', '其他'];
+    var groups = {};
+    visible.forEach(function (goal) {
+      var key = order.includes(goal.subject) ? goal.subject : '其他';
+      if (!groups[key]) groups[key] = [];
+      groups[key].push(goal);
+    });
+    list.innerHTML = order.filter(function (key) { return groups[key]; }).map(function (key) {
+      return '<div class="plan-group"><div class="plan-group-label">' + key + '</div>' + groups[key].map(function (goal) {
+        return '<label class="plan-item' + (goal.done ? ' is-done' : '') + '"><input type="checkbox" data-plan-goal="' + escapeHtml(goal.id) + '"' + (goal.done ? ' checked' : '') + '><span class="plan-copy"><b>' + escapeHtml(goal.title) + '</b><small>' + escapeHtml(goal.meta || '') + '</small></span><span class="pill ' + (goal.done ? 'ok' : 'warn') + '">' + (goal.done ? '已完成' : '进行中') + '</span></label>';
+      }).join('') + '</div>';
+    }).join('');
+  }
+
+  function openPlanAdd() {
+    openModal('添加学期目标', '<form id="plan-add-form"><div class="field"><label>学科</label><select name="subject"><option>语文</option><option>数学</option><option>英语</option><option>科学</option><option>习惯</option></select></div><div class="field"><label>目标</label><input name="title" required maxlength="80" placeholder="例如：完成 8 个单元识字"></div><div class="field"><label>衡量方式</label><input name="meta" maxlength="80" placeholder="例如：单元测 / 每周 1 篇"></div><div class="modal-tip">目标会保留到本学期结束，可随时勾选评估。</div></form>', '<button class="btn ghost" data-close-modal>取消</button><button class="btn primary" type="submit" form="plan-add-form">添加目标</button>');
+  }
+
+  function openPlanAI() {
+    openModal('AI 帮我制定学期计划', '<form id="ai-plan-form"><div class="field"><label>本学期希望优先解决什么？</label><textarea name="brief" placeholder="例如：每天可投入 30 分钟；优先补数学进位加法；希望养成每天阅读的习惯。"></textarea></div><div class="modal-tip">AI 会结合当前年级、学科进度、薄弱点和已确认的学习记忆生成目标；已完成目标会保留。</div></form>', '<button class="btn ghost" data-close-modal>取消</button><button class="btn primary" type="submit" form="ai-plan-form"><svg class="icon" width="14" height="14"><use href="#i-spark"/></svg>生成计划</button>');
+  }
+
+  function emptyProgress() {
+    return {
+      语文: { current: 0, total: 8, title: '未开始', note: '尚未设置' },
+      数学: { current: 0, total: 10, title: '未开始', note: '尚未设置' },
+      英语: { current: 0, total: 6, title: '未开始', note: '尚未设置' },
+      科学: { current: 0, total: 4, title: '未开始', note: '尚未设置' }
+    };
+  }
+
+  function renderProgress() {
+    Object.keys(progressData).forEach(function (subject) {
+      var item = progressData[subject];
+      var card = document.querySelector('[data-progress-card="' + subject + '"]');
+      var pct = item.total ? Math.round((item.current / item.total) * 100) : 0;
+      if (card) {
+        var pill = card.querySelector('.sp-head .pill');
+        var title = card.querySelector('[data-progress-title]');
+        var meter = card.querySelector('[data-progress-card-meter]');
+        var note = card.querySelector('[data-progress-note]');
+        if (pill) pill.textContent = item.current + '/' + item.total + ' 课';
+        if (title) title.textContent = item.title || '未开始';
+        if (meter) meter.style.width = pct + '%';
+        if (note) note.textContent = item.note || '尚未设置';
+      }
+      var row = document.querySelector('[data-progress-row="' + subject + '"]');
+      if (row) {
+        var rowMeter = row.querySelector('[data-progress-meter]');
+        var rowText = row.querySelector('[data-progress-text]');
+        if (rowMeter) rowMeter.style.width = pct + '%';
+        if (rowText) rowText.textContent = item.current + '/' + item.total;
+      }
+    });
+  }
+
+  function openProgressModal(subject) {
+    var item = progressData[subject];
+    if (!item) return;
+    var options = Array.from({ length: item.total + 1 }, function (_, index) {
+      return '<option value="' + index + '"' + (index === item.current ? ' selected' : '') + '>' + (index === 0 ? '未开始' : '第 ' + index + ' 课') + '</option>';
+    }).join('');
+    openModal('更新' + subject + '进度', '<form id="progress-form"><input type="hidden" name="subject" value="' + escapeHtml(subject) + '"><div class="field"><label>最新学到第几课</label><select name="current">' + options + '</select></div><div class="field"><label>当前课次名称</label><input name="title" value="' + escapeHtml(item.title || '') + '" maxlength="40" placeholder="例如：9加几"></div><div class="modal-tip">保存后，备课会优先使用这个进度；概览的学科进度也会同步更新。</div></form>', '<button class="btn ghost" data-close-modal>取消</button><button class="btn primary" type="submit" form="progress-form">保存进度</button>');
+  }
+
+  var activeChild = 'yu';
+  var toastTimer = null;
+  var modal = document.getElementById('modal-mask');
+  var modalTitle = document.getElementById('modal-title');
+  var modalBody = document.getElementById('modal-body');
+  var modalFoot = document.getElementById('modal-foot');
+
+  function toast(message) {
+    var el = document.getElementById('toast');
+    el.textContent = message;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2600);
+  }
+
+  function openModal(title, body, foot) {
+    modalTitle.textContent = title;
+    modalBody.innerHTML = body;
+    modalFoot.innerHTML = foot || '<button class="btn ghost" data-close-modal>关闭</button>';
+    modal.hidden = false;
+    document.body.style.overflow = 'hidden';
+    var focusable = modal.querySelector('input, select, textarea, button');
+    if (focusable) focusable.focus();
+  }
+  function closeModal() {
+    modal.hidden = true;
+    document.body.style.overflow = '';
+  }
+  function escapeHtml(value) {
+    return String(value || '').replace(/[&<>"']/g, function (ch) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+    });
+  }
+
+  function selectChild(id) {
+    var child = children[id];
+    if (!child) return;
+    if (children[activeChild] && usageData) children[activeChild].usage = JSON.parse(JSON.stringify(usageData));
+    if (children[activeChild] && progressData) children[activeChild].progress = JSON.parse(JSON.stringify(progressData));
+    if (children[activeChild] && planData) children[activeChild].plan = JSON.parse(JSON.stringify(planData));
+    activeChild = id;
+    if (child.usage) usageData = JSON.parse(JSON.stringify(child.usage));
+    if (child.progress) progressData = JSON.parse(JSON.stringify(child.progress));
+    else progressData = emptyProgress();
+    if (child.plan) planData = JSON.parse(JSON.stringify(child.plan));
+    else planData = emptyPlan();
+    if (typeof renderUsage === 'function') renderUsage();
+    if (typeof renderProgress === 'function') renderProgress();
+    if (typeof renderPlan === 'function') renderPlan();
+    document.querySelectorAll('.child-entry').forEach(function (entry) {
+      entry.classList.toggle('is-active', entry.getAttribute('data-child-id') === id);
+    });
+    document.querySelectorAll('[data-child-name]').forEach(function (el) { el.textContent = child.name; });
+    document.querySelectorAll('[data-child-grade]').forEach(function (el) { el.textContent = child.grade; });
+    document.querySelectorAll('[data-child-class]').forEach(function (el) { el.textContent = child.className; });
+    document.querySelectorAll('[data-child-stage]').forEach(function (el) { el.textContent = child.stage; });
+    var avatar = document.querySelector('[data-child-avatar]');
+    if (avatar) {
+      avatar.textContent = child.initial;
+      avatar.className = 'avatar xl ' + child.tone;
+    }
+    var crumb = document.getElementById('crumb-child');
+    if (crumb) crumb.textContent = child.name;
+    var profileName = document.getElementById('profile-name');
+    if (profileName) profileName.value = child.name;
+    var profileGrade = document.getElementById('profile-grade');
+    if (profileGrade && child.grade) profileGrade.value = child.grade;
+    var profileClass = document.getElementById('profile-class');
+    if (profileClass) profileClass.value = child.className;
+    var index = Object.keys(children).indexOf(id) + 1;
+    var hero = document.querySelector('.hero');
+    if (hero) hero.setAttribute('data-index', String(index).padStart(2, '0'));
+    document.querySelectorAll('[data-stat]').forEach(function (el) {
+      var key = el.getAttribute('data-stat');
+      if (child.stats[key]) {
+        var value = child.stats[key];
+        el.innerHTML = value.replace(/(\d+)(\D+)$/, '$1<small>$2</small>');
+      }
+    });
+    toast('已切换到 ' + child.name + ' 的工作台');
+  }
+
+  function setTab(name) {
+    document.querySelectorAll('.ws-item').forEach(function (item) {
+      item.classList.toggle('is-active', item.getAttribute('data-tab') === name);
+    });
+    document.querySelectorAll('.panel').forEach(function (panel) {
+      panel.classList.toggle('is-active', panel.getAttribute('data-panel') === name);
+    });
+    var activeItem = document.querySelector('.ws-item[data-tab="' + name + '"]');
+    if (activeItem) activeItem.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+
+  function addChildEntry(child) {
+    var list = document.getElementById('child-list');
+    var button = document.createElement('button');
+    button.className = 'child-entry';
+    button.setAttribute('data-child-id', child.id);
+    button.innerHTML = '<span class="avatar ' + child.tone + '">' + child.initial + '</span><span class="child-entry-copy"><b>' + escapeHtml(child.name) + '</b><small>' + child.grade + ' · ' + child.className + '</small></span><span class="child-dot" aria-label="在学习"></span>';
+    list.appendChild(button);
+  }
+
+  function openAddChild() {
+    openModal('添加孩子', [
+      '<form id="add-child-form">',
+      '<div class="field"><label>孩子姓名</label><input name="name" required maxlength="20" placeholder="例如：小禾" autocomplete="off"></div>',
+      '<div class="field"><label>年级</label><select name="grade"><option>一年级</option><option>二年级</option><option>三年级</option><option>四年级</option><option>五年级</option><option>六年级</option></select></div>',
+      '<div class="field"><label>班级</label><input name="className" value="1班" maxlength="20"></div>',
+      '<div class="modal-tip">创建后会自动按年级匹配学段，并为每个已开启学科分配至少 1 位 AI 老师。这里只演示入口生成。</div>',
+      '</form>'
+    ].join(''), '<button class="btn ghost" data-close-modal>取消</button><button class="btn primary" type="submit" form="add-child-form">创建孩子</button>');
+  }
+
+  function homeworkCard(data) {
+    return '<article class="hw-card" data-hw-status="pending" data-hw-id="' + escapeHtml(data.id) + '">' +
+      '<span class="hw-subject">' + escapeHtml(data.subject.slice(0, 1)) + '</span>' +
+      '<div class="hw-copy"><b>' + escapeHtml(data.title) + '</b><p>' + escapeHtml(data.note || '新布置 · 等待孩子完成') + '</p><div class="hw-meta"><span class="pill warn">待完成</span><span class="pill">' + escapeHtml(data.teacher) + '</span><span class="pill ok">AI 辅导已开</span></div></div>' +
+      '<div class="hw-actions"><button class="btn ghost tiny" data-hw-detail="' + escapeHtml(data.id) + '">详情</button><button class="switch is-on" data-hw-ai aria-label="切换 AI 辅导"></button></div>' +
+      '</article>';
+  }
+
+  function openHomeworkCreate() {
+    openModal('布置作业', [
+      '<form id="hw-form">',
+      '<div class="field"><label>学科</label><select name="subject"><option>数学</option><option>语文</option><option>英语</option><option>科学</option></select></div>',
+      '<div class="field"><label>作业标题</label><input name="title" required maxlength="60" placeholder="例如：9加几巩固练习"></div>',
+      '<div class="field"><label>AI 老师</label><select name="teacher"><option>小算珠老师</option><option>书芽老师</option><option>米娅老师</option><option>小问号老师</option></select></div>',
+      '<div class="field"><label>截止日期</label><input type="date" name="due" value="2026-12-03"></div>',
+      '<div class="modal-tip">只会显示这个孩子已授权的 AI 老师。创建后可在作业卡片上随时开关 AI 辅导。</div>',
+      '</form>'
+    ].join(''), '<button class="btn ghost" data-close-modal>取消</button><button class="btn primary" type="submit" form="hw-form">布置作业</button>');
+  }
+
+  var qaData = {
+    q1: {
+      title: '9+7 为什么要进位？', meta: '小算珠老师 · 数学 · 今天 14:10 · 引用教材 P6', avatar: '算', tone: 'tone-blue',
+      answer: '<p>因为 9 再加 1 就凑成 10 了。把 7 分成 <strong>1 和 6</strong>，先算 9+1=10，再把剩下的 6 加上去，所以 9+7=16。</p><p>你可以先摆 9 根小棒，再拿 7 根。先捆成 10 根，看看还剩几根？</p>',
+      cites: '<span class="cite"><b>教材</b>P6 · 先凑成十</span><span class="cite"><b>知识卡</b>凑十法</span>',
+      thread: '<div class="bubble user">那 9+8 也要这样分吗？</div><div class="bubble ai">对。先想 9 加几等于 10，再把 8 分成 1 和 7。你先试试看。</div>'
+    },
+    q2: {
+      title: '《秋天》里为什么说叶子是黄蝴蝶？', meta: '书芽老师 · 语文 · 昨天 16:20 · 引用课文第 2 段', avatar: '书', tone: 'tone-clay',
+      answer: '<p>作者把飘落的叶子比作黄蝴蝶，是在写叶子<strong>轻轻飘、会飞</strong>的样子。你先读一读“黄黄的叶子像一把把小扇子”这一句，再看看“黄蝴蝶”是不是也在写颜色和动作。</p>',
+      cites: '<span class="cite"><b>课文</b>第 2 段 · 比喻</span><span class="cite"><b>知识卡</b>比喻句</span>',
+      thread: '<div class="bubble user">那“小扇子”也是比喻吗？</div><div class="bubble ai">是。它把银杏叶的形状比作小扇子。你能从课文里再找一句这样的句子吗？</div>'
+    },
+    q3: {
+      title: 'water 和 juice 都是不可数吗？', meta: '米娅老师 · 英语 · 周一 19:05 · 引用 Unit 2', avatar: '米', tone: 'tone-plum',
+      answer: '<p>是的，表示“水”和“果汁”这种液体时，它们通常不可数，所以不说 a water / a juice。要表示“一杯”，可以说 <strong>a glass of water</strong> 或 <strong>a glass of juice</strong>。</p>',
+      cites: '<span class="cite"><b>教材</b>Unit 2 · 词汇</span><span class="cite"><b>知识卡</b>不可数名词</span>',
+      thread: '<div class="bubble user">那 two waters 可以吗？</div><div class="bubble ai">在餐厅点“两杯水”时口语里可能听到 two waters，但课本里先掌握 two glasses of water 更稳妥。</div>'
+    }
+  };
+
+  function renderQA(id) {
+    var item = qaData[id];
+    if (!item) return;
+    var detail = document.getElementById('qa-detail');
+    detail.innerHTML = '<div class="qa-detail-head"><span class="avatar sm ' + item.tone + '">' + item.avatar + '</span><div><h2>' + item.title + '</h2><p>' + item.meta + '</p></div></div>' +
+      '<div class="qa-answer">' + item.answer + '</div><div class="cite-row">' + item.cites + '</div>' +
+      '<div class="qa-thread">' + item.thread + '</div>' +
+      '<form class="qa-follow" id="qa-follow"><input id="qa-follow-input" placeholder="继续追问…" aria-label="继续追问"><button class="btn primary tiny" type="submit"><svg class="icon" width="14" height="14"><use href="#i-send"/></svg>发送</button></form>';
+    document.querySelectorAll('.qa-item').forEach(function (el) { el.classList.toggle('is-active', el.getAttribute('data-qa') === id); });
+  }
+
+  var sceneData = [
+    { title: '分镜 1 · 分披萨', text: '把一块披萨平均分成 4 份。', art: '<svg viewBox="0 0 320 200" role="img" aria-label="披萨分成四份"><rect width="320" height="200" fill="#f6eee0"/><circle cx="160" cy="100" r="66" fill="#f6d49b" stroke="#a55f22" stroke-width="3"/><path d="M160 100 160 34A66 66 0 0 1 226 100Z" fill="#e9a23f"/><path d="M160 100 226 100A66 66 0 0 1 160 166Z" fill="#fff7e9"/><path d="M160 100 160 166A66 66 0 0 1 94 100Z" fill="#fff7e9"/><path d="M160 100 94 100A66 66 0 0 1 160 34Z" fill="#fff7e9"/><path d="M160 34v132M94 100h132" stroke="#a55f22" stroke-width="2"/></svg>' },
+    { title: '分镜 2 · 写分数', text: '涂色的 1 份，就是四分之一。', art: '<svg viewBox="0 0 320 200" role="img" aria-label="四分之一分数"><rect width="320" height="200" fill="#f6eee0"/><text x="160" y="92" text-anchor="middle" font-family="Songti SC, serif" font-size="48" fill="#1e2823">1</text><line x1="110" y1="112" x2="210" y2="112" stroke="#a55f22" stroke-width="4"/><text x="160" y="164" text-anchor="middle" font-family="Songti SC, serif" font-size="48" fill="#1e2823">4</text><circle cx="250" cy="55" r="20" fill="#e9a23f"/></svg>' },
+    { title: '分镜 3 · 轮到你了', text: '留下空白，让孩子说出新的分数。', art: '<svg viewBox="0 0 320 200" role="img" aria-label="孩子思考分数"><rect width="320" height="200" fill="#f6eee0"/><circle cx="95" cy="70" r="24" fill="#b96c42"/><path d="M65 150c2-32 14-48 30-48s28 16 30 48" fill="#b96c42"/><rect x="165" y="44" width="100" height="82" rx="10" fill="#fffdf8" stroke="#dfd7c8"/><circle cx="190" cy="72" r="5" fill="#a55f22"/><circle cx="215" cy="72" r="5" fill="#a55f22"/><circle cx="240" cy="72" r="5" fill="#a55f22"/><path d="M190 96c16 12 34 12 50 0" fill="none" stroke="#a55f22" stroke-width="3"/></svg>' }
+  ];
+  var previewIndex = 0;
+  var previewTimer = null;
+  function renderPreview(index) {
+    previewIndex = (index + sceneData.length) % sceneData.length;
+    document.getElementById('preview-art').innerHTML = sceneData[previewIndex].art;
+    document.getElementById('preview-title').textContent = sceneData[previewIndex].title;
+    document.getElementById('preview-text').textContent = sceneData[previewIndex].text;
+    document.querySelectorAll('#preview-dots i').forEach(function (dot, i) { dot.classList.toggle('on', i === previewIndex); });
+  }
+  function stopPreview() {
+    if (previewTimer) { clearInterval(previewTimer); previewTimer = null; }
+    var btn = document.getElementById('preview-play');
+    if (btn) btn.innerHTML = '<svg class="icon" width="13" height="13"><use href="#i-play"/></svg>播放分镜';
+  }
+
+  var partnerReplies = {
+    planner: '先不要加题量。建议每天 10 分钟：2 道错题 + 1 道变式，中间休息 3 分钟。连续 3 天后再看正确率，别用“今天做了多少题”判断效果。',
+    researcher: '先核对教材 P6 的原句，再区分“教材写法”和“家庭讲法”。孩子的错因是漏加剩余部分，建议用实物验证，不要直接讲口诀。',
+    communicator: '可以这样说：“我注意到你这次在进位加法上卡住了，我们先看看是哪一步没接上，再定一个小目标。”不要用“你怎么又错这么多”。'
+  };
+  var currentPersona = 'planner';
+
+  function appendPartnerMessage(role, text, who) {
+    var stream = document.getElementById('chat-stream');
+    var node = document.createElement('div');
+    node.className = 'chat-msg ' + role;
+    node.innerHTML = '<span class="who">' + who + '</span><div class="text">' + escapeHtml(text) + '</div>';
+    stream.appendChild(node);
+    stream.scrollTop = stream.scrollHeight;
+  }
+
+  function sendPartner(text) {
+    var value = String(text || '').trim();
+    if (!value) return;
+    appendPartnerMessage('user', value, '我');
+    setTimeout(function () {
+      appendPartnerMessage('ai', partnerReplies[currentPersona], currentPersona === 'planner' ? '学习规划师' : currentPersona === 'researcher' ? '教研员' : '沟通顾问');
+    }, 520);
+  }
+
+  var reportStats = {
+    week: { score: '86', homework: '80', mastery: '72', time: '3.3', note: '11 月 25 日–12 月 1 日' },
+    month: { score: '83', homework: '76', mastery: '69', time: '12.8', note: '2026 年 11 月' },
+    term: { score: '81', homework: '74', mastery: '67', time: '42.5', note: '本学期 · 2026 秋' }
+  };
+
+  var usageData = {
+    ai: { used: 18, limit: 30 },
+    video: { used: 18, limit: 30 },
+    audio: { used: 12, limit: 30 },
+    reading: { used: 22, limit: 30 }
+  };
+
+  function renderUsage() {
+    var total = 0;
+    Object.keys(usageData).forEach(function (key) {
+      var item = usageData[key];
+      var card = document.querySelector('[data-usage-card="' + key + '"]');
+      if (!card) return;
+      total += item.used;
+      var usedEl = card.querySelector('[data-used]');
+      var limitEl = card.querySelector('[data-limit]');
+      var meter = card.querySelector('[data-meter]');
+      var input = card.querySelector('[data-limit-input="' + key + '"]');
+      var unlimited = card.querySelector('[data-unlimited="' + key + '"]');
+      if (usedEl) usedEl.textContent = String(item.used);
+      if (limitEl) limitEl.textContent = item.limit == null ? '不限' : String(item.limit);
+      if (meter) meter.style.width = item.limit == null ? '100%' : Math.min(100, Math.round((item.used / Math.max(1, item.limit)) * 100)) + '%';
+      if (input) { input.value = item.limit == null ? '' : item.limit; input.disabled = item.limit == null; }
+      if (unlimited) unlimited.checked = item.limit == null;
+      var overview = document.querySelector('[data-overview-usage="' + key + '"]');
+      if (overview) {
+        var oUsed = overview.querySelector('[data-overview-used]');
+        var oLimit = overview.querySelector('[data-overview-limit]');
+        var oMeter = overview.querySelector('[data-overview-meter]');
+        if (oUsed) oUsed.textContent = String(item.used);
+        if (oLimit) oLimit.textContent = item.limit == null ? '不限' : String(item.limit);
+        if (oMeter) oMeter.style.width = item.limit == null ? '100%' : Math.min(100, Math.round((item.used / Math.max(1, item.limit)) * 100)) + '%';
+      }
+    });
+    document.querySelectorAll('[data-usage-total]').forEach(function (el) { el.textContent = String(total); });
+  }
+
+  function saveUsage() {
+    var changed = false;
+    Object.keys(usageData).forEach(function (key) {
+      var card = document.querySelector('[data-usage-card="' + key + '"]');
+      if (!card) return;
+      var unlimited = card.querySelector('[data-unlimited="' + key + '"]');
+      var input = card.querySelector('[data-limit-input="' + key + '"]');
+      if (unlimited && unlimited.checked) { usageData[key].limit = null; changed = true; return; }
+      var value = Number(input?.value);
+      if (!Number.isFinite(value) || value < 0) { usageData[key].limit = null; changed = true; return; }
+      usageData[key].limit = Math.min(1440, Math.round(value));
+      changed = true;
+    });
+    if (!changed) return;
+    renderUsage();
+    toast('用时限制已保存，孩子端会立即生效');
+  }
+
+  function openMessageComposer() {
+    openModal('发送站内信', '<form id="message-form"><div class="field"><label>内容</label><textarea name="body" required maxlength="500" placeholder="例如：今天先做数学错题，读完一章就可以休息。"></textarea></div><div class="modal-tip">只有孩子端能看到这条留言，不会进入 AI 对话。</div></form>', '<button class="btn ghost" data-close-modal>取消</button><button class="btn primary" type="submit" form="message-form">发送</button>');
+  }
+
+  function removeActiveChild() {
+    var ids = Object.keys(children);
+    if (ids.length <= 1) { toast('至少保留一个孩子'); closeModal(); return; }
+    var target = activeChild;
+    var entry = document.querySelector('.child-entry[data-child-id="' + target + '"]');
+    if (entry) entry.remove();
+    delete children[target];
+    closeModal();
+    var next = Object.keys(children)[0];
+    selectChild(next);
+    toast('已删除孩子（演示）');
+  }
+
+  document.addEventListener('click', function (event) {
+    var go = event.target.closest('[data-go]');
+    if (go) { setTab(go.getAttribute('data-go')); return; }
+    var tab = event.target.closest('[data-tab]');
+    if (tab) { setTab(tab.getAttribute('data-tab')); return; }
+    var child = event.target.closest('[data-child-id]');
+    if (child) { selectChild(child.getAttribute('data-child-id')); return; }
+    var close = event.target.closest('[data-close-modal]');
+    if (close || event.target === modal) { closeModal(); return; }
+    var global = event.target.closest('[data-global]');
+    if (global) { toast('“' + global.getAttribute('data-global') + '”保留为全局后台入口；此稿聚焦选中孩子的工作台。'); return; }
+    var lesson = event.target.closest('[data-prep-lesson]');
+    if (lesson) {
+      document.querySelectorAll('.rail-item').forEach(function (item) { item.classList.remove('is-active'); });
+      lesson.classList.add('is-active');
+      toast('已切换到该课时的专属备课');
+      return;
+    }
+    var qa = event.target.closest('[data-qa]');
+    if (qa) { renderQA(qa.getAttribute('data-qa')); return; }
+    var conv = event.target.closest('[data-conv]');
+    if (conv) {
+      var convMap = {
+        math: ['小算珠老师 · 9+7 为什么要进位', '<p><b>孩子：</b>那 9+8 也要这样分吗？</p><p><b>小算珠老师：</b>对。先想 9 加几等于 10，再把 8 分成 1 和 7。你先试试看。</p><p class="modal-tip">引用：教材 P6 · 凑十法知识卡</p>'],
+        chinese: ['书芽老师 · 《秋天》里的黄蝴蝶', '<p><b>孩子：</b>叶子为什么会飞？</p><p><b>书芽老师：</b>你先把描写叶子的句子读一遍，找出写颜色和动作的词，再说它像什么。</p>'],
+        english: ['米娅老师 · water 和 juice', '<p><b>孩子：</b>这两个词都不可数吗？</p><p><b>米娅老师：</b>表示液体时通常不可数。要数“一杯”，说 a glass of water。</p>']
+      };
+      var info = convMap[conv.getAttribute('data-conv')];
+      if (info) openModal(info[0], info[1]);
+      return;
+    }
+    var persona = event.target.closest('[data-persona]');
+    if (persona) {
+      currentPersona = persona.getAttribute('data-persona');
+      document.querySelectorAll('.persona').forEach(function (el) { el.classList.toggle('is-active', el === persona); });
+      var desc = {
+        planner: '<b>学习规划师：</b>把目标拆成一周可执行的小步骤，结合<span data-child-name>小雨</span>的薄弱点和注意力。',
+        researcher: '<b>教研员：</b>从教材、课标和常见错误出发，帮你看清一节课怎么讲。',
+        communicator: '<b>沟通顾问：</b>把反馈说得具体、可执行，避免比较、标签和情绪化表达。'
+      };
+      document.getElementById('persona-desc').innerHTML = desc[currentPersona];
+      return;
+    }
+    var prompt = event.target.closest('[data-prompt]');
+    if (prompt) { sendPartner(prompt.getAttribute('data-prompt')); return; }
+    var filter = event.target.closest('[data-filter]');
+    if (filter) {
+      document.querySelectorAll('#hw-filters .chip').forEach(function (chip) { chip.classList.toggle('is-active', chip === filter); });
+      var value = filter.getAttribute('data-filter');
+      document.querySelectorAll('.hw-card').forEach(function (card) {
+        card.style.display = value === 'all' || card.getAttribute('data-hw-status') === value ? '' : 'none';
+      });
+      return;
+    }
+    var hwDetail = event.target.closest('[data-hw-detail]');
+    if (hwDetail) {
+      var titles = { 'hw-math': '9加几练习', 'hw-chinese': '《秋天》朗读与仿写', 'hw-english': 'Unit 2 单词复习' };
+      var id = hwDetail.getAttribute('data-hw-detail');
+      openModal(titles[id] || '作业详情', '<p class="modal-tip">题目、提交记录和 AI 辅导对话会集中显示在这里。</p><div class="qa-thread"><div class="bubble user">第 2 题我不知道先算什么。</div><div class="bubble ai">先看 9 离 10 还差几？把 7 分成 1 和几，再试一次。</div></div>');
+      return;
+    }
+    var hwAI = event.target.closest('[data-hw-ai]');
+    if (hwAI) {
+      hwAI.classList.toggle('is-on');
+      toast(hwAI.classList.contains('is-on') ? '已允许孩子向 AI 老师请教' : '已关闭这次作业的 AI 辅导');
+      return;
+    }
+    var period = event.target.closest('[data-period]');
+    if (period) {
+      document.querySelectorAll('#report-periods .chip').forEach(function (chip) { chip.classList.toggle('is-active', chip === period); });
+      var data = reportStats[period.getAttribute('data-period')];
+      document.querySelectorAll('[data-report-stat]').forEach(function (el) {
+        var key = el.getAttribute('data-report-stat');
+        el.innerHTML = data[key] + '<small>' + (key === 'time' ? 'h' : key === 'homework' || key === 'mastery' ? '%' : '分') + '</small>';
+      });
+      document.getElementById('period-note').textContent = data.note;
+      return;
+    }
+    var resetUsage = event.target.closest('[data-usage-reset]');
+    if (resetUsage) {
+      var resetKey = resetUsage.getAttribute('data-usage-reset');
+      usageData[resetKey].used = 0;
+      renderUsage();
+      toast('已重置今天的' + ({ ai: 'AI 提问', video: '看视频', audio: '听音频', reading: '课外阅读' }[resetKey] || '') + '时间');
+      return;
+    }
+    var approveUsage = event.target.closest('[data-usage-approve]');
+    if (approveUsage) {
+      usageData.reading.limit = (usageData.reading.limit == null ? usageData.reading.used : usageData.reading.limit) + 10;
+      renderUsage();
+      var request = document.getElementById('usage-request');
+      if (request) request.innerHTML = '<span class="pill ok">已同意</span><b>阅读时间已增加 10 分钟</b><p>新限额：' + usageData.reading.limit + ' 分钟，今天生效。</p>';
+      toast('已同意加时申请，阅读限额增加 10 分钟');
+      return;
+    }
+    var denyUsage = event.target.closest('[data-usage-deny]');
+    if (denyUsage) {
+      var denied = document.getElementById('usage-request');
+      if (denied) denied.innerHTML = '<span class="pill">已拒绝</span><b>这次加时申请没有通过</b><p>可以和孩子约定明天再读，或调整每日限额。</p>';
+      toast('已拒绝这次加时申请');
+      return;
+    }
+    var scheduleToggle = event.target.closest('[data-schedule-toggle]');
+    if (scheduleToggle) {
+      scheduleToggle.classList.toggle('is-on');
+      toast(scheduleToggle.classList.contains('is-on') ? '已开启这条使用规则' : '已关闭这条使用规则');
+      return;
+    }
+    var confirmPair = event.target.closest('[data-confirm-pair]');
+    if (confirmPair) {
+      var a = Math.floor(100 + Math.random() * 900), b = Math.floor(100 + Math.random() * 900);
+      document.getElementById('pair-code').textContent = a + ' ' + b;
+      closeModal();
+      toast('配对码已重置，旧的配对码立即失效');
+      return;
+    }
+    var confirmDelete = event.target.closest('[data-confirm-delete]');
+    if (confirmDelete) { removeActiveChild(); return; }
+    var planFilterButton = event.target.closest('[data-plan-filter]');
+    if (planFilterButton) {
+      planFilter = planFilterButton.getAttribute('data-plan-filter');
+      document.querySelectorAll('#plan-filters .chip').forEach(function (chip) { chip.classList.toggle('is-active', chip === planFilterButton); });
+      renderPlan();
+      return;
+    }
+    var progressEdit = event.target.closest('[data-progress-edit]');
+    if (progressEdit) { openProgressModal(progressEdit.getAttribute('data-progress-edit')); return; }
+    var auditFilter = event.target.closest('[data-audit-filter]');
+    if (auditFilter) {
+      document.querySelectorAll('#audit-filters .chip').forEach(function (chip) { chip.classList.toggle('is-active', chip === auditFilter); });
+      var auditValue = auditFilter.getAttribute('data-audit-filter');
+      document.querySelectorAll('#audit-rows tr').forEach(function (row) {
+        row.style.display = auditValue === 'all' || row.getAttribute('data-audit-status') === auditValue ? '' : 'none';
+      });
+      return;
+    }
+  });
+
+  document.getElementById('add-child-btn').addEventListener('click', openAddChild);
+  document.getElementById('top-add-child').addEventListener('click', openAddChild);
+  document.getElementById('modal-close').addEventListener('click', closeModal);
+  document.getElementById('hero-homework').addEventListener('click', openHomeworkCreate);
+  document.getElementById('new-homework').addEventListener('click', openHomeworkCreate);
+
+  modalBody.addEventListener('submit', function (event) {
+    event.preventDefault();
+    if (event.target.id === 'add-child-form') {
+      var form = new FormData(event.target);
+      var name = String(form.get('name') || '').trim();
+      if (!name) return;
+      var grade = String(form.get('grade') || '一年级');
+      var id = 'child-' + Date.now();
+      var stage = /^[一二]年级$/.test(grade) ? '小学低年级' : /^[三四五六]年级$/.test(grade) ? '小学中高年级' : '初中';
+      var child = { id: id, name: name, initial: name.slice(0, 1), tone: 'tone-blue', grade: grade, className: String(form.get('className') || '1班'), stage: stage, stats: { weekly: '0h 0m', homework: '0/0', mastery: '—', review: '0', exam: '—', ai: '0 次' }, usage: { ai: { used: 0, limit: 30 }, video: { used: 0, limit: 30 }, audio: { used: 0, limit: 30 }, reading: { used: 0, limit: 30 } }, progress: emptyProgress(), plan: emptyPlan() };
+      children[id] = child;
+      addChildEntry(child);
+      closeModal();
+      selectChild(id);
+      toast('孩子已创建，并按学段自动分配 AI 老师');
+      return;
+    }
+    if (event.target.id === 'plan-add-form') {
+      var planForm = new FormData(event.target);
+      var planTitle = String(planForm.get('title') || '').trim();
+      if (!planTitle) return;
+      planData.goals.push({
+        id: 'g_' + Date.now(),
+        subject: String(planForm.get('subject') || '其他'),
+        title: planTitle,
+        meta: String(planForm.get('meta') || '').trim(),
+        done: false
+      });
+      planData.updated = '刚刚';
+      renderPlan();
+      closeModal();
+      toast('已添加学期目标');
+      return;
+    }
+    if (event.target.id === 'ai-plan-form') {
+      var kept = planData.goals.filter(function (goal) { return goal.done; });
+      var generated = [
+        { id: 'ai_math', subject: '数学', title: '20 以内进位加法正确率 90%', meta: '当前 64% · 每周复测', done: false },
+        { id: 'ai_chinese', subject: '语文', title: '完成 8 个单元识字与 6 篇朗读', meta: '按当前教材进度推进', done: false },
+        { id: 'ai_english', subject: '英语', title: '掌握 Unit 1–6 核心单词', meta: '每周听读 3 次', done: false },
+        { id: 'ai_habit', subject: '习惯', title: '每天阅读 20 分钟', meta: '本周 5/7 天 · 保持', done: false }
+      ];
+      planData.goals = kept.concat(generated);
+      planData.updated = '刚刚由 AI 生成';
+      renderPlan();
+      closeModal();
+      toast('AI 已生成本学期目标，可继续勾选或调整');
+      return;
+    }
+    if (event.target.id === 'progress-form') {
+      var progressForm = new FormData(event.target);
+      var progressSubject = String(progressForm.get('subject') || '');
+      var current = Number(progressForm.get('current'));
+      var title = String(progressForm.get('title') || '').trim() || (current === 0 ? '未开始' : '第 ' + current + ' 课');
+      if (progressData[progressSubject]) {
+        progressData[progressSubject].current = Math.max(0, Math.min(progressData[progressSubject].total, current));
+        progressData[progressSubject].title = title;
+        progressData[progressSubject].note = '刚刚更新';
+        renderProgress();
+        closeModal();
+        toast(progressSubject + '进度已更新为 ' + current + '/' + progressData[progressSubject].total + ' 课');
+      }
+      return;
+    }
+    if (event.target.id === 'message-form') {
+      var messageForm = new FormData(event.target);
+      var messageBody = String(messageForm.get('body') || '').trim();
+      if (!messageBody) return;
+      var messageList = document.getElementById('message-list');
+      messageList.insertAdjacentHTML('afterbegin', '<div class="message-item"><b>刚刚 · 家长留言</b><p>' + escapeHtml(messageBody) + '</p></div>');
+      closeModal();
+      toast('站内信已发送给孩子');
+      return;
+    }
+    if (event.target.id === 'hw-form') {
+      var form = new FormData(event.target);
+      var title = String(form.get('title') || '').trim();
+      if (!title) return;
+      var subject = String(form.get('subject') || '数学');
+      var teacher = String(form.get('teacher') || '小算珠老师');
+      var list = document.getElementById('hw-list');
+      list.insertAdjacentHTML('afterbegin', homeworkCard({ id: 'hw-' + Date.now(), title: title, subject: subject, teacher: teacher }));
+      closeModal();
+      toast('作业已布置给 ' + children[activeChild].name);
+      return;
+    }
+  });
+
+  document.getElementById('qa-detail').addEventListener('submit', function (event) {
+    if (event.target.id !== 'qa-follow') return;
+    event.preventDefault();
+    var input = document.getElementById('qa-follow-input');
+    var value = String(input.value || '').trim();
+    if (!value) return;
+    var thread = document.querySelector('#qa-detail .qa-thread');
+    thread.insertAdjacentHTML('beforeend', '<div class="bubble user">' + escapeHtml(value) + '</div>');
+    input.value = '';
+    setTimeout(function () {
+      thread.insertAdjacentHTML('beforeend', '<div class="bubble ai">先别急着要答案。你把刚才那一步再读一遍，说说你准备先算什么？</div>');
+    }, 520);
+  });
+
+  document.getElementById('prep-regenerate').addEventListener('click', function () {
+    var btn = this;
+    btn.disabled = true;
+    btn.textContent = '正在结合记忆…';
+    setTimeout(function () {
+      btn.disabled = false;
+      btn.innerHTML = '<svg class="icon" width="14" height="14"><use href="#i-refresh"/></svg>重新生成';
+      document.getElementById('prep-sub').textContent = '数学 · 一年级上 · 人教版 · P6–P7 · 刚刚重新生成';
+      toast('已结合 3 条学习记忆、2 个薄弱点和 1 张知识卡重新生成');
+    }, 850);
+  });
+
+  document.getElementById('research-run').addEventListener('click', function () {
+    var btn = this;
+    var input = document.getElementById('research-input');
+    btn.disabled = true;
+    btn.textContent = '检索中…';
+    setTimeout(function () {
+      btn.disabled = false;
+      btn.textContent = '开始研究';
+      document.getElementById('research-title').textContent = String(input.value || '一年级凑十法怎么教').trim();
+      toast('已完成 3 个角度的检索，生成 8 条可回查引用');
+    }, 850);
+  });
+
+  document.getElementById('creative-generate').addEventListener('click', function () {
+    var btn = this;
+    btn.disabled = true;
+    btn.textContent = '分镜中…';
+    setTimeout(function () {
+      btn.disabled = false;
+      btn.innerHTML = '<svg class="icon" width="14" height="14"><use href="#i-spark"/></svg>生成新分镜';
+      toast('已为小雨生成 3 个分镜和插图');
+    }, 850);
+  });
+
+  document.getElementById('preview-next').addEventListener('click', function () { stopPreview(); renderPreview(previewIndex + 1); });
+  document.getElementById('preview-play').addEventListener('click', function () {
+    if (previewTimer) { stopPreview(); return; }
+    this.innerHTML = '<svg class="icon" width="13" height="13"><use href="#i-play"/></svg>暂停';
+    previewTimer = setInterval(function () { renderPreview(previewIndex + 1); }, 1300);
+  });
+
+  document.getElementById('teacher-grid').addEventListener('change', function (event) {
+    var input = event.target.closest('input[type="checkbox"]');
+    if (!input) return;
+    var card = input.closest('.subject-card');
+    var checked = card.querySelectorAll('input[type="checkbox"]:checked').length;
+    if (checked === 0) {
+      input.checked = true;
+      toast('每个学科至少保留 1 位 AI 老师');
+      return;
+    }
+    var count = card.querySelector('.subject-head .pill');
+    if (count) count.textContent = checked + ' 位';
+  });
+
+  document.getElementById('teacher-save').addEventListener('click', function () {
+    var empty = [];
+    document.querySelectorAll('.subject-card').forEach(function (card) {
+      if (!card.querySelector('input[type="checkbox"]:checked')) empty.push(card.getAttribute('data-subject'));
+    });
+    if (empty.length) { toast('这些学科还没有老师：' + empty.join('、')); return; }
+    toast('已保存 ' + children[activeChild].name + ' 的 AI 老师授权');
+  });
+
+  document.getElementById('partner-form').addEventListener('submit', function (event) {
+    event.preventDefault();
+    var input = document.getElementById('partner-input');
+    sendPartner(input.value);
+    input.value = '';
+  });
+
+  document.getElementById('export-report').addEventListener('click', function () {
+    toast('报告已整理为 PDF 导出任务（演示）');
+  });
+
+  document.getElementById('plan-add').addEventListener('click', openPlanAdd);
+  document.getElementById('plan-ai').addEventListener('click', openPlanAI);
+  document.addEventListener('change', function (event) {
+    var toggle = event.target.closest('[data-plan-goal]');
+    if (!toggle) return;
+    var goal = planData.goals.find(function (item) { return item.id === toggle.getAttribute('data-plan-goal'); });
+    if (!goal) return;
+    goal.done = toggle.checked;
+    planData.updated = '刚刚';
+    renderPlan();
+    toast(goal.done ? '目标已完成，达成率已更新' : '目标已恢复为进行中');
+  });
+  document.getElementById('usage-save').addEventListener('click', saveUsage);
+  document.getElementById('schedule-save').addEventListener('click', function () { toast('可用时段已保存'); });
+  document.getElementById('copy-pair').addEventListener('click', function () {
+    var code = document.getElementById('pair-code').textContent.trim();
+    if (navigator.clipboard) navigator.clipboard.writeText(code).then(function () { toast('配对码已复制'); }).catch(function () { toast('配对码：' + code); });
+    else toast('配对码：' + code);
+  });
+  document.getElementById('reset-pair').addEventListener('click', function () {
+    openModal('重置配对码', '<p class="confirm-message">重置后旧配对码立即失效，已登录的设备不会自动退出。确定重置吗？</p>', '<button class="btn ghost" data-close-modal>取消</button><button class="btn primary" data-confirm-pair>确定重置</button>');
+  });
+  document.getElementById('toggle-account').addEventListener('click', function () {
+    var disabled = this.getAttribute('data-disabled') === '1';
+    var next = !disabled;
+    this.setAttribute('data-disabled', next ? '1' : '0');
+    this.textContent = next ? '启用账号' : '禁用账号';
+    var status = document.getElementById('account-status');
+    status.textContent = next ? '已禁用' : '使用中';
+    status.className = 'pill ' + (next ? 'warn' : 'ok');
+    document.getElementById('account-state-text').textContent = next ? '已停用，无法配对登录' : '启用中，可配对登录';
+    toast(next ? '孩子端已禁用，学习记录保留' : '孩子端已启用');
+  });
+  document.getElementById('avatar-change').addEventListener('click', function () { toast('头像上传入口保留，正式实现会打开裁剪器'); });
+  document.getElementById('profile-ai-save').addEventListener('click', function () { toast('AI 提示词已保存，会进入备课和问答上下文'); });
+  document.getElementById('profile-save').addEventListener('click', function () {
+    var child = children[activeChild];
+    var name = document.getElementById('profile-name').value.trim() || child.name;
+    var grade = document.getElementById('profile-grade').value;
+    child.name = name;
+    child.grade = grade;
+    child.className = document.getElementById('profile-class').value.trim() || child.className;
+    var entry = document.querySelector('.child-entry[data-child-id="' + activeChild + '"]');
+    if (entry) {
+      entry.querySelector('.child-entry-copy b').textContent = name;
+      entry.querySelector('.child-entry-copy small').textContent = grade + ' · ' + child.className;
+    }
+    document.querySelectorAll('[data-child-name]').forEach(function (el) { el.textContent = name; });
+    document.querySelectorAll('[data-child-grade]').forEach(function (el) { el.textContent = grade; });
+    var crumb = document.getElementById('crumb-child');
+    if (crumb) crumb.textContent = name;
+    toast('孩子资料已保存');
+  });
+  document.getElementById('send-message').addEventListener('click', openMessageComposer);
+  document.getElementById('goal-edit').addEventListener('click', function () { toast('目标调整入口保留，正式实现会保存到学习目标'); });
+  document.getElementById('audit-export').addEventListener('click', function () { toast('登录审计记录已整理为导出任务（演示）'); });
+  document.getElementById('delete-child').addEventListener('click', function () {
+    openModal('删除孩子', '<p class="confirm-message">删除「' + children[activeChild].name + '」会同时移除练习、问答、阅读进度和 AI 老师授权，且无法恢复。确定继续吗？</p>', '<button class="btn ghost" data-close-modal>取消</button><button class="btn primary" data-confirm-delete>删除孩子</button>');
+  });
+  document.getElementById('qa-list').addEventListener('click', function () {});
+
+  document.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape' && !modal.hidden) closeModal();
+  });
+
+  renderUsage();
+  renderProgress();
+  renderPlan();
+  renderPreview(0);
+})();
+</script>
+</body>
+</html>

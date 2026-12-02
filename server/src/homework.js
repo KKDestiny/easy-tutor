@@ -5,7 +5,8 @@ import { promisify } from 'node:util';
 import { db, nowIso, paths, uid } from './db.js';
 import { chat, modelStatus } from './llm.js';
 import { extractPages } from './ingest.js';
-import { pickAiTeacher, stageLabel, stageOfGrade } from './aiTeachers.js';
+import { stageLabel, stageOfGrade } from './aiTeachers.js';
+import { pickAuthorizedTeacher } from './learnerAiTeachers.js';
 import { kbRetrieve } from './kb/index.js';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -372,7 +373,8 @@ export function createAssignment(conn, {
   const dueDate = normalizeDate(date);
   const weekStart = mondayOf(dueDate);
   const dueEnd = scope === 'week' ? addDays(weekStart, 6) : dueDate;
-  const teacher = pickAiTeacher(conn, { id: aiTeacherId, subject, stage: stageOfGrade(learner.grade) });
+  let teacher = pickAuthorizedTeacher(learner, subject, aiTeacherId, conn);
+  if (!teacher) teacher = pickAuthorizedTeacher(learner, subject, '', conn);
   let originalFile = '';
   if (fileBuffer) originalFile = saveOriginal(id, fileBuffer, originalName, fileType);
   const now = nowIso();

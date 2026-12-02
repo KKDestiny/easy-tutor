@@ -8,6 +8,7 @@ import { requireMode } from './auth.js';
 import { isMigrationBusy } from './dataMigration.js';
 import { seedRecommended, seedSpecials, seedStatic } from './seed.js';
 import { seedAiTeachers } from './aiTeachers.js';
+import { backfillLearnerAiTeachers } from './learnerAiTeachers.js';
 import { modelStatus } from './llm.js';
 import { backfillLearningGuides } from './prep.js';
 import { syncAllSourcesIfNeeded } from './kb/index.js';
@@ -70,6 +71,7 @@ withEachDb(() => {
   }
 });
 seedAiTeachers();
+try { backfillLearnerAiTeachers(); } catch (e) { console.warn(`[ai-teachers] 初始化孩子授权失败: ${e.message}`); }
 
 const app = express();
 app.disable('x-powered-by');

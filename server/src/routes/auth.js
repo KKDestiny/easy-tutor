@@ -18,6 +18,8 @@ function requireSchoolMode(res) {
   return false;
 }
 
+const uaOf = (req) => String(req.headers?.['user-agent'] || '').slice(0, 300);
+
 const publicLearner = (l) => ({
   id: l.id, name: l.name, initial: l.initial, grade: l.grade, term: l.term, edition: l.edition,
   avatar: l.avatar || '', disabled: Boolean(l.disabled),
@@ -39,11 +41,11 @@ r.post('/pair', (req, res) => {
     return res.status(400).json({ error: 'invalid_code' });
   }
   if (learner.disabled) {
-    logEvent({ learnerId: learner.id, actor: 'system', type: 'auth.learner.login_failed', payload: { ip: ipOf(req), reason: 'disabled' } });
+    logEvent({ learnerId: learner.id, actor: 'system', type: 'auth.learner.login_failed', payload: { ip: ipOf(req), ua: uaOf(req), reason: 'disabled' } });
     return res.status(409).json({ error: 'learner_disabled', message: '学习者已禁用，请联系家长' });
   }
   const token = createSession('learner', learner.id);
-  logEvent({ learnerId: learner.id, actor: 'learner', type: 'auth.learner.login', payload: { ip: ipOf(req), name: learner.name } });
+  logEvent({ learnerId: learner.id, actor: 'learner', type: 'auth.learner.login', payload: { ip: ipOf(req), ua: uaOf(req), name: learner.name } });
   res.json({ token, role: 'learner', learner: publicLearner(learner) });
 });
 

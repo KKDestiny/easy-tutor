@@ -106,7 +106,7 @@ function sourceText(item) {
   return item.teacherName ? `老师布置 · ${item.teacherName}` : '老师布置';
 }
 
-export default function Homework({ learner, learners, lid, setLid }) {
+export default function Homework({ learner, learners, lid, setLid, embedded = false }) {
   const toast = useToast();
   const [period, setPeriod] = useUiState(`homework:${learner?.id || 'all'}:period`, 'day', {
     validate: (value) => ['day', 'week', 'calendar', 'heatmap'].includes(value),
@@ -248,31 +248,35 @@ export default function Homework({ learner, learners, lid, setLid }) {
       <PageHead
         icon={IconNotebook}
         title="作业"
-        desc="按孩子布置和批改作业，可按天、周、月历或近一年热力图查看；照片/PDF 由 AI 直接识别题目。"
+        desc={embedded
+          ? `当前只显示 ${learner.name} 的作业，可按天、周、月历或近一年热力图查看；照片/PDF 由 AI 直接识别题目。`
+          : '按孩子布置和批改作业，可按天、周、月历或近一年热力图查看；照片/PDF 由 AI 直接识别题目。'}
       >
         <button type="button" className="btn pri mini" onClick={() => setFormOpen({ mode: 'create' })}>
           <IconPlus size={14} />布置作业
         </button>
       </PageHead>
 
-      <div className="learner-workspace">
-        <aside className="card learner-rail" aria-label="孩子列表">
-          <div className="learner-rail-head"><div><b>孩子</b><span>{learners.length} 位</span></div></div>
-          <div className="learner-list">
-            {learners.map((l) => (
-              <button type="button" key={l.id}
-                className={`learner-list-item${l.id === learner.id ? ' on' : ''}`}
-                onClick={() => setLid(l.id)}>
-                <LearnerAvatar learner={l} className="sm" />
-                <span className="learner-list-copy">
-                  <b>{l.name}</b>
-                  <small>{l.grade} · {l.term}学期</small>
-                </span>
-                <IconChevronRight size={14} />
-              </button>
-            ))}
-          </div>
-        </aside>
+      <div className={`learner-workspace${embedded ? ' embedded' : ''}`}>
+        {!embedded ? (
+          <aside className="card learner-rail" aria-label="孩子列表">
+            <div className="learner-rail-head"><div><b>孩子</b><span>{learners.length} 位</span></div></div>
+            <div className="learner-list">
+              {learners.map((l) => (
+                <button type="button" key={l.id}
+                  className={`learner-list-item${l.id === learner.id ? ' on' : ''}`}
+                  onClick={() => setLid(l.id)}>
+                  <LearnerAvatar learner={l} className="sm" />
+                  <span className="learner-list-copy">
+                    <b>{l.name}</b>
+                    <small>{l.grade} · {l.term}学期</small>
+                  </span>
+                  <IconChevronRight size={14} />
+                </button>
+              ))}
+            </div>
+          </aside>
+        ) : null}
 
         <div className="learner-main">
           <div className={`admin-hw-toolbar admin-hw-${period}`}>
@@ -591,8 +595,16 @@ function HomeworkFormModal({ mode, assignment, learner, teachers, defaultDate, d
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [authorizedTeacherIds, setAuthorizedTeacherIds] = useState(null);
   const learnerStage = stageOfGrade(learner?.grade);
+  useEffect(() => {
+    if (!learner?.id) { setAuthorizedTeacherIds(null); return; }
+    api.learnerAiTeachers(learner.id)
+      .then((out) => setAuthorizedTeacherIds(new Set((out.subjects || []).flatMap((item) => (item.teachers || []).map((teacher) => teacher.id)))))
+      .catch(() => setAuthorizedTeacherIds(null));
+  }, [learner?.id]);
   const stageTeachers = teachers.filter((t) => t.enabled
+    && (!authorizedTeacherIds || authorizedTeacherIds.has(t.id))
     && (t.stage === learnerStage || t.stage === 'all' || t.id === aiTeacherId)
     && (!subject || t.subject === subject || t.id === aiTeacherId));
 

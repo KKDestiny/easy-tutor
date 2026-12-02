@@ -118,6 +118,7 @@ export async function runTeachingAgent({
   history = [],
   runId = '',
   policy = null,
+  teacher = null,
 } = {}) {
   if (!learner?.id) throw new Error('learner_required');
   const text = String(message || '').trim();
@@ -148,7 +149,7 @@ export async function runTeachingAgent({
         noPromptTemplates: true,
         noThemes: true,
         noContextFiles: true,
-        systemPrompt: `${SYSTEM_PROMPT}${policy ? `\n\n${policyPrompt(policy)}` : ''}`,
+        systemPrompt: `${teacher?.systemPrompt ? `${teacher.systemPrompt}\n\n${SYSTEM_PROMPT}` : SYSTEM_PROMPT}${policy ? `\n\n${policyPrompt(policy)}` : ''}`,
       });
       await loader.reload();
 
