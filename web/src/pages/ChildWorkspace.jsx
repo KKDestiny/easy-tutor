@@ -4,9 +4,10 @@ import { LearnerAvatar, PageHead } from '../components.jsx';
 import { stageLabel, stageOfGrade } from '../aiStages.js';
 import { useUiState } from '../uiState.js';
 import {
-  IconAudit, IconBookOpen, IconClock, IconDashboard, IconHomework, IconMail, IconMessages, IconNotebook,
-  IconReport, IconSparkles, IconTeacher, IconUsers,
+  IconAudit, IconBookOpen, IconClock, IconDashboard, IconEye, IconEyeOff, IconHomework, IconMail, IconMessages, IconNotebook,
+  IconPencil, IconReport, IconSparkles, IconTeacher, IconUsers,
 } from '../icons.jsx';
+import { USAGE_CATEGORIES, fmtSeconds, usageCategory, useLearnerUsage } from '../screenTime.js';
 import ChildPlanning from './ChildPlanning.jsx';
 import SemesterPlan from './SemesterPlan.jsx';
 import ChildQA from './ChildQA.jsx';
@@ -62,8 +63,17 @@ const NAV_GROUPS = [
 
 const NAV_KEYS = new Set(NAV_GROUPS.flatMap((group) => group.items.map((item) => item.key)));
 
-function ChildHero({ learner, teachers, onGo }) {
+function ChildHero({ learner, teachers, pairCode, usage, onGo }) {
+  const [pairVisible, setPairVisible] = useState(false);
   const shownTeachers = teachers.slice(0, 4);
+  const pairReady = Boolean(pairCode) && !learner.disabled;
+  const pairText = learner.disabled
+    ? '账号已禁用'
+    : (pairReady && pairVisible ? `${pairCode.slice(0, 3)} ${pairCode.slice(3)}` : '******');
+  const usedSeconds = (usage?.categories || []).reduce((sum, item) => sum + (Number(item.usedSeconds) || 0), 0);
+  const usageTitle = usage
+    ? USAGE_CATEGORIES.map((cat) => `${cat.short} ${fmtSeconds(usageCategory(usage, cat.key)?.usedSeconds || 0)}`).join(' · ')
+    : '';
   return (
     <section className="child-hero">
       <div className="child-hero-main">
@@ -79,6 +89,9 @@ function ChildHero({ learner, teachers, onGo }) {
             <span>{learner.edition}</span>
             <span className="child-hero-dot" />
             <span className="pill ok">{stageLabel(stageOfGrade(learner.grade))}</span>
+            <button type="button" className="child-hero-edit" onClick={() => onGo('profile')} title="编辑孩子资料与学段">
+              <IconPencil size={12} />编辑
+            </button>
             {learner.disabled ? <span className="pill warn">账号已禁用</span> : null}
           </div>
           <div className="child-hero-teachers">
@@ -95,9 +108,23 @@ function ChildHero({ learner, teachers, onGo }) {
         </div>
       </div>
       <div className="child-hero-actions">
-        <button className="btn pri" type="button" onClick={() => onGo('planning')}><IconNotebook size={15} />查看备课</button>
+        <button className="btn pri" type="button" onClick={() => onGo('planning')}><IconNotebook size={15} />去备课</button>
         <button className="btn" type="button" onClick={() => onGo('homework')}><IconHomework size={15} />布置作业</button>
-        <button className="btn ghost" type="button" onClick={() => onGo('overview')}><IconDashboard size={15} />查看统计</button>
+        <div className="child-hero-pair">
+          <span className="child-hero-pair-label">配对码</span>
+          <span className="child-hero-pair-code">{pairText}</span>
+          <button type="button" className="child-hero-eye" disabled={!pairReady}
+            aria-label={pairVisible ? '隐藏配对码' : '显示配对码'}
+            title={pairVisible ? '隐藏配对码' : '显示配对码'}
+            onClick={() => setPairVisible((visible) => !visible)}>
+            {pairVisible ? <IconEyeOff size={15} /> : <IconEye size={15} />}
+          </button>
+        </div>
+        <button type="button" className="child-hero-usage" onClick={() => onGo('usage')} title={usageTitle || '查看用时明细'}>
+          <IconClock size={14} />
+          <span>今日用时</span>
+          <b>{usage ? fmtSeconds(usedSeconds) : '读取中…'}</b>
+        </button>
       </div>
     </section>
   );
@@ -109,6 +136,18 @@ export default function ChildWorkspace({ learner, learners, lid, setLid, onReloa
     validate: (value) => NAV_KEYS.has(value),
   });
   const [teachers, setTeachers] = useState([]);
+  const [pairCode, setPairCode] = useState('');
+  const { usage } = useLearnerUsage(learner.id);
+
+  useEffect(() => {
+    let alive = true;
+    setPairCode('');
+    if (learner.disabled) return undefined;
+    api.learnerPairCode(learner.id)
+      .then((out) => { if (alive) setPairCode(out?.code || ''); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [learner.id, learner.disabled]);
 
   useEffect(() => { setTeachers([]); }, [learner?.id]);
 
@@ -137,7 +176,7 @@ export default function ChildWorkspace({ learner, learners, lid, setLid, onReloa
 
   return (
     <div className="child-workspace-page">
-      <ChildHero learner={learner} teachers={teachers} onGo={setTab} />
+      <ChildHero learner={learner} teachers={teachers} pairCode={pairCode} usage={usage} onGo={setTab} />
       <div className="child-workspace">
         <aside className="child-subnav" aria-label="孩子工作台导航">
           <nav>
