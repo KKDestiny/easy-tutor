@@ -5609,12 +5609,13 @@ a.hl-scroll { text-decoration: none; }
 .admin .side-nav .side-child-entry { min-height: 56px; padding: 7px 8px; }
 .side-group-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 8px 3px 10px; }
 .side-group-head .side-group-label { padding: 0; }
-.side-group-add {
-  display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px;
+.admin .side-nav .side-group-add {
+  display: inline-grid; place-items: center; flex: none; width: 22px; min-width: 22px;
+  height: 22px; min-height: 22px; padding: 0;
   border: 0; border-radius: 6px; background: transparent; color: var(--ink3); cursor: pointer;
 }
-.side-group-add:hover { background: var(--paper-2); color: var(--pen-deep); }
-.side-group-add:focus-visible { outline: 2px solid var(--pen); outline-offset: 1px; }
+.admin .side-nav .side-group-add:hover { background: var(--paper-2); color: var(--pen-deep); }
+.admin .side-nav .side-group-add:focus-visible { outline: 2px solid var(--pen); outline-offset: 1px; }
 
 .child-workspace-page { flex: 1; display: flex; flex-direction: column; }
 .child-workspace { position: relative; flex: 1; display: grid; grid-template-columns: 232px minmax(0, 1fr); gap: 18px; align-items: start; padding: 0; }
