@@ -191,7 +191,7 @@ export default function LearningReport({ learner, hideIdentity = false }) {
   const maxUsage = Math.max(1, ...USAGE_META.map((item) => usage[item.key] || 0));
 
   return (
-    <>
+    <div className="report-dashboard">
       <div className="lr-filterbar">
         <div className="lr-filter-period">
           <span className="lr-filter-label">统计区间</span>
@@ -533,6 +533,6 @@ export default function LearningReport({ learner, hideIdentity = false }) {
           onCancel={() => { if (!deleting) setDeleteExam(null); }}
           onConfirm={removeExam} />
       ) : null}
-    </>
+    </div>
   );
 }

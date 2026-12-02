@@ -358,7 +358,7 @@ button.limit { border: 0; font-family: inherit; cursor: pointer; }
 
 /* ------------------------------ 后台壳层 ------------------------------ */
 .admin {
-  width: min(1440px, 100%); margin: 0 auto; min-height: 100dvh;
+  width: min(1800px, 100%); margin: 0 auto; min-height: 100dvh;
   display: grid; grid-template-columns: 232px minmax(0, 1fr);
   background: var(--paper);
 }
@@ -5159,7 +5159,7 @@ a.hl-scroll { text-decoration: none; }
 .archived-book-row .btn { flex: none; }
 
 /* ================= 统计报告：孩子学习总览 ================= */
-.report-dashboard { gap: 14px; }
+.report-dashboard { display: flex; flex-direction: column; gap: 14px; }
 .lr-filterbar {
   display: grid; grid-template-columns: minmax(0, 1fr); align-items: center;
   gap: 9px; padding: 10px 12px;
@@ -5219,7 +5219,7 @@ a.hl-scroll { text-decoration: none; }
   background: var(--card); color: var(--ink2); font-family: inherit; font-size: .63rem; cursor: pointer;
 }
 .lr-jump button:hover { border-color: var(--pen); color: var(--pen-deep); background: var(--pen-tint); }
-.lr-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+.lr-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 .lr-kpi {
   display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 2px 8px; align-items: center;
   padding: 12px; border: 1px solid var(--rule); border-radius: 11px; background: var(--card);
@@ -5323,6 +5323,9 @@ a.hl-scroll { text-decoration: none; }
 .lr-comment small { overflow: hidden; color: var(--ink3); font-size: .58rem; text-overflow: ellipsis; white-space: nowrap; }
 .lr-comment p { margin: 0; color: var(--ink2); font-size: .68rem; line-height: 1.65; white-space: pre-wrap; }
 
+@media (max-width: 1100px) {
+  .lr-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 1180px) {
   .lr-columns { grid-template-columns: 1fr; }
   .lr-side-col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -5368,7 +5371,7 @@ a.hl-scroll { text-decoration: none; }
 
 /* ================= 后台可读性：统一放大字号与间距 ================= */
 .admin { font-size: 16px; line-height: 1.68; }
-.admin-content { width: min(1180px, 100%); padding: 28px 32px 72px; }
+.admin-content { width: min(1480px, 100%); padding: 28px 32px 72px; }
 .admin .pagehead { gap: 16px; padding-bottom: 20px; margin-bottom: 20px; }
 .admin .pagehead-icon { width: 44px; height: 44px; border-radius: 11px; }
 .admin .pagehead h2, .admin .pagehead-copy h2 { font-size: 1.55rem; letter-spacing: -.015em; }
