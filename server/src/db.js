@@ -220,6 +220,7 @@ CREATE TABLE IF NOT EXISTS ai_apps (
   learner_visible    INTEGER NOT NULL DEFAULT 0,
   provider_id        TEXT NOT NULL DEFAULT '',
   model              TEXT NOT NULL DEFAULT '',
+  thinking_level     TEXT NOT NULL DEFAULT 'medium',
   current_version_id TEXT NOT NULL DEFAULT '',
   created_at         TEXT NOT NULL,
   updated_at         TEXT NOT NULL
@@ -1340,6 +1341,7 @@ try {
   }
 } catch { /* 旧库无 stage/stages 列时忽略 */ }
 ensureColumn('semester_plan_goals', 'guide_area', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('ai_apps', 'thinking_level', "TEXT NOT NULL DEFAULT 'medium'");
 ensureColumn('learners', 'edition', "TEXT NOT NULL DEFAULT '人教版'");
 ensureColumn('learners', 'sort', 'INTEGER NOT NULL DEFAULT 0');
 ensureColumn('learners', 'term', "TEXT NOT NULL DEFAULT '上'");

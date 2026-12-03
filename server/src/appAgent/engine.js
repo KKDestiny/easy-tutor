@@ -110,6 +110,7 @@ export async function runAppAgent({
   history = [],
   previousFiles = [],
   runId = '',
+  thinkingLevel = '',
 } = {}) {
   if (!app?.id) throw new Error('app_required');
   const text = String(message || '').trim();
@@ -156,7 +157,7 @@ export async function runAppAgent({
         agentDir,
         modelRuntime: runtime,
         model,
-        thinkingLevel: 'medium',
+        thinkingLevel: thinkingLevel || app.thinking_level || 'medium',
         tools: APP_TOOL_NAMES,
         customTools: buildAppTools(pi, staging),
         resourceLoader: loader,

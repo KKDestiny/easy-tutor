@@ -74,6 +74,7 @@ export function publicApp(row, extra = {}) {
     learnerVisible: Boolean(row.learner_visible),
     providerId: row.provider_id || '',
     model: row.model || '',
+    thinkingLevel: row.thinking_level || 'medium',
     currentVersionId: row.current_version_id || '',
     createdAt: row.created_at,
     updatedAt: row.updated_at,

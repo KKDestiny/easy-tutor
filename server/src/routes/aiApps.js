@@ -11,6 +11,10 @@ import {
 } from '../aiApps.js';
 
 const r = Router();
+const THINKING_LEVELS = new Set(['off', 'minimal', 'low', 'medium', 'high']);
+const thinkingOf = (value, fallback = 'medium') => (
+  THINKING_LEVELS.has(String(value || '')) ? String(value) : fallback
+);
 
 function hashFiles(files) {
   return crypto.createHash('sha1').update(JSON.stringify(files)).digest('hex');
@@ -126,12 +130,13 @@ r.post('/', auth, requireParent, (req, res) => {
   const slug = uniqueSlug(req.body?.slug || '');
   const providerId = String(req.body?.providerId || '').slice(0, 64);
   const model = String(req.body?.model || '').slice(0, 160);
+  const thinkingLevel = thinkingOf(req.body?.thinkingLevel, 'medium');
   const learnerVisible = req.body?.learnerVisible === true ? 1 : 0;
   const now = nowIso();
   db.prepare(
-    `INSERT INTO ai_apps(id,group_id,name,slug,description,status,learner_visible,provider_id,model,current_version_id,created_at,updated_at)
-     VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
-  ).run(id, groupId, name, slug, description, 'draft', learnerVisible, providerId, model, '', now, now);
+    `INSERT INTO ai_apps(id,group_id,name,slug,description,status,learner_visible,provider_id,model,thinking_level,current_version_id,created_at,updated_at)
+     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+  ).run(id, groupId, name, slug, description, 'draft', learnerVisible, providerId, model, thinkingLevel, '', now, now);
   logEvent({ actor: 'parent', type: 'ai_app.create', payload: { appId: id, name } });
   res.status(201).json(appSummaryRow(db.prepare('SELECT * FROM ai_apps WHERE id=?').get(id)));
 });
@@ -149,10 +154,13 @@ r.patch('/:id', auth, requireParent, (req, res) => {
   const learnerVisible = req.body?.learnerVisible !== undefined ? (req.body.learnerVisible ? 1 : 0) : cur.learner_visible;
   const providerId = req.body?.providerId !== undefined ? String(req.body.providerId).slice(0, 64) : cur.provider_id;
   const model = req.body?.model !== undefined ? String(req.body.model).slice(0, 160) : cur.model;
+  const thinkingLevel = req.body?.thinkingLevel !== undefined
+    ? thinkingOf(req.body.thinkingLevel, cur.thinking_level || 'medium')
+    : (cur.thinking_level || 'medium');
   db.prepare(
-    `UPDATE ai_apps SET name=?, description=?, group_id=?, learner_visible=?, provider_id=?, model=?, updated_at=?
+    `UPDATE ai_apps SET name=?, description=?, group_id=?, learner_visible=?, provider_id=?, model=?, thinking_level=?, updated_at=?
       WHERE id=?`,
-  ).run(name, description, groupId, learnerVisible, providerId, model, nowIso(), cur.id);
+  ).run(name, description, groupId, learnerVisible, providerId, model, thinkingLevel, nowIso(), cur.id);
   res.json(appSummaryRow(db.prepare('SELECT * FROM ai_apps WHERE id=?').get(cur.id)));
 });
 
@@ -192,7 +200,7 @@ r.get('/:id/messages', auth, requireParent, (req, res) => {
 r.post('/:id/chat', auth, requireParent, async (req, res, next) => {
   const app = db.prepare('SELECT * FROM ai_apps WHERE id=?').get(req.params.id);
   if (!app) return res.status(404).json({ error: 'not_found', message: '应用不存在' });
-  const message = String(req.body?.message || '').trim().slice(0, 4000);
+  const message = String(req.body?.message || '').trim().slice(0, 20000);
   if (!message) return res.status(400).json({ error: 'bad_request', message: '请输入应用需求' });
 
   const userId = uid('am_');
@@ -239,6 +247,7 @@ JSON 格式：{"reply":"给管理员看的简短说明","files":[{"path":"index.
       history: history.slice(0, -1),
       previousFiles: prevFiles,
       runId: piRun.id,
+      thinkingLevel: app.thinking_level || 'medium',
     });
     finishRun(piRun.id, {
       status: 'done',

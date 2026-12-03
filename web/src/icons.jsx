@@ -1,6 +1,6 @@
 import React from 'react';
 import {
-  Activity, AlertCircle, ArrowRight, ArrowUpRight, Atom, Ban, BarChart3, BookMarked, BookOpen,
+  Activity, AlertCircle, ArrowRight, ArrowUp, ArrowUpRight, Atom, Ban, BarChart3, BookMarked, BookOpen,
   BookText, Bot, Calculator, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp,
   ClipboardCheck, ClipboardList, Clock3, Code2, Copy, Dna, Download, Eye, EyeOff, FileText, FlaskConical, Gauge, Globe2, GraduationCap, GripVertical, Hourglass, RefreshCw, Rocket, Server, ShieldCheck, Lock,
   LayoutGrid, List, Table2, Mail, Folder, Search, Database,
@@ -42,6 +42,7 @@ export const IconSun = wrap(Sun);
 export const IconMoon = wrap(Moon);
 export const IconLogout = wrap(LogOut);
 export const IconArrowRight = wrap(ArrowRight);
+export const IconArrowUp = wrap(ArrowUp);
 export const IconArrowUpRight = wrap(ArrowUpRight);
 export const IconCheck = wrap(Check);
 export const IconClose = wrap(X);

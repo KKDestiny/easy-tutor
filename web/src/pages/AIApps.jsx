@@ -5,9 +5,10 @@ import {
   ConfirmDialog, Loading, Modal, PageHead, Select, useToast,
 } from '../components.jsx';
 import {
-  IconArrowRight, IconCheck, IconCode, IconGrip, IconModel, IconPlus, IconRocket,
+  IconCheck, IconCode, IconGrip, IconModel, IconPlus, IconRocket,
   IconSettings, IconSparkles, IconTrash,
 } from '../icons.jsx';
+import AIAppComposer from '../components/AIAppComposer.jsx';
 
 const STATUS = {
   draft: { label: '草稿', cls: 'warn' },
@@ -287,7 +288,6 @@ export default function AIApps() {
   const [previewTab, setPreviewTab] = useState('preview');
   const [sourcePath, setSourcePath] = useState('');
   const [sourceContent, setSourceContent] = useState('');
-  const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [editor, setEditor] = useState(null);
@@ -357,10 +357,9 @@ export default function AIApps() {
     return () => { alive = false; };
   }, [previewTab, app?.id, selectedVersion?.id, sourcePath, toast]);
 
-  async function send() {
-    const value = text.trim();
-    if (!value || !app || busy) return;
-    setText('');
+  async function send(message) {
+    const value = String(message || '').trim();
+    if (!value || !app || busy) return false;
     setBusy(true);
     setMessages((list) => [...list, { id: `local-${Date.now()}`, role: 'user', content: value, createdAt: new Date().toISOString() }]);
     try {
@@ -374,11 +373,26 @@ export default function AIApps() {
       } else {
         toast('已回复');
       }
+      return true;
     } catch (e) {
       toast(e.message);
       await loadApp(app.id);
+      return false;
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function updateAppConfig(patch) {
+    if (!app) return null;
+    try {
+      const out = await api.patchAiApp(app.id, patch);
+      setDetail((cur) => (cur ? { ...cur, app: { ...cur.app, ...out } } : cur));
+      setApps((list) => list.map((item) => (item.id === out.id ? { ...item, ...out } : item)));
+      return out;
+    } catch (e) {
+      toast(e.message);
+      return null;
     }
   }
 
@@ -528,19 +542,15 @@ export default function AIApps() {
                 })}
                 {busy ? <div className="ai-msg assistant"><div className="ai-msg-role">助手</div><div className="ai-msg-body ai-typing">正在生成应用，请稍候…</div></div> : null}
               </div>
-              <div className="ai-composer">
-                <textarea
-                  className="i"
-                  value={text}
-                  placeholder={busy ? '正在生成，完成后再继续' : '描述你想创建或修改的应用…'}
-                  disabled={busy}
-                  onChange={(e) => setText(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
-                />
-                <button className="btn pri ai-send" onClick={send} disabled={busy || !text.trim()}>
-                  {busy ? '生成中…' : <>发送 <IconArrowRight size={14} /></>}
-                </button>
-              </div>
+              <AIAppComposer
+                app={app}
+                models={models}
+                messages={messages}
+                versions={versions}
+                busy={busy}
+                onSend={send}
+                onUpdateApp={updateAppConfig}
+              />
             </>
           )}
         </section>
