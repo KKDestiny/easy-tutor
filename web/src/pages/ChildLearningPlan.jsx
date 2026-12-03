@@ -224,18 +224,33 @@ export default function ChildLearningPlan({ learner }) {
         ) : null}
       </PageHead>
 
-      <div className="teacher-toolbar" style={{ marginBottom: 12 }}>
-        <Select value={subject} onChange={setSubject} options={subjectOptions} ariaLabel="学习计划学科" />
-        {!plan || plan.status === 'done' ? (
-          <Select value={weeks} onChange={setWeeks} options={WEEK_OPTIONS} ariaLabel="计划跨度" />
-        ) : null}
-        <span className="spacer" />
-        {!plan ? (
-          <button className="btn pri mini" onClick={generate} disabled={busy || loading}>
-            <IconSparkles size={13} />{busy ? '生成中…' : '生成计划'}
+      <div className="chips" role="group" aria-label="学习计划学科" style={{ marginBottom: 12 }}>
+        {subjectOptions.map((item) => (
+          <button
+            key={item.value}
+            type="button"
+            className={subject === item.value ? 'on' : ''}
+            aria-pressed={subject === item.value}
+            disabled={busy}
+            onClick={() => setSubject(item.value)}
+          >
+            {item.label}
           </button>
-        ) : null}
+        ))}
       </div>
+
+      {!plan || plan.status === 'done' ? (
+        <div className="teacher-toolbar" style={{ marginBottom: 12 }}>
+          <span className="muted">新计划跨度</span>
+          <Select value={weeks} onChange={setWeeks} options={WEEK_OPTIONS} ariaLabel="计划跨度" />
+          <span className="spacer" />
+          {!plan ? (
+            <button className="btn pri mini" onClick={generate} disabled={busy || loading}>
+              <IconSparkles size={13} />{busy ? '生成中…' : '生成计划'}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
 
       <p className="hint" style={{ margin: '0 0 12px' }}>
         每个「环节」是一小组学习任务，不是一道题，也不是一天：找回起点 → 变式练习 → 迁移复盘。
