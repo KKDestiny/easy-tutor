@@ -1025,6 +1025,7 @@ html[data-theme='dark'] .admin[data-mode='family'] {
 /* 练习 */
 .practice-card { padding: 20px 22px; }
 .practice-tag { color: var(--ink3); font-size: .72rem; font-weight: 600; letter-spacing: .02em; }
+.practice-read { padding: 6px 11px; font-size: .76rem; }
 .practice-stem { margin: 6px 0 14px; font-size: 1.08rem; line-height: 1.8; font-weight: 600; }
 .opt {
   display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;

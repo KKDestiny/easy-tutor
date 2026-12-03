@@ -54,6 +54,18 @@ const STAGE_HERO = {
   senior: '先看计划，再专注完成今天最重要的一项。',
 };
 
+/** 练习题的朗读文本：连题干和选项一起读，幼儿园孩子不用认字也能做题。 */
+function practiceSpeechText(question) {
+  if (!question) return '';
+  const parts = [];
+  if (question.tag) parts.push(question.tag);
+  parts.push(question.stem);
+  (question.options || []).forEach((option, index) => {
+    parts.push(`选项 ${String.fromCharCode(65 + index)}：${option}`);
+  });
+  return parts.filter(Boolean).join('。');
+}
+
 export default function Kid() {
   const nav = useNavigate();
   const toast = useToast();
@@ -410,6 +422,7 @@ export default function Kid() {
 
   async function answer(choice) {
     if (picked !== null || !queue[qi]) return;
+    stopReading();
     setPicked(choice);
     try {
       const out = await api.attempt(learner.id, queue[qi].id, choice);
@@ -419,6 +432,7 @@ export default function Kid() {
   }
 
   async function nextQ() {
+    stopReading();
     if (qi + 1 < queue.length) { setQi(qi + 1); setPicked(null); setFeedback(null); return; }
     setDone(true);
     await load();
@@ -1112,6 +1126,9 @@ export default function Kid() {
             <div>
               <h2>每日练习</h2>
               <p>复习队列会按掌握情况自动排期，答错的题会更早再出现。</p>
+              {stage === 'pre_k' ? (
+                <p className="hint" style={{ margin: '4px 0 0' }}>不认识字也没关系，点题目右边的「听题目」，会连选项一起读。</p>
+              ) : null}
             </div>
             <div className="row">
               <button className="btn ghost mini" onClick={generatePractice} disabled={generating}>
@@ -1135,7 +1152,19 @@ export default function Kid() {
           )}
           {!done && queue[qi] && (
             <div className="card practice-card">
-              <div className="practice-tag">{queue[qi].tag}</div>
+              <div className="row" style={{ padding: 0, marginBottom: 2, alignItems: 'center' }}>
+                <span className="practice-tag">{queue[qi].tag}</span>
+                <span className="spacer" />
+                <ReadAloudButton
+                  id={`practice:${queue[qi].id}`}
+                  text={practiceSpeechText(queue[qi])}
+                  label={stage === 'pre_k' ? '听题目' : '朗读题目'}
+                  title="朗读题目和全部选项"
+                  className="practice-read"
+                  grade={learner.grade}
+                  subject={queue[qi].subject || lesson?.subject || ''}
+                />
+              </div>
               <p className="practice-stem">{queue[qi].stem}</p>
               {queue[qi].options.map((opt, idx) => {
                 let cls = 'opt';
@@ -1157,7 +1186,17 @@ export default function Kid() {
                   <b className="fb-title">
                     {feedback.correct ? <><IconCheckCircle size={17} />答对了</> : <><IconAlert size={17} />差一点。</>}
                   </b>
-                  <span>{feedback.explanation}</span>
+                  <div className="row" style={{ padding: 0, alignItems: 'flex-start' }}>
+                    <span className="grow">{feedback.explanation}</span>
+                    <ReadAloudButton
+                      id={`practice-fb:${queue[qi].id}`}
+                      text={`${feedback.correct ? '答对了。' : '差一点。'}${feedback.explanation || ''}`}
+                      label="听解析"
+                      title="朗读答案解析"
+                      grade={learner.grade}
+                      subject={queue[qi].subject || lesson?.subject || ''}
+                    />
+                  </div>
                   <div style={{ marginTop: 10 }}>
                     <button className="btn pri mini" onClick={nextQ}>
                       {qi + 1 < queue.length ? <>下一题 <IconArrowRight size={14} /></> : '完成练习'}
