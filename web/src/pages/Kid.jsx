@@ -11,7 +11,7 @@ import LessonGuide from '../components/LessonGuide.jsx';
 import {
   KidNavModal, KidStyleModal, normalizeKidPrefs, styleName,
 } from '../components/KidPreferences.jsx';
-import { ReadAloudButton, htmlToText, stopReading } from '../readAloud.jsx';
+import { ReadAloudButton, htmlToText, readAloud, stopReading } from '../readAloud.jsx';
 import KidSemester from './KidSemester.jsx';
 import MistakeBookCenter from './MistakeBookCenter.jsx';
 import {
@@ -22,7 +22,7 @@ import { ErrBox, LearnerAvatar, Loading, Meter, Modal, ThemeToggle, useToast } f
 import {
   IconArrowRight, IconArrowUpRight, IconAlert, IconAsk, IconBookOpen, IconBooks, IconCalendar, IconCheck, IconChevronDown, IconChevronLeft,
   IconCheckCircle, IconChevronRight, IconClock, IconClose, IconFile, IconFolder, IconHomework, IconHome, IconKey, IconLogout,
-  IconMail, IconMedal, IconMessages, IconPencil, IconPlay, IconRefresh, IconSearch, IconSend, IconTarget, IconTeacher, IconSparkles, IconMusic, IconUpload, IconVideo, IconGrid, IconList, IconPalette, TaskIcon, SubjectIcon, SpecialIcon,
+  IconMail, IconMedal, IconMessages, IconPencil, IconPlay, IconRefresh, IconSearch, IconSend, IconTarget, IconTeacher, IconSparkles, IconMusic, IconUpload, IconVideo, IconGrid, IconList, IconPalette, IconVolume, TaskIcon, SubjectIcon, SpecialIcon,
 } from '../icons.jsx';
 
 const TABS = [
@@ -222,6 +222,9 @@ export default function Kid() {
   const [feedback, setFeedback] = useState(null);
   const [done, setDone] = useState(false);
   const [generating, setGenerating] = useState(false);
+  const [autoReadPractice, setAutoReadPractice] = useState(
+    () => stageOfGrade(learner?.grade) === 'pre_k',
+  );
 
   const [bookId, setBookId] = useUiState(`${kidScope}:book`, null);
   const [chapterIdx, setChapterIdx] = useState(0);
@@ -437,6 +440,26 @@ export default function Kid() {
     setDone(true);
     await load();
   }
+
+  // 幼儿园默认自动读题；浏览器不允许自动播放时，孩子仍可点「听题目」。
+  useEffect(() => {
+    if (!autoReadPractice || stageOfGrade(learner?.grade) !== 'pre_k'
+      || view !== 'practice' || done || !queue[qi]) return undefined;
+    const timer = setTimeout(() => {
+      try {
+        if (typeof navigator !== 'undefined' && navigator.userActivation
+          && !navigator.userActivation.hasBeenActive) return;
+        readAloud(`practice:${queue[qi].id}`, practiceSpeechText(queue[qi]), {
+          grade: learner?.grade || '',
+          subject: queue[qi].subject || lesson?.subject || '',
+        });
+      } catch { /* 自动朗读失败时保留手动按钮 */ }
+    }, 700);
+    return () => {
+      clearTimeout(timer);
+      stopReading();
+    };
+  }, [autoReadPractice, view, done, qi, queue, learner?.grade, lesson?.subject]);
 
   async function generatePractice() {
     if (!learner?.id || generating) return;
@@ -1131,6 +1154,16 @@ export default function Kid() {
               ) : null}
             </div>
             <div className="row">
+              {stage === 'pre_k' ? (
+                <button
+                  type="button"
+                  className={`btn ghost mini${autoReadPractice ? ' on' : ''}`}
+                  aria-pressed={autoReadPractice}
+                  onClick={() => setAutoReadPractice((value) => !value)}
+                >
+                  <IconVolume size={13} />自动朗读：{autoReadPractice ? '开' : '关'}
+                </button>
+              ) : null}
               <button className="btn ghost mini" onClick={generatePractice} disabled={generating}>
                 {generating ? '出题中…' : '生成小测'}
               </button>
