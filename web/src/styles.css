@@ -420,6 +420,24 @@ html[data-theme='dark'] .admin[data-mode='family'] {
 }
 .side-nav button:hover { background: var(--hover); color: var(--ink); }
 .side-nav button.on { background: var(--pen-tint); color: var(--pen-deep); font-weight: 700; }
+.nav-side-badges { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.nav-badge {
+  min-width: 17px; height: 17px; padding: 0 5px; border-radius: 999px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--mark); color: #fff; font-size: .58rem; font-weight: 800; line-height: 1;
+}
+.ai-live-badge {
+  display: inline-flex; align-items: center; gap: 3px; flex: none;
+  padding: 1px 6px; border-radius: 999px;
+  background: var(--pen-tint); color: var(--pen-deep);
+  font-size: .58rem; font-weight: 800; letter-spacing: .04em; line-height: 1.5;
+}
+.ai-live-badge::before {
+  content: ''; width: 5px; height: 5px; border-radius: 50%;
+  background: currentColor; animation: ai-live-pulse 1.2s ease-in-out infinite;
+}
+@keyframes ai-live-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .28; } }
+.child-subnav nav .ai-live-badge { margin-left: auto; }
 .side-nav button.on::before {
   content: ''; position: absolute; left: -15px; top: 8px; bottom: 8px;
   width: 3px; border-radius: 0 3px 3px 0; background: var(--pen);

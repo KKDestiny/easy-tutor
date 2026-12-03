@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { LearnerAvatar, PageHead, Select, useToast } from '../components.jsx';
 import { stageLabelOfGrade } from '../aiStages.js';
 import { useUiState } from '../uiState.js';
+import { isAiRunning, useAiActivity } from '../aiActivity.js';
 import { SEMESTER_GRADES, SEMESTER_TERMS } from '../semester.js';
 import {
   IconAudit, IconBookOpen, IconCalendar, IconChevronLeft, IconChevronRight, IconClock, IconDashboard, IconEye, IconEyeOff,
@@ -184,6 +185,7 @@ export default function ChildWorkspace({ learner, learners, lid, setLid, onReloa
   const [tab, setTab] = useUiState(`child-workspace:${learner.id}:tab`, 'overview', {
     validate: (value) => NAV_KEYS.has(value),
   });
+  const aiActivity = useAiActivity();
   const [semesterGrade, setSemesterGrade] = useUiState(`child-workspace:${learner.id}:semester-grade`, learner.grade, {
     validate: (value) => SEMESTER_GRADES.includes(value),
   });
@@ -279,6 +281,9 @@ export default function ChildWorkspace({ learner, learners, lid, setLid, onReloa
                   return (
                     <button type="button" key={item.key} className={tab === item.key ? 'on' : ''} onClick={() => setTab(item.key)}>
                       <Icon size={17} /><span>{item.label}</span>
+                      {isAiRunning(aiActivity, item.key) ? (
+                        <span className="ai-live-badge" title="AI 正在运行">AI</span>
+                      ) : null}
                     </button>
                   );
                 })}

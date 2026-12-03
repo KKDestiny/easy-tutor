@@ -65,6 +65,14 @@ r.post('/', requireParent, (req, res) => {
   res.status(201).json(joinedMessage(id, tenantId));
 });
 
+/** 家长收件箱未读数，用于后台入口角标。 */
+r.get('/unread', requireParent, (req, res) => {
+  const row = db.prepare(
+    "SELECT COUNT(*) AS c FROM messages WHERE tenant_id=? AND recipient_role='parent' AND read_at=''",
+  ).get(tenantOf(req));
+  res.json({ unread: Number(row?.c) || 0 });
+});
+
 /** 家长收件箱全部已读。 */
 r.post('/read-all', requireParent, (req, res) => {
   const tenantId = tenantOf(req);

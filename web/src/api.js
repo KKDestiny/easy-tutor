@@ -182,6 +182,8 @@ export const api = {
   saveMailSettings: (body) => request('/parent/mail', { method: 'PUT', body }),
   testMail: (toEmail = '') => request('/parent/mail/test', { method: 'POST', body: { toEmail } }),
   messages: (q = {}) => request(`/messages?${new URLSearchParams(q)}`),
+  messageUnread: () => request('/messages/unread'),
+  aiActivity: () => request('/ai-activity'),
   sendMessage: (body) => request('/messages', { method: 'POST', body }),
   readMessage: (id) => request(`/messages/${id}/read`, { method: 'POST' }),
   readAllMessages: () => request('/messages/read-all', { method: 'POST' }),

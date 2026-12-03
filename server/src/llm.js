@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { getSetting, setSetting } from './db.js';
 import { recordUsage, usageOfResponse } from './usage.js';
+import { beginAiActivity } from './aiActivity.js';
 
 /**
  * 多供应商模型配置。
@@ -323,45 +324,55 @@ export async function chat({ system, user, images = [], temperature = 0.3, timeo
     };
   }
 
-  const res = await fetch(url, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(timeoutMs),
-  });
-  if (!res.ok) {
-    const detail = await res.text().catch(() => '');
-    throw new Error(`LLM ${res.status}: ${detail.slice(0, 200)}`);
-  }
-  const data = await res.json();
-  const { promptTokens, completionTokens } = usageOfResponse(data);
-  const text = parseText(p.protocol, data);
-
-  recordUsage({
-    scope: trace?.scope || (trace?.learnerId ? 'learner' : 'system'),
+  const finishAiActivity = beginAiActivity({
     feature: trace?.feature || 'chat',
-    refId: trace?.refId || trace?.learnerId || 'system',
-    refTitle: trace?.refTitle || trace?.learnerName || '系统',
-    providerId: p.id,
-    providerName: p.name,
-    model,
-    promptTokens,
-    completionTokens,
-    durationMs: Date.now() - started,
-    ok: Boolean(text),
-    meta: trace?.meta || (trace?.lessonId ? { lessonId: trace.lessonId } : {}),
+    modules: trace?.aiModules,
+    learnerId: trace?.learnerId || '',
+    tenantId: trace?.tenantId || trace?.meta?.tenantId || '',
   });
-
-  if (!text) {
-    const stop = data?.stop_reason || data?.choices?.[0]?.finish_reason || data?.status || '';
-    console.warn('[llm] 空内容', {
-      provider: p.name, protocol: p.protocol, model, stop,
-      usage: data?.usage || null,
-      contentTypes: Array.isArray(data?.content) ? data.content.map((x) => x?.type) : undefined,
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutMs),
     });
-    throw new Error(`LLM 返回了空内容${stop ? `（stop=${stop}）` : ''}`);
+    if (!res.ok) {
+      const detail = await res.text().catch(() => '');
+      throw new Error(`LLM ${res.status}: ${detail.slice(0, 200)}`);
+    }
+    const data = await res.json();
+    const { promptTokens, completionTokens } = usageOfResponse(data);
+    const text = parseText(p.protocol, data);
+
+    recordUsage({
+      scope: trace?.scope || (trace?.learnerId ? 'learner' : 'system'),
+      feature: trace?.feature || 'chat',
+      refId: trace?.refId || trace?.learnerId || 'system',
+      refTitle: trace?.refTitle || trace?.learnerName || '系统',
+      providerId: p.id,
+      providerName: p.name,
+      model,
+      promptTokens,
+      completionTokens,
+      durationMs: Date.now() - started,
+      ok: Boolean(text),
+      meta: trace?.meta || (trace?.lessonId ? { lessonId: trace.lessonId } : {}),
+    });
+
+    if (!text) {
+      const stop = data?.stop_reason || data?.choices?.[0]?.finish_reason || data?.status || '';
+      console.warn('[llm] 空内容', {
+        provider: p.name, protocol: p.protocol, model, stop,
+        usage: data?.usage || null,
+        contentTypes: Array.isArray(data?.content) ? data.content.map((x) => x?.type) : undefined,
+      });
+      throw new Error(`LLM 返回了空内容${stop ? `（stop=${stop}）` : ''}`);
+    }
+    return text;
+  } finally {
+    finishAiActivity();
   }
-  return text;
 }
 
 export function modelStatus() {

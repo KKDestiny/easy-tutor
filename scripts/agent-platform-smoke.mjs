@@ -99,6 +99,11 @@ try {
   ok(setup.res.ok, '初始化成功', setup.text.slice(0, 160));
   const token = setup.data.token;
   const learnerId = setup.data.learner.id;
+  const activeAtStart = await jsonFetch('/ai-activity', { token });
+  ok(activeAtStart.res.ok && activeAtStart.data.modules, 'AI 运行态接口可读取');
+  const unreadAtStart = await jsonFetch('/messages/unread', { token });
+  ok(unreadAtStart.res.ok && Number.isFinite(Number(unreadAtStart.data.unread)),
+    '站内信未读数接口可读取');
 
   const defs = await jsonFetch('/agent-platform/definitions?subject=数学&type=tutor', { token });
   ok(defs.res.ok, '读取 Agent Definition', defs.text.slice(0, 200));
@@ -392,6 +397,11 @@ try {
   );
   ok(practiceMade.res.ok, '当前步骤生成主动练习', practiceMade.text.slice(0, 240));
   ok(practiceMade.data.task?.targetCount === 3, '练习任务记录题量');
+  const activityAfterPractice = await jsonFetch('/ai-activity', { token });
+  ok(activityAfterPractice.res.ok
+    && (Number(activityAfterPractice.data.modules?.plan) > 0
+      || Number(activityAfterPractice.data.modules?.practice) > 0),
+  'AI 运行时对应入口有活动标识');
   const kidPractice = await jsonFetch(`/learners/${learnerId}/practice`, { token });
   ok(kidPractice.data.some((item) => practiceMade.data.questions.some((q) => q.id === item.id)),
     '主动练习进入孩子端练习队列');

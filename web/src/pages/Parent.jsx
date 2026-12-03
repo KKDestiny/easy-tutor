@@ -9,6 +9,7 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import { api, auth } from '../api.js';
 import { readUiState, useUiState, writeUiState } from '../uiState.js';
+import { isAiRunning, useAiActivity } from '../aiActivity.js';
 import { USAGE_CATEGORIES, fmtSeconds, usageCategory } from '../screenTime.js';
 import { SEMESTER_GRADES } from '../semester.js';
 import { isPreschoolGrade } from '../aiStages.js';
@@ -232,6 +233,8 @@ export default function Parent() {
   const [showAddChild, setShowAddChild] = useState(false);
   const [loading, setLoading] = useState(true);
   const [aiDash, setAiDash] = useState({ loading: true, total: null, entities: [], models: null, apps: null });
+  const [messageUnread, setMessageUnread] = useState(0);
+  const aiActivity = useAiActivity();
   const childSensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -337,6 +340,22 @@ export default function Parent() {
     return () => { alive = false; };
   }, [section]);
 
+  useEffect(() => {
+    if (mode !== 'family' || !modeLoaded) {
+      setMessageUnread(0);
+      return undefined;
+    }
+    let alive = true;
+    const loadUnread = () => {
+      api.messageUnread()
+        .then((out) => { if (alive) setMessageUnread(Number(out?.unread) || 0); })
+        .catch(() => { /* 角标失败不影响后台使用 */ });
+    };
+    loadUnread();
+    const timer = setInterval(loadUnread, 15000);
+    return () => { alive = false; clearInterval(timer); };
+  }, [mode, modeLoaded, section]);
+
   function logout() { auth.clear(); nav('/parent/login', { replace: true }); }
 
   async function impersonate(learnerId) {
@@ -399,6 +418,18 @@ export default function Parent() {
 
   if (loading || !modeLoaded) return <div className="center"><Loading text="正在读取本机数据…" /></div>;
 
+  const renderBadges = (key) => {
+    const running = isAiRunning(aiActivity, key);
+    const unread = key === 'messages' ? messageUnread : 0;
+    if (!running && !unread) return null;
+    return (
+      <span className="nav-side-badges">
+        {unread ? <span className="nav-badge" title={`${unread} 封未读站内信`}>{unread > 99 ? '99+' : unread}</span> : null}
+        {running ? <span className="ai-live-badge" title="AI 正在运行">AI</span> : null}
+      </span>
+    );
+  };
+
   const renderSideButton = (s) => {
     const Icon = s.icon;
     if (s.children?.length) {
@@ -431,6 +462,7 @@ export default function Parent() {
                   >
                     <ChildIcon size={15} />
                     <span>{child.label}</span>
+                    {renderBadges(child.key)}
                   </button>
                 );
               })}
@@ -449,6 +481,7 @@ export default function Parent() {
       >
         <Icon size={17} />
         <span>{s.label}</span>
+        {renderBadges(s.key)}
       </button>
     );
   };
@@ -527,6 +560,17 @@ export default function Parent() {
             <b>{section === 'child' && learner ? `${learner.name}的工作台` : active.label}</b>
           </div>
           <div className="spacer" />
+          {Number(aiActivity?.total) > 0 ? (
+            <span className="ai-live-badge" title="有 AI 任务正在运行">AI 运行中</span>
+          ) : null}
+          {mode === 'family' && messageUnread > 0 ? (
+            <button type="button" className="btn ghost mini mail-alert" onClick={() => setSection('messages')}
+              title={`${messageUnread} 封未读站内信`} aria-label={`${messageUnread} 封未读站内信`}>
+              <IconMail size={15} />
+              <span>站内信</span>
+              <span className="pill mark">{messageUnread > 99 ? '99+' : messageUnread}</span>
+            </button>
+          ) : null}
           <button className="btn ghost mini kidlink" aria-label={`进入${currentMode.kidLabel}（新标签页）`} title={`在新标签页打开${currentMode.kidLabel}`} onClick={() => {
             const target = learners.find((l) => l.id === lid) || learners.find((l) => !l.disabled);
             if (target && !target.disabled) impersonate(target.id);

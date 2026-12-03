@@ -334,6 +334,18 @@ CREATE TABLE IF NOT EXISTS agent_collab_messages (
 CREATE INDEX IF NOT EXISTS idx_agent_collab_msg
   ON agent_collab_messages(thread_id, created_at);
 
+CREATE TABLE IF NOT EXISTS ai_activity (
+  id          TEXT PRIMARY KEY,
+  tenant_id   TEXT NOT NULL DEFAULT 'default',
+  feature     TEXT NOT NULL DEFAULT '',
+  modules     TEXT NOT NULL DEFAULT '[]',
+  started_at  TEXT NOT NULL,
+  finished_at TEXT NOT NULL DEFAULT '',
+  process_id  TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_ai_activity_scope
+  ON ai_activity(tenant_id, finished_at, started_at);
+
 `;
 
 export function ensureAgentPlatformSchema(conn) {
