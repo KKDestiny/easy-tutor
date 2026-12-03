@@ -127,7 +127,7 @@ function reviewPlan({ steps, weeks, directive }) {
   const checks = [
     {
       key: 'steps',
-      label: '步骤数量',
+      label: '环节数量',
       ok: steps.length >= weeks * 2 && steps.length <= weeks * MAX_STEPS_PER_WEEK,
       detail: `${weeks} 周共 ${steps.length} 步`,
     },
@@ -142,7 +142,7 @@ function reviewPlan({ steps, weeks, directive }) {
       label: '练习量',
       ok: steps.every((step) => step.practiceTarget >= 1 && step.practiceTarget <= MAX_PRACTICE_PER_BATCH),
       detail: steps.every((step) => step.practiceTarget >= 1 && step.practiceTarget <= MAX_PRACTICE_PER_BATCH)
-        ? '单步题量在 1-10 内' : '存在超量步骤',
+        ? '单步题量在 1-10 内' : '存在超量环节',
     },
     {
       key: 'directive',
@@ -202,7 +202,7 @@ function ensureCollabThread({ plan, definitions, steps, review }) {
     threadId: id,
     role: 'teacher',
     definitionId: definitions.teacher?.id || plan.teacher_definition_id,
-    content: `收到。${steps[0] ? `第 1 步是「${steps[0].title}」；` : ''}家长批准后我会按步骤生成练习，不会一次性灌题。`,
+    content: `收到。${steps[0] ? `第 1 个环节是「${steps[0].title}」；` : ''}家长批准后我会按环节生成练习，不会一次性灌题。`,
     meta: { planId: plan.id },
   });
   return db.prepare('SELECT * FROM agent_collab_threads WHERE id=?').get(id);
@@ -437,8 +437,8 @@ export function generatePlan({
   const planId = uid('apl_');
   const now = nowIso();
   const goal = directive
-    ? `在「${directive.goal}」下，用 ${resolvedWeeks} 周、${steps.length} 步把薄弱点补起来。`
-    : `${resolvedSubject}${resolvedWeeks > 1 ? `未来 ${resolvedWeeks} 周` : '本周'}学习计划：先把薄弱点补起来，再做变式与迁移。`;
+    ? `在「${directive.goal}」下，用 ${resolvedWeeks} 周、每周 3 个学习环节把薄弱点补起来。`
+    : `${resolvedSubject}${resolvedWeeks > 1 ? `未来 ${resolvedWeeks} 周` : '本周'}学习计划：每周 3 个学习环节，先把薄弱点补起来，再做变式与迁移。`;
   const days = Math.max(1, Math.min(180, Number(horizonDays) || resolvedWeeks * 7));
 
   db.exec('BEGIN');
@@ -516,7 +516,7 @@ export function approvePlan({
   if (!plan) throw fail('plan_not_found', '学习计划不存在');
   if (plan.status !== 'draft') throw fail('plan_not_draft', '只有草案可以批准');
   const first = firstPendingStep(plan.id);
-  if (!first) throw fail('plan_empty', '学习计划没有可执行步骤');
+  if (!first) throw fail('plan_empty', '学习计划没有可执行环节');
   const now = nowIso();
   db.exec('BEGIN');
   try {
@@ -541,7 +541,7 @@ export function approvePlan({
     appendCollabMessage({
       threadId: thread.id,
       role: 'parent',
-      content: `家长已批准计划，第 1 步「${first.title}」启动。`,
+      content: `家长已批准计划，第 1 个环节「${first.title}」启动。`,
       meta: { actor: approvedBy, stepId: first.id },
     });
   }
@@ -555,11 +555,11 @@ export function activatePlanStep({
   if (!plan) throw fail('plan_not_found', '学习计划不存在');
   if (plan.status !== 'active') throw fail('plan_not_active', '学习计划未在运行');
   const step = stepRow(plan.id, stepId);
-  if (!step) throw fail('step_not_found', '学习步骤不存在');
-  if (step.status === 'done') throw fail('step_done', '这个步骤已经完成');
+  if (!step) throw fail('step_not_found', '学习环节不存在');
+  if (step.status === 'done') throw fail('step_done', '这个环节已经完成');
   if (step.status === 'active') return getPlan({ tenantId, planId });
   const active = hasActiveStep(plan.id);
-  if (active) throw fail('step_in_progress', '已有进行中的步骤，先完成它');
+  if (active) throw fail('step_in_progress', '已有进行中的环节，先完成它');
   activateStepRow(plan.id, step, nowIso());
   return getPlan({ tenantId, planId });
 }
@@ -633,16 +633,16 @@ export async function generateStepPractice({
   if (!plan) throw fail('plan_not_found', '学习计划不存在');
   if (plan.status !== 'active') throw fail('plan_not_active', '学习计划未在运行');
   const step = stepRow(plan.id, stepId);
-  if (!step) throw fail('step_not_found', '学习步骤不存在');
-  if (step.status !== 'active') throw fail('step_not_active', '只有当前步骤可以生成练习');
+  if (!step) throw fail('step_not_found', '学习环节不存在');
+  if (step.status !== 'active') throw fail('step_not_active', '只有当前环节可以生成练习');
   const take = Math.max(1, Math.min(MAX_PRACTICE_PER_BATCH, Number(count) || 5));
   const generated = Number(step.practice_generated) || 0;
   const cap = Math.max(1, Number(step.practice_target) || 5) * 2;
-  if (generated + take > cap) throw fail('practice_limit_reached', '这个步骤的练习量已达上限');
+  if (generated + take > cap) throw fail('practice_limit_reached', '这个环节的练习量已达上限');
 
   const learner = learnerOf(tenantId, plan.learner_id);
   const quiz = await generateQuiz({ learner, subject: plan.subject, count: take });
-  if (!quiz.questions.length) throw fail('no_new_questions', '没有生成新的练习题，请调整步骤重点后重试');
+  if (!quiz.questions.length) throw fail('no_new_questions', '没有生成新的练习题，请调整环节重点后重试');
   const now = nowIso();
   const taskId = uid('apt_');
   const questionIds = quiz.questions.map((question) => question.id);

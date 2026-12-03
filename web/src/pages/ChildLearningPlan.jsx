@@ -14,15 +14,15 @@ const PLAN_STATUS = {
 
 const STEP_STATUS = {
   pending: { label: '待开始', tone: '' },
-  active: { label: '当前步骤', tone: 'ok' },
+  active: { label: '当前环节', tone: 'ok' },
   done: { label: '已完成', tone: 'pen' },
 };
 
 const WEEK_OPTIONS = [
-  { value: '1', label: '1 周（3 步）' },
-  { value: '2', label: '2 周（6 步）' },
-  { value: '4', label: '4 周（12 步）' },
-  { value: '8', label: '8 周（24 步）' },
+  { value: '1', label: '1 周 · 3 个学习环节' },
+  { value: '2', label: '2 周 · 6 个学习环节' },
+  { value: '4', label: '4 周 · 12 个学习环节' },
+  { value: '8', label: '8 周 · 24 个学习环节' },
 ];
 
 const ROLE_LABELS = {
@@ -46,6 +46,11 @@ const fmt = (value) => {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString();
 };
+
+/** 旧计划文案里的“步/步骤”统一显示成“环节”，避免家长误解为天数或题数。 */
+const readableGoal = (goal) => String(goal || '')
+  .replace(/步骤/g, '环节')
+  .replace(/(\d+)\s*步/g, '$1 个环节');
 
 function ProgressBar({ value, target }) {
   const percent = target > 0 ? Math.min(100, Math.round((value / target) * 100)) : 0;
@@ -144,7 +149,7 @@ export default function ChildLearningPlan({ learner }) {
   }
 
   function approve() {
-    return run(() => api.agentPlanApprove(plan.id), '计划已启动，第一步进入当前步骤');
+    return run(() => api.agentPlanApprove(plan.id), '计划已启动，第 1 个学习环节开始执行');
   }
 
   function pause() {
@@ -201,7 +206,7 @@ export default function ChildLearningPlan({ learner }) {
 
   return (
     <>
-      <PageHead icon={IconTarget} title="学习计划" desc="AI 规划师把教学方针与薄弱点拆成 3 步；家长批准后，AI 老师按步骤主动出练习。">
+      <PageHead icon={IconTarget} title="学习计划" desc="每周拆成 3 个学习环节：找回起点、变式练习、迁移复盘。家长批准后，AI 老师按环节出练习。">
         {plan?.status === 'active' ? (
           <button className="btn ghost mini" onClick={pause} disabled={busy}>
             <IconStop size={13} />暂停
@@ -232,13 +237,18 @@ export default function ChildLearningPlan({ learner }) {
         ) : null}
       </div>
 
+      <p className="hint" style={{ margin: '0 0 12px' }}>
+        每个「环节」是一小组学习任务，不是一道题，也不是一天：找回起点 → 变式练习 → 迁移复盘。
+        完成当前环节的练习后，才会进入下一个。
+      </p>
+
       {loading ? <Loading /> : null}
 
       {!loading && !plan ? (
         <div className="card" style={{ margin: 0 }}>
           <b style={{ fontSize: '.9rem' }}>{subject}还没有学习计划</b>
           <p className="hint" style={{ marginBottom: 0 }}>
-            生成后会先得到一份草案：1 周计划包含 3 个步骤，长期计划按每周 3 步展开。家长批准前不会启动，
+            生成后会先得到一份草案：1 周包含 3 个学习环节，长期计划每周同样 3 个环节。家长批准前不会启动，
             也不会主动给孩子出题。
           </p>
         </div>
@@ -248,7 +258,7 @@ export default function ChildLearningPlan({ learner }) {
         <div className="card" style={{ marginBottom: 12 }}>
           <div className="card-head" style={{ alignItems: 'flex-start' }}>
             <div>
-              <h3 style={{ marginBottom: 4 }}>{plan.goal}</h3>
+              <h3 style={{ marginBottom: 4 }}>{readableGoal(plan.goal)}</h3>
               <div className="muted" style={{ fontSize: '.7rem', lineHeight: 1.7 }}>
                 <span className={`pill ${planTone.tone}`}>{planTone.label}</span>
                 <span style={{ marginLeft: 8 }}>
@@ -293,7 +303,7 @@ export default function ChildLearningPlan({ learner }) {
 
           {plan.status === 'draft' ? (
             <p className="hint" style={{ margin: '10px 0 0' }}>
-              批准后第 1 步自动变为当前步骤。开启自动排练习后，系统按每日额度主动衔接下一步。
+              批准后第 1 个环节自动变为当前环节。开启自动排练习后，系统按每日额度自动衔接下一个环节。
             </p>
           ) : null}
         </div>
@@ -325,7 +335,7 @@ export default function ChildLearningPlan({ learner }) {
               <span className="muted">{report.auto.questions} 题</span>
             </div>
             <div className="row" style={{ padding: '4px 0' }}>
-              <span className="muted">完成步骤</span>
+              <span className="muted">完成环节</span>
               <span className="spacer" />
               <b>{report.stepsCompleted.length}</b>
               <span className="muted">{report.needsAttention ? '有待处理' : '状态正常'}</span>
@@ -333,14 +343,14 @@ export default function ChildLearningPlan({ learner }) {
           </div>
           {report.plans?.filter((item) => item.status === 'active').slice(0, 1).map((item) => (
             <p className="hint" key={item.id} style={{ margin: '8px 0 0' }}>
-              当前：{item.subject} {item.progress.done}/{item.progress.total} 步
+              当前：{item.subject} {item.progress.done}/{item.progress.total} 个环节
               {item.activeStep ? ` · ${item.activeStep.title} · 练习 ${item.activeStep.practiceCompleted}/${item.activeStep.practiceTarget}` : ''}
             </p>
           ))}
           {report.week ? (
             <p className="hint" style={{ margin: '4px 0 0' }}>
               本周累计：答题 {report.week.answered} 题 · 正确率 {Math.round((report.week.accuracy || 0) * 100)}%
-              {' · '}自动练习 {report.week.autoBatches} 批 · 完成步骤 {report.week.stepsCompleted}
+              {' · '}自动练习 {report.week.autoBatches} 批 · 完成环节 {report.week.stepsCompleted}
             </p>
           ) : null}
           <div className="row" style={{ paddingTop: 8 }}>
@@ -365,7 +375,7 @@ export default function ChildLearningPlan({ learner }) {
                 <b style={{ fontSize: '.82rem' }}>第 {step.week || 1} 周</b>
                 <span className="spacer" />
                 <span className="muted" style={{ fontSize: '.66rem' }}>
-                  {list.filter((item) => (item.week || 1) === (step.week || 1)).length} 步
+                  {list.filter((item) => (item.week || 1) === (step.week || 1)).length} 个学习环节
                 </span>
               </div>
             ) : null}
@@ -472,7 +482,7 @@ export default function ChildLearningPlan({ learner }) {
         <div className="card" style={{ margin: 0 }}>
           <b style={{ fontSize: '.9rem' }}>计划已完成</b>
           <p className="hint" style={{ marginBottom: 0 }}>
-            所有步骤的练习都已完成，掌握度与错因已回流到学习画像。可以重新生成下一轮计划。
+            所有学习环节的练习都已完成，掌握度与错因已回流到学习画像。可以重新生成下一轮计划。
           </p>
         </div>
       ) : null}
@@ -480,7 +490,7 @@ export default function ChildLearningPlan({ learner }) {
       {discard ? (
         <ConfirmDialog
           title="放弃计划草案"
-          message={`确定放弃「${discard.goal}」？草案步骤会一并删除。`}
+          message={`确定放弃「${readableGoal(discard.goal)}」？草案里的学习环节会一并删除。`}
           confirmText="放弃"
           danger
           busy={busy}
