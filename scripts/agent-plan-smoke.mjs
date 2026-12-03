@@ -66,8 +66,9 @@ try {
   const { db, nowIso } = await import('../server/src/db.js');
   const { saveLlmSettings } = await import('../server/src/llm.js');
   const {
-    activatePlanStep, approvePlan, buildDailyReport, deletePlan, generatePlan, generateStepPractice,
-    getCollaboration, getPlan, listPlans, pausePlan, resumePlan, runPlanScheduler,
+    activatePlanStep, approvePlan, approvePracticeTask, buildDailyReport, deletePlan,
+    discardPracticeTask, generatePlan, generateStepPractice, getCollaboration, getPlan,
+    getPracticeTaskQuestions, listPlans, pausePlan, resumePlan, runPlanScheduler,
     setPlanAutonomy, syncPracticeTaskProgress,
   } = await import('../server/src/agentPlatform/plans.js');
 
@@ -156,11 +157,29 @@ try {
     tenantId: 'default', planId: draft.id, stepId: active.steps[0].id, count: 3,
   });
   ok(practice1.questions.length === 3, '当前步骤生成 3 道练习');
-  ok(practice1.task.targetCount === 3 && practice1.task.status === 'assigned', '练习任务进入待完成');
+  ok(practice1.task.targetCount === 3 && practice1.task.status === 'draft', '手动练习先进入待家长确认');
   ok(practice1.plan.steps[0].practiceGenerated === 3, '步骤记录已生成题量');
   const savedQuestions = db.prepare('SELECT * FROM questions WHERE learner_id=?').all('lrn_plan');
   ok(savedQuestions.length === 3, '练习题目进入孩子端题库');
   ok(quizPrompts.some((text) => text.includes('请生成 3 道')), '出题提示带本次题量');
+  const preview = getPracticeTaskQuestions({
+    tenantId: 'default', planId: draft.id, taskId: practice1.task.id,
+  });
+  ok(preview.questions.length === 3 && preview.questions[0].answerIdx >= 0,
+    '家长可预览题目和正确答案');
+  ok(Boolean(preview.questions[0].explanation), '预览包含解析');
+  const approvedTask = approvePracticeTask({
+    tenantId: 'default', planId: draft.id, taskId: practice1.task.id,
+  });
+  ok(approvedTask.task.status === 'assigned', '家长确认后题目才发给孩儿');
+  const discardTaskOut = await generateStepPractice({
+    tenantId: 'default', planId: draft.id, stepId: active.steps[0].id, count: 3,
+  });
+  discardPracticeTask({
+    tenantId: 'default', planId: draft.id, taskId: discardTaskOut.task.id,
+  });
+  const afterDiscard = getPlan({ tenantId: 'default', planId: draft.id });
+  ok(afterDiscard.steps[0].practiceGenerated === 3, '放弃待确认练习会回退题量');
 
   const before = syncPracticeTaskProgress({ tenantId: 'default', learnerId: 'lrn_plan' });
   ok(before.completedTasks.length === 0, '未答题时任务不完成');
@@ -195,6 +214,7 @@ try {
     tenantId: 'default', planId: draft.id, stepId: afterFirst.steps[1].id, count: 5,
   });
   ok(practice2.task.targetCount === 5, '第二步生成 5 道练习');
+  approvePracticeTask({ tenantId: 'default', planId: draft.id, taskId: practice2.task.id });
   ok(answerAll() === 5, '完成第二批练习');
   const synced2 = syncPracticeTaskProgress({ tenantId: 'default', learnerId: 'lrn_plan' });
   ok(synced2.advanced.some((item) => item.nextStepId === afterFirst.steps[2].id), '第二步完成后推进第三步');
@@ -203,6 +223,7 @@ try {
     tenantId: 'default', planId: draft.id, stepId: afterFirst.steps[2].id, count: 4,
   });
   ok(practice3.task.targetCount === 4, '第三步生成 4 道练习');
+  approvePracticeTask({ tenantId: 'default', planId: draft.id, taskId: practice3.task.id });
   await rejectsCode(
     () => generateStepPractice({
       tenantId: 'default', planId: draft.id, stepId: afterFirst.steps[2].id, count: 10,
@@ -254,6 +275,9 @@ try {
     count: 3,
   });
   ok(pausePracticeTask.task.targetCount === 3, '暂停前已布置的练习保留');
+  approvePracticeTask({
+    tenantId: 'default', planId: pausePracticeDraft.id, taskId: pausePracticeTask.task.id,
+  });
   pausePlan({ tenantId: 'default', planId: pausePracticeDraft.id });
   answerAll('lrn_pause_practice');
   const pausedSync = syncPracticeTaskProgress({
@@ -296,6 +320,13 @@ try {
   ok(longDraft.steps.length === 12, '4 周计划包含 12 个步骤');
   ok(longDraft.steps.filter((step) => step.week === 2).length === 3, '步骤按周分组');
   ok(longDraft.horizonDays === 28, '长期计划跨度为 28 天');
+  ok(longDraft.grade === '三年级' && longDraft.term === '上', '长期计划绑定生成时的学期');
+  ok(listPlans({
+    tenantId: 'default', learnerId: 'lrn_long', grade: '三年级', term: '上',
+  }).some((item) => item.id === longDraft.id), '按学期筛选可读到计划');
+  ok(!listPlans({
+    tenantId: 'default', learnerId: 'lrn_long', grade: '四年级', term: '上',
+  }).some((item) => item.id === longDraft.id), '其他学期筛选不到计划');
 
   const collab = getCollaboration({ tenantId: 'default', planId: longDraft.id });
   ok(collab.definitions.planner?.type === 'planner', '规划师是独立 Definition');

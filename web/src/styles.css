@@ -6701,3 +6701,78 @@ table.lmx.preschool-lmx { min-width: 1050px; }
   .usage-today-compact-value b { font-size: 1.04rem; }
   .usage-today-compact-value small { font-size: .56rem; }
 }
+
+/* 学习计划：当前任务 + 路线图 */
+.linklike {
+  border: 0; padding: 0; background: none; color: var(--pen-deep);
+  font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer;
+}
+.lp-empty {
+  display: flex; align-items: center; justify-content: space-between; gap: 22px;
+  padding: 22px; margin-bottom: 12px;
+}
+.lp-empty-copy { display: flex; flex-direction: column; gap: 4px; max-width: 760px; }
+.lp-empty-copy b { font-size: 1rem; }
+.lp-empty-copy p { margin: 0; color: var(--ink2); font-size: .78rem; line-height: 1.75; }
+.lp-hero {
+  display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 22px;
+  padding: 20px; margin-bottom: 12px;
+}
+.lp-hero.lp-draft { border-left: 3px solid var(--warn); }
+.lp-hero.lp-active { border-left: 3px solid var(--ok); }
+.lp-hero-main { min-width: 0; }
+.lp-eyebrow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--ink2); font-size: .7rem; }
+.lp-hero h3 { margin: 9px 0 15px; font-size: 1.12rem; line-height: 1.6; color: var(--ink); }
+.lp-focus { border-left: 3px solid var(--pen); padding-left: 12px; }
+.lp-focus-label { display: block; color: var(--ink3); font-size: .66rem; font-weight: 700; letter-spacing: .04em; margin-bottom: 3px; }
+.lp-focus > b { display: block; font-size: 1rem; line-height: 1.55; }
+.lp-focus p { margin: 5px 0 11px; color: var(--ink2); font-size: .78rem; line-height: 1.75; }
+.lp-hero-side {
+  display: flex; flex-direction: column; gap: 9px;
+  border-left: 1px solid var(--rule); padding-left: 18px; min-width: 0;
+}
+.lp-side-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: .74rem; }
+.lp-side-row b { font-size: .86rem; }
+.lp-side-actions { margin-top: auto; display: flex; flex-direction: column; gap: 6px; padding-top: 8px; }
+.lp-side-actions .btn { width: 100%; justify-content: center; }
+.lp-report .stat b { font-size: 1.18rem; }
+.lp-roadmap-head {
+  display: flex; align-items: flex-end; justify-content: space-between; gap: 12px;
+  margin: 16px 0 8px;
+}
+.lp-roadmap-head > div:first-child { display: flex; flex-direction: column; gap: 2px; }
+.lp-roadmap-head .muted { font-size: .68rem; }
+.lp-week { margin-top: 12px; }
+.lp-week-head {
+  display: flex; align-items: center; gap: 9px; padding: 2px 2px 6px;
+}
+.lp-week-head b { font-size: .84rem; }
+.lp-week-head .muted { font-size: .66rem; }
+.lp-step { padding: 14px 16px; margin-bottom: 8px; transition: border-color .15s ease, box-shadow .15s ease; }
+.lp-step.is-active { border-color: color-mix(in srgb, var(--pen) 34%, var(--rule)); box-shadow: 0 0 0 2px var(--pen-tint); }
+.lp-step.is-done { opacity: .8; }
+.lp-step-head { display: flex; align-items: flex-start; gap: 9px; }
+.lp-step-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.lp-step-title b { font-size: .9rem; line-height: 1.55; }
+.lp-step-title .muted { font-size: .66rem; }
+.lp-step-action { margin: 9px 0 4px; font-size: .8rem; line-height: 1.75; color: var(--ink2); }
+.lp-step-progress { margin-top: 8px; }
+.lp-task-list { margin-top: 10px; border-top: 1px solid var(--rule); padding-top: 6px; }
+.lp-task-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 5px 0; }
+.lp-task-row .btn { flex: none; }
+.lp-collab-row { padding: 8px 0; border-top: 1px solid var(--rule); }
+.lp-question { padding: 12px 0; border-bottom: 1px solid var(--rule); }
+.lp-question:last-child { border-bottom: 0; }
+.lp-question-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 7px; }
+.lp-question-head b { font-size: .9rem; line-height: 1.7; }
+.lp-question-head .muted { flex: none; font-size: .66rem; }
+.lp-option { cursor: default; margin: 6px 0; }
+.lp-option.ok { border-color: var(--ok); background: var(--ok-tint); }
+.lp-option .pill { margin-left: auto; flex: none; }
+@media (max-width: 900px) {
+  .lp-hero { grid-template-columns: 1fr; }
+  .lp-hero-side { border-left: 0; border-top: 1px solid var(--rule); padding-left: 0; padding-top: 14px; }
+  .lp-empty { flex-direction: column; align-items: flex-start; }
+  .lp-empty .btn { width: 100%; }
+  .lp-roadmap-head { align-items: flex-start; flex-direction: column; }
+}

@@ -252,6 +252,8 @@ CREATE TABLE IF NOT EXISTS agent_plans (
   autonomy_level        TEXT NOT NULL DEFAULT 'guided',
   plan_type             TEXT NOT NULL DEFAULT 'short',
   weeks                 INTEGER NOT NULL DEFAULT 1,
+  grade                 TEXT NOT NULL DEFAULT '',
+  term                  TEXT NOT NULL DEFAULT '',
   horizon_days          INTEGER NOT NULL DEFAULT 7,
   created_by            TEXT NOT NULL DEFAULT '',
   approved_by           TEXT NOT NULL DEFAULT '',
@@ -358,5 +360,17 @@ export function ensureAgentPlatformSchema(conn) {
   ensureColumn('agent_practice_tasks', 'source', "TEXT NOT NULL DEFAULT 'manual'");
   ensureColumn('agent_plans', 'plan_type', "TEXT NOT NULL DEFAULT 'short'");
   ensureColumn('agent_plans', 'weeks', 'INTEGER NOT NULL DEFAULT 1');
+  ensureColumn('agent_plans', 'grade', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn('agent_plans', 'term', "TEXT NOT NULL DEFAULT ''");
   ensureColumn('agent_plan_steps', 'week', 'INTEGER NOT NULL DEFAULT 1');
+  ensureColumn('questions', 'plan_task_id', "TEXT NOT NULL DEFAULT ''");
+  // 旧计划没有学期字段：按孩子当前学期补齐，避免切换学期时到处出现。
+  try {
+    conn.exec(`UPDATE agent_plans
+      SET grade = COALESCE((SELECT grade FROM learners WHERE learners.id=agent_plans.learner_id), '')
+      WHERE grade=''`);
+    conn.exec(`UPDATE agent_plans
+      SET term = COALESCE((SELECT term FROM learners WHERE learners.id=agent_plans.learner_id), '')
+      WHERE term=''`);
+  } catch { /* 旧库还没有 learners 时跳过 */ }
 }

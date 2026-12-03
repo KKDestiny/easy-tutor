@@ -245,6 +245,9 @@ r.get('/learners/:id/practice', (req, res) => {
   const rows = db.prepare(
     `SELECT id, subject, tag, stem, options FROM questions
       WHERE learner_id = ? AND (due_at IS NULL OR due_at <= ?)
+        AND (plan_task_id='' OR plan_task_id IN (
+          SELECT id FROM agent_practice_tasks WHERE status <> 'draft'
+        ))
       ORDER BY COALESCE(due_at, '1970') LIMIT 8`,
   ).all(req.params.id, nowIso());
   res.json(rows.map((q) => ({

@@ -488,6 +488,9 @@ export const api = {
   agentPlanSync: (id) => request(`/agent-platform/plans/${id}/sync`, { method: 'POST', body: {} }),
   agentPlanActivateStep: (id, stepId) => request(`/agent-platform/plans/${id}/steps/${stepId}/activate`, { method: 'POST', body: {} }),
   agentPlanPractice: (id, stepId, body = {}) => request(`/agent-platform/plans/${id}/steps/${stepId}/practice`, { method: 'POST', body }),
+  agentPlanTaskQuestions: (id, taskId) => request(`/agent-platform/plans/${id}/tasks/${taskId}/questions`),
+  agentPlanApproveTask: (id, taskId) => request(`/agent-platform/plans/${id}/tasks/${taskId}/approve`, { method: 'POST', body: {} }),
+  agentPlanDiscardTask: (id, taskId) => request(`/agent-platform/plans/${id}/tasks/${taskId}/discard`, { method: 'POST', body: {} }),
 
   visualPlan: (body) => request('/visuals/plan', { method: 'POST', body }),
   researchCreate: (body) => request('/research', { method: 'POST', body }),

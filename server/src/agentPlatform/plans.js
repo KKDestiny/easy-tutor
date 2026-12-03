@@ -337,6 +337,8 @@ export function planView(row) {
     autonomyLevel: row.autonomy_level,
     planType: row.plan_type || 'short',
     weeks: Number(row.weeks) || 1,
+    grade: row.grade || '',
+    term: row.term || '',
     horizonDays: Number(row.horizon_days) || 7,
     createdBy: row.created_by,
     approvedBy: row.approved_by,
@@ -354,13 +356,15 @@ export function getPlan({ tenantId = 'default', planId } = {}) {
 }
 
 export function listPlans({
-  tenantId = 'default', learnerId = '', subject = '', status = '',
+  tenantId = 'default', learnerId = '', subject = '', status = '', grade = '', term = '',
 } = {}) {
   const clauses = ['tenant_id=?'];
   const params = [tenantId];
   if (learnerId) { clauses.push('learner_id=?'); params.push(learnerId); }
   if (subject) { clauses.push('subject=?'); params.push(subject); }
   if (status) { clauses.push('status=?'); params.push(status); }
+  if (grade) { clauses.push("(grade='' OR grade=?)"); params.push(grade); }
+  if (term) { clauses.push("(term='' OR term=?)"); params.push(term); }
   return db.prepare(
     `SELECT * FROM agent_plans WHERE ${clauses.join(' AND ')}
       ORDER BY created_at DESC LIMIT 50`,
@@ -410,18 +414,22 @@ function buildSteps(directive, weakSkills, subject, weeks = 1) {
 }
 
 export function generatePlan({
-  tenantId = 'default', learnerId, subject = '', horizonDays = 0, weeks = 1, createdBy = 'parent',
+  tenantId = 'default', learnerId, subject = '', horizonDays = 0, weeks = 1,
+  grade = '', term = '', createdBy = 'parent',
 } = {}) {
   const learner = learnerOf(tenantId, learnerId);
   const resolvedSubject = clip(subject, 40);
   if (!resolvedSubject) throw fail('subject_required', '请指定学科');
+  const resolvedGrade = clip(grade, 40) || learner.grade || '';
+  const resolvedTerm = clip(term, 20) || learner.term || '';
   const resolvedWeeks = Math.max(1, Math.min(MAX_WEEKS, Math.round(Number(weeks) || 1)));
   const existing = db.prepare(
     `SELECT id,status FROM agent_plans
       WHERE tenant_id=? AND learner_id=? AND subject=? AND status IN ('draft','active','paused')
+        AND (grade='' OR grade=?) AND (term='' OR term=?)
       ORDER BY created_at DESC LIMIT 1`,
-  ).get(tenantId, learner.id, resolvedSubject);
-  if (existing) throw fail('plan_exists', '这个学科已有进行中的学习计划');
+  ).get(tenantId, learner.id, resolvedSubject, resolvedGrade, resolvedTerm);
+  if (existing) throw fail('plan_exists', '这个学科在当前学期已有进行中的学习计划');
 
   const directive = activeDirective(tenantId, learner.id, resolvedSubject);
   const weakSkills = db.prepare(
@@ -438,7 +446,7 @@ export function generatePlan({
   const now = nowIso();
   const goal = directive
     ? `在「${directive.goal}」下，用 ${resolvedWeeks} 周、每周 3 个学习环节把薄弱点补起来。`
-    : `${resolvedSubject}${resolvedWeeks > 1 ? `未来 ${resolvedWeeks} 周` : '本周'}学习计划：每周 3 个学习环节，先把薄弱点补起来，再做变式与迁移。`;
+    : `${resolvedGrade}${resolvedTerm}${resolvedSubject}学习计划：每周 3 个学习环节，先把薄弱点补起来，再做变式与迁移。`;
   const days = Math.max(1, Math.min(180, Number(horizonDays) || resolvedWeeks * 7));
 
   db.exec('BEGIN');
@@ -447,13 +455,14 @@ export function generatePlan({
       `INSERT INTO agent_plans(
          id,tenant_id,learner_id,subject,goal,source,source_directive_id,
          planner_definition_id,teacher_definition_id,status,autonomy_level,plan_type,weeks,
-         horizon_days,created_by,created_at,updated_at
-       ) VALUES(?,?,?,?,?,?,?,?,?, 'draft', 'guided', ?,?,?,?,?,?)`,
+         grade,term,horizon_days,created_by,created_at,updated_at
+       ) VALUES(?,?,?,?,?,?,?,?,?, 'draft', 'guided', ?,?,?,?,?,?,?,?)`,
     ).run(
       planId, tenantId, learner.id, resolvedSubject, goal,
       directive ? 'expert_directive' : 'planner',
       directive?.id || '', roleDefinitions.planner?.id || '', definition?.id || '',
-      resolvedWeeks > 1 ? 'long' : 'short', resolvedWeeks, days, createdBy, now, now,
+      resolvedWeeks > 1 ? 'long' : 'short', resolvedWeeks, resolvedGrade, resolvedTerm,
+      days, createdBy, now, now,
     );
     const insertStep = db.prepare(
       `INSERT INTO agent_plan_steps(
@@ -639,6 +648,12 @@ export async function generateStepPractice({
   const generated = Number(step.practice_generated) || 0;
   const cap = Math.max(1, Number(step.practice_target) || 5) * 2;
   if (generated + take > cap) throw fail('practice_limit_reached', '这个环节的练习量已达上限');
+  if (source !== 'scheduler') {
+    const draft = db.prepare(
+      "SELECT id FROM agent_practice_tasks WHERE step_id=? AND status='draft' LIMIT 1",
+    ).get(step.id);
+    if (draft) throw fail('task_pending_review', '已有待确认的练习，请先预览确认或放弃');
+  }
 
   const learner = learnerOf(tenantId, plan.learner_id);
   const quiz = await generateQuiz({ learner, subject: plan.subject, count: take });
@@ -647,15 +662,20 @@ export async function generateStepPractice({
   const taskId = uid('apt_');
   const questionIds = quiz.questions.map((question) => question.id);
   const taskSource = source === 'scheduler' ? 'scheduler' : 'manual';
+  const taskStatus = taskSource === 'scheduler' ? 'assigned' : 'draft';
   db.prepare(
     `INSERT INTO agent_practice_tasks(
        id,tenant_id,plan_id,step_id,learner_id,subject,question_ids,target_count,
        source,status,created_at
-     ) VALUES(?,?,?,?,?,?,?,?,?, 'assigned', ?)`,
+     ) VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
   ).run(
     taskId, tenantId, plan.id, step.id, learner.id, plan.subject,
-    JSON.stringify(questionIds), questionIds.length, taskSource, now,
+    JSON.stringify(questionIds), questionIds.length, taskSource, taskStatus, now,
   );
+  for (const questionId of questionIds) {
+    db.prepare('UPDATE questions SET plan_task_id=? WHERE id=? AND learner_id=?')
+      .run(taskId, questionId, learner.id);
+  }
   db.prepare(
     'UPDATE agent_plan_steps SET practice_generated=practice_generated+?, updated_at=? WHERE id=?',
   ).run(questionIds.length, now, step.id);
@@ -688,8 +708,98 @@ export async function generateStepPractice({
   };
 }
 
-function completeStep(plan, step, now) {
-  db.prepare(
+/* ---------------- 练习预览与家长确认 ---------------- */
+
+function practiceTaskRow({ tenantId, planId, taskId }) {
+  return db.prepare(
+    `SELECT * FROM agent_practice_tasks
+      WHERE id=? AND plan_id=? AND tenant_id=?`,
+  ).get(String(taskId || ''), String(planId || ''), tenantId);
+}
+
+/** 家长预览一批练习：包含选项、正确答案与解析；孩子端在确认前看不到。 */
+export function getPracticeTaskQuestions({ tenantId = 'default', planId, taskId } = {}) {
+  const plan = planRow(tenantId, planId);
+  if (!plan) throw fail('plan_not_found', '学习计划不存在');
+  const task = practiceTaskRow({ tenantId, planId, taskId });
+  if (!task) throw fail('task_not_found', '练习任务不存在');
+  const questions = db.prepare(
+    'SELECT * FROM questions WHERE plan_task_id=? AND learner_id=? ORDER BY rowid',
+  ).all(task.id, task.learner_id).map((row) => ({
+    id: row.id,
+    subject: row.subject,
+    tag: row.tag,
+    stem: row.stem,
+    options: parseJson(row.options, []),
+    answerIdx: Number(row.answer_idx) || 0,
+    explanation: row.explanation,
+  }));
+  return { task: taskView(task), questions };
+}
+
+export function approvePracticeTask({ tenantId = 'default', planId, taskId } = {}) {
+  const plan = planRow(tenantId, planId);
+  if (!plan) throw fail('plan_not_found', '学习计划不存在');
+  const task = practiceTaskRow({ tenantId, planId, taskId });
+  if (!task) throw fail('task_not_found', '练习任务不存在');
+  if (task.status !== 'draft') throw fail('task_not_draft', '只有待确认的练习可以确认');
+  const now = nowIso();
+  db.prepare("UPDATE agent_practice_tasks SET status='assigned' WHERE id=?").run(task.id);
+  db.prepare('UPDATE agent_plans SET updated_at=? WHERE id=?').run(now, plan.id);
+  const thread = db.prepare('SELECT * FROM agent_collab_threads WHERE plan_id=?').get(plan.id);
+  if (thread) {
+    appendCollabMessage({
+      threadId: thread.id,
+      role: 'parent',
+      content: `家长已确认 ${Number(task.target_count) || 0} 道练习，题目已进入孩子端练习队列。`,
+      meta: { taskId: task.id, action: 'approve_practice' },
+    });
+  }
+  logEvent({
+    learnerId: plan.learner_id,
+    actor: 'parent',
+    type: 'agent.plan.practice.approve',
+    payload: { planId: plan.id, stepId: task.step_id, taskId: task.id },
+  });
+  return { task: taskView(db.prepare('SELECT * FROM agent_practice_tasks WHERE id=?').get(task.id)) };
+}
+
+export function discardPracticeTask({ tenantId = 'default', planId, taskId } = {}) {
+  const plan = planRow(tenantId, planId);
+  if (!plan) throw fail('plan_not_found', '学习计划不存在');
+  const task = practiceTaskRow({ tenantId, planId, taskId });
+  if (!task) throw fail('task_not_found', '练习任务不存在');
+  if (task.status !== 'draft') throw fail('task_not_draft', '只有待确认的练习可以放弃');
+  const questionIds = parseJson(task.question_ids, []);
+  db.exec('BEGIN');
+  try {
+    for (const questionId of questionIds) {
+      const attempts = db.prepare(
+        'SELECT COUNT(*) AS c FROM attempts WHERE learner_id=? AND question_id=?',
+      ).get(task.learner_id, questionId);
+      if (!Number(attempts?.c)) {
+        db.prepare('DELETE FROM questions WHERE id=? AND learner_id=?').run(questionId, task.learner_id);
+      }
+    }
+    db.prepare('DELETE FROM agent_practice_tasks WHERE id=?').run(task.id);
+    db.prepare(
+      'UPDATE agent_plan_steps SET practice_generated=MAX(0, practice_generated-?), updated_at=? WHERE id=?',
+    ).run(questionIds.length, nowIso(), task.step_id);
+    db.exec('COMMIT');
+  } catch (e) {
+    try { db.exec('ROLLBACK'); } catch { /* ignore */ }
+    throw e;
+  }
+  logEvent({
+    learnerId: plan.learner_id,
+    actor: 'parent',
+    type: 'agent.plan.practice.discard',
+    payload: { planId: plan.id, stepId: task.step_id, taskId: task.id, count: questionIds.length },
+  });
+  return { ok: true, taskId: task.id, count: questionIds.length };
+}
+
+function completeStep(plan, step, now) {  db.prepare(
     "UPDATE agent_plan_steps SET status='done', completed_at=?, updated_at=? WHERE id=?",
   ).run(now, now, step.id);
   const next = firstPendingStep(plan.id);
@@ -845,7 +955,7 @@ export async function runPlanScheduler({
   let skipped = 0;
   for (const plan of rows) {
     const existing = db.prepare(
-      "SELECT id FROM agent_practice_tasks WHERE step_id=? AND status='assigned' LIMIT 1",
+      "SELECT id FROM agent_practice_tasks WHERE step_id=? AND status IN ('assigned','draft') LIMIT 1",
     ).get(plan.active_step_id);
     if (existing) {
       skipped += 1;

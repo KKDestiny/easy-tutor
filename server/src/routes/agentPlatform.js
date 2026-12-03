@@ -12,9 +12,10 @@ import {
   listEvalRuns, runEvalBatch, updateEvalCase,
 } from '../agent/eval.js';
 import {
-  activatePlanStep, approvePlan, buildDailyReport, deletePlan, generatePlan, generateStepPractice,
-  getCollaboration, getPlan, listPlans, pausePlan, resumePlan, runPlanScheduler, setPlanAutonomy,
-  syncPracticeTaskProgress,
+  activatePlanStep, approvePlan, approvePracticeTask, buildDailyReport, deletePlan,
+  discardPracticeTask, generatePlan, generateStepPractice, getCollaboration, getPlan,
+  getPracticeTaskQuestions, listPlans, pausePlan, resumePlan, runPlanScheduler,
+  setPlanAutonomy, syncPracticeTaskProgress,
 } from '../agentPlatform/plans.js';
 
 const r = Router();
@@ -30,6 +31,7 @@ function statusOf(e) {
   if (e.code === 'agent_quota_exceeded' || e.code === 'agent_busy') return 429;
   if (e.code === 'model_unavailable') return 503;
   if (e.code === 'plan_exists' || e.code === 'step_in_progress' || e.code === 'practice_limit_reached') return 409;
+  if (e.code === 'task_pending_review') return 409;
   if (e.code === 'thread_closed' || e.code === 'content_required' || e.code === 'goal_required') return 400;
   return 400;
 }
@@ -249,6 +251,8 @@ r.get('/learners/:id/plans', (req, res) => {
         learnerId: req.params.id,
         subject: req.query.subject || '',
         status: req.query.status || '',
+        grade: req.query.grade || '',
+        term: req.query.term || '',
       }),
     });
   } catch (e) { fail(res, e); }
@@ -262,6 +266,8 @@ r.post('/learners/:id/plans', (req, res) => {
       subject: String(req.body?.subject || ''),
       horizonDays: req.body?.horizonDays,
       weeks: req.body?.weeks,
+      grade: String(req.body?.grade || ''),
+      term: String(req.body?.term || ''),
       createdBy: actorOf(req),
     }));
   } catch (e) { fail(res, e); }
@@ -343,6 +349,30 @@ r.post('/plans/:id/steps/:stepId/practice', async (req, res) => {
       planId: req.params.id,
       stepId: req.params.stepId,
       count: req.body?.count,
+    }));
+  } catch (e) { fail(res, e); }
+});
+
+r.get('/plans/:id/tasks/:taskId/questions', (req, res) => {
+  try {
+    res.json(getPracticeTaskQuestions({
+      tenantId: tenantOf(req), planId: req.params.id, taskId: req.params.taskId,
+    }));
+  } catch (e) { fail(res, e); }
+});
+
+r.post('/plans/:id/tasks/:taskId/approve', (req, res) => {
+  try {
+    res.json(approvePracticeTask({
+      tenantId: tenantOf(req), planId: req.params.id, taskId: req.params.taskId,
+    }));
+  } catch (e) { fail(res, e); }
+});
+
+r.post('/plans/:id/tasks/:taskId/discard', (req, res) => {
+  try {
+    res.json(discardPracticeTask({
+      tenantId: tenantOf(req), planId: req.params.id, taskId: req.params.taskId,
     }));
   } catch (e) { fail(res, e); }
 });

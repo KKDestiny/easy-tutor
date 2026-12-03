@@ -74,7 +74,7 @@ const SEMESTER_OPTIONS = SEMESTER_GRADES.flatMap((grade) => SEMESTER_TERMS.map((
   value: `${grade}|${term.value}`,
   label: `${grade}${term.label}`,
 })));
-const SEMESTER_AWARE_TABS = new Set(['overview', 'semester', 'planning', 'homework', 'qa']);
+const SEMESTER_AWARE_TABS = new Set(['overview', 'semester', 'plan', 'planning', 'homework', 'qa']);
 const USAGE_COLORS = { ai: 'var(--pen)', video: 'var(--mark)', audio: 'var(--warn)', reading: 'var(--ok)' };
 
 function semesterOrder(grade, term) {
@@ -350,7 +350,7 @@ export default function ChildWorkspace({ learner, learners, lid, setLid, onReloa
                 setSemesterTerm(nextTerm);
               }} />
           ) : null}
-          {tab === 'plan' ? <ChildLearningPlan learner={learner} /> : null}
+          {tab === 'plan' ? <ChildLearningPlan learner={learner} grade={semesterGrade} term={semesterTerm} onGo={setTab} /> : null}
           {tab === 'planning' ? <ChildPlanning learner={learner} grade={semesterGrade} term={semesterTerm} /> : null}
           {tab === 'semester' ? <SemesterPlan learner={learner} grade={semesterGrade} term={semesterTerm} /> : null}
           {tab === 'homework' ? (

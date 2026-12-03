@@ -40,6 +40,7 @@ P4 不直接把“决定权”交给模型，而是按自主级别逐步放开�
 - `autonomy_level`：`guided` / `scheduled`
 - `plan_type`：`short` / `long`
 - `weeks`：计划跨度（1-8 周）
+- `grade` / `term`：计划绑定的学期
 - `horizon_days`
 - 创建人、批准人、批准/暂停/完成时间
 
@@ -57,7 +58,7 @@ P4 不直接把“决定权”交给模型，而是按自主级别逐步放开�
 - `target_count` / `completed_count`
 - `source`：`manual` / `scheduler`
 - `credited`：防止重复计入步骤进度
-- `status`：`assigned` / `completed`
+- `status`：`draft` / `assigned` / `completed`
 
 ### `agent_collab_threads` / `agent_collab_messages`
 
@@ -127,6 +128,8 @@ P4 不直接把“决定权”交给模型，而是按自主级别逐步放开�
   - 自动带入孩子年级、教材版本、薄弱点；
   - 题目写入 `questions`，直接进入孩子端「练习」。
 - 生成失败不留下半成品任务。
+- 手动生成先进入 `draft`，家长预览确认后才变成 `assigned`；
+  孩子端练习队列只读取非 `draft` 任务，确认前看不到题目。
 
 ### 答题回流
 
@@ -144,6 +147,13 @@ P4 不直接把“决定权”交给模型，而是按自主级别逐步放开�
 - 不新建题库：复用 `questions` / `attempts`。
 - 不新建掌握度模型：复用 `recordPracticeEvidence()` 与 `learner_skill_state`。
 - 主动练习与孩子自己发起的练习走同一套批改、错题归集与复习调度。
+
+### 与作业的关系
+
+- **学习计划**：长期拆解“这周学什么、按什么顺序学”，产出短练习，进入孩子端「练习」。
+- **作业**：需要提交、批改、反馈的任务，有独立的作业记录和 AI 辅导。
+- 计划生成的练习不会自动变成作业；家长可另行在作业页布置作业。
+- 计划页面明确提示这层关系，并提供「去作业页」入口。
 
 ## 4. L2 自动排练习
 
@@ -187,7 +197,7 @@ L3 协作基础版：不是让多个模型自由辩论，而是先把角色、De
 
 ```text
 GET    /api/agent-platform/learners/:id/plans?subject=数学
-POST   /api/agent-platform/learners/:id/plans          # 生成草案（weeks=1-8）
+POST   /api/agent-platform/learners/:id/plans          # 生成草案（weeks=1-8，带 grade/term）
 GET    /api/agent-platform/learners/:id/plans/daily-report?date=YYYY-MM-DD
 GET    /api/agent-platform/plans/:id
 GET    /api/agent-platform/plans/:id/collaboration
@@ -199,6 +209,9 @@ POST   /api/agent-platform/plans/:id/sync              # 手动同步练习进�
 DELETE /api/agent-platform/plans/:id                   # 仅草案
 POST   /api/agent-platform/plans/:id/steps/:stepId/activate
 POST   /api/agent-platform/plans/:id/steps/:stepId/practice
+GET    /api/agent-platform/plans/:id/tasks/:taskId/questions
+POST   /api/agent-platform/plans/:id/tasks/:taskId/approve
+POST   /api/agent-platform/plans/:id/tasks/:taskId/discard
 POST   /api/agent-platform/scheduler/run               # 手动触发自动排练习
 ```
 
@@ -218,10 +231,11 @@ POST   /api/agent-platform/scheduler/run               # 手动触发自动排�
 
 孩子工作台「教学 → 学习计划」新增 `ChildLearningPlan`：
 
-- 选择学科与计划跨度（1/2/4/8 周），生成计划草案。
+- 顶部按学期（复用学期切换条）和学科筛选；选择学科与计划跨度（1/2/4/8 周），生成计划草案。
 - 展示计划来源（专家方针 / 规划师）、绑定老师、按周分组的步骤。
-- 草案：批准并启动 / 放弃。
-- 运行中：暂停、刷新进度、开启/关闭自动排练习；当前步骤可生成 3/5/8/10 题练习。
+- 顶部「当前要做」卡：草案批准 / 当前环节出题 / 暂停继续。
+- 题目先进入待确认队列，家长可查看题干、选项、正确答案和解析，确认后才发给孩子。
+- 运行中：暂停、刷新进度、开启/关闭自动排练习；当前环节可生成 3/5/8/10 题练习。
 - 每步显示重点技能、动作、完成标准、练习完成进度。
 - 练习任务显示题量、已做数量、来源（手动/自动）、完成状态。
 - 今日学习日报：答题、正确率、任务、自动批次、完成步骤。
@@ -247,7 +261,7 @@ POST   /api/agent-platform/scheduler/run               # 手动触发自动排�
 
 ## 9. 验证
 
-新增 `scripts/agent-plan-smoke.mjs`，**83 项通过**：
+新增 `scripts/agent-plan-smoke.mjs`，**90 项通过**：
 
 - 草案生成、3 步骤、方针优先级、老师定义绑定、引导式级别
 - 计划列表与租户隔离
@@ -273,9 +287,13 @@ POST   /api/agent-platform/scheduler/run               # 手动触发自动排�
 - 家长日报：答题、正确率、任务、自动批次、完成步骤、长期计划进度
 - 自动排练习：在途任务不重复、步骤完成后衔接下一步、每日/每周额度
 - 家长日报包含本周累计
+- 计划绑定生成时的年级/学期，按学期筛选
+- 家长可预览题目、正确答案与解析
+- 待确认题目不会出现在孩子端练习队列
+- 家长确认/放弃练习任务
 - 自动出题写入协作线程、协作线程租户隔离
 
-`scripts/agent-platform-smoke.mjs` 扩展到 **132 项**，新增 HTTP 端到端闭环：
+`scripts/agent-platform-smoke.mjs` 扩展到 **141 项**，新增 HTTP 端到端闭环：
 
 - 计划草案/列表/重复生成拦截
 - 批准、暂停、继续

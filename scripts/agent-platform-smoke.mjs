@@ -397,6 +397,22 @@ try {
   );
   ok(practiceMade.res.ok, '当前步骤生成主动练习', practiceMade.text.slice(0, 240));
   ok(practiceMade.data.task?.targetCount === 3, '练习任务记录题量');
+  ok(practiceMade.data.task?.status === 'draft', '手动练习先进入待家长确认');
+  const taskPreview = await jsonFetch(
+    `/agent-platform/plans/${planDraft.data.id}/tasks/${practiceMade.data.task.id}/questions`,
+    { token },
+  );
+  ok(taskPreview.res.ok, '家长可预览练习题目', taskPreview.text.slice(0, 240));
+  ok(taskPreview.data.questions?.length === 3, '预览包含全部题目');
+  ok(Number.isFinite(Number(taskPreview.data.questions?.[0]?.answerIdx)), '预览包含正确答案');
+  const hiddenBefore = await jsonFetch(`/learners/${learnerId}/practice`, { token });
+  ok(!hiddenBefore.data.some((item) => practiceMade.data.questions.some((q) => q.id === item.id)),
+    '确认前孩子端看不到题目');
+  const taskApprove = await jsonFetch(
+    `/agent-platform/plans/${planDraft.data.id}/tasks/${practiceMade.data.task.id}/approve`,
+    { method: 'POST', token, body: {} },
+  );
+  ok(taskApprove.res.ok && taskApprove.data.task?.status === 'assigned', '家长确认后题目发给孩儿');
   const activityAfterPractice = await jsonFetch('/ai-activity', { token });
   ok(activityAfterPractice.res.ok
     && (Number(activityAfterPractice.data.modules?.plan) > 0
