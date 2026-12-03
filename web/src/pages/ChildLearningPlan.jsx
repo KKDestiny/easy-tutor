@@ -337,6 +337,12 @@ export default function ChildLearningPlan({ learner }) {
               {item.activeStep ? ` · ${item.activeStep.title} · 练习 ${item.activeStep.practiceCompleted}/${item.activeStep.practiceTarget}` : ''}
             </p>
           ))}
+          {report.week ? (
+            <p className="hint" style={{ margin: '4px 0 0' }}>
+              本周累计：答题 {report.week.answered} 题 · 正确率 {Math.round((report.week.accuracy || 0) * 100)}%
+              {' · '}自动练习 {report.week.autoBatches} 批 · 完成步骤 {report.week.stepsCompleted}
+            </p>
+          ) : null}
           <div className="row" style={{ paddingTop: 8 }}>
             <span className="spacer" />
             {plan?.autonomyLevel === 'scheduled' ? (
