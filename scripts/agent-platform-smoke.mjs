@@ -435,6 +435,7 @@ try {
   ok(dailyReport.res.ok, '读取家长日报', dailyReport.text.slice(0, 240));
   ok(dailyReport.data.practice.answered >= 3, '日报统计孩子答题数');
   ok(dailyReport.data.auto.batches >= 1, '日报统计自动排练习批次');
+  ok(dailyReport.data.week?.autoBatches >= 1, '日报包含本周累计');
   ok(dailyReport.data.plans.some((plan) => plan.id === longPlan.data.id), '日报包含长期计划进度');
 
   console.log(`\n通过 ${passed} 项，失败 0 项`);

@@ -773,6 +773,17 @@ export function syncPracticeTaskProgress({ tenantId = 'default', learnerId } = {
 const AUTO_BATCH_SIZE = 5;
 const MAX_AUTO_BATCHES_PER_DAY = 2;
 const MAX_AUTO_QUESTIONS_PER_DAY = 12;
+const MAX_AUTO_BATCHES_PER_WEEK = 10;
+const MAX_AUTO_QUESTIONS_PER_WEEK = 60;
+
+function weekStartOf(date) {
+  const d = new Date(Date.UTC(
+    date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(),
+  ));
+  const offset = (d.getUTCDay() + 6) % 7; // 周一为一周起点
+  d.setUTCDate(d.getUTCDate() - offset);
+  return d.toISOString().slice(0, 10);
+}
 
 export function setPlanAutonomy({
   tenantId = 'default', planId, level = 'guided',
@@ -791,7 +802,7 @@ export function setPlanAutonomy({
       threadId: thread.id,
       role: 'reviewer',
       content: level === 'scheduled'
-        ? `已开启自动排练习：每天最多 ${MAX_AUTO_BATCHES_PER_DAY} 批、${MAX_AUTO_QUESTIONS_PER_DAY} 题，步骤完成后自动衔接下一步。`
+        ? `已开启自动排练习：每天最多 ${MAX_AUTO_BATCHES_PER_DAY} 批 / ${MAX_AUTO_QUESTIONS_PER_DAY} 题，每周最多 ${MAX_AUTO_BATCHES_PER_WEEK} 批 / ${MAX_AUTO_QUESTIONS_PER_WEEK} 题；步骤完成后自动衔接下一步。`
         : '已关闭自动排练习，练习仍需家长在计划页手动生成。',
       meta: { autonomyLevel: level },
     });
@@ -804,13 +815,14 @@ export function setPlanAutonomy({
 }
 
 /**
- * 扫描已开启自动排练习的计划：当前步骤没有在途任务时，按每日额度主动生成一批。
- * 每次最多处理 10 个计划；单计划单日最多 2 批 / 12 题。
+ * 扫描已开启自动排练习的计划：当前步骤没有在途任务时，按日/周额度主动生成一批。
+ * 每次最多处理 10 个计划；每个孩子每天最多 2 批 / 12 题、每周最多 10 批 / 60 题。
  */
 export async function runPlanScheduler({
   tenantId = '', now = new Date(), maxPlans = 10,
 } = {}) {
   const today = now.toISOString().slice(0, 10);
+  const weekStart = weekStartOf(now);
   const clauses = [
     "p.status='active'",
     "p.autonomy_level='scheduled'",
@@ -845,11 +857,24 @@ export async function runPlanScheduler({
          FROM agent_practice_tasks
         WHERE learner_id=? AND source='scheduler' AND substr(created_at,1,10)=?`,
     ).get(plan.learner_id, today) || {};
+    const weekTasks = db.prepare(
+      `SELECT COUNT(*) AS batches, COALESCE(SUM(target_count),0) AS questions
+         FROM agent_practice_tasks
+        WHERE learner_id=? AND source='scheduler'
+          AND substr(created_at,1,10)>=? AND substr(created_at,1,10)<=?`,
+    ).get(plan.learner_id, weekStart, today) || {};
     const batches = Number(todayTasks.batches) || 0;
     const questions = Number(todayTasks.questions) || 0;
+    const weekBatches = Number(weekTasks.batches) || 0;
+    const weekQuestions = Number(weekTasks.questions) || 0;
     if (batches >= MAX_AUTO_BATCHES_PER_DAY || questions >= MAX_AUTO_QUESTIONS_PER_DAY) {
       skipped += 1;
       actions.push({ planId: plan.id, stepId: plan.active_step_id, action: 'skip', reason: 'daily_limit' });
+      continue;
+    }
+    if (weekBatches >= MAX_AUTO_BATCHES_PER_WEEK || weekQuestions >= MAX_AUTO_QUESTIONS_PER_WEEK) {
+      skipped += 1;
+      actions.push({ planId: plan.id, stepId: plan.active_step_id, action: 'skip', reason: 'weekly_limit' });
       continue;
     }
     const cap = Math.max(1, Number(plan.practice_target) || 5) * 2;
@@ -857,6 +882,7 @@ export async function runPlanScheduler({
     const count = Math.min(
       AUTO_BATCH_SIZE,
       MAX_AUTO_QUESTIONS_PER_DAY - questions,
+      MAX_AUTO_QUESTIONS_PER_WEEK - weekQuestions,
       remainingStep,
     );
     if (count <= 0) {
@@ -968,6 +994,27 @@ export function buildDailyReport({
     completedAt: row.completed_at,
   }));
 
+  const weekStart = weekStartOf(new Date(`${day}T00:00:00Z`));
+  const weekAttempts = db.prepare(
+    `SELECT COUNT(*) AS answered, COALESCE(SUM(correct),0) AS correct
+       FROM attempts
+      WHERE learner_id=? AND substr(created_at,1,10)>=? AND substr(created_at,1,10)<=?`,
+  ).get(learner.id, weekStart, day) || {};
+  const weekAuto = db.prepare(
+    `SELECT COUNT(*) AS batches, COALESCE(SUM(target_count),0) AS questions
+       FROM agent_practice_tasks
+      WHERE learner_id=? AND source='scheduler'
+        AND substr(created_at,1,10)>=? AND substr(created_at,1,10)<=?`,
+  ).get(learner.id, weekStart, day) || {};
+  const weekSteps = db.prepare(
+    `SELECT COUNT(*) AS c FROM agent_plan_steps s
+       JOIN agent_plans p ON p.id=s.plan_id
+      WHERE p.tenant_id=? AND p.learner_id=?
+        AND substr(s.completed_at,1,10)>=? AND substr(s.completed_at,1,10)<=?`,
+  ).get(tenantId, learner.id, weekStart, day) || {};
+  const weekAnswered = Number(weekAttempts.answered) || 0;
+  const weekCorrect = Number(weekAttempts.correct) || 0;
+
   return {
     date: day,
     learnerId: learner.id,
@@ -989,6 +1036,15 @@ export function buildDailyReport({
       batches: autoTasks.length,
       questions: autoTasks.reduce((sum, task) => sum + (Number(task.target_count) || 0), 0),
       completed: autoTasks.filter((task) => task.status === 'completed').length,
+    },
+    week: {
+      start: weekStart,
+      answered: weekAnswered,
+      correct: weekCorrect,
+      accuracy: weekAnswered ? Math.round((weekCorrect / weekAnswered) * 1000) / 1000 : 0,
+      autoBatches: Number(weekAuto.batches) || 0,
+      autoQuestions: Number(weekAuto.questions) || 0,
+      stepsCompleted: Number(weekSteps.c) || 0,
     },
     stepsCompleted,
     needsAttention: plans.some((plan) => plan.status === 'paused')

@@ -340,6 +340,7 @@ try {
   ok(report.practice.answered === 10 && report.practice.correct === 10, '家长日报统计答题与正确数');
   ok(report.tasks.total === 2 && report.tasks.completed === 2, '家长日报统计练习任务');
   ok(report.auto.batches === 2 && report.auto.questions === 10, '家长日报统计自动排练习');
+  ok(report.week.autoBatches === 2 && report.week.autoQuestions === 10, '家长日报包含本周累计');
   ok(report.stepsCompleted.length === 2, '家长日报统计完成步骤');
   ok(report.plans[0].progress.done === 2 && report.plans[0].progress.total === 12,
     '家长日报显示长期计划进度');
