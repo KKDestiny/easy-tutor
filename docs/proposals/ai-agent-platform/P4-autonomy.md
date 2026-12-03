@@ -293,7 +293,7 @@ POST   /api/agent-platform/scheduler/run               # 手动触发自动排�
 - 家长确认/放弃练习任务
 - 自动出题写入协作线程、协作线程租户隔离
 
-`scripts/agent-platform-smoke.mjs` 扩展到 **141 项**，新增 HTTP 端到端闭环：
+`scripts/agent-platform-smoke.mjs` 扩展到 **147 项**，新增 HTTP 端到端闭环：
 
 - 计划草案/列表/重复生成拦截
 - 批准、暂停、继续
@@ -341,3 +341,21 @@ POST   /api/agent-platform/scheduler/run               # 手动触发自动排�
 3. 计划级 token/成本预算与超限暂停。
 4. 教研员用独立 Definition 做 LLM 评审，规划师/老师/教研员多轮协商。
 5. 完整学期计划与跨学科协调。
+
+
+## 12. 教育专家 Agent 与老师协作补充
+
+### 教育专家 Skill 管理
+
+- 教育专家不再使用硬编码的 `PARTNER_PERSONAS`，而是落在 `agent_definitions(type='expert')`。
+- 每个专家有独立 Definition、版本和 Skill 提示词。
+- 支持新建、编辑、导入 SKILL.md；导入支持 YAML frontmatter / 一级标题。
+- 专家对话线程继续使用 `partner_threads`，`persona_key` 指向专家 Definition。
+- 专家的 Skill 修改生成新版本，不覆盖旧对话。
+
+### 老师协作视角
+
+- 孩子工作台的「老师对话」改名为「老师协作」。
+- 该页面是**家长/管理员 ↔ AI 老师**的协作台，不是孩子端聊天。
+- 后端提示词明确当前说话人是家长，回复面向成人，不再把孩子当作当前对话对象。
+- 孩子端另有自己的学习对话；两套上下文不混用。

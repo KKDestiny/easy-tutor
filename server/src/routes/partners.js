@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import { auth, requireParent } from '../auth.js';
 import {
-  createThread, deleteThread, getThread, listPersonas, listThreads, sendPartnerMessage,
+  createExpertDefinition, createThread, deleteExpertDefinition, deleteThread, getThread,
+  listPersonas, listThreads, parseExpertSkill, sendPartnerMessage, updateExpertDefinition,
 } from '../partners.js';
 
 const r = Router();
@@ -12,13 +13,58 @@ function owner(req) {
 }
 
 function errorStatus(code) {
-  if (code === 'thread_not_found' || code === 'learner_not_found') return 404;
+  if (code === 'thread_not_found' || code === 'learner_not_found' || code === 'expert_not_found') return 404;
   if (code === 'forbidden') return 403;
   return 400;
 }
 
 r.get('/personas', (req, res) => {
   res.json({ items: listPersonas() });
+});
+
+r.post('/personas', (req, res) => {
+  try {
+    res.status(201).json(createExpertDefinition({
+      name: req.body?.name,
+      description: req.body?.description,
+      systemPrompt: req.body?.systemPrompt || req.body?.prompt,
+    }));
+  } catch (e) {
+    res.status(errorStatus(e.code)).json({ error: e.code || 'expert_create_failed', message: e.message });
+  }
+});
+
+r.post('/personas/import', (req, res) => {
+  try {
+    const parsed = parseExpertSkill(
+      req.body?.prompt || req.body?.content || '',
+      req.body?.name || '导入的教育专家',
+    );
+    res.status(201).json(createExpertDefinition({
+      name: req.body?.name || parsed.name,
+      description: req.body?.description || parsed.description,
+      systemPrompt: parsed.prompt,
+      source: 'imported',
+    }));
+  } catch (e) {
+    res.status(errorStatus(e.code)).json({ error: e.code || 'expert_import_failed', message: e.message });
+  }
+});
+
+r.patch('/personas/:id', (req, res) => {
+  try {
+    res.json(updateExpertDefinition(req.params.id, req.body || {}));
+  } catch (e) {
+    res.status(errorStatus(e.code)).json({ error: e.code || 'expert_update_failed', message: e.message });
+  }
+});
+
+r.delete('/personas/:id', (req, res) => {
+  try {
+    res.json(deleteExpertDefinition(req.params.id));
+  } catch (e) {
+    res.status(errorStatus(e.code)).json({ error: e.code || 'expert_delete_failed', message: e.message });
+  }
 });
 
 r.get('/threads', (req, res) => {

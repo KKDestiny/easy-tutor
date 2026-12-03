@@ -510,6 +510,10 @@ export const api = {
   creativeArt: (id, index) => request(`/creative/projects/${id}/scenes/${index}/art`, { method: 'POST', body: {} }),
   creativeDelete: (id) => request(`/creative/projects/${id}`, { method: 'DELETE' }),
   partnerPersonas: () => request('/partners/personas'),
+  partnerCreatePersona: (body) => request('/partners/personas', { method: 'POST', body }),
+  partnerImportPersona: (body) => request('/partners/personas/import', { method: 'POST', body }),
+  partnerUpdatePersona: (id, body) => request(`/partners/personas/${id}`, { method: 'PATCH', body }),
+  partnerDeletePersona: (id) => request(`/partners/personas/${id}`, { method: 'DELETE' }),
   partnerThreads: (params = {}) => {
     const qs = new URLSearchParams();
     for (const [key, value] of Object.entries(params)) if (value) qs.set(key, value);

@@ -136,7 +136,7 @@ try {
   ok(first.data.thread.messages[0].role === 'user', '第一条是孩子消息');
   ok(first.data.thread.messages[1].role === 'assistant', '第二条是老师回复');
   ok(first.data.degraded === true, '无模型时降级为模板回复');
-  ok(first.data.reply.content.includes('我先不直接给答案'), '模板回复遵守先问后答');
+  ok(first.data.reply.content.includes('我先给判断'), '家长协作模板回复先给教学判断');
 
   const run = await jsonFetch(`/agent/runs/${first.data.runId}`, { token });
   ok(run.res.ok, 'Run 记录可读取', run.text.slice(0, 200));
@@ -242,6 +242,35 @@ try {
   ok(review.data.activeDirective?.goal, '回流包包含当前方针');
   ok(Array.isArray(review.data.runs), '回流包包含执行记录');
 
+  const personas = await jsonFetch('/partners/personas', { token });
+  ok(personas.res.ok && personas.data.items.length >= 3, '教育专家 Agent 列表可读取');
+  ok(personas.data.items.every((item) => item.key && item.name), '教育专家有独立 Definition');
+  const customExpert = await jsonFetch('/partners/personas', {
+    method: 'POST', token,
+    body: {
+      name: '测试学习教练', description: '测试用专家',
+      systemPrompt: '你是家长的学习教练，只给成人建议。',
+    },
+  });
+  ok(customExpert.res.ok && customExpert.data.key, '可新建教育专家 Agent');
+  const updatedExpert = await jsonFetch(`/partners/personas/${customExpert.data.key}`, {
+    method: 'PATCH', token,
+    body: { description: '更新后的专家简介' },
+  });
+  ok(updatedExpert.res.ok && updatedExpert.data.version === 2, '编辑专家 Skill 会生成新版本');
+  const importedExpert = await jsonFetch('/partners/personas/import', {
+    method: 'POST', token,
+    body: {
+      prompt: '---\nname: 导入的教研员\ndescription: 从 SKILL.md 导入\n---\n\n# 导入的教研员\n\n帮助家长核对教材。',
+    },
+  });
+  ok(importedExpert.res.ok && importedExpert.data.name === '导入的教研员', '可导入 SKILL.md 作为专家 Agent');
+  const customExpertThread = await jsonFetch('/partners/threads', {
+    method: 'POST', token,
+    body: { personaKey: customExpert.data.key, learnerId, title: '自定义专家协作' },
+  });
+  ok(customExpertThread.res.ok && customExpertThread.data.personaKey === customExpert.data.key,
+    '可用自定义专家 Agent 新建协作线程');
   const expertThread = await jsonFetch('/partners/threads', {
     method: 'POST', token,
     body: { personaKey: 'planner', learnerId, title: '数学下滑' },

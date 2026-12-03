@@ -441,32 +441,39 @@ function memoryBlock(memory) {
   ].filter(Boolean).join('\n') || '暂无已确认记忆。';
 }
 
-function buildSystemPrompt(snapshot, directive) {
+function buildSystemPrompt(snapshot, directive, audience = 'parent') {
+  const audienceRule = audience === 'learner'
+    ? '- 你面向孩子，先判断卡点，再一次只推进一小步；不直接给作业/测试的最终答案。'
+    : '- 你在和家长/老师讨论孩子的学习；当前说话人是家长，不是孩子。先说明你的教学判断和下一步安排，不要把孩子当对话对象。';
   return `${snapshot.systemPrompt}
 
 【当前教学方针】
 ${directiveBlock(directive)}
 
 【平台教学规则】
-- 你面向孩子，先判断卡点，再一次只推进一小步；不直接给作业/测试的最终答案。
+${audienceRule}
 - 只使用提供的教材/知识库依据回答；引用时给出页码或出处，没有依据就说“课本里没有找到”。
 - 不给孩子贴标签、不排名、不承诺提分；不讨论与学习无关的话题。
 - 回答控制在 150 字以内，先回应卡点，再给一个可执行的下一步。`;
 }
 
-function buildUserPrompt({ learner, memory, summary, history, kb, content }) {
+function buildUserPrompt({ learner, memory, summary, history, kb, content, audience = 'parent' }) {
+  const speaker = audience === 'learner' ? '孩子' : '家长';
   return [
     `孩子：${learner.name || ''}（${learner.grade || ''}${learner.term || ''}学期，${learner.edition || ''}）`,
     memoryBlock(memory),
     summary ? `线程摘要：${summary}` : '',
     history ? `最近对话：\n${history}` : '',
     `教材/知识库依据：\n${kb?.context || '（暂无）'}`,
-    `孩子现在说：${content}`,
+    `${speaker}现在说：${content}`,
   ].filter(Boolean).join('\n\n');
 }
 
-function fallbackReply({ directive, memory }) {
-  const focus = directive?.focusSkills?.[0] || arr(memory?.weakSkills)[0]?.skill || '你卡住的那一步';
+function fallbackReply({ directive, memory, audience = 'parent' }) {
+  const focus = directive?.focusSkills?.[0] || arr(memory?.weakSkills)[0]?.skill || '孩子卡住的那一步';
+  if (audience === 'parent') {
+    return `我先给判断：这一轮先抓「${focus}」，不要一次铺开。建议您先让孩子复述题意，再做一个同类小练习；观察他是卡在理解、步骤还是计算。下一次对话前把结果告诉我，我再调整。`;
+  }
   return `我先不直接给答案。我们先看「${focus}」。你能用自己的话复述一下题目，或者说说你做到哪一步了吗？`;
 }
 
@@ -496,12 +503,13 @@ async function sendThreadMessageUnlocked({
   } catch { kb = null; }
 
   const snapshot = thread.definition || {};
+  const audience = actor === 'learner' ? 'learner' : 'parent';
   const history = thread.messages.slice(-12).map((m) => (
-    `${m.role === 'user' ? '孩子' : '老师'}：${clip(m.content, 500)}`
+    `${m.role === 'user' ? (audience === 'learner' ? '孩子' : '家长') : '老师'}：${clip(m.content, 500)}`
   )).join('\n');
   const summary = thread.summaries[0]?.summary || '';
-  const system = buildSystemPrompt(snapshot, thread.directive);
-  const user = buildUserPrompt({ learner, memory, summary, history, kb, content: text });
+  const system = buildSystemPrompt(snapshot, thread.directive, audience);
+  const user = buildUserPrompt({ learner, memory, summary, history, kb, content: text, audience });
 
   const run = createRun({
     runtime: 'native',
@@ -540,11 +548,11 @@ async function sendThreadMessageUnlocked({
       generatedBy = 'llm';
     } catch (e) {
       degraded = true;
-      reply = fallbackReply({ directive: thread.directive, memory });
+      reply = fallbackReply({ directive: thread.directive, memory, audience });
     }
   } else {
     degraded = true;
-    reply = fallbackReply({ directive: thread.directive, memory });
+    reply = fallbackReply({ directive: thread.directive, memory, audience });
   }
 
   const now = nowIso();

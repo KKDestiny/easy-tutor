@@ -1,14 +1,16 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { Modal, PageHead, Select, useToast } from '../components.jsx';
-import { IconMessages, IconSparkles } from '../icons.jsx';
+import { IconMessages, IconPencil, IconPlus, IconSparkles, IconUpload } from '../icons.jsx';
+
+const SOURCE_LABEL = { builtin_expert: '内置', custom: '自定义', imported: '导入' };
 
 export default function Partners({ initialLearnerId = '' }) {
   const toast = useToast();
   const [personas, setPersonas] = useState([]);
   const [learners, setLearners] = useState([]);
   const [learnerId, setLearnerId] = useState(initialLearnerId || '');
-  const [personaKey, setPersonaKey] = useState('planner');
+  const [personaKey, setPersonaKey] = useState('');
   const [threads, setThreads] = useState([]);
   const [active, setActive] = useState(null);
   const [text, setText] = useState('');
@@ -18,6 +20,11 @@ export default function Partners({ initialLearnerId = '' }) {
   const [directiveDraft, setDirectiveDraft] = useState(null);
   const [directiveGoal, setDirectiveGoal] = useState('');
   const [directiveBusy, setDirectiveBusy] = useState(false);
+  const [skillOpen, setSkillOpen] = useState(false);
+  const [skillMode, setSkillMode] = useState('create');
+  const [skillTarget, setSkillTarget] = useState(null);
+  const [skillBusy, setSkillBusy] = useState(false);
+  const [skillForm, setSkillForm] = useState({ name: '', description: '', systemPrompt: '', content: '' });
 
   const loadThreads = useCallback(async () => {
     try {
@@ -28,10 +35,23 @@ export default function Partners({ initialLearnerId = '' }) {
     }
   }, [learnerId, toast]);
 
-  useEffect(() => {
-    api.partnerPersonas().then((out) => setPersonas(out.items || [])).catch((e) => toast(e.message));
-    api.learners().then((rows) => setLearners(rows || [])).catch(() => setLearners([]));
+  const loadPersonas = useCallback(async () => {
+    try {
+      const out = await api.partnerPersonas();
+      const items = out.items || [];
+      setPersonas(items);
+      setPersonaKey((current) => (
+        items.some((item) => item.key === current) ? current : (items[0]?.key || '')
+      ));
+    } catch (e) {
+      toast(e.message);
+    }
   }, [toast]);
+
+  useEffect(() => {
+    loadPersonas();
+    api.learners().then((rows) => setLearners(rows || [])).catch(() => setLearners([]));
+  }, [loadPersonas]);
 
   useEffect(() => { loadThreads(); }, [loadThreads]);
 
@@ -93,7 +113,8 @@ export default function Partners({ initialLearnerId = '' }) {
     }
   }
 
-  const persona = personas.find((item) => item.key === personaKey);
+  const persona = personas.find((item) => item.key === personaKey)
+    || personas.find((item) => item.builtinKey === personaKey);
   const activeLearner = learners.find((item) => item.id === active?.learnerId);
   const subjectOptions = ((activeLearner?.subjects || [])
     .filter((item) => item.on !== false)
@@ -154,12 +175,100 @@ export default function Partners({ initialLearnerId = '' }) {
     }
   }
 
+  function openSkillCreate() {
+    setSkillMode('create');
+    setSkillTarget(null);
+    setSkillForm({ name: '', description: '', systemPrompt: '', content: '' });
+    setSkillOpen(true);
+  }
+
+  function openSkillImport() {
+    setSkillMode('import');
+    setSkillTarget(null);
+    setSkillForm({ name: '', description: '', systemPrompt: '', content: '' });
+    setSkillOpen(true);
+  }
+
+  function openSkillEdit() {
+    if (!persona) return;
+    setSkillMode('edit');
+    setSkillTarget(persona);
+    setSkillForm({
+      name: persona.name,
+      description: persona.description || '',
+      systemPrompt: persona.systemPrompt || '',
+      content: '',
+    });
+    setSkillOpen(true);
+  }
+
+  async function readSkillFile(file) {
+    if (!file) return;
+    try {
+      const content = await file.text();
+      setSkillForm((cur) => ({
+        ...cur,
+        content,
+        name: cur.name || file.name.replace(/\.(md|txt|zip)$/i, ''),
+      }));
+    } catch {
+      toast('Skill 文件读取失败');
+    }
+  }
+
+  async function submitSkill() {
+    if (skillMode === 'import') {
+      const content = skillForm.content.trim();
+      if (!content) { toast('请上传或粘贴 SKILL.md 内容'); return; }
+      setSkillBusy(true);
+      try {
+        const created = await api.partnerImportPersona({
+          name: skillForm.name.trim(),
+          description: skillForm.description.trim(),
+          prompt: content,
+        });
+        await loadPersonas();
+        setPersonaKey(created.key);
+        setSkillOpen(false);
+        toast(`已导入专家 Skill「${created.name}」`);
+      } catch (e) {
+        toast(e.message);
+      } finally {
+        setSkillBusy(false);
+      }
+      return;
+    }
+    if (!skillForm.name.trim() || !skillForm.systemPrompt.trim()) {
+      toast('请填写专家名称和 Skill 内容');
+      return;
+    }
+    setSkillBusy(true);
+    try {
+      const body = {
+        name: skillForm.name.trim(),
+        description: skillForm.description.trim(),
+        systemPrompt: skillForm.systemPrompt.trim(),
+      };
+      const saved = skillMode === 'edit'
+        ? await api.partnerUpdatePersona(skillTarget.key, body)
+        : await api.partnerCreatePersona(body);
+      await loadPersonas();
+      setPersonaKey(saved.key);
+      setSkillOpen(false);
+      toast(skillMode === 'edit' ? '专家 Skill 已更新' : '专家 Agent 已创建');
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      setSkillBusy(false);
+    }
+  }
+
   return (
     <>
       <PageHead
         icon={IconMessages}
         title="AI 教育专家"
-        desc="只在家长/教师端使用的成人协作专家；不会出现在孩子端，也不接外部 IM。"
+        desc="每个专家是独立的 Agent Definition，拥有自己的 Skill；可新建、导入或编辑，再与家长协作生成教学方针。"
       />
       <div className="card">
         <div className="row" style={{ flexWrap: 'wrap', marginBottom: 8 }}>
@@ -172,8 +281,23 @@ export default function Partners({ initialLearnerId = '' }) {
               {item.name}
             </button>
           ))}
+          <span className="spacer" />
+          <button type="button" className="btn ghost mini" onClick={openSkillCreate}>
+            <IconPlus size={13} />新建专家
+          </button>
+          <button type="button" className="btn ghost mini" onClick={openSkillImport}>
+            <IconUpload size={13} />导入 Skill
+          </button>
+          {persona ? (
+            <button type="button" className="btn ghost mini" onClick={openSkillEdit}>
+              <IconPencil size={13} />编辑 Skill
+            </button>
+          ) : null}
         </div>
-        <p className="muted" style={{ fontSize: '.78rem', marginBottom: 8 }}>{persona?.description}</p>
+        <p className="muted" style={{ fontSize: '.78rem', marginBottom: 8 }}>
+          {persona?.description}
+          {persona ? ` · ${SOURCE_LABEL[persona.source] || persona.source} · v${persona.version || 1}` : ''}
+        </p>
         <div className="teacher-toolbar">
           <Select
             value={learnerId}
@@ -182,7 +306,7 @@ export default function Partners({ initialLearnerId = '' }) {
             ariaLabel="专家对话绑定的孩子"
             className="ug-select"
           />
-          <button className="btn pri mini" onClick={createThread} disabled={busy}>新建对话</button>
+          <button className="btn pri mini" onClick={createThread} disabled={busy || !personaKey}>新建对话</button>
         </div>
       </div>
 
@@ -316,6 +440,71 @@ export default function Partners({ initialLearnerId = '' }) {
                 <div className="row"><b style={{ minWidth: 64 }}>边界</b><span className="grow">{directiveDraft.boundaries.join('；')}</span></div>
               </div>
               <p className="hint">批准后，AI 老师会在下一次对话中加载这份方针；孩子的长期记忆不会被清空。</p>
+            </>
+          )}
+        </Modal>
+      ) : null}
+      {skillOpen ? (
+        <Modal
+          title={skillMode === 'import' ? '导入专家 Skill' : (skillMode === 'edit' ? '编辑专家 Skill' : '新建专家 Agent')}
+          onClose={() => { if (!skillBusy) setSkillOpen(false); }}
+          wide
+          footer={(
+            <div className="modal-actions">
+              <button type="button" className="btn ghost mini" disabled={skillBusy}
+                onClick={() => setSkillOpen(false)}>取消</button>
+              <button type="button" className="btn pri mini" disabled={skillBusy} onClick={submitSkill}>
+                {skillBusy ? '保存中…' : (skillMode === 'edit' ? '保存 Skill' : (skillMode === 'import' ? '导入' : '创建 Agent'))}
+              </button>
+            </div>
+          )}
+        >
+          {skillMode === 'import' ? (
+            <>
+              <p className="hint" style={{ marginTop: 0 }}>
+                支持上传 SKILL.md、Markdown 或文本文件，也可以直接粘贴内容。导入后会成为独立专家 Agent，可继续编辑。
+              </p>
+              <label className="f"><span>Skill 文件</span>
+                <input className="i" type="file" accept=".md,.txt,text/markdown,text/plain"
+                  onChange={(e) => readSkillFile(e.target.files?.[0])} />
+              </label>
+              <label className="f"><span>或粘贴 SKILL.md 内容</span>
+                <textarea className="i" rows={14} value={skillForm.content}
+                  onChange={(e) => setSkillForm((cur) => ({ ...cur, content: e.target.value }))}
+                  placeholder={'---\nname: 学习规划师\ndescription: ...\n---\n\n# 学习规划师\n\n你的任务...'} />
+              </label>
+              <label className="f"><span>名称（选填，默认从 Skill 读取）</span>
+                <input className="i" value={skillForm.name} maxLength={80}
+                  onChange={(e) => setSkillForm((cur) => ({ ...cur, name: e.target.value }))} />
+              </label>
+              <label className="f"><span>简介（选填）</span>
+                <input className="i" value={skillForm.description} maxLength={300}
+                  onChange={(e) => setSkillForm((cur) => ({ ...cur, description: e.target.value }))} />
+              </label>
+            </>
+          ) : (
+            <>
+              <label className="f"><span>专家名称</span>
+                <input className="i" value={skillForm.name} maxLength={80}
+                  onChange={(e) => setSkillForm((cur) => ({ ...cur, name: e.target.value }))}
+                  placeholder="例如：学习规划师" />
+              </label>
+              <label className="f"><span>一句话简介</span>
+                <input className="i" value={skillForm.description} maxLength={300}
+                  onChange={(e) => setSkillForm((cur) => ({ ...cur, description: e.target.value }))}
+                  placeholder="这个专家帮家长解决什么问题" />
+              </label>
+              <label className="f"><span>Skill 内容（系统提示词）</span>
+                <textarea className="i" rows={16} value={skillForm.systemPrompt}
+                  onChange={(e) => setSkillForm((cur) => ({ ...cur, systemPrompt: e.target.value }))}
+                  placeholder="写明角色、服务对象、任务边界、输出格式和不能做的事。" />
+              </label>
+              {skillMode === 'edit' && skillTarget ? (
+                <p className="hint">
+                  当前来源：{SOURCE_LABEL[skillTarget.source] || skillTarget.source} · v{skillTarget.version || 1}。
+                  保存后会生成新版本，已有对话保留原记录。
+                </p>
+              ) : null}
             </>
           )}
         </Modal>

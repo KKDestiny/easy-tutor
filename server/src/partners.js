@@ -38,10 +38,6 @@ export const PARTNER_PERSONAS = [
   },
 ];
 
-function personaOf(key) {
-  return PARTNER_PERSONAS.find((persona) => persona.key === key) || null;
-}
-
 function clean(value, max = 2000) {
   return String(value ?? '').trim().slice(0, max);
 }
@@ -56,13 +52,92 @@ function fail(code, message) {
   return err;
 }
 
+const EXPERT_SOURCE_PREFIX = 'builtin_expert:';
+
+function expertSnapshot(row) {
+  return {
+    id: row.id,
+    name: row.name,
+    subject: '',
+    stage: 'all',
+    profession: row.profession || '',
+    description: row.description || '',
+    systemPrompt: row.system_prompt,
+    expertise: parseJson(row.expertise, {}),
+  };
+}
+
+function saveExpertVersion(row) {
+  db.prepare(
+    'INSERT OR IGNORE INTO agent_definition_versions(id,definition_id,version,snapshot,created_at) VALUES(?,?,?,?,?)',
+  ).run(uid('adv_'), row.id, Number(row.current_version) || 1, JSON.stringify(expertSnapshot(row)), nowIso());
+}
+
+/** 把内置专家种子同步成独立 Agent Definition；不覆盖家长已经编辑过的版本。 */
+export function ensureExpertDefinitions() {
+  const now = nowIso();
+  for (const seed of PARTNER_PERSONAS) {
+    const sourceKey = `${EXPERT_SOURCE_PREFIX}${seed.key}`;
+    const existing = db.prepare(
+      'SELECT id FROM agent_definitions WHERE source_teacher_id=? LIMIT 1',
+    ).get(sourceKey);
+    if (existing) continue;
+    const id = uid('ad_');
+    db.prepare(
+      `INSERT INTO agent_definitions(
+         id,tenant_id,type,subject,stage,name,profession,description,system_prompt,expertise,
+         tool_policy,output_policy,source,source_teacher_id,source_updated_at,current_version,status,
+         created_at,updated_at
+       ) VALUES(?,?,'expert','','all',?,?,?,?,?, '{}', '{}', 'builtin_expert', ?, ?, 1, 'active', ?,?)`,
+    ).run(
+      id, 'default', seed.name, '教育专家', seed.description, seed.system,
+      '{}', sourceKey, now, now, now,
+    );
+    const row = db.prepare('SELECT * FROM agent_definitions WHERE id=?').get(id);
+    saveExpertVersion(row);
+  }
+}
+
+function personaView(row) {
+  const sourceKey = String(row.source_teacher_id || '');
+  return {
+    key: row.id,
+    id: row.id,
+    builtinKey: sourceKey.startsWith(EXPERT_SOURCE_PREFIX)
+      ? sourceKey.slice(EXPERT_SOURCE_PREFIX.length) : '',
+    name: row.name,
+    description: row.description || '',
+    profession: row.profession || '',
+    systemPrompt: row.system_prompt,
+    source: row.source || 'custom',
+    version: Number(row.current_version) || 1,
+  };
+}
+
+function personaOf(key) {
+  ensureExpertDefinitions();
+  const needle = String(key || '');
+  let row = db.prepare(
+    "SELECT * FROM agent_definitions WHERE id=? AND type='expert' AND status='active'",
+  ).get(needle);
+  if (!row) {
+    row = db.prepare(
+      "SELECT * FROM agent_definitions WHERE source_teacher_id=? AND type='expert' AND status='active'",
+    ).get(`${EXPERT_SOURCE_PREFIX}${needle}`);
+  }
+  if (!row) return null;
+  return { ...personaView(row), system: row.system_prompt };
+}
+
 function mapThread(row, messages = []) {
+  const persona = personaOf(row.persona_key);
   return {
     id: row.id,
     ownerRole: row.owner_role,
     ownerName: row.owner_name,
     learnerId: row.learner_id,
-    personaKey: row.persona_key,
+    personaKey: persona?.key || row.persona_key,
+    personaName: persona?.name || '',
     title: row.title,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -81,7 +156,90 @@ function mapMessage(row) {
 }
 
 export function listPersonas() {
-  return PARTNER_PERSONAS.map(({ key, name, description }) => ({ key, name, description }));
+  ensureExpertDefinitions();
+  return db.prepare(
+    "SELECT * FROM agent_definitions WHERE type='expert' AND status='active' ORDER BY created_at, rowid",
+  ).all().map(personaView);
+}
+
+export function createExpertDefinition({
+  name, description = '', systemPrompt, source = 'custom',
+} = {}) {
+  const title = clean(name, 80);
+  const prompt = clean(systemPrompt, 30000);
+  if (!title || !prompt) throw fail('bad_expert', '名称和 Skill 内容不能为空');
+  const id = uid('ad_');
+  const now = nowIso();
+  db.prepare(
+    `INSERT INTO agent_definitions(
+       id,tenant_id,type,subject,stage,name,profession,description,system_prompt,expertise,
+       tool_policy,output_policy,source,source_teacher_id,source_updated_at,current_version,status,
+       created_at,updated_at
+     ) VALUES(?,?,'expert','','all',?,?,?,?,?, '{}', '{}', ?, '', ?, 1, 'active', ?,?)`,
+  ).run(
+    id, 'default', title, '教育专家', clean(description, 300), prompt, '{}',
+    clean(source, 20) || 'custom', now, now, now,
+  );
+  const row = db.prepare('SELECT * FROM agent_definitions WHERE id=?').get(id);
+  saveExpertVersion(row);
+  return personaView(row);
+}
+
+export function updateExpertDefinition(id, patch = {}) {
+  const row = db.prepare(
+    "SELECT * FROM agent_definitions WHERE id=? AND type='expert'",
+  ).get(String(id || ''));
+  if (!row) throw fail('expert_not_found', '专家 Skill 不存在');
+  const name = patch.name == null ? row.name : clean(patch.name, 80);
+  const description = patch.description == null ? row.description : clean(patch.description, 300);
+  const prompt = patch.systemPrompt == null ? row.system_prompt : clean(patch.systemPrompt, 30000);
+  if (!name || !prompt) throw fail('bad_expert', '名称和 Skill 内容不能为空');
+  const nextVersion = (Number(row.current_version) || 1) + 1;
+  db.prepare(
+    `UPDATE agent_definitions SET name=?,description=?,system_prompt=?,current_version=?,
+       updated_at=? WHERE id=?`,
+  ).run(name, description, prompt, nextVersion, nowIso(), row.id);
+  const updated = db.prepare('SELECT * FROM agent_definitions WHERE id=?').get(row.id);
+  saveExpertVersion(updated);
+  return personaView(updated);
+}
+
+export function deleteExpertDefinition(id) {
+  const row = db.prepare(
+    "SELECT * FROM agent_definitions WHERE id=? AND type='expert'",
+  ).get(String(id || ''));
+  if (!row) throw fail('expert_not_found', '专家 Skill 不存在');
+  if (String(row.source_teacher_id || '').startsWith(EXPERT_SOURCE_PREFIX)) {
+    throw fail('builtin_expert', '内置专家不能删除，可以直接编辑');
+  }
+  db.prepare('DELETE FROM agent_definitions WHERE id=?').run(row.id);
+  return { ok: true, id: row.id };
+}
+
+/** 解析 SKILL.md：支持 YAML frontmatter、一级标题和正文。 */
+export function parseExpertSkill(text, fallbackName = '导入的教育专家') {
+  let raw = String(text || '').replace(/\r\n/g, '\n').trim();
+  let name = '';
+  let description = '';
+  const front = raw.match(/^---\n([\s\S]*?)\n---\n?/);
+  if (front) {
+    for (const line of front[1].split('\n')) {
+      const match = line.match(/^([a-zA-Z_]+):\s*(.+)$/);
+      if (!match) continue;
+      const key = match[1].toLowerCase();
+      const value = match[2].trim().replace(/^["']|["']$/g, '');
+      if (key === 'name') name = value;
+      if (key === 'description') description = value;
+    }
+    raw = raw.slice(front[0].length).trim();
+  }
+  const heading = raw.match(/^#\s+(.+)$/m);
+  if (!name && heading) name = heading[1].trim();
+  return {
+    name: clean(name || fallbackName, 80),
+    description: clean(description, 300),
+    prompt: raw,
+  };
 }
 
 export function createThread({
@@ -150,11 +308,12 @@ export function buildPartnerPrompt({ persona, learner, memory, messages, content
 
 function fallbackReply({ persona, learner, memory, content } = {}) {
   const weak = (memory?.weakSkills || []).map((skill) => skill.skill).filter(Boolean).slice(0, 3);
-  if (persona.key === 'communicator') {
+  const role = persona.builtinKey || persona.key;
+  if (role === 'communicator') {
     return `可以这样说：“我注意到${learner?.name || '孩子'}这次在${weak[0] || '这一类题'}上卡住了，我们先一起看看是哪一步没接上，再定一个小目标。”
 不要这样说：“你怎么又错这么多。”`;
   }
-  if (persona.key === 'researcher') {
+  if (role === 'researcher') {
     return `先核对教材里这一知识点的原句和例题，再区分“教材写法”和“家庭讲法”。${weak.length ? `优先看 ${weak.join('、')} 这三处。` : '没有足够记忆时，先观察孩子卡在哪一步。'} 需要我展开哪一步？`;
   }
   return `先做三件事：1）今天只选一个最薄弱的点：${weak[0] || '先观察孩子卡在哪一步'}；2）让孩子用自己的话讲一遍，不急着纠正；3）明天用一道同类题复测。连续 3 天再调整计划。`;
@@ -195,7 +354,7 @@ export async function sendPartnerMessage({ threadId, content, ownerRole = 'paren
           learnerName: learner?.name || '',
           refId: thread.id,
           refTitle: thread.title,
-          meta: { persona: persona.key },
+          meta: { persona: persona.builtinKey || persona.key, definitionId: persona.key }, 
         },
       });
       generatedBy = 'llm';

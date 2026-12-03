@@ -79,12 +79,12 @@ export default function ChildAgentChat({ learner }) {
     setBusy(true);
     try {
       const created = await api.agentPlatformCreateThread({
-        learnerId: learner.id, subject, title: `${subject} · 老师对话`,
+        learnerId: learner.id, subject, title: `${subject} · 老师协作`,
       });
       setThread(created);
       setActiveId(created.id);
       await loadThreads();
-      toast('已开启新的老师对话');
+      toast('已开启新的老师协作');
     } catch (e) {
       toast(e.message);
     } finally {
@@ -144,12 +144,17 @@ export default function ChildAgentChat({ learner }) {
   const subjectOptions = (subjects.length ? subjects : ['数学']).map((item) => ({ value: item, label: item }));
 
   return (
-    <div className="child-msg-layout">
-      <section className="card child-msg-list-pane">
+    <>
+      <div className="child-msg-context">
+        <b>家长协作视角</b>
+        <span>你在这里和 AI 老师讨论怎么教、检查老师是否执行教学方针；孩子在孩子端有自己的学习对话，不共用这里的消息。</span>
+      </div>
+      <div className="child-msg-layout">
+        <section className="card child-msg-list-pane">
         <div className="child-msg-list-head">
           <div>
-            <h3>老师对话</h3>
-            <p className="muted">{visibleThreads.length} 个对话 · 定义版本固定</p>
+            <h3>老师协作</h3>
+            <p className="muted">家长视角 · {visibleThreads.length} 个对话 · 定义版本固定</p>
           </div>
           <button type="button" className="iconbtn" title="刷新" aria-label="刷新对话"
             onClick={loadThreads} disabled={loading}>
@@ -168,10 +173,10 @@ export default function ChildAgentChat({ learner }) {
           {!loading && !visibleThreads.length ? (
             <div className="child-msg-empty">
               <span className="empty-icon"><IconTeacher size={22} /></span>
-              <b>还没有老师对话</b>
-              <p className="muted">选一个学科，开启第一条对话。老师会读孩子记忆和当前教学方针。</p>
+              <b>还没有老师协作对话</b>
+              <p className="muted">这是家长和 AI 老师的协作台：讨论怎么教、检查老师是否执行教学方针。孩子端的学习对话不在这里。</p>
               <button type="button" className="btn pri mini" onClick={createThread} disabled={busy}>
-                <IconPlus size={14} />新建对话
+                <IconPlus size={14} />新建协作对话
               </button>
             </div>
           ) : null}
@@ -282,6 +287,7 @@ export default function ChildAgentChat({ learner }) {
           </>
         ) : null}
       </section>
-    </div>
+      </div>
+    </>
   );
 }

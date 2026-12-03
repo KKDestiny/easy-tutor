@@ -53,7 +53,7 @@ const NAV_GROUPS = [
     label: 'AI 协作',
     items: [
       { key: 'teachers', label: 'AI 老师', icon: IconTeacher },
-      { key: 'agentchat', label: '老师对话', icon: IconMessages },
+      { key: 'agentchat', label: '老师协作', icon: IconMessages },
       { key: 'expert', label: 'AI 教育专家', icon: IconUsers },
     ],
   },
