@@ -65,7 +65,7 @@ export function initialSetup({ username, password, mode, childName, grade, term,
       const g = GRADES.find((x) => x.key === grade);
       if (!g) throw Object.assign(new Error('请选择有效年级'), { status: 400 });
       const t = term === '下' ? '下' : '上';
-      const ed = String(edition || '人教版').trim().slice(0, 20) || '人教版';
+      const ed = g.n === 0 ? '通用' : (String(edition || '人教版').trim().slice(0, 20) || '人教版');
       const existing = db.prepare('SELECT COUNT(*) AS c FROM learners').get();
       if (Number(existing.c) > 0) {
         throw Object.assign(new Error('已经存在学习者,不能重复初始化'), { status: 409 });

@@ -175,7 +175,16 @@ r.get('/:id/messages', auth, requireParent, (req, res) => {
   if (!row) return res.status(404).json({ error: 'not_found' });
   const messages = db.prepare(
     'SELECT * FROM ai_app_messages WHERE app_id=? ORDER BY created_at ASC LIMIT 200',
-  ).all(row.id).map((m) => ({ id: m.id, role: m.role, content: m.content, versionId: m.version_id, createdAt: m.created_at }));
+  ).all(row.id).map((m) => ({
+    id: m.id,
+    role: m.role,
+    content: m.content,
+    versionId: m.version_id,
+    tools: (() => {
+      try { return JSON.parse(m.tools || '[]'); } catch { return []; }
+    })(),
+    createdAt: m.created_at,
+  }));
   res.json({ messages });
 });
 
@@ -243,7 +252,7 @@ JSON 格式：{"reply":"给管理员看的简短说明","files":[{"path":"index.
   try {
     let out;
     if (piOut) {
-      out = { reply: piOut.reply, files: piOut.files };
+      out = { reply: piOut.reply, files: piOut.files, tools: piOut.tools || [] };
     } else {
       const text = await chat({
         system,
@@ -261,7 +270,7 @@ JSON 格式：{"reply":"给管理员看的简短说明","files":[{"path":"index.
         },
       });
       if (!text) throw new Error('当前没有可用的大模型，请先在「大模型设置」中完成配置');
-      out = parseGeneration(text);
+      out = { ...parseGeneration(text), tools: [] };
     }
     let version = null;
     if (out.files.length) {
@@ -279,13 +288,16 @@ JSON 格式：{"reply":"给管理员看的简短说明","files":[{"path":"index.
       }
     }
     const assistantId = uid('am_');
-    db.prepare('INSERT INTO ai_app_messages(id,app_id,role,content,version_id,created_at) VALUES(?,?,?,?,?,?)')
-      .run(assistantId, app.id, 'assistant', out.reply, version?.id || '', nowIso());
+    const tools = Array.isArray(out.tools) ? out.tools : [];
+    db.prepare('INSERT INTO ai_app_messages(id,app_id,role,content,version_id,tools,created_at) VALUES(?,?,?,?,?,?,?)')
+      .run(assistantId, app.id, 'assistant', out.reply, version?.id || '', JSON.stringify(tools), nowIso());
     db.prepare('UPDATE ai_apps SET updated_at=? WHERE id=?').run(nowIso(), app.id);
     res.json({
       reply: out.reply,
       version,
-      message: { id: assistantId, role: 'assistant', content: out.reply, versionId: version?.id || '', createdAt: nowIso() },
+      message: {
+        id: assistantId, role: 'assistant', content: out.reply, versionId: version?.id || '', tools, createdAt: nowIso(),
+      },
       app: appSummaryRow(db.prepare('SELECT * FROM ai_apps WHERE id=?').get(app.id)),
     });
   } catch (e) {

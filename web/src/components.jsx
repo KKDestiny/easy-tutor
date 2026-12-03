@@ -79,7 +79,7 @@ export function Checkbox({
 
 /* ---------- 弹窗 ---------- */
 export function Modal({
-  title, onClose, children, footer, wide = false,
+  title, onClose, children, footer, wide = false, headerExtra = null,
   sheetClassName = '', bodyClassName = '', sheetStyle, bodyStyle,
 }) {
   return (
@@ -89,6 +89,7 @@ export function Modal({
         <div className="sh">
           <b>{title}</b>
           <div className="spacer" />
+          {headerExtra}
           <button className="iconbtn" onClick={onClose} aria-label="关闭弹窗"><IconClose size={18} /></button>
         </div>
         <div className={bodyClassName} style={{ padding: 16, overflowY: 'auto', ...bodyStyle }}>{children}</div>

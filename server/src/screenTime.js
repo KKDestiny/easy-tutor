@@ -84,7 +84,7 @@ export function usageSummary(conn, learnerId, date = localDayKey()) {
 export function usageHistory(conn, learnerId, { days = 7, endDate = localDayKey() } = {}) {
   const learner = conn.prepare('SELECT id FROM learners WHERE id=?').get(String(learnerId || ''));
   if (!learner) return null;
-  const span = Math.max(1, Math.min(90, Math.round(Number(days) || 7)));
+  const span = Math.max(1, Math.min(400, Math.round(Number(days) || 7)));
   const end = DATE_RE.test(String(endDate)) ? String(endDate) : localDayKey();
   const [year, month, day] = end.split('-').map(Number);
   const dates = [];

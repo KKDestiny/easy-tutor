@@ -347,12 +347,16 @@ export function assignmentView(conn, row, { includeQuestions = true } = {}) {
   };
 }
 
-export function listAssignments(conn, learnerId, from, to) {
+export function listAssignments(conn, learnerId, from, to, { grade = '', term = '' } = {}) {
+  const clauses = ['learner_id=?', 'due_date<=?', 'due_end>=?'];
+  const params = [learnerId, to, from];
+  if (grade) { clauses.push('grade=?'); params.push(grade); }
+  if (term) { clauses.push('term=?'); params.push(term); }
   const rows = conn.prepare(
     `SELECT * FROM homework_assignments
-      WHERE learner_id=? AND due_date<=? AND due_end>=?
+      WHERE ${clauses.join(' AND ')}
       ORDER BY due_date, subject, created_at`,
-  ).all(learnerId, to, from);
+  ).all(...params);
   return rows.map((row) => assignmentView(conn, row));
 }
 
@@ -366,7 +370,7 @@ function saveOriginal(id, buffer, filename, fileType) {
 
 export function createAssignment(conn, {
   learner, subject, title, scope = 'day', date, source = 'parent', teacherName = '',
-  aiTeacherId = '', aiHelpEnabled = false,
+  aiTeacherId = '', aiHelpEnabled = false, grade = '', term = '',
   fileBuffer = null, originalName = '', fileType = '', parsedText = '', questions = [],
 }) {
   const id = uid('hw_');
@@ -385,7 +389,7 @@ export function createAssignment(conn, {
      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'assigned',?,?,?,?,?)`,
   ).run(
     id, learner.id, String(subject || '语文').slice(0, 20), String(title || '作业').slice(0, 120),
-    scope === 'week' ? 'week' : 'day', String(learner.grade || ''), String(learner.term || ''),
+    scope === 'week' ? 'week' : 'day', String(grade || learner.grade || ''), String(term || learner.term || ''),
     dueDate, weekStart, dueEnd,
     source === 'teacher' ? 'teacher' : 'parent', String(teacherName || '').slice(0, 40),
     teacher?.id || '', aiHelpEnabled ? 1 : 0, originalFile, fileType || '', String(parsedText || '').slice(0, 100000), now, now,

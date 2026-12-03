@@ -36,6 +36,7 @@ export const IconBooks = wrap(LibraryBig);
 export const IconPencil = wrap(PencilLine);
 export const IconMedal = wrap(Medal);
 export const IconTarget = wrap(Target);
+export const IconFlask = wrap(FlaskConical);
 
 export const IconSun = wrap(Sun);
 export const IconMoon = wrap(Moon);
@@ -105,6 +106,11 @@ const SUBJECT_ICONS = {
   数学: wrap(Calculator),
   英语: wrap(Languages),
   科学: wrap(FlaskConical),
+  科学探究: wrap(FlaskConical),
+  健康: wrap(Activity),
+  语言: wrap(MessageCircle),
+  社会: wrap(Users),
+  艺术: wrap(Palette),
   道德与法治: wrap(Scale),
   思想政治: wrap(Landmark),
   历史: wrap(Hourglass),

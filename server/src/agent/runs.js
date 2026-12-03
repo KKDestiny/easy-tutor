@@ -41,6 +41,10 @@ function serialize(row) {
     runtime: row.runtime,
     capability: row.capability,
     space: row.space,
+    tenantId: row.tenant_id || '',
+    agentInstanceId: row.agent_instance_id || '',
+    threadId: row.thread_id || '',
+    definitionVersion: Number(row.definition_version) || 0,
     learnerId: row.learner_id,
     status: row.status,
     input: parseJson(row.input, {}),
@@ -64,6 +68,7 @@ export function createRun({
   runtime = 'native',
   capability = '',
   space = 'family',
+  tenantId = 'default',
   learnerId = '',
   input = {},
   traceId = '',
@@ -75,17 +80,17 @@ export function createRun({
   const now = nowIso();
   db.prepare(
     `INSERT INTO agent_runs(
-       id,runtime,capability,space,learner_id,status,input,output,error,
+       id,runtime,capability,space,tenant_id,learner_id,status,input,output,error,
        provider_id,provider_name,model,prompt_tokens,completion_tokens,cost,
        trace_id,started_at,finished_at,created_at
-     ) VALUES(?,?,?,?,?,?,?,'','',?,'','',0,0,0,?,?,'',?)`,
+     ) VALUES(?,?,?,?,?,?,'running',?,'','',?,'','',0,0,0,?,?,'',?)`,
   ).run(
     id,
     runtimeOf(runtime),
     text(capability, 80),
     spaceOf(space),
+    text(tenantId, 80) || 'default',
     text(learnerId, 80),
-    'running',
     jsonText(input),
     text(providerId, 64),
     text(traceId, 120),
@@ -187,12 +192,14 @@ export function listRuns({
   capability = '',
   status = '',
   space = '',
+  tenantId = '',
   learnerId = '',
   limit = 50,
   offset = 0,
 } = {}) {
   const clauses = [];
   const params = [];
+  if (tenantId) { clauses.push('tenant_id=?'); params.push(text(tenantId, 80)); }
   if (runtime) { clauses.push('runtime=?'); params.push(text(runtime, 40)); }
   if (capability) { clauses.push('capability=?'); params.push(text(capability, 80)); }
   if (status) { clauses.push('status=?'); params.push(text(status, 20)); }

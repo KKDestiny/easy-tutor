@@ -19,6 +19,112 @@ function appStatus(app) {
   return STATUS[app?.status] || STATUS.draft;
 }
 
+const TOOL_LABELS = {
+  file_read: '读文件',
+  file_write: '写文件',
+  file_edit: '改文件',
+  file_delete: '删文件',
+  file_move: '移动文件',
+  file_copy: '复制文件',
+  file_glob: '找文件',
+  file_grep: '搜内容',
+  check_app: '自检',
+};
+
+const FILE_TOOLS = new Set(['file_read', 'file_write', 'file_edit', 'file_delete', 'file_move', 'file_copy']);
+
+function formatToolMs(ms) {
+  const n = Number(ms);
+  if (!Number.isFinite(n) || n < 0) return '';
+  return n < 1000 ? `${Math.round(n)}ms` : `${(n / 1000).toFixed(1)}s`;
+}
+
+function ToolDiff({ text }) {
+  const lines = String(text || '').split('\n').filter((line) => line !== '');
+  const [open, setOpen] = useState(false);
+  const limit = 6;
+  const shown = open ? lines : lines.slice(0, limit);
+  const more = lines.length > limit;
+  return (
+    <div className="ai-tool-diff">
+      <pre>
+        {shown.map((line, i) => {
+          const kind = line.startsWith('+ ')
+            ? 'add'
+            : line.startsWith('- ')
+              ? 'del'
+              : line.startsWith('…')
+                ? 'meta'
+                : 'ctx';
+          return <span key={i} className={`ai-diff-${kind}`}>{line}{'\n'}</span>;
+        })}
+      </pre>
+      {more ? (
+        <button type="button" className="ai-tool-diff-toggle" onClick={() => setOpen((v) => !v)}>
+          {open ? '收起改动' : `展开改动（${lines.length} 行）`}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+/** 一轮生成的工具时间线：状态、目标、耗时、写/改文件 diff；默认收起 */
+function ToolTimeline({ tools }) {
+  const [open, setOpen] = useState(false);
+  if (!Array.isArray(tools) || !tools.length) return null;
+  const fileCount = new Set(
+    tools.filter((row) => FILE_TOOLS.has(row.tool) && row.target).map((row) => row.target),
+  ).size;
+  return (
+    <div className="ai-tools">
+      <button type="button" className="ai-tools-head" onClick={() => setOpen((v) => !v)}>
+        <span aria-hidden="true">{open ? '▾' : '▸'}</span>
+        已执行 {tools.length} 个步骤
+        {fileCount ? <em>{fileCount} 个文件</em> : null}
+      </button>
+      {open ? (
+        <div className="ai-tools-body">
+          {tools.map((row, index) => {
+            const status = row.status === 'start' || row.status === 'error' ? row.status : 'ok';
+            return (
+              <div className="ai-tool-row" key={row.id || `${row.tool}-${index}`}>
+                <span className={`ai-tool-state ${status}`} aria-hidden="true">
+                  {status === 'start' ? '…' : status === 'error' ? '✕' : '✓'}
+                </span>
+                <span className="ai-tool-name">{TOOL_LABELS[row.tool] || row.tool || '工具'}</span>
+                {row.target ? <code className="ai-tool-target">{row.target}</code> : null}
+                {row.ms != null ? <code className="ai-tool-ms">{formatToolMs(row.ms)}</code> : null}
+                {(row.tool === 'file_write' || row.tool === 'file_edit') && row.snippet ? (
+                  <ToolDiff text={row.snippet} />
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function CopyButton({ text }) {
+  const [copied, setCopied] = useState(false);
+  async function copy() {
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(String(text));
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1200);
+    } catch {
+      /* 剪贴板不可用时静默 */
+    }
+  }
+  return (
+    <button type="button" className="ai-msg-copy" onClick={copy} title="复制正文">
+      {copied ? '已复制' : '复制'}
+    </button>
+  );
+}
+
 function GroupDialog({ groups, onClose, onReload }) {
   const toast = useToast();
   const [name, setName] = useState('');
@@ -171,6 +277,7 @@ export default function AIApps() {
   const toast = useToast();
   const [groups, setGroups] = useState([]);
   const [apps, setApps] = useState([]);
+  const [query, setQuery] = useState('');
   const [models, setModels] = useState(null);
   const [selId, setSelId] = useUiState('aiapps:selected', null);
   const [detail, setDetail] = useState(null);
@@ -313,8 +420,14 @@ export default function AIApps() {
 
   if (loading) return <Loading text="正在读取 AI 应用…" />;
 
-  const groupsWithApps = groups.map((g) => ({ ...g, apps: apps.filter((a) => a.groupId === g.id) }));
-  const ungrouped = apps.filter((a) => !groups.some((g) => g.id === a.groupId));
+  const keyword = query.trim().toLowerCase();
+  const filteredApps = keyword
+    ? apps.filter((a) => [a.name, a.description, a.slug].some((v) => String(v || '').toLowerCase().includes(keyword)))
+    : apps;
+  const groupsWithApps = groups
+    .map((g) => ({ ...g, apps: filteredApps.filter((a) => a.groupId === g.id) }))
+    .filter((g) => !keyword || g.apps.length > 0);
+  const ungrouped = filteredApps.filter((a) => !groups.some((g) => g.id === a.groupId));
 
   return (
     <>
@@ -330,6 +443,15 @@ export default function AIApps() {
       <div className="ai-workspace">
         <aside className="ai-applist">
           <div className="ai-applist-head"><b>应用</b><span>{apps.length}</span></div>
+          <div className="ai-applist-search">
+            <input
+              className="i"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="搜索应用"
+              aria-label="搜索应用"
+            />
+          </div>
           <div className="ai-applist-scroll">
             {groupsWithApps.map((g) => (
               <div className="ai-appgroup" key={g.id}>
@@ -356,6 +478,7 @@ export default function AIApps() {
               </div>
             ) : null}
             {!apps.length ? <div className="ai-empty-side"><p>还没有应用。</p><button className="btn pri mini" onClick={openCreate}><IconPlus size={14} />创建第一个</button></div> : null}
+            {apps.length && !filteredApps.length ? <div className="ai-empty-side"><p>没有匹配「{query.trim()}」的应用。</p></div> : null}
           </div>
         </aside>
 
@@ -389,8 +512,12 @@ export default function AIApps() {
                   const v = m.versionId ? versions.find((x) => x.id === m.versionId) : null;
                   return (
                     <div key={m.id} className={`ai-msg ${m.role}`}>
-                      <div className="ai-msg-role">{m.role === 'user' ? '管理员' : '助手'}</div>
+                      <div className="ai-msg-head">
+                        <div className="ai-msg-role">{m.role === 'user' ? '管理员' : '助手'}</div>
+                        <CopyButton text={m.content} />
+                      </div>
                       <div className="ai-msg-body">{m.content}</div>
+                      <ToolTimeline tools={m.tools} />
                       {v ? (
                         <button className="ai-version-chip" onClick={() => { setPreviewVersionId(v.id); setPreviewTab('preview'); }}>
                           <IconRocket size={13} />生成版本 v{v.versionNo}<span>{v.fileCount} 个文件</span>

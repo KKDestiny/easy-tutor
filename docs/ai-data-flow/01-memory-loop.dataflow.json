@@ -1,0 +1,236 @@
+{
+  "schema_version": 1,
+  "diagram_type": "dataflow",
+  "meta": {
+    "title": "易启学 AI 数据流 1：练习—记忆闭环",
+    "locale": "zh-CN",
+    "output": "01-memory-loop.html",
+    "quality_profile": "showcase",
+    "viewBox": [
+      1080,
+      800
+    ],
+    "views": [
+      {
+        "id": "practice-to-evidence",
+        "label": "练习变证据",
+        "focus": [
+          "kid",
+          "attempts",
+          "evidence",
+          "skill"
+        ],
+        "note": "孩子答一道练习，是当前唯一会自动写入学习证据的入口。"
+      },
+      {
+        "id": "evidence-to-facts",
+        "label": "证据变记忆",
+        "focus": [
+          "skill",
+          "facts",
+          "parent"
+        ],
+        "note": "候选事实只从练习证据推导，家长确认后才生效。"
+      },
+      {
+        "id": "facts-to-ai",
+        "label": "记忆进 AI",
+        "focus": [
+          "facts",
+          "profile",
+          "skill",
+          "ai"
+        ],
+        "note": "已确认事实、薄弱点和家长提示词进入 AI 教学上下文。"
+      }
+    ]
+  },
+  "stages": [
+    {
+      "label": "输入"
+    },
+    {
+      "label": "落库"
+    },
+    {
+      "label": "加工"
+    },
+    {
+      "label": "记忆"
+    },
+    {
+      "label": "AI 使用"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "kid",
+      "type": "frontend",
+      "label": "孩子答题",
+      "sublabel": "练习 / 复习打卡",
+      "tag": "输入",
+      "stage": 0,
+      "row": 0
+    },
+    {
+      "id": "attempts",
+      "type": "database",
+      "label": "attempts",
+      "sublabel": "答题记录",
+      "tag": "SQLite",
+      "stage": 1,
+      "row": 0
+    },
+    {
+      "id": "evidence",
+      "type": "database",
+      "label": "learning_evidence",
+      "sublabel": "对错 / 错因",
+      "tag": "SQLite",
+      "stage": 2,
+      "row": 0
+    },
+    {
+      "id": "facts",
+      "type": "database",
+      "label": "learner_facts",
+      "sublabel": "候选 → 确认",
+      "tag": "confirmed",
+      "stage": 3,
+      "row": 0,
+      "width": 140
+    },
+    {
+      "id": "skill",
+      "type": "database",
+      "label": "learner_skill_state",
+      "sublabel": "掌握度 / 错因 / 排期",
+      "tag": "SQLite",
+      "stage": 2,
+      "row": 2,
+      "width": 140
+    },
+    {
+      "id": "ai",
+      "type": "backend",
+      "label": "AI 教学上下文",
+      "sublabel": "教学 / 出题 / 备课",
+      "tag": "消费",
+      "stage": 4,
+      "row": 2,
+      "width": 140
+    },
+    {
+      "id": "parent",
+      "type": "frontend",
+      "label": "家长补充",
+      "sublabel": "记忆事实 / 辅导提示词",
+      "tag": "输入",
+      "stage": 0,
+      "row": 4
+    },
+    {
+      "id": "profile",
+      "type": "database",
+      "label": "learners.ai_profile",
+      "sublabel": "辅导提示词",
+      "tag": "直连",
+      "stage": 3,
+      "row": 4,
+      "width": 140
+    }
+  ],
+  "flows": [
+    {
+      "id": "submit-answer",
+      "from": "kid",
+      "to": "attempts",
+      "label": "提交答案",
+      "classification": "POST /attempts",
+      "variant": "emphasis"
+    },
+    {
+      "id": "write-evidence",
+      "from": "attempts",
+      "to": "evidence",
+      "label": "写证据",
+      "classification": "recordPracticeEvidence",
+      "variant": "emphasis",
+      "labelDy": 76
+    },
+    {
+      "id": "update-skill",
+      "from": "evidence",
+      "to": "skill",
+      "label": "掌握度",
+      "classification": "estimateMastery"
+    },
+    {
+      "id": "derive-fact",
+      "from": "skill",
+      "to": "facts",
+      "label": "候选事实",
+      "classification": "generateFactCandidates",
+      "variant": "emphasis"
+    },
+    {
+      "id": "facts-to-ai",
+      "from": "facts",
+      "to": "ai",
+      "label": "已确认",
+      "classification": "learnerContext().facts",
+      "variant": "emphasis"
+    },
+    {
+      "id": "weak-to-ai",
+      "from": "skill",
+      "to": "ai",
+      "label": "weakSkills",
+      "classification": "出题 / 备课 / 计划",
+      "route": "straight"
+    },
+    {
+      "id": "edit-profile",
+      "from": "parent",
+      "to": "profile",
+      "label": "填写",
+      "classification": "PATCH /learners/:id"
+    },
+    {
+      "id": "profile-to-ai",
+      "from": "profile",
+      "to": "ai",
+      "label": "提示词",
+      "classification": "qaPrompt / homeworkTutorContext"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "唯一自动闭环",
+      "items": [
+        "练习答题 → learning_evidence → learner_skill_state 是唯一自动写证据的链路",
+        "薄弱点既进入候选事实，也直接进入出题与备课",
+        "AI 出的题写回 questions，孩子再答时继续累积证据"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "记忆生效条件",
+      "items": [
+        "learner_facts 只有 status=confirmed 才会被 AI 读取",
+        "候选事实由家长逐条确认，不能自动生效",
+        "家长手写事实与 ai_profile 是唯一绕过证据的直连输入"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "这条链路之外",
+      "items": [
+        "作业、考试、孩子提问、阅读、评语都不写 learning_evidence",
+        "因此它们也不会进入候选事实生成，详见第 2 张可达性图",
+        "learning_events 被写入并放进 learnerContext，但没有消费方读取"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,888 @@
+<!doctype html>
+<html lang="zh-CN" data-zcode-design data-tags="off">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>幼儿园「五大领域」课程框架评估报告</title>
+<style>
+  :root {
+    --paper: #f6f2ea;
+    --paper-2: #efe8dc;
+    --card: #fbf8f2;
+    --ink: #1d2522;
+    --ink-2: #4e5a54;
+    --ink-3: #66716a;
+    --rule: #d9d1c3;
+    --rule-strong: #c4b9a7;
+    --accent: #a2402f;
+    --accent-deep: #7f2f22;
+    --accent-tint: #f2e2d9;
+    --green: #2f5d50;
+    --green-deep: #23463d;
+    --green-tint: #e4ece7;
+    --gold: #9a6b2f;
+    --gold-tint: #f4ead8;
+    --serif: "Songti SC", "Noto Serif SC", "Source Han Serif SC", STSong, SimSun, serif;
+    --sans: "PingFang SC", "Noto Sans SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --shadow: 0 18px 50px -34px rgba(29, 37, 34, .5);
+    --radius: 14px;
+    --maxw: 1240px;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background:
+      radial-gradient(1200px 600px at 85% -10%, rgba(162, 64, 47, .06), transparent 55%),
+      radial-gradient(900px 500px at 0% 20%, rgba(47, 93, 80, .05), transparent 50%),
+      var(--paper);
+    color: var(--ink);
+    font-family: var(--serif);
+    font-size: 17px;
+    line-height: 1.9;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  ::selection { background: var(--accent-tint); color: var(--accent-deep); }
+  a { color: var(--accent-deep); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+  a:hover { color: var(--accent); }
+  button { font: inherit; cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+
+  /* ---------- top bar ---------- */
+  .progress {
+    position: fixed; inset: 0 0 auto 0; height: 3px; z-index: 90;
+    background: transparent;
+  }
+  .progress i {
+    display: block; height: 100%; width: 100%;
+    background: linear-gradient(90deg, var(--accent), var(--gold));
+    transform: scaleX(0); transform-origin: 0 50%;
+    transition: transform .12s linear;
+  }
+  .topbar {
+    position: static; z-index: 80;
+    display: flex; align-items: center; gap: 16px;
+    padding: 12px clamp(16px, 4vw, 40px);
+    background: var(--paper);
+    border-bottom: 1px solid var(--rule);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+  .brand {
+    display: flex; align-items: center; gap: 10px;
+    font-family: var(--sans); font-size: .78rem; letter-spacing: .08em;
+    color: var(--ink-2); white-space: nowrap;
+  }
+  .brand-mark {
+    width: 26px; height: 26px; display: grid; place-items: center;
+    border: 1px solid var(--rule-strong); border-radius: 7px;
+    color: var(--accent); background: var(--card);
+  }
+  .brand b { color: var(--ink); font-weight: 700; letter-spacing: .02em; }
+  .topbar .spacer { flex: 1; }
+  .topbtn {
+    display: inline-flex; align-items: center; gap: 7px;
+    min-height: 34px; padding: 0 12px;
+    border: 1px solid var(--rule); border-radius: 9px;
+    background: var(--card); color: var(--ink-2);
+    font-family: var(--sans); font-size: .78rem; font-weight: 600;
+    transition: border-color .15s ease, color .15s ease, background .15s ease;
+  }
+  .topbtn:hover { border-color: var(--accent); color: var(--accent-deep); background: var(--accent-tint); }
+  .topbtn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent-deep); background: var(--accent-tint); }
+  .topbtn svg { flex: none; }
+
+  /* ---------- shell ---------- */
+  .shell {
+    width: min(var(--maxw), 100%);
+    margin: 0 auto;
+    padding: 0 clamp(18px, 4vw, 40px) 80px;
+    display: grid;
+    grid-template-columns: 216px minmax(0, 1fr);
+    gap: clamp(28px, 5vw, 64px);
+    align-items: start;
+  }
+
+  /* ---------- toc ---------- */
+  .toc {
+    position: sticky; top: 76px;
+    padding-top: 44px;
+    font-family: var(--sans);
+  }
+  .toc-label {
+    display: flex; align-items: center; gap: 8px;
+    margin-bottom: 14px; color: var(--ink-3);
+    font-size: .75rem; font-weight: 700; letter-spacing: .14em;
+  }
+  .toc-label::after { content: ""; flex: 1; height: 1px; background: var(--rule); }
+  .toc nav { display: flex; flex-direction: column; gap: 2px; }
+  .toc a {
+    position: relative; display: block;
+    padding: 6px 0 6px 14px;
+    color: var(--ink-3); text-decoration: none;
+    font-size: .78rem; line-height: 1.45;
+    transition: color .15s ease;
+  }
+  .toc a::before {
+    content: ""; position: absolute; left: 0; top: 9px; bottom: 9px;
+    width: 2px; border-radius: 2px; background: transparent;
+    transition: background .15s ease;
+  }
+  .toc a:hover { color: var(--ink); }
+  .toc a.on { color: var(--accent-deep); font-weight: 700; }
+  .toc a.on::before { background: var(--accent); }
+  .toc-note {
+    margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--rule);
+    color: var(--ink-3); font-size: .75rem; line-height: 1.6;
+  }
+
+  /* ---------- article ---------- */
+  .article { min-width: 0; max-width: 860px; }
+  .cover { padding: clamp(38px, 6vw, 72px) 0 34px; }
+  .eyebrow {
+    display: inline-flex; align-items: center; gap: 9px;
+    color: var(--accent-deep); font-family: var(--sans);
+    font-size: .75rem; font-weight: 700; letter-spacing: .16em;
+  }
+  .eyebrow::before { content: ""; width: 22px; height: 1px; background: var(--accent); }
+  h1 {
+    margin: 18px 0 16px;
+    font-family: var(--sans); font-weight: 800;
+    font-size: clamp(2.1rem, 4.6vw, 3.5rem);
+    line-height: 1.16; letter-spacing: -.03em;
+  }
+  h1 em { font-style: normal; color: var(--accent); }
+  .lede {
+    max-width: 64ch; margin: 0;
+    color: var(--ink-2); font-size: clamp(1rem, 1.6vw, 1.14rem);
+    line-height: 1.85;
+  }
+  .meta-grid {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1px; margin-top: 30px;
+    background: var(--rule); border: 1px solid var(--rule); border-radius: 12px;
+    overflow: hidden;
+  }
+  .meta-item { background: var(--card); padding: 14px 16px; }
+  .meta-item span {
+    display: block; margin-bottom: 4px;
+    color: var(--ink-3); font-family: var(--sans); font-size: .75rem;
+    font-weight: 700; letter-spacing: .08em;
+  }
+  .meta-item b { display: block; color: var(--ink); font-family: var(--sans); font-size: .875rem; font-weight: 600; line-height: 1.6; }
+
+  .verdict {
+    position: relative; margin: 34px 0 0; padding: clamp(24px, 4vw, 38px);
+    border-radius: 18px; overflow: hidden;
+    background: linear-gradient(135deg, var(--green-deep), #2b5247 60%, var(--green));
+    color: #f4efe5;
+    box-shadow: var(--shadow);
+  }
+  .verdict::after {
+    content: "五"; position: absolute; right: -14px; bottom: -52px;
+    color: rgba(255,255,255,.06); font-family: var(--sans);
+    font-size: 15rem; font-weight: 800; line-height: 1;
+    pointer-events: none;
+  }
+  .verdict-label {
+    display: inline-flex; align-items: center; gap: 8px;
+    color: #cfe0d8; font-family: var(--sans); font-size: .75rem;
+    font-weight: 700; letter-spacing: .16em;
+  }
+  .verdict h2 {
+    position: relative; z-index: 1;
+    margin: 14px 0 12px; color: #fff;
+    font-family: var(--sans); font-size: clamp(1.4rem, 2.8vw, 2rem);
+    line-height: 1.35; letter-spacing: -.02em;
+  }
+  .verdict p { position: relative; z-index: 1; max-width: 62ch; margin: 0; color: #dbe7e1; font-size: .95rem; line-height: 1.8; }
+  .verdict-tags { position: relative; z-index: 1; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+  .vt {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 6px 11px; border: 1px solid rgba(255,255,255,.18); border-radius: 999px;
+    color: #eaf1ec; font-family: var(--sans); font-size: .75rem;
+  }
+  .vt i { width: 7px; height: 7px; border-radius: 50%; background: #9fc7b3; }
+  .vt.warn i { background: #e0b167; }
+
+  .summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 28px 0 0; }
+  .sum {
+    padding: 18px; border: 1px solid var(--rule); border-radius: 14px; background: var(--card);
+  }
+  .sum span {
+    display: inline-grid; place-items: center; width: 26px; height: 26px;
+    border-radius: 8px; margin-bottom: 10px;
+    background: var(--accent-tint); color: var(--accent-deep);
+    font-family: var(--mono); font-size: .75rem; font-weight: 700;
+  }
+  .sum h3 { margin: 0 0 6px; font-family: var(--sans); font-size: .86rem; line-height: 1.4; }
+  .sum p { margin: 0; color: var(--ink-2); font-size: .875rem; line-height: 1.7; }
+
+  section.block { padding: 40px 0 12px; border-top: 1px solid var(--rule); scroll-margin-top: 84px; }
+  .sec-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 8px; }
+  .sec-num {
+    flex: none; color: var(--accent); font-family: var(--mono);
+    font-size: .75rem; font-weight: 700; letter-spacing: .06em;
+  }
+  h2.sec-title {
+    margin: 0; font-family: var(--sans); font-weight: 800;
+    font-size: clamp(1.35rem, 2.4vw, 1.72rem); letter-spacing: -.02em;
+  }
+  .sec-deck { max-width: 66ch; margin: 4px 0 20px 32px; color: var(--ink-2); font-size: .88rem; line-height: 1.75; }
+
+  h3.sub { margin: 26px 0 8px; font-family: var(--sans); font-size: 1.02rem; font-weight: 700; }
+  p { margin: 0 0 14px; }
+  .article p, .article li { max-width: 68ch; }
+  .article ul, .article ol { margin: 6px 0 16px; padding-left: 1.3em; }
+  .article li { margin: 5px 0; }
+  code { display: inline-block; padding: 0 5px; border-radius: 4px; background: var(--paper-2); font-family: var(--mono); font-size: .92em; }
+  .muted { color: var(--ink-3); }
+  .small { font-size: .78rem; line-height: 1.7; }
+
+  .quote {
+    margin: 16px 0; padding: 16px 20px;
+    border-left: 3px solid var(--accent);
+    background: linear-gradient(90deg, var(--accent-tint), transparent 70%);
+    color: var(--ink); font-size: .92rem; line-height: 1.85;
+  }
+  .quote cite {
+    display: block; margin-top: 8px; color: var(--ink-3);
+    font-family: var(--sans); font-size: .75rem; font-style: normal;
+  }
+  .quote-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 18px 0; }
+  .quote-grid .quote { margin: 0; }
+
+  .timeline { position: relative; margin: 22px 0 8px; padding-left: 20px; }
+  .timeline::before { content: ""; position: absolute; left: 5px; top: 6px; bottom: 6px; width: 1px; background: var(--rule-strong); }
+  .tl { position: relative; padding: 0 0 22px 18px; }
+  .tl::before {
+    content: ""; position: absolute; left: -20px; top: 7px;
+    width: 9px; height: 9px; border-radius: 50%;
+    background: var(--paper); border: 2px solid var(--accent);
+  }
+  .tl:last-child { padding-bottom: 0; }
+  .tl-year { color: var(--accent-deep); font-family: var(--mono); font-size: .75rem; font-weight: 700; letter-spacing: .04em; }
+  .tl b { display: block; margin: 2px 0 4px; font-family: var(--sans); font-size: .86rem; }
+  .tl p { margin: 0; color: var(--ink-2); font-size: .875rem; line-height: 1.7; }
+  .tl .tag { margin-left: 6px; }
+
+  .table-wrap { margin: 18px 0; overflow-x: auto; border: 1px solid var(--rule); border-radius: 12px; background: var(--card); }
+  table { width: 100%; border-collapse: collapse; min-width: 560px; }
+  th, td { padding: 11px 13px; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; }
+  th {
+    background: var(--paper-2); color: var(--ink-2);
+    font-family: var(--sans); font-size: .75rem; font-weight: 700; letter-spacing: .04em;
+  }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  td { font-family: var(--sans); font-size: .78rem; line-height: 1.65; }
+  tr:last-child td { border-bottom: 0; }
+  td b { font-weight: 700; }
+  .status {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 2px 8px; border-radius: 999px;
+    font-family: var(--sans); font-size: .75rem; font-weight: 700; white-space: nowrap;
+  }
+  .status.ok { background: var(--green-tint); color: var(--green-deep); }
+  .status.warn { background: var(--gold-tint); color: #7a5218; }
+  .status.bad { background: var(--accent-tint); color: var(--accent-deep); }
+
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; vertical-align: 1px; }
+  .dot.h { background: #b5533c; }
+  .dot.l { background: #3c7a66; }
+  .dot.s { background: #9a6b2f; }
+  .dot.k { background: #556f86; }
+  .dot.a { background: #7b5a7e; }
+
+  .chart {
+    margin: 18px 0; padding: 18px 20px;
+    border: 1px solid var(--rule); border-radius: 14px; background: var(--card);
+  }
+  .chart-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+  .chart-head b { font-family: var(--sans); font-size: .875rem; }
+  .chart-head span { color: var(--ink-3); font-family: var(--sans); font-size: .75rem; }
+  .bar-row { display: grid; grid-template-columns: 58px minmax(0, 1fr) 36px; align-items: center; gap: 10px; margin: 8px 0; }
+  .bar-row label { font-family: var(--sans); font-size: .75rem; color: var(--ink-2); }
+  .bar-track { height: 9px; border-radius: 999px; background: var(--paper-2); overflow: hidden; }
+  .bar-fill { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+  .bar-row:nth-child(3) .bar-fill { background: #b5533c; }
+  .bar-row:nth-child(4) .bar-fill { background: #3c7a66; }
+  .bar-row:nth-child(5) .bar-fill { background: #9a6b2f; }
+  .bar-row:nth-child(6) .bar-fill { background: #556f86; }
+  .bar-row:nth-child(7) .bar-fill { background: #7b5a7e; }
+  .bar-row em { font-family: var(--mono); font-size: .75rem; font-style: normal; color: var(--ink-2); text-align: right; }
+  .chart-foot { margin-top: 10px; color: var(--ink-3); font-family: var(--sans); font-size: .75rem; line-height: 1.6; }
+
+  .callout {
+    margin: 20px 0; padding: 18px 20px;
+    border: 1px solid var(--rule-strong); border-radius: 12px;
+    background: var(--paper-2);
+  }
+  .callout b { font-family: var(--sans); font-size: .875rem; }
+  .callout p { margin: 6px 0 0; font-size: .875rem; line-height: 1.75; color: var(--ink-2); }
+
+  .split {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px;
+    margin: 18px 0;
+  }
+  .panel { padding: 18px; border: 1px solid var(--rule); border-radius: 14px; background: var(--card); }
+  .panel h3 { margin: 0 0 8px; font-family: var(--sans); font-size: .875rem; }
+  .panel p, .panel li { font-size: .875rem; line-height: 1.7; color: var(--ink-2); }
+  .panel ul { margin: 6px 0 0; padding-left: 1.15em; }
+  .panel.bad { border-color: #e2c4ba; background: #fbf1ed; }
+  .panel.good { border-color: #c9dcd2; background: #f1f6f3; }
+
+  .naming-grid {
+    display: grid; grid-template-columns: 1fr 44px 1fr; gap: 10px; align-items: stretch;
+    margin: 18px 0;
+  }
+  .name-card { padding: 16px; border: 1px solid var(--rule); border-radius: 12px; background: var(--card); }
+  .name-card.official { border-color: #bfd4c9; }
+  .name-card.product { border-color: #e0c3b9; background: #fbf1ed; }
+  .name-card span { display: block; color: var(--ink-3); font-family: var(--sans); font-size: .75rem; font-weight: 700; letter-spacing: .08em; }
+  .name-card b { display: block; margin: 4px 0 8px; font-family: var(--sans); font-size: 1.08rem; }
+  .name-card small { display: block; color: var(--ink-2); font-family: var(--sans); font-size: .75rem; line-height: 1.7; }
+  .arrow { display: grid; place-items: center; color: var(--ink-3); }
+
+  .finding {
+    display: flex; gap: 14px; align-items: flex-start;
+    margin: 18px 0; padding: 18px;
+    border: 1px solid var(--rule); border-radius: 14px; background: var(--card);
+  }
+  .finding .big {
+    flex: none; display: grid; place-items: center; width: 42px; height: 42px;
+    border-radius: 12px; background: var(--accent-tint); color: var(--accent-deep);
+    font-family: var(--sans); font-size: 1.05rem; font-weight: 800;
+  }
+  .finding b { display: block; margin-bottom: 3px; font-family: var(--sans); font-size: .86rem; }
+  .finding p { margin: 0; font-size: .875rem; color: var(--ink-2); line-height: 1.75; }
+
+  .score { margin: 18px 0; border: 1px solid var(--rule); border-radius: 14px; overflow: hidden; background: var(--card); }
+  .score-row { display: grid; grid-template-columns: 150px 96px minmax(0, 1fr); gap: 12px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--rule); }
+  .score-row:last-child { border-bottom: 0; }
+  .score-row > b { font-family: var(--sans); font-size: .78rem; }
+  .dots { display: flex; gap: 4px; }
+  .dots i { width: 9px; height: 9px; border-radius: 50%; background: var(--paper-2); border: 1px solid var(--rule-strong); }
+  .dots i.on { background: var(--accent); border-color: var(--accent); }
+  .score-row p { margin: 0; color: var(--ink-2); font-family: var(--sans); font-size: .75rem; line-height: 1.65; }
+  .score-note { padding: 10px 16px; background: var(--paper-2); color: var(--ink-2); font-family: var(--sans); font-size: .75rem; }
+
+  .rec { margin: 14px 0; border: 1px solid var(--rule); border-radius: 14px; background: var(--card); overflow: hidden; }
+  .rec-head { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--rule); background: var(--paper-2); }
+  .p { display: inline-grid; place-items: center; min-width: 34px; height: 24px; padding: 0 7px; border-radius: 6px; font-family: var(--mono); font-size: .75rem; font-weight: 700; }
+  .p.p0 { background: var(--accent); color: #fff; }
+  .p.p1 { background: var(--gold); color: #fff; }
+  .p.p2 { background: var(--green); color: #fff; }
+  .rec-head b { font-family: var(--sans); font-size: .875rem; }
+  .rec-body { padding: 14px 16px 6px; }
+  .rec-body li { font-size: .875rem; line-height: 1.75; color: var(--ink-2); margin: 4px 0; }
+
+  .tag {
+    display: inline-flex; align-items: center;
+    margin: 0 2px; padding: 0 6px; border-radius: 4px;
+    font-family: var(--sans); font-size: .6rem; font-weight: 700;
+    letter-spacing: .04em; vertical-align: 1px;
+  }
+  .tag.fact { background: var(--green-tint); color: var(--green-deep); }
+  .tag.judge { background: var(--gold-tint); color: #7a5218; }
+  html[data-tags="off"] .tag { display: none; }
+
+  details.evidence { margin: 12px 0; border: 1px solid var(--rule); border-radius: 12px; background: var(--card); }
+  details.evidence summary {
+    display: flex; align-items: center; gap: 8px;
+    padding: 11px 14px; cursor: pointer; list-style: none;
+    color: var(--ink-2); font-family: var(--sans); font-size: .78rem; font-weight: 600;
+  }
+  details.evidence summary::-webkit-details-marker { display: none; }
+  details.evidence summary::before { content: "+"; color: var(--accent); font-family: var(--mono); font-weight: 700; }
+  details.evidence[open] summary::before { content: "−"; }
+  details.evidence .ev-body { padding: 0 14px 14px; border-top: 1px solid var(--rule); }
+  details.evidence .ev-body p { margin: 10px 0 0; font-size: .875rem; color: var(--ink-2); line-height: 1.75; }
+
+  .sources { margin: 14px 0 0; padding: 0; list-style: none; counter-reset: src; }
+  .sources li {
+    position: relative; padding: 10px 0 10px 34px; border-bottom: 1px solid var(--rule);
+    counter-increment: src; font-family: var(--sans); font-size: .875rem; line-height: 1.7; color: var(--ink-2);
+  }
+  .sources li::before {
+    content: counter(src, decimal-leading-zero);
+    position: absolute; left: 0; top: 11px;
+    color: var(--accent); font-family: var(--mono); font-size: .75rem; font-weight: 700;
+  }
+  .sources.cont { counter-reset: src 7; }
+  .sources b { color: var(--ink); font-weight: 700; }
+  .sources a { overflow-wrap: anywhere; word-break: normal; }
+
+  .foot {
+    margin-top: 36px; padding-top: 18px; border-top: 1px solid var(--rule);
+    color: var(--ink-3); font-family: var(--sans); font-size: .75rem; line-height: 1.7;
+  }
+
+  @media (max-width: 980px) {
+    .shell { grid-template-columns: 1fr; gap: 0; }
+    .toc { position: static; padding-top: 18px; }
+    .toc nav { flex-direction: row; flex-wrap: wrap; gap: 4px 12px; }
+    .toc a { padding: 4px 0; }
+    .toc a::before { display: none; }
+    .toc a.on { text-decoration: underline; text-underline-offset: 4px; }
+    .toc-note { display: none; }
+    .summary { grid-template-columns: 1fr; }
+    .quote-grid, .split { grid-template-columns: 1fr; }
+    .meta-grid { grid-template-columns: 1fr; }
+    .naming-grid { grid-template-columns: 1fr; }
+    .arrow { display: none; }
+    .score-row { grid-template-columns: 118px 80px minmax(0, 1fr); }
+  }
+  @media (max-width: 620px) {
+    body { font-size: 16px; }
+    .cover { padding-top: 30px; }
+    h1 { font-size: clamp(1.72rem, 7.6vw, 2.2rem); letter-spacing: -.02em; }
+    .topbar { gap: 8px; padding: 10px 16px; }
+    .brand span { display: none; }
+    .topbtn { padding: 0 9px; font-size: .75rem; }
+    .topbtn .txt { display: none; }
+    .sec-deck { margin-left: 0; }
+    .score-row { grid-template-columns: 1fr; gap: 6px; }
+    .verdict::after { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    * { transition: none !important; }
+  }
+  @media print {
+    .topbar, .toc, .progress { display: none !important; }
+    .shell { display: block; width: 100%; padding: 0; }
+    .article { max-width: none; }
+    body { background: #fff; font-size: 11pt; }
+    section.block { break-inside: avoid; }
+    .verdict { break-inside: avoid; box-shadow: none; }
+    a { color: var(--ink); text-decoration: none; }
+    .table-wrap, .chart, .score, .quote { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<div class="progress" aria-hidden="true"><i id="progressbar"></i></div>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.2 3 4.6v4.1c0 2.6 2.1 4.4 5 5.1 2.9-.7 5-2.5 5-5.1V4.6L8 2.2Z"/><path d="M5.6 8.1 7.3 9.8l3.2-3.5"/></svg>
+    </span>
+    <b>教研参考</b><span>学前教育课程框架</span>
+  </div>
+  <span class="spacer"></span>
+  <button class="topbtn" id="tagToggle" type="button" aria-pressed="false" title="显示事实与判断标注">
+    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3.5h10v9H3z"/><path d="M5.5 6h5M5.5 8.3h5M5.5 10.6h3"/></svg>
+    <span class="txt">标注事实/判断</span>
+  </button>
+  <button class="topbtn" id="printBtn" type="button" title="打印或导出 PDF">
+    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6V2.8h7V6"/><path d="M4.5 11.5H3.2A1.2 1.2 0 0 1 2 10.3V7.2A1.2 1.2 0 0 1 3.2 6h9.6A1.2 1.2 0 0 1 14 7.2v3.1a1.2 1.2 0 0 1-1.2 1.2H11.5"/><path d="M4.5 9.5h7v3.7h-7z"/></svg>
+    <span class="txt">打印 / PDF</span>
+  </button>
+</header>
+
+<div class="shell">
+  <aside class="toc" aria-label="目录">
+    <div class="toc-label">目录</div>
+    <nav id="tocnav">
+      <a href="#verdict">结论先行</a>
+      <a href="#evidence">政策证据链</a>
+      <a href="#domains">五大领域指什么</a>
+      <a href="#naming">关键问题：科学探究</a>
+      <a href="#positioning">领域不是学科</a>
+      <a href="#international">国际比较</a>
+      <a href="#product">现有产品评估</a>
+      <a href="#recommendations">改进建议</a>
+      <a href="#sources">方法与来源</a>
+    </nav>
+    <div class="toc-note">本报告以公开政策文本与国际课程框架为依据；评分与建议为研究判断，已在文中标注。</div>
+  </aside>
+
+  <main class="article">
+    <header class="cover" id="top">
+      <div class="eyebrow">学前教育课程框架评估 · 2026</div>
+      <h1>幼儿园「五大领域」划分<br><em>合理吗？</em></h1>
+      <p class="lede">易启学把学龄前教材与 AI 老师划分为健康、语言、社会、科学探究、艺术五个领域。本报告逐条比对国家政策文本、官方课程指南与国际早期教育框架，回答三个问题：结构是否合理、命名是否准确、产品应该怎样使用它。</p>
+
+      <div class="meta-grid">
+        <div class="meta-item"><span>评估对象</span><b>易启学学龄前五大领域教材分类与 AI 老师学科设置</b></div>
+        <div class="meta-item"><span>主要基准</span><b>《纲要》《3-6 岁儿童学习与发展指南》《工作规程》《保教质量评估指南》《学前教育法》</b></div>
+        <div class="meta-item"><span>方法</span><b>政策文本逐条比对 · 国际课程框架横向比较 · 产品字段映射</b></div>
+        <div class="meta-item"><span>报告日期</span><b>2026 年 12 月 3 日 · 引文以政策原文为准</b></div>
+      </div>
+
+      <div class="verdict" id="verdict">
+        <div class="verdict-label">结论</div>
+        <h2>结构合理，命名有一处硬伤。</h2>
+        <p>五大领域的划分有明确法源，覆盖 11 个子领域、32 个学习与发展目标。但把「科学探究」当作领域名不准确：它是「科学」领域下的子领域，科学领域还包括「数学认知」。此外，领域是观察与资源标签，不是学科或课时——这决定了产品应该怎样使用它。</p>
+        <div class="verdict-tags">
+          <span class="vt"><i></i>五领域结构：有法源</span>
+          <span class="vt warn"><i></i>科学探究：应改为科学</span>
+          <span class="vt warn"><i></i>领域 ≠ 学科：定位需调整</span>
+        </div>
+      </div>
+
+      <div class="summary">
+        <div class="sum">
+          <span>01</span>
+          <h3>为什么说结构合理</h3>
+          <p>从 2001 年《纲要》到 2024 年《学前教育法》，五领域始终是官方描述幼儿学习与发展的基本框架；法律第五十六条直接列举了健康、语言、社会、科学、艺术。</p>
+        </div>
+        <div class="sum">
+          <span>02</span>
+          <h3>哪里出了问题</h3>
+          <p>《指南》的科学领域包含「科学探究」与「数学认知」两个子领域。产品把子领域名提升为领域名，数学认知在分类上被丢失，也与政策、教研话语不一致。</p>
+        </div>
+        <div class="sum">
+          <span>03</span>
+          <h3>应该怎样使用</h3>
+          <p>把五领域当作资源标签和观察维度，允许多领域标注，增加「学习品质」「幼小衔接」等跨领域层；避免按领域分科、排课时、做知识技能测评。</p>
+        </div>
+      </div>
+    </header>
+
+    <section class="block" id="evidence">
+      <div class="sec-head"><span class="sec-num">01</span><h2 class="sec-title">政策证据链：五领域不是拍脑袋</h2></div>
+      <p class="sec-deck">六份核心文件跨越二十余年，对五领域的表述从「可以相对划分」到「各领域有机整合」，再到法律层面的「各方面协调发展」。这条线索决定了：结构可以保留，用法必须谨慎。</p>
+
+      <div class="timeline">
+        <div class="tl">
+          <div class="tl-year">2001</div>
+          <b>《幼儿园教育指导纲要（试行）》</b>
+          <p>首次明确「可以相对划分为健康、语言、社会、科学、艺术等五个领域，也可作其它不同的划分。各领域的内容相互渗透」。<span class="tag fact">事实</span></p>
+        </div>
+        <div class="tl">
+          <div class="tl-year">2012</div>
+          <b>《3-6 岁儿童学习与发展指南》</b>
+          <p>按五个领域描述幼儿学习与发展，下设 11 个子领域、32 个目标；强调发展的整体性、学习品质、以游戏和日常生活为学习方式。<span class="tag fact">事实</span></p>
+        </div>
+        <div class="tl">
+          <div class="tl-year">2016</div>
+          <b>《幼儿园工作规程》</b>
+          <p>要求「综合组织健康、语言、社会、科学、艺术各领域的教育内容，渗透于幼儿一日生活的各项活动中」，并「以游戏为基本活动」。<span class="tag fact">事实</span></p>
+        </div>
+        <div class="tl">
+          <div class="tl-year">2021</div>
+          <b>《关于大力推进幼儿园与小学科学衔接的指导意见》</b>
+          <p>提出入学准备与入学适应各四个方面：身心、生活、社会、学习；强调双向衔接、零起点教学，反对小学化。<span class="tag fact">事实</span></p>
+        </div>
+        <div class="tl">
+          <div class="tl-year">2022</div>
+          <b>《幼儿园保育教育质量评估指南》</b>
+          <p>把评估重心转向过程质量：活动组织、师幼互动、家园共育；明确「注重健康、语言、社会、科学、艺术等各领域有机整合」「不片面追求某一领域」。<span class="tag fact">事实</span></p>
+        </div>
+        <div class="tl">
+          <div class="tl-year">2024</div>
+          <b>《中华人民共和国学前教育法》</b>
+          <p>第五十六条：以学前儿童的生活为基础，以游戏为基本活动，促进学前儿童「在健康、语言、社会、科学、艺术等各方面协调发展」；不得教授小学阶段课程。<span class="tag fact">事实</span></p>
+        </div>
+      </div>
+
+      <details class="evidence">
+        <summary>展开：五领域相关的原文摘录</summary>
+        <div class="ev-body">
+          <div class="quote">幼儿园的教育内容是全面的、启蒙性的，可以相对划分为健康、语言、社会、科学、艺术等五个领域，也可作其它不同的划分。各领域的内容相互渗透，从不同的角度促进幼儿情感、态度、能力、知识、技能等方面的发展。<cite>《幼儿园教育指导纲要（试行）》，2001</cite></div>
+          <div class="quote">《指南》从健康、语言、社会、科学、艺术五个领域描述幼儿的学习与发展。每个领域按照幼儿学习与发展最基本、最重要的内容划分为若干方面。<cite>《3-6 岁儿童学习与发展指南》说明</cite></div>
+          <div class="quote">关注幼儿学习与发展的整体性。儿童的发展是一个整体，要注重领域之间、目标之间的相互渗透和整合，促进幼儿身心全面协调发展，而不应片面追求某一方面或几方面的发展。<cite>《3-6 岁儿童学习与发展指南》说明</cite></div>
+          <div class="quote">幼儿园应当以学前儿童的生活为基础，以游戏为基本活动，发展素质教育，最大限度支持学前儿童通过亲近自然、实际操作、亲身体验等方式探索学习……在健康、语言、社会、科学、艺术等各方面协调发展。<cite>《中华人民共和国学前教育法》第五十六条</cite></div>
+        </div>
+      </details>
+    </section>
+
+    <section class="block" id="domains">
+      <div class="sec-head"><span class="sec-num">02</span><h2 class="sec-title">五大领域到底指什么</h2></div>
+      <p class="sec-deck">五领域不是五个学科，而是描述幼儿发展内容的五个镜头。每个镜头下有若干子领域和目标；《指南》用 11 个子领域、32 个目标把镜头对准具体行为。</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>领域</th><th>子领域</th><th class="num">目标数</th><th>产品当前字段</th><th>评估</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><span class="dot h"></span><b>健康</b></td><td>身心状况 · 动作发展 · 生活习惯与生活能力</td><td class="num">9</td><td>健康</td><td><span class="status ok">合理</span></td></tr>
+            <tr><td><span class="dot l"></span><b>语言</b></td><td>倾听与表达 · 阅读与书写准备</td><td class="num">6</td><td>语言</td><td><span class="status ok">合理</span></td></tr>
+            <tr><td><span class="dot s"></span><b>社会</b></td><td>人际交往 · 社会适应</td><td class="num">7</td><td>社会</td><td><span class="status ok">合理</span></td></tr>
+            <tr><td><span class="dot k"></span><b>科学</b></td><td>科学探究 · 数学认知</td><td class="num">6</td><td>科学探究</td><td><span class="status bad">命名需修正</span></td></tr>
+            <tr><td><span class="dot a"></span><b>艺术</b></td><td>感受与欣赏 · 表现与创造</td><td class="num">4</td><td>艺术</td><td><span class="status ok">合理</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="chart" role="img" aria-label="五大领域学习与发展目标数量分布：健康9、语言6、社会7、科学6、艺术4，合计32">
+        <div class="chart-head"><b>五大领域的目标数量</b><span>合计 32 个目标 · 11 个子领域</span></div>
+        <div class="bar-row"><label>健康</label><span class="bar-track"><span class="bar-fill" style="width:100%"></span></span><em>9</em></div>
+        <div class="bar-row"><label>语言</label><span class="bar-track"><span class="bar-fill" style="width:66.7%"></span></span><em>6</em></div>
+        <div class="bar-row"><label>社会</label><span class="bar-track"><span class="bar-fill" style="width:77.8%"></span></span><em>7</em></div>
+        <div class="bar-row"><label>科学</label><span class="bar-track"><span class="bar-fill" style="width:66.7%"></span></span><em>6</em></div>
+        <div class="bar-row"><label>艺术</label><span class="bar-track"><span class="bar-fill" style="width:44.4%"></span></span><em>4</em></div>
+        <div class="chart-foot">数据来源：《3-6 岁儿童学习与发展指南》正文中「目标 N」标题计数。各子领域目标编号独立，合计 32 个。</div>
+      </div>
+
+      <p>这张表说明两件事。第一，五领域是<strong>覆盖性框架</strong>：它保证身体、语言、社会、认知、审美都被看见，避免只抓识字算术。第二，五领域是<strong>不等权重的描述框架</strong>：健康目标最多，艺术目标最少——这并不表示健康比艺术更重要，而是不同领域的目标密度不同，不能用目标数量推导课时比例。</p>
+    </section>
+
+    <section class="block" id="naming">
+      <div class="sec-head"><span class="sec-num">03</span><h2 class="sec-title">关键问题：把「科学探究」当成了领域名</h2></div>
+      <p class="sec-deck">这是整套分类里唯一一处与政策文本直接冲突的地方，也是本报告建议优先修正的地方。</p>
+
+      <div class="naming-grid">
+        <div class="name-card official">
+          <span>政策原文的结构</span>
+          <b>科学</b>
+          <small>领域名：科学<br>子领域：科学探究、数学认知<br>目标数：6</small>
+        </div>
+        <div class="arrow" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h11M11 6l4 4-4 4"/></svg>
+        </div>
+        <div class="name-card product">
+          <span>产品当前的结构</span>
+          <b>科学探究</b>
+          <small>领域名：科学探究<br>子领域：未标注<br>数学认知：分类上不可见</small>
+        </div>
+      </div>
+
+      <div class="quote">四、科学<br>（一）科学探究<br>（二）数学认知<cite>《3-6 岁儿童学习与发展指南》目录，原文结构</cite></div>
+
+      <div class="finding">
+        <div class="big">1</div>
+        <div><b>命名层级错位</b><p>「科学探究」是科学领域下的子领域，与「数学认知」并列。把它提升为领域名，等于用部分代替整体。</p></div>
+      </div>
+      <div class="finding">
+        <div class="big">2</div>
+        <div><b>数学认知被边缘化</b><p>《指南》科学领域包含数量、形状、空间关系等数学认知目标。领域名只写「探究」，会让教师和资源分类忽略数学，或把数学误挂到别的领域。</p></div>
+      </div>
+      <div class="finding">
+        <div class="big">3</div>
+        <div><b>与政策和教研话语不一致</b><p>《纲要》《指南》《工作规程》《评估指南》《学前教育法》一律使用「科学」。产品字段与培训、教研、评估工具对不上，增加沟通成本。</p></div>
+      </div>
+      <div class="finding">
+        <div class="big">4</div>
+        <div><b>产品内部已出现自相矛盾</b><p>现有学前科学 AI 老师的说明里已经写了「科学领域：科学探究、数学认知」，但领域键仍叫「科学探究」——说明内容侧知道正确结构，分类侧没有同步。<span class="tag judge">判断</span></p></div>
+      </div>
+
+      <div class="callout">
+        <b>修正建议（P0）</b>
+        <p>领域键与展示名改为「科学」；保留「科学探究」「数学认知」作为子领域标签；「探究」可以作为教学方法标签继续使用，但不再充当领域名。这样既不改动五领域结构，也把政策对齐补回来。</p>
+      </div>
+    </section>
+
+    <section class="block" id="positioning">
+      <div class="sec-head"><span class="sec-num">04</span><h2 class="sec-title">领域不是学科：这是比改名更重要的定位问题</h2></div>
+      <p class="sec-deck">五领域可以被「相对划分」，但政策同时反复强调：领域之间要相互渗透、有机整合，教育要渗透在一日生活和游戏中。把领域当学科用，会同时违背这两句话。</p>
+
+      <div class="quote-grid">
+        <div class="quote">各领域的内容相互渗透，从不同的角度促进幼儿情感、态度、能力、知识、技能等方面的发展。<cite>《幼儿园教育指导纲要（试行）》</cite></div>
+        <div class="quote">要注重领域之间、目标之间的相互渗透和整合，促进幼儿身心全面协调发展，而不应片面追求某一方面或几方面的发展。<cite>《3-6 岁儿童学习与发展指南》说明</cite></div>
+        <div class="quote">综合组织健康、语言、社会、科学、艺术各领域的教育内容，渗透于幼儿一日生活的各项活动中。<cite>《幼儿园工作规程》第二十五条</cite></div>
+        <div class="quote">注重健康、语言、社会、科学、艺术等各领域有机整合……不片面追求某一领域、某一方面的学习和发展。<cite>《幼儿园保育教育质量评估指南》</cite></div>
+      </div>
+
+      <div class="split">
+        <div class="panel bad">
+          <h3>如果把领域当学科</h3>
+          <ul>
+            <li>按领域排课、分科教学，回到「上课」而不是「游戏与生活」</li>
+            <li>用目标数推导课时比例，健康多就多上课、艺术少就少上课</li>
+            <li>把领域目标当成知识点清单，追求可测、可排名</li>
+            <li>AI 老师按学科人设分裂，孩子收到的是五门「课」</li>
+            <li>容易滑向提前教学、技能训练和小学化</li>
+          </ul>
+        </div>
+        <div class="panel good">
+          <h3>如果把领域当标签</h3>
+          <ul>
+            <li>一个游戏或主题可以同时标注多个领域，主次分明</li>
+            <li>资源检索、覆盖度分析、教研观察有了共同语言</li>
+            <li>课程组织仍以生活、游戏、项目、体验为中心</li>
+            <li>AI 老师以「全科 + 领域专长」工作，而不是分科授课</li>
+            <li>评估看过程与学习品质，而不是领域分数</li>
+          </ul>
+        </div>
+      </div>
+
+      <h3 class="sub">教材、课程与领域：三者不是一回事</h3>
+      <p>幼儿园阶段没有全国统编的「五领域教材」。园所课程以园为本，常见形态包括领域课程、主题课程、整合课程、生活化课程与游戏化课程；《学前教育法》第五十七条明确，幼儿园推行使用的课程教学类资源应当经依法审定。领域是描述内容的框架，教材/资源是载体，课程是组织方式——把领域直接做成五本教材，等于用载体替代了课程。<span class="tag fact">事实</span><span class="tag judge">判断</span></p>
+
+      <p>换个说法：五领域应该像图书馆的分类标签，而不是学校的课程表。标签帮助我们发现「这类经验还没被看见」，但不应该规定「每周上几节」。</p>
+
+      <div class="callout">
+        <b>平台观察：国家智慧教育平台怎样组织学前教育资源</b>
+        <p>平台把学前教育资源分为法律政策、地方经验、保教实践与宣传活动；保教实践下再分游戏案例、师幼互动、幼儿研究与支持、幼小衔接。案例讲的是建构、表演、影子游戏等真实活动，例如「小球的旅行」同时涉及测量、空间、数学经验、语言表达与问题解决，而不是按五个领域分开的「课」。这与本报告的判断一致：政策文本提供内容维度，实践资源提供过程样例。<span class="tag fact">事实</span></p>
+      </div>
+
+      <p>还有一个常被忽略的维度：<strong>学习品质</strong>。《指南》在说明中专门强调好奇心、主动性、专注、坚持、探究、想象与创造，并明确「忽视幼儿学习品质培养，单纯追求知识技能学习的做法是短视而有害的」。学习品质不属于任何一个领域，却贯穿所有领域。只按五领域分类，会把它漏掉。<span class="tag fact">事实</span><span class="tag judge">判断</span></p>
+    </section>
+
+    <section class="block" id="international">
+      <div class="sec-head"><span class="sec-num">05</span><h2 class="sec-title">国际比较：五领域不是唯一解</h2></div>
+      <p class="sec-deck">不同国家用不同数量的领域组织早期教育内容。数量不是关键，关键是是否把学习品质、整合经验、游戏与过程质量放在框架里。</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>框架</th><th>结构</th><th>关键特征</th><th>对五领域的启示</th></tr></thead>
+          <tbody>
+            <tr><td><b>中国 · 五领域</b></td><td>健康、语言、社会、科学、艺术；11 个子领域、32 个目标</td><td>政策统一、覆盖全面、强调领域渗透与一日生活</td><td>结构可用；需修正科学命名并补跨领域层</td></tr>
+            <tr><td><b>英国 · EYFS</b></td><td>7 个领域：3 个主要领域（交流与语言、身体发展、个人社会情感）+ 4 个特定领域（读写、数学、认识世界、表现性艺术与设计）</td><td>官方明确「所有领域都重要且相互连接」</td><td>领域数量可多可少；「认识世界」把科学与社会整合在一起</td></tr>
+            <tr><td><b>美国 · HighScope</b></td><td>8 个内容领域，含「学习方式」（Approaches to Learning）、数学、科学等技术、社会研究、创造性艺术</td><td>主动学习为核心；计划—执行—回顾；58 项关键发展指标</td><td>把「学习方式」单列为领域，值得借鉴</td></tr>
+            <tr><td><b>蒙台梭利</b></td><td>5 个区域：日常生活、感官、数学、语言、文化研究</td><td>有准备的环境、教具、自主操作；文化与科学、艺术整合</td><td>同样是 5 个，但内容划分完全不同——说明「五」不是固定答案</td></tr>
+            <tr><td><b>美国 · NAEYC DAP</b></td><td>不按领域列表，提出发展适宜性实践</td><td>全儿童、公平机会、优势为本、游戏为本、个体差异与文化背景</td><td>框架之外，还需要一套关于「怎么教」的立场</td></tr>
+            <tr><td><b>新西兰 · Te Whāriki</b></td><td>以原则、线索（strands）、目标与学习成果组织</td><td>官方描述为 play-based curriculum</td><td>用线索而非学科组织课程，强调关系与情境</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>可以看到：EYFS 用「认识世界」整合科学与社会，HighScope 把「学习方式」单列，蒙台梭利用「日常生活」「感官」这些中国五领域没有的维度。五领域是中国政策语境下的一种合理切法，但它不是普适真理，更不应该被当成五门学科。<span class="tag judge">判断</span></p>
+    </section>
+
+    <section class="block" id="product">
+      <div class="sec-head"><span class="sec-num">06</span><h2 class="sec-title">对现有产品的评估</h2></div>
+      <p class="sec-deck">下表把「政策对齐」与「产品用法」分开看。结构对齐做得不错，命名与跨领域设计是主要短板。</p>
+
+      <div class="score" role="table" aria-label="产品五领域分类评估">
+        <div class="score-row"><b>政策对齐</b><div class="dots"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></div><p>五领域与《纲要》《指南》《规程》《评估指南》《学前教育法》一致。</p></div>
+        <div class="score-row"><b>覆盖完整性</b><div class="dots"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i></div><p>11 个子领域中，数学认知没有独立可见的位置；学习品质、幼小衔接、品德与劳动等跨领域内容未进入分类。</p></div>
+        <div class="score-row"><b>命名准确性</b><div class="dots"><i class="on"></i><i class="on"></i><i></i><i></i><i></i></div><p>「科学探究」是子领域而非领域名，是本报告认为必须修正的一处。</p></div>
+        <div class="score-row"><b>领域整合</b><div class="dots"><i class="on"></i><i class="on"></i><i></i><i></i><i></i></div><p>当前是单选领域字段，一个资源只能落一个领域，难以表达综合主题活动。</p></div>
+        <div class="score-row"><b>学习品质</b><div class="dots"><i class="on"></i><i class="on"></i><i></i><i></i><i></i></div><p>《指南》强调的学习品质没有作为标签或观察维度出现。</p></div>
+        <div class="score-row"><b>幼小衔接</b><div class="dots"><i class="on"></i><i class="on"></i><i></i><i></i><i></i></div><p>身心、生活、社会、学习四准备尚未与领域分类打通。</p></div>
+        <div class="score-row"><b>可操作性</b><div class="dots"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></div><p>五个字段清晰、易检索、易做覆盖度统计，作为资源标签很好用。</p></div>
+        <div class="score-note">评分为本报告基于政策文本与产品字段的研究判断，不是官方评级。五格为满分。</div>
+      </div>
+
+      <p>综合来看：<strong>方向正确，结构可用，命名需要一次修正，定位需要一次调整。</strong>如果只做一件事，先把「科学探究」改为「科学」；如果做两件事，再把领域从「单选学科」改为「可多选的资源标签」，并补上学习品质与幼小衔接两个跨领域层。<span class="tag judge">判断</span></p>
+    </section>
+
+    <section class="block" id="recommendations">
+      <div class="sec-head"><span class="sec-num">07</span><h2 class="sec-title">改进建议</h2></div>
+      <p class="sec-deck">按优先级分成三档。P0 是与政策文本直接冲突、建议尽快修的；P1 是影响课程质量的；P2 是长期建设。</p>
+
+      <div class="rec">
+        <div class="rec-head"><span class="p p0">P0</span><b>修正科学领域命名与层级</b></div>
+        <div class="rec-body"><ul>
+          <li>领域键与展示名：<code>科学探究</code> → <code>科学</code>；在科学下增加子标签「科学探究」「数学认知」。</li>
+          <li>同步更新教材分类、学期计划、作业/问答学科选项、AI 老师学科与提示词、家长端文案。</li>
+          <li>数据迁移：历史「科学探究」资源统一映射到「科学」，默认子标签为「科学探究」；涉及数学的资源补「数学认知」。</li>
+          <li>保留「探究」作为教学方法标签，不再作为领域名。</li>
+        </ul></div>
+      </div>
+
+      <div class="rec">
+        <div class="rec-head"><span class="p p1">P1</span><b>从「单选学科」改为「多领域标签」</b></div>
+        <div class="rec-body"><ul>
+          <li>一个资源/活动允许多个领域标签，区分主领域与次领域；增加「综合/主题」资源类型。</li>
+          <li>增加跨领域标签层：学习品质（好奇、主动、专注、坚持、创造、反思）、幼小衔接四准备（身心、生活、社会、学习）、品德启蒙与劳动、安全与健康。</li>
+          <li>AI 老师从「五科分授」改为「全科老师 + 领域专长」；提示词要求跨领域连接，而不是只讲本科。</li>
+          <li>产品文案统一表述为「发展领域/资源标签」，避免「科学课」「艺术课」「每周几节」这类学科化语言。</li>
+        </ul></div>
+      </div>
+
+      <div class="rec">
+        <div class="rec-head"><span class="p p2">P2</span><b>把评估与教研对齐到子领域和目标</b></div>
+        <div class="rec-body"><ul>
+          <li>观察与评估使用 11 个子领域、32 个目标作为参照，不做领域分数、不排名、不贴标签。</li>
+          <li>教研内容优先收录「一个活动覆盖多个领域」的案例。国家智慧教育平台的游戏案例可作为素材：例如建构游戏同时涉及测量、空间、数学经验、语言表达与问题解决。</li>
+          <li>家长端解释五领域是「看见孩子发展的五个角度」，不是五门课；配套说明「零起点」「以游戏为基本活动」。</li>
+        </ul></div>
+      </div>
+
+      <h3 class="sub">落地位置一览</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>位置</th><th>现状</th><th>建议</th><th>优先级</th></tr></thead>
+          <tbody>
+            <tr><td>领域字段 / 教材分类</td><td>健康、语言、社会、科学探究、艺术</td><td>科学探究 → 科学；增加子领域标签</td><td><span class="status bad">P0</span></td></tr>
+            <tr><td>AI 老师学科</td><td>按五领域设置，含「科学探究」</td><td>改为「科学」，提示词覆盖探究与数学认知</td><td><span class="status bad">P0</span></td></tr>
+            <tr><td>学期计划 / 作业 / 问答</td><td>沿用「科学探究」选项</td><td>同步改名，历史数据迁移</td><td><span class="status bad">P0</span></td></tr>
+            <tr><td>资源模型</td><td>单领域</td><td>主/次领域多选；综合/主题类型</td><td><span class="status warn">P1</span></td></tr>
+            <tr><td>标签体系</td><td>仅五领域</td><td>学习品质、幼小衔接、品德劳动、安全健康</td><td><span class="status warn">P1</span></td></tr>
+            <tr><td>评估与教研</td><td>以领域为主</td><td>对齐 11 子领域 / 32 目标；过程性观察</td><td><span class="status ok">P2</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="block" id="sources">
+      <div class="sec-head"><span class="sec-num">08</span><h2 class="sec-title">方法与来源</h2></div>
+      <p class="sec-deck">本报告阅读了六份核心政策文件、官方解读与国家智慧教育平台的学前教育资源，以及五个国际早期教育框架。以下链接均经工具实际读取；引文以原文为准。</p>
+
+      <h3 class="sub">政策与官方文件</h3>
+      <ol class="sources">
+        <li><b>教育部.《幼儿园教育指导纲要（试行）》，2001.</b> 教基〔2001〕20 号。<a href="http://www.moe.gov.cn/srcsite/A06/s3327/200107/t20010702_81984.html" target="_blank" rel="noopener">moe.gov.cn</a>。五领域「可以相对划分」「内容相互渗透」的原始出处。</li>
+        <li><b>教育部.《3-6 岁儿童学习与发展指南》，2012.</b> 教基二〔2012〕4 号；正文附件。<a href="http://www.moe.gov.cn/srcsite/A06/s3327/201210/t20121009_143254.html" target="_blank" rel="noopener">moe.gov.cn</a>。五领域、11 子领域、32 目标、学习品质与整体性表述的出处。</li>
+        <li><b>教育部.《幼儿园工作规程》，2016.</b> 教育部令第 39 号。<a href="http://www.moe.gov.cn/srcsite/A02/s5911/moe_621/201602/t20160229_231184.html" target="_blank" rel="noopener">moe.gov.cn</a>。第二十五条「综合组织五领域内容」「以游戏为基本活动」。</li>
+        <li><b>教育部.《幼儿园保育教育质量评估指南》，2022.</b> <a href="http://www.moe.gov.cn/srcsite/A06/s3327/202202/t20220214_599198.html" target="_blank" rel="noopener">moe.gov.cn</a>。过程质量、领域有机整合、不片面追求某一领域。</li>
+        <li><b>教育部.《关于大力推进幼儿园与小学科学衔接的指导意见》，2021.</b> 附件 1《幼儿园入学准备教育指导要点》、附件 2《小学入学适应教育指导要点》。<a href="http://www.moe.gov.cn/srcsite/A06/s3327/202104/t20210408_525137.html" target="_blank" rel="noopener">moe.gov.cn</a>。</li>
+        <li><b>《中华人民共和国学前教育法》，2024.</b> 2024 年 11 月 8 日通过，2025 年 6 月 1 日施行；第五十六条。<a href="https://flk.npc.gov.cn/detail?id=ff808181927b083b01930c734c776beb" target="_blank" rel="noopener">国家法律法规数据库</a>。</li>
+        <li><b>国家中小学智慧教育平台 · 学前教育.</b> 法律政策、保教实践、幼小衔接等资源。<a href="https://basic.smartedu.cn/childhoodEdu" target="_blank" rel="noopener">basic.smartedu.cn/childhoodEdu</a>。本报告参考了其中的政策原文、官方解读与游戏案例（如「小球的旅行」）。</li>
+      </ol>
+
+      <h3 class="sub">国际课程框架</h3>
+      <ol class="sources cont">
+        <li><b>UK Department for Education. Early Years Foundation Stage statutory framework.</b> 七个学习与发展领域，三个主要领域与四个特定领域；「all areas of learning and development are important and inter-connected」。<a href="https://www.gov.uk/government/publications/early-years-foundation-stage-framework--2" target="_blank" rel="noopener">gov.uk</a>。</li>
+        <li><b>HighScope. Preschool Curriculum.</b> 八个内容领域，含 Approaches to Learning；主动学习与 plan-do-review。<a href="https://highscope.org/preschool-curriculum/" target="_blank" rel="noopener">highscope.org</a>。</li>
+        <li><b>American Montessori Society. Early Childhood.</b> 五个学习区域：Practical Life, Sensorial, Math, Language, Cultural Studies。<a href="https://amshq.org/About-Montessori/Inside-the-Montessori-Classroom/Early-Childhood" target="_blank" rel="noopener">amshq.org</a>。</li>
+        <li><b>NAEYC. Developmentally Appropriate Practice (DAP) Position Statement.</b> 全儿童、公平机会、优势为本、游戏为本、个体差异与文化背景。<a href="https://www.naeyc.org/resources/position-statements/dap/contents" target="_blank" rel="noopener">naeyc.org</a>。</li>
+        <li><b>New Zealand Ministry of Education. Te Whāriki.</b> 以原则、线索、目标与学习成果组织；官方描述为 play-based curriculum。<a href="https://www.education.govt.nz/early-childhood/teaching-and-learning/te-whariki/" target="_blank" rel="noopener">education.govt.nz</a>。</li>
+      </ol>
+
+      <details class="evidence">
+        <summary>方法与局限</summary>
+        <div class="ev-body">
+          <p><b>方法：</b>先以政策文本确定五领域的法源、子领域与目标结构；再把产品字段逐项映射到政策结构；随后用国际框架做横向对照，判断「五领域」是普适结构还是中国政策语境下的切法；最后给出优先级建议。</p>
+          <p><b>局限：</b>本报告没有做课堂观察、教师访谈或教材内容抽样，因此不评价具体资源的质量；目标数量来自《指南》正文标题计数，用于说明结构差异，不代表权重；评分与建议是研究判断，不是官方结论。政策文本以 2026 年 12 月可访问版本为准。</p>
+        </div>
+      </details>
+
+      <p class="foot">本报告用于易启学内部教研参考。引文版权归原发布机构所有；引用时请以政策原文为准。</p>
+    </section>
+  </main>
+</div>
+
+<script>
+(function () {
+  var bar = document.getElementById('progressbar');
+  function onScroll() {
+    var h = document.documentElement;
+    var max = h.scrollHeight - window.innerHeight;
+    var pct = max > 0 ? (h.scrollTop || document.body.scrollTop) / max * 100 : 0;
+    if (bar) bar.style.transform = 'scaleX(' + Math.min(1, Math.max(0, pct / 100)) + ')';
+  }
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+
+  var links = Array.prototype.slice.call(document.querySelectorAll('#tocnav a'));
+  var sections = links.map(function (a) { return document.querySelector(a.getAttribute('href')); }).filter(Boolean);
+  function setActive(id) {
+    links.forEach(function (a) {
+      a.classList.toggle('on', a.getAttribute('href') === '#' + id);
+    });
+  }
+  if ('IntersectionObserver' in window) {
+    var obs = new IntersectionObserver(function (entries) {
+      var visible = entries.filter(function (e) { return e.isIntersecting; });
+      if (!visible.length) return;
+      visible.sort(function (a, b) { return a.boundingClientRect.top - b.boundingClientRect.top; });
+      setActive(visible[0].target.id);
+    }, { rootMargin: '-18% 0px -70% 0px', threshold: 0 });
+    sections.forEach(function (s) { obs.observe(s); });
+  }
+
+  var toggle = document.getElementById('tagToggle');
+  if (toggle) {
+    toggle.addEventListener('click', function () {
+      var on = document.documentElement.getAttribute('data-tags') === 'on';
+      document.documentElement.setAttribute('data-tags', on ? 'off' : 'on');
+      toggle.setAttribute('aria-pressed', on ? 'false' : 'true');
+      toggle.querySelector('.txt').textContent = on ? '标注事实/判断' : '已显示标注';
+    });
+  }
+
+  var printBtn = document.getElementById('printBtn');
+  if (printBtn) printBtn.addEventListener('click', function () { window.print(); });
+})();
+</script>
+</body>
+</html>

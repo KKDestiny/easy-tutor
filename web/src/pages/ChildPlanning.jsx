@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
-import { Loading, Meter, Modal, PageHead, Select, useToast } from '../components.jsx';
+import { Loading, Meter, PageHead, useToast } from '../components.jsx';
 import { IconNotebook, IconRefresh } from '../icons.jsx';
+import { ProgressEditor } from './SemesterArchive.jsx';
+import PrepTextbook from './PrepTextbook.jsx';
 
 /**
  * 孩子工作台的「备课」页：复用现有 curriculum / textbook-progress /
@@ -20,7 +22,6 @@ export default function ChildPlanning({ learner, grade = '', term = '' }) {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [progressBook, setProgressBook] = useState(null);
-  const [progressCount, setProgressCount] = useState(0);
 
   const loadCurriculum = useCallback(async () => {
     try {
@@ -76,6 +77,7 @@ export default function ChildPlanning({ learner, grade = '', term = '' }) {
   }, [learner.id, selected]);
 
   const shownLessons = lessons;
+  const selectedLesson = shownLessons.find((lesson) => lesson.id === selected) || null;
   const preparedCount = shownLessons.filter((lesson) => lesson.status !== 'none').length;
   const currentCard = card?.card;
   const lessonGroups = useMemo(() => {
@@ -120,28 +122,7 @@ export default function ChildPlanning({ learner, grade = '', term = '' }) {
   }
 
   function openProgress(book) {
-    const current = book.lessons.filter((lesson) => lesson.done).length;
     setProgressBook(book);
-    setProgressCount(current);
-  }
-
-  async function saveProgress() {
-    if (!progressBook) return;
-    setBusy(true);
-    try {
-      await api.setTextbookProgress(learner.id, {
-        textbookId: progressBook.id,
-        completedLessons: Number(progressCount),
-      });
-      setProgressBook(null);
-      toast('学科进度已更新，备课会使用最新进度');
-      await loadCurriculum();
-      await loadLessons();
-    } catch (e) {
-      toast(e.message);
-    } finally {
-      setBusy(false);
-    }
   }
 
   return (
@@ -221,6 +202,7 @@ export default function ChildPlanning({ learner, grade = '', term = '' }) {
         </div>
 
         <div>
+          {selectedLesson?.textbookId ? <PrepTextbook lesson={selectedLesson} /> : null}
           {!selected && !loading ? <div className="card muted">选择左侧一节课，查看或生成这个孩子的学科备课。</div> : null}
           {selected && !currentCard ? (
             <div className="card">
@@ -279,18 +261,13 @@ export default function ChildPlanning({ learner, grade = '', term = '' }) {
       </div>
 
       {progressBook ? (
-        <Modal title={`更新${progressBook.subject}进度`} onClose={() => { if (!busy) setProgressBook(null); }}
-          footer={<div className="modal-actions"><button className="btn ghost mini" onClick={() => setProgressBook(null)} disabled={busy}>取消</button><button className="btn pri mini" onClick={saveProgress} disabled={busy}>{busy ? '保存中…' : '保存进度'}</button></div>}>
-          <p className="hint">选择这个孩子已经学到第几课，保存后会同步到备课和学科进度。</p>
-          <label className="f"><span>最新进度</span>
-            <Select
-              value={String(progressCount)}
-              onChange={(value) => setProgressCount(Number(value))}
-              options={progressBook.lessons.map((lesson, index) => ({ value: String(index + 1), label: `第 ${index + 1} 课 · ${lesson.title}` })).concat([{ value: '0', label: '未开始' }])}
-              ariaLabel="最新进度"
-            />
-          </label>
-        </Modal>
+        <ProgressEditor learner={learner} book={progressBook}
+          onClose={() => setProgressBook(null)}
+          onSaved={() => {
+            setProgressBook(null);
+            loadCurriculum();
+            loadLessons();
+          }} />
       ) : null}
     </>
   );

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api.js';
 import { useUiState } from '../uiState.js';
 import { stageLabel, stageOfGrade } from '../aiStages.js';
+import { SEMESTER_GRADES } from '../semester.js';
 import {
   ConfirmDialog, ErrBox, LearnerAvatar, Loading, Modal, PageHead, Select, useToast,
 } from '../components.jsx';
@@ -10,7 +11,7 @@ import {
   IconPencil, IconPlus, IconSparkles, IconTeacher, IconTrash,
 } from '../icons.jsx';
 
-const HOMEWORK_SUBJECTS = ['语文', '数学', '英语', '科学', '道德与法治', '思想政治', '历史', '地理', '物理', '化学', '生物', '其他'];
+const HOMEWORK_SUBJECTS = ['语文', '数学', '英语', '科学', '道德与法治', '思想政治', '历史', '地理', '物理', '化学', '生物', '健康', '语言', '社会', '科学探究', '艺术', '其他'];
 
 const STATUS = {
   assigned: { label: '待完成', cls: '' },
@@ -106,7 +107,10 @@ function sourceText(item) {
   return item.teacherName ? `老师布置 · ${item.teacherName}` : '老师布置';
 }
 
-export default function Homework({ learner, learners, lid, setLid, embedded = false }) {
+export default function Homework({
+  learner, learners, lid, setLid, embedded = false, grade = '', term = '',
+  autoCreate = false, onAutoCreateHandled = null,
+}) {
   const toast = useToast();
   const [period, setPeriod] = useUiState(`homework:${learner?.id || 'all'}:period`, 'day', {
     validate: (value) => ['day', 'week', 'calendar', 'heatmap'].includes(value),
@@ -125,6 +129,29 @@ export default function Homework({ learner, learners, lid, setLid, embedded = fa
   const [busy, setBusy] = useState(false);
   const heatmapRef = useRef(null);
   const heatmapScrolledRef = useRef(false);
+  const semesterAnchorRef = useRef('');
+
+  useEffect(() => {
+    if (!autoCreate) return;
+    setFormOpen({ mode: 'create' });
+    onAutoCreateHandled?.();
+  }, [autoCreate, onAutoCreateHandled]);
+
+  useEffect(() => {
+    if (!grade || !term) return;
+    const key = `${grade}|${term}`;
+    if (semesterAnchorRef.current === key) return;
+    const previous = semesterAnchorRef.current;
+    semesterAnchorRef.current = key;
+    const currentIndex = SEMESTER_GRADES.indexOf(learner?.grade);
+    const selectedIndex = SEMESTER_GRADES.indexOf(grade);
+    const currentOrder = currentIndex * 2 + (learner?.term === '下' ? 1 : 0);
+    const selectedOrder = selectedIndex * 2 + (term === '下' ? 1 : 0);
+    const delta = selectedOrder - currentOrder;
+    if (!previous && !delta) return;
+    setAnchor(delta ? shiftMonth(dkey(), delta * 6) : dkey());
+  }, [grade, term, learner?.grade, learner?.term, setAnchor]);
+
   const today = dkey();
   const weekStart = monday(today);
   const navAnchor = period === 'week' ? monday(anchor) : anchor;
@@ -174,15 +201,15 @@ export default function Homework({ learner, learners, lid, setLid, embedded = fa
     setError('');
     try {
       const [out, sum] = await Promise.all([
-        api.homeworkList(learner.id, range),
-        summaryRange ? api.homeworkSummary(learner.id, summaryRange) : Promise.resolve(null),
+        api.homeworkList(learner.id, { ...range, grade, term }),
+        summaryRange ? api.homeworkSummary(learner.id, { ...summaryRange, grade, term }) : Promise.resolve(null),
       ]);
       setData(out);
       setSummary(sum);
     } catch (e) {
       setError(e.message);
     } finally { setLoading(false); }
-  }, [learner?.id, range.from, range.to, summaryRange?.from, summaryRange?.to]);
+  }, [learner?.id, range.from, range.to, summaryRange?.from, summaryRange?.to, grade, term]);
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
@@ -551,7 +578,9 @@ export default function Homework({ learner, learners, lid, setLid, embedded = fa
           learner={learner}
           teachers={teachers}
           defaultDate={anchor}
-          defaultScope={period}
+          defaultScope={period === 'week' ? 'week' : 'day'}
+          grade={grade}
+          term={term}
           onClose={() => setFormOpen(null)}
           onDone={() => { setFormOpen(null); load(); }}
         />
@@ -580,7 +609,9 @@ export default function Homework({ learner, learners, lid, setLid, embedded = fa
   );
 }
 
-function HomeworkFormModal({ mode, assignment, learner, teachers, defaultDate, defaultScope, onClose, onDone }) {
+function HomeworkFormModal({
+  mode, assignment, learner, teachers, defaultDate, defaultScope, grade = '', term = '', onClose, onDone,
+}) {
   const toast = useToast();
   const isEdit = mode === 'edit';
   const [subject, setSubject] = useState(assignment?.subject || (isEdit ? '数学' : ''));
@@ -629,11 +660,14 @@ function HomeworkFormModal({ mode, assignment, learner, teachers, defaultDate, d
         if (title.trim()) form.append('title', title.trim());
         if (teacherName.trim()) form.append('teacherName', teacherName.trim());
         if (aiTeacherId) form.append('aiTeacherId', aiTeacherId);
+        if (grade) form.append('grade', grade);
+        if (term) form.append('term', term);
         const out = await api.importHomework(learner.id, form);
         toast(`已识别并布置 ${out.questions?.length || 0} 道题`);
       } else {
         await api.createHomework(learner.id, {
           subject, title: title.trim(), date, scope, source, teacherName, aiTeacherId, aiHelpEnabled, text,
+          grade, term,
         });
         toast('作业已布置');
       }

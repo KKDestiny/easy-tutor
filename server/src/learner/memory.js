@@ -263,6 +263,7 @@ export function learnerContext(learner, task = {}) {
   const evidence = db.prepare(
     'SELECT * FROM learning_evidence WHERE learner_id=? ORDER BY created_at DESC LIMIT 12',
   ).all(learner.id).map((row) => ({
+    id: row.id,
     type: row.type,
     skill: row.skill,
     subject: row.subject,

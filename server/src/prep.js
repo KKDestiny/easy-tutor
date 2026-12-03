@@ -1,7 +1,7 @@
 import { db, nowIso, logEvent } from './db.js';
 import { chat, modelStatus } from './llm.js';
 import { validateCard } from './citations.js';
-import { editionFor, textbookVisibleTo } from './subjects.js';
+import { editionFor, gradeOf, textbookVisibleTo } from './subjects.js';
 import { kbRetrieve, retrieveCards } from './kb/index.js';
 import { learnerContext } from './learner/memory.js';
 
@@ -173,6 +173,18 @@ function buildUserPrompt(ctx) {
   if (ctx.cards?.context) {
     lines.push('## 已审核知识卡(可作为讲解组织参考，仍须用教材原文回查)');
     lines.push(ctx.cards.context);
+  }
+  if (ctx.baselineCard) {
+    const base = ctx.baselineCard;
+    lines.push('## 本课通用备课底稿（可复用组织方式，但必须按这个孩子的记忆、薄弱点与进度调整；不要照抄）');
+    if (base.objective) lines.push(`目标:${String(base.objective).slice(0, 300)}`);
+    if (base.key_point) lines.push(`重点:${String(base.key_point).slice(0, 300)}`);
+    if (base.difficulty) lines.push(`难点:${String(base.difficulty).slice(0, 300)}`);
+    const flow = (base.flow || []).slice(0, 8).map((step) => `${step.stage || ''}(${step.minutes || 0}分钟):${String(step.how || '').slice(0, 200)}`).join('；');
+    if (flow) lines.push(`流程:${flow}`);
+    const mistakes = (base.mistakes || []).slice(0, 6).map((item) => String(item).slice(0, 120)).join('；');
+    if (mistakes) lines.push(`常见误区:${mistakes}`);
+    lines.push('底稿只作为组织参考；引用仍必须来自上面的教材页/课标原文，不确定就写「待核对」。');
   }
   if (ctx.memory) {
     const facts = (ctx.memory.facts || []).map((f) => f.value).filter(Boolean);
@@ -570,8 +582,11 @@ async function generateFromContext(rawCtx, { lessonId, legacyLearnerId = null, p
       const personalRules = personal
         ? `\n7. 这是给「${learnerName || '这个孩子'}」的个性化备课：可用「这个孩子的学习记忆」里的已确认偏好和薄弱点调整讲解顺序、例子与追问；不要编造记忆里没有的信息，也不要把孩子的隐私写进引用。`
         : '';
+      const preschoolRules = gradeOf(ctx.learner?.grade)?.n === 0
+        ? '\n8. 这是学龄前孩子：以游戏、生活体验和动手操作为主，不设计书面作业、考试、拼音默写或超前算术训练；单次活动 5-10 分钟，并提醒家长陪同。'
+        : '';
       const raw = await chat({
-        system: `${SYSTEM_PROMPT}${personalRules}`,
+        system: `${SYSTEM_PROMPT}${personalRules}${preschoolRules}`,
         user: buildUserPrompt(ctx),
         timeoutMs: 180000,
         trace: {
@@ -584,7 +599,7 @@ async function generateFromContext(rawCtx, { lessonId, legacyLearnerId = null, p
           lessonId,
           meta: {
             grade: ctx.learner?.grade || '', subject: ctx.lesson.book_subject,
-            lesson: ctx.lesson.title, personalized: personal,
+            lesson: ctx.lesson.title, personalized: personal, baseline: Boolean(ctx.baselineCard),
           },
         },
       });
@@ -684,6 +699,11 @@ async function generateFromContext(rawCtx, { lessonId, legacyLearnerId = null, p
 export async function generatePrep(learnerId, lessonId, { grade = '', term = '' } = {}) {
   const ctx = getLessonContext(learnerId, lessonId, { grade, term });
   if (!ctx) return null;
+  // 通用备课不再单独提供入口，但历史共享卡作为个性化生成的底稿继续复用。
+  try {
+    const shared = getPrepCard(lessonId);
+    if (shared?.card) ctx.baselineCard = shared.card;
+  } catch { /* 历史共享卡损坏时忽略，不影响孩子专属生成 */ }
   return generateFromContext(ctx, { lessonId, legacyLearnerId: learnerId, persist: 'learner' });
 }
 

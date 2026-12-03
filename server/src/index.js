@@ -31,6 +31,7 @@ import messageRoutes from './routes/messages.js';
 import migrationRoutes from './routes/migration.js';
 import usageRoutes from './routes/usage.js';
 import agentRoutes from './routes/agent.js';
+import agentPlatformRoutes from './routes/agentPlatform.js';
 import kbRoutes from './routes/kb.js';
 import visualRoutes from './routes/visuals.js';
 import researchRoutes from './routes/research.js';
@@ -38,6 +39,7 @@ import partnerRoutes from './routes/partners.js';
 import creativeRoutes from './routes/creative.js';
 import memoryRoutes from './routes/memory.js';
 import { supervisor } from './agent/supervisor.js';
+import { startPlanScheduler } from './agentPlatform/plans.js';
 import importRoutes from './routes/imports.js';
 import textbookPackageRoutes from './routes/textbookPackages.js';
 import readingPackageRoutes from './routes/readingPackages.js';
@@ -139,6 +141,7 @@ app.use('/api', reportRoutes);
 app.use('/api/parent', parentRoutes);
 app.use('/api/parent/usage', usageRoutes);
 app.use('/api/agent', agentRoutes);
+app.use('/api/agent-platform', agentPlatformRoutes);
 app.use('/api/kb', kbRoutes);
 app.use('/api/visuals', visualRoutes);
 app.use('/api/research', researchRoutes);
@@ -188,6 +191,9 @@ const server = app.listen(PORT, HOST, () => {
   const m = modelStatus();
   console.log(`[easy-tutor] model: ${m.model || '(未配置)'} key=${m.hasKey ? 'yes' : 'no'}`);
 });
+const planScheduler = startPlanScheduler({
+  intervalMs: Number(process.env.AGENT_SCHEDULER_INTERVAL_MS) || 30 * 60_000,
+});
 
 // 旧数据升级：已有备课卡的课时补生成孩子端学习建议；不阻塞启动。
 setTimeout(() => {
@@ -203,6 +209,7 @@ async function shutdown(signal) {
   if (shuttingDown) return;
   shuttingDown = true;
   console.log(`[easy-tutor] ${signal}，正在关闭…`);
+  clearInterval(planScheduler);
   try { await supervisor.shutdown(); } catch (e) { console.warn('[agent] 关闭失败:', e.message); }
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 5000).unref();

@@ -29,12 +29,17 @@ function normalizeFilters(filters = {}) {
     edition: clean(filters.edition, 40),
     lessonId: clean(filters.lessonId, 80),
     kind: clean(filters.kind, 40),
+    tenantId: clean(filters.tenantId, 80),
   };
 }
 
 function buildWhere(filters) {
   const clauses = ["s.status='published'"];
   const params = [];
+  if (filters.tenantId) {
+    clauses.push('s.tenant_id=?', 'c.tenant_id=?');
+    params.push(filters.tenantId, filters.tenantId);
+  }
   if (filters.subject) {
     // 课标条目没有学科字段，保留为补充依据。
     clauses.push("(c.subject=? OR s.kind='standard')");

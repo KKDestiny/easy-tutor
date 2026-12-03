@@ -32,7 +32,7 @@ export default function TextbookPanel({ lesson, learnerId = '', openInNewTab = t
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [idx, setIdx] = useState(0);
-  const [zoom, setZoom] = useState('page-width');
+  const [zoom, setZoom] = useState('page-fit');
   const [fullscreen, setFullscreen] = useState(false);
   const [pdfDoc, setPdfDoc] = useState(null);
   const [pdfLoading, setPdfLoading] = useState(false);
@@ -79,7 +79,7 @@ export default function TextbookPanel({ lesson, learnerId = '', openInNewTab = t
   const pdfBase = hasPdf
     ? (learnerId ? api.learnerTextbookPdfUrl(learnerId, textbookId) : api.textbookPdfUrl(textbookId))
     : '';
-  const pdfOpenSrc = pdfBase ? `${pdfBase}#page=${pageNumber(page?.page) || idx + 1}` : '';
+  const pdfOpenSrc = pdfBase ? `${pdfBase}#page=${pageNumber(page?.page) || idx + 1}&zoom=page-fit` : '';
   const empty = useMemo(() => !loading && !error && !page, [loading, error, page]);
   const lessonSpeech = useMemo(() => {
     const from = pageNumber(lesson?.pageFrom);
@@ -245,7 +245,7 @@ export default function TextbookPanel({ lesson, learnerId = '', openInNewTab = t
           <iframe
             className="textbook-panel-pdf"
             title={`${data?.title || lesson?.book || '教材'} · ${page?.page || ''}`}
-            src={`${pdfBase}#page=${pageNumber(page?.page) || 1}&zoom=page-width&toolbar=0&navpanes=0`}
+            src={`${pdfBase}#page=${pageNumber(page?.page) || 1}&zoom=page-fit&toolbar=0&navpanes=0`}
           />
         ) : null}
         {!loading && !error && !hasPdf && page ? (

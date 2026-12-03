@@ -5,6 +5,7 @@ import path from 'node:path';
 const execFileAsync = promisify(execFile);
 const root = path.resolve(import.meta.dirname, '..');
 const scripts = [
+  'no-native-select.mjs',
   'learning-engine-smoke.mjs',
   'ai-teacher-assignments-smoke.mjs',
   'learner-ai-teacher-api-smoke.mjs',
@@ -16,6 +17,7 @@ const scripts = [
   'prep-personal-smoke.mjs',
   'semester-plan-smoke.mjs',
   'semester-plan-api-smoke.mjs',
+  'preschool-smoke.mjs',
   'exam-analysis-smoke.mjs',
   'reading-chat-smoke.mjs',
   'book-cards-smoke.mjs',

@@ -31,14 +31,14 @@ export function messageView(row) {
 
 export function addMessage({
   learnerId, category = 'system', senderRole = 'system', senderName = '易启学',
-  recipientRole = 'parent', title, body = '', meta = {},
+  recipientRole = 'parent', title, body = '', meta = {}, tenantId = 'default',
 }) {
   const id = uid('msg_');
   db.prepare(
-    `INSERT INTO messages(id,learner_id,category,sender_role,sender_name,recipient_role,title,body,meta,read_at,created_at)
-     VALUES(?,?,?,?,?,?,?,?,?,'',?)`,
+    `INSERT INTO messages(id,learner_id,tenant_id,category,sender_role,sender_name,recipient_role,title,body,meta,read_at,created_at)
+     VALUES(?,?,?,?,?,?,?,?,?,?,'',?)`,
   ).run(
-    id, learnerId, category, senderRole, senderName.slice(0, 80),
+    id, learnerId, tenantId, category, senderRole, senderName.slice(0, 80),
     recipientRole, String(title || '').slice(0, 160), String(body || '').slice(0, 12000),
     JSON.stringify(meta || {}), nowIso(),
   );

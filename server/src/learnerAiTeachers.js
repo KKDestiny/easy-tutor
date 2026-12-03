@@ -60,6 +60,7 @@ function rowsFor(learnerId, subject, conn = activeDb) {
     profession: row.profession || '',
     description: row.description || '',
     source: row.source,
+    enabled: Boolean(row.enabled),
     assignSource: row.assign_source,
     systemPrompt: row.system_prompt || '',
     system_prompt: row.system_prompt || '',

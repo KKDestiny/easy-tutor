@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { paths, uid } from './db.js';
+import { ffmpegBin } from './mediaBinaries.js';
 
 const COVER_WIDTH = 320;
 const MAX_REMOTE_BYTES = 8 * 1024 * 1024;
@@ -13,7 +14,7 @@ function binaryWorks(bin, flag) {
 
 let ffmpegOk = null;
 function ffmpegAvailable() {
-  if (ffmpegOk === null) ffmpegOk = binaryWorks('ffmpeg', '-version');
+  if (ffmpegOk === null) ffmpegOk = binaryWorks(ffmpegBin(), '-version');
   return ffmpegOk;
 }
 
@@ -35,7 +36,7 @@ function toThumbnailDataUrl(inputPath) {
   for (const attempt of attempts) {
     const out = tmpPath(attempt.ext);
     try {
-      const ret = spawnSync('ffmpeg', [
+      const ret = spawnSync(ffmpegBin(), [
         '-y', '-i', inputPath,
         '-frames:v', '1',
         '-vf', `scale=${COVER_WIDTH}:-2`,
@@ -64,7 +65,7 @@ function extractVideoFrame(filePath, duration = 0) {
     if (!ffmpegAvailable()) return '';
     const out = tmpPath('jpg');
     try {
-      const ret = spawnSync('ffmpeg', [
+      const ret = spawnSync(ffmpegBin(), [
         '-y', ...seekArgs, '-i', filePath,
         '-frames:v', '1',
         '-vf', `scale=${COVER_WIDTH}:-2`,
@@ -84,7 +85,7 @@ function extractEmbeddedArt(filePath) {
   if (!ffmpegAvailable()) return '';
   const out = tmpPath('jpg');
   try {
-    const ret = spawnSync('ffmpeg', [
+    const ret = spawnSync(ffmpegBin(), [
       '-y', '-i', filePath, '-map', '0:v:0', '-frames:v', '1',
       '-vf', `scale=${COVER_WIDTH}:-2`, '-q:v', '4', out,
     ], { timeout: 30000, encoding: 'utf8' });

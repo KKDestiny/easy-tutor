@@ -2,20 +2,23 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { PageHead, Select, useToast } from '../components.jsx';
 import { IconReport, IconSparkles } from '../icons.jsx';
+import { renderMarkdown } from '../markdown.js';
 
 function ReportDetail({ detail }) {
   if (!detail) return null;
+  const citations = detail.citations || [];
   return (
-    <div>
-      <div className="row" style={{ marginBottom: 8 }}>
+    <div className="dr-report-body">
+      <div className="dr-report-meta">
         <span className="pill ok">{detail.generatedBy === 'llm' ? 'AI 综合' : '本地证据简报'}</span>
-        <span className="muted">{detail.citations?.length || 0} 条引用</span>
+        <span className="muted">{citations.length} 条引用</span>
+        {detail.createdAt ? <span className="muted">· {new Date(detail.createdAt).toLocaleString()}</span> : null}
       </div>
-      <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.85, fontSize: '.9rem' }}>{detail.report}</div>
-      {detail.citations?.length ? (
-        <div style={{ marginTop: 14, paddingTop: 10, borderTop: '1px solid var(--rule)' }}>
-          <b style={{ fontSize: '.82rem' }}>引用来源</b>
-          {detail.citations.slice(0, 12).map((item, index) => (
+      <div className="md-body" dangerouslySetInnerHTML={{ __html: renderMarkdown(detail.report) }} />
+      {citations.length ? (
+        <div className="dr-citations">
+          <b>引用来源</b>
+          {citations.slice(0, 12).map((item, index) => (
             <div className="row" key={`${item.chunkId}-${index}`} style={{ alignItems: 'flex-start', marginTop: 6 }}>
               <span className="pill pen">{item.locator?.page || item.locator?.ref || item.kind}</span>
               <div className="grow">
@@ -113,29 +116,40 @@ export default function DeepResearch({ initialLearnerId = '' }) {
         <p className="hint"><IconSparkles size={13} /> 研究只使用知识库里的教材/课标证据；没有证据时会明确写出缺口，不编造结论。</p>
       </div>
 
-      <div className="lr-columns" style={{ alignItems: 'flex-start' }}>
-        <div className="card" style={{ minWidth: 260, flex: '0 0 300px' }}>
+      <div className="dr-columns">
+        <aside className="card dr-history">
           <div className="card-head"><h3>历史简报</h3><span className="muted">{reports.length} 份</span></div>
-          {reports.map((item) => (
-            <button
-              type="button"
-              key={item.id}
-              className={`side-link${detail?.id === item.id ? ' on' : ''}`}
-              onClick={() => openReport(item.id)}
-              style={{ display: 'block', width: '100%', textAlign: 'left' }}
-            >
-              <b style={{ display: 'block', fontSize: '.8rem' }}>{item.query}</b>
-              <span className="muted" style={{ fontSize: '.68rem' }}>
-                {item.grade || '通用'} · {item.citationCount} 条引用 · {new Date(item.createdAt).toLocaleString()}
-              </span>
-            </button>
-          ))}
-          {!reports.length ? <p className="muted">还没有研究简报。</p> : null}
-        </div>
-        <div className="card" style={{ flex: 1, minWidth: 320 }}>
-          <div className="card-head"><h3>{detail?.query || '研究报告'}</h3>{detail ? <span className="muted">{detail.learner?.name || ''}</span> : null}</div>
-          {detail ? <ReportDetail detail={detail} /> : <p className="muted">输入一个教学问题，或从左侧打开一份历史简报。</p>}
-        </div>
+          <div className="dr-history-list">
+            {reports.map((item) => (
+              <button
+                type="button"
+                key={item.id}
+                className={`side-link${detail?.id === item.id ? ' on' : ''}`}
+                onClick={() => openReport(item.id)}
+              >
+                <b>{item.query}</b>
+                <span className="muted">
+                  {item.grade || '通用'} · {item.citationCount} 条引用 · {new Date(item.createdAt).toLocaleDateString()}
+                </span>
+              </button>
+            ))}
+            {!reports.length ? <p className="muted">还没有研究简报。</p> : null}
+          </div>
+        </aside>
+        <section className="card dr-report">
+          <div className="card-head">
+            <h3>{detail?.query || '研究报告'}</h3>
+            {detail?.learner?.name ? <span className="muted">{detail.learner.name}</span> : null}
+          </div>
+          {detail ? (
+            <ReportDetail detail={detail} />
+          ) : (
+            <div className="dr-empty">
+              <IconReport size={26} />
+              <p>输入一个教学问题，或从左侧打开一份历史简报。</p>
+            </div>
+          )}
+        </section>
       </div>
     </>
   );

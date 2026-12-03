@@ -6,6 +6,7 @@ import {
   currentSchool, currentTerm, publicStaff, schoolById, schoolCounts,
   setStaffSchoolAccess, staffSchoolIds, visibleToAdmin,
 } from '../school.js';
+import { tenantOf } from '../tenant.js';
 
 const r = Router();
 r.use(auth, requireParent);
@@ -118,7 +119,7 @@ r.post('/terms', (req, res) => {
 
 r.patch('/terms/:id/current', (req, res) => {
   const row = db.prepare('SELECT * FROM terms WHERE id=?').get(req.params.id);
-  if (!visibleToAdmin(row)) return res.status(404).json({ error: 'not_found' });
+  if (!visibleToAdmin(row, tenantOf(req))) return res.status(404).json({ error: 'not_found' });
   db.exec('BEGIN');
   try {
     db.prepare('UPDATE terms SET is_current=0 WHERE school_id=?').run(row.school_id);
@@ -186,7 +187,7 @@ r.post('/staff', (req, res) => {
 
 r.patch('/staff/:id', (req, res) => {
   const cur = db.prepare('SELECT * FROM staff_users WHERE id=?').get(req.params.id);
-  if (!visibleToAdmin(cur)) {
+  if (!visibleToAdmin(cur, tenantOf(req))) {
     return res.status(404).json({ error: 'not_found', message: '教师不存在' });
   }
   const name = req.body?.name != null ? String(req.body.name).trim().slice(0, 40) : cur.name;
@@ -220,7 +221,7 @@ r.patch('/staff/:id', (req, res) => {
 
 r.delete('/staff/:id', (req, res) => {
   const cur = db.prepare('SELECT * FROM staff_users WHERE id=?').get(req.params.id);
-  if (!visibleToAdmin(cur)) return res.status(404).json({ error: 'not_found' });
+  if (!visibleToAdmin(cur, tenantOf(req))) return res.status(404).json({ error: 'not_found' });
   db.exec('BEGIN');
   try {
     db.prepare('DELETE FROM teacher_assignments WHERE teacher_id=?').run(cur.id);
@@ -298,7 +299,7 @@ r.post('/assignments', (req, res) => {
 
 r.delete('/assignments/:id', (req, res) => {
   const row = db.prepare('SELECT * FROM teacher_assignments WHERE id=?').get(req.params.id);
-  if (!visibleToAdmin(row)) return res.status(404).json({ error: 'not_found' });
+  if (!visibleToAdmin(row, tenantOf(req))) return res.status(404).json({ error: 'not_found' });
   db.prepare('DELETE FROM teacher_assignments WHERE id=?').run(row.id);
   logEvent({ actor: 'parent', type: 'teacher_assignment.delete', payload: { assignmentId: row.id } });
   res.json({ ok: true });

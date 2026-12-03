@@ -3,6 +3,7 @@ import { db } from '../db.js';
 import { auth, canAccessLearner, requireMode, requireParent } from '../auth.js';
 import { visibleToAdmin } from '../school.js';
 import { enabledSubjects, textbookVisibleTo } from '../subjects.js';
+import { tenantOf } from '../tenant.js';
 
 const r = Router();
 r.use(auth);
@@ -216,7 +217,7 @@ r.get('/learners/:id/report', familyOnly, (req, res) => {
 /* ---------- 班级统计报告 ---------- */
 r.get('/learner-groups/:id/report', familyOnly, requireParent, (req, res) => {
   const group = db.prepare('SELECT * FROM learner_groups WHERE id=?').get(req.params.id);
-  if (!visibleToAdmin(group)) {
+  if (!visibleToAdmin(group, tenantOf(req))) {
     return res.status(404).json({ error: 'not_found', message: '班级不存在' });
   }
   let range;

@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { db, getSchoolDb, getSystemDb, getSystemSetting } from './db.js';
 import { verifyPassword } from './passwords.js';
 import { visibleToAdmin } from './school.js';
+import { DEFAULT_TENANT_ID, tenantOf } from './tenant.js';
 import { deploymentMode } from './setup.js';
 
 const DEFAULT_SESSION_POLICY = { adminHours: 12, learnerHours: 168 };
@@ -61,13 +62,19 @@ export function checkParentLogin(username, password) {
   return checkParentPassword(password);
 }
 
-export function createSession(role, learnerId = null, userId = '') {
+export function createSession(role, learnerId = null, userId = '', tenantId = '') {
   const token = crypto.randomBytes(24).toString('hex');
   const now = Date.now();
   const expiresAt = new Date(now + sessionTtlMs(role)).toISOString();
+  let tid = String(tenantId || '').trim();
+  if (!tid && learnerId) {
+    const learner = db.prepare('SELECT tenant_id FROM learners WHERE id=?').get(String(learnerId));
+    tid = learner?.tenant_id || DEFAULT_TENANT_ID;
+  }
+  if (!tid) tid = DEFAULT_TENANT_ID;
   const insert = (conn) => conn.prepare(
-    'INSERT INTO sessions(token, role, learner_id, user_id, created_at, expires_at) VALUES(?,?,?,?,?,?)',
-  ).run(token, role, learnerId, userId || '', new Date(now).toISOString(), expiresAt);
+    'INSERT INTO sessions(token, role, learner_id, user_id, tenant_id, created_at, expires_at) VALUES(?,?,?,?,?,?,?)',
+  ).run(token, role, learnerId, userId || '', tid, new Date(now).toISOString(), expiresAt);
   if (role === 'parent') {
     // 管理员会话写入两个空间库：切换模式后无需重新登录。
     insert(getSystemDb());
@@ -128,6 +135,7 @@ export function auth(req, res, next) {
   if (!session) return res.status(401).json({ error: 'unauthorized' });
   req.token = token;
   req.session = session;
+  req.tenantId = session.tenant_id || DEFAULT_TENANT_ID;
   if (session.user_id) {
     req.staff = db.prepare('SELECT * FROM staff_users WHERE id=?').get(session.user_id) || null;
   }
@@ -183,8 +191,8 @@ export function requireMode(mode) {
 /** 学习者本人或当前学校的管理员可以读；管理员不能跨学校读取孩子。 */
 export function canAccessLearner(req, learnerId) {
   if (req.session?.role === 'parent') {
-    const learner = db.prepare('SELECT school_id FROM learners WHERE id=?').get(String(learnerId || ''));
-    return visibleToAdmin(learner);
+    const learner = db.prepare('SELECT school_id, tenant_id FROM learners WHERE id=?').get(String(learnerId || ''));
+    return visibleToAdmin(learner, tenantOf(req));
   }
   return req.session?.role === 'learner' && req.session.learner_id === learnerId;
 }

@@ -1,0 +1,303 @@
+{
+  "schema_version": 1,
+  "diagram_type": "dataflow",
+  "meta": {
+    "title": "易启学 AI 数据流 5：知识库（内容 → 索引 → 检索 → AI）",
+    "locale": "zh-CN",
+    "output": "05-knowledge-base.html",
+    "quality_profile": "showcase",
+    "viewBox": [
+      1080,
+      900
+    ],
+    "views": [
+      {
+        "id": "content-plane",
+        "label": "内容索引主链",
+        "focus": [
+          "src",
+          "ingest",
+          "kb",
+          "retrieve",
+          "consumers"
+        ],
+        "note": "教材、课标、课外书、专项经全量同步后进入 BM25 + 哈希向量检索。"
+      },
+      {
+        "id": "cards-plane",
+        "label": "人工知识卡",
+        "focus": [
+          "card-src",
+          "card-review",
+          "card-store",
+          "card-retrieve",
+          "card-consumers"
+        ],
+        "note": "知识卡只能人工撰写，发布前必须能回查教材引用。"
+      },
+      {
+        "id": "dead-ends",
+        "label": "未索引内容",
+        "focus": [
+          "unindexed",
+          "bypass"
+        ],
+        "note": "作业、问答、备课卡等从不进入索引；检索日志只做后台统计。"
+      }
+    ]
+  },
+  "stages": [
+    {
+      "label": "内容 / 请求"
+    },
+    {
+      "label": "加工"
+    },
+    {
+      "label": "索引存储"
+    },
+    {
+      "label": "检索"
+    },
+    {
+      "label": "AI 消费 / 去向"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "src",
+      "type": "database",
+      "label": "教材与读物",
+      "sublabel": "课标 / 课外书 / 专项",
+      "tag": "内容源",
+      "stage": 0,
+      "row": 0,
+      "width": 150
+    },
+    {
+      "id": "ingest",
+      "type": "backend",
+      "label": "syncAllSources",
+      "sublabel": "按页/章切块 + 倒排 + 哈希向量",
+      "tag": "全量重建",
+      "stage": 1,
+      "row": 0,
+      "width": 150
+    },
+    {
+      "id": "kb",
+      "type": "database",
+      "label": "kb_sources / kb_chunks",
+      "sublabel": "kb_postings / kb_embeddings",
+      "tag": "SQLite",
+      "stage": 2,
+      "row": 0,
+      "width": 150
+    },
+    {
+      "id": "retrieve",
+      "type": "backend",
+      "label": "kbRetrieve",
+      "sublabel": "BM25 + 向量 RRF",
+      "tag": "grade/term/subject 过滤",
+      "stage": 3,
+      "row": 0,
+      "width": 150
+    },
+    {
+      "id": "consumers",
+      "type": "backend",
+      "label": "6 条 AI 管线",
+      "sublabel": "QA / 教学 / 备课 / 作业",
+      "tag": "读取",
+      "stage": 4,
+      "row": 0,
+      "width": 150
+    },
+    {
+      "id": "card-src",
+      "type": "frontend",
+      "label": "管理员知识卡",
+      "sublabel": "人工撰写",
+      "tag": "输入",
+      "stage": 0,
+      "row": 1,
+      "width": 150
+    },
+    {
+      "id": "card-review",
+      "type": "security",
+      "label": "引用校验 / 发布",
+      "sublabel": "至少 1 条已核验教材引用",
+      "tag": "审核",
+      "stage": 1,
+      "row": 1,
+      "width": 150
+    },
+    {
+      "id": "card-store",
+      "type": "database",
+      "label": "kb_cards",
+      "sublabel": "status=published",
+      "tag": "SQLite",
+      "stage": 2,
+      "row": 1,
+      "width": 150
+    },
+    {
+      "id": "card-retrieve",
+      "type": "backend",
+      "label": "retrieveCards",
+      "sublabel": "按查询词覆盖率排序",
+      "tag": "只取已发布",
+      "stage": 3,
+      "row": 1,
+      "width": 150
+    },
+    {
+      "id": "card-consumers",
+      "type": "backend",
+      "label": "备课 / 出题 / 教学 Agent",
+      "sublabel": "作为讲解锚点",
+      "tag": "读取",
+      "stage": 4,
+      "row": 1,
+      "width": 150
+    },
+    {
+      "id": "unindexed",
+      "type": "external",
+      "label": "作业 / 问答 / 备课卡",
+      "sublabel": "学习建议 / 媒体 / 记忆",
+      "tag": "未入索引",
+      "stage": 0,
+      "row": 3,
+      "width": 150
+    },
+    {
+      "id": "bypass",
+      "type": "external",
+      "label": "AI 直读原文或不读",
+      "sublabel": "不走 kbRetrieve",
+      "tag": "旁路",
+      "stage": 4,
+      "row": 3,
+      "width": 150
+    }
+  ],
+  "flows": [
+    {
+      "id": "src-ingest",
+      "from": "src",
+      "to": "ingest",
+      "label": "读取",
+      "classification": "全量同步",
+      "variant": "emphasis",
+      "labelDy": 76,
+      "route": "straight"
+    },
+    {
+      "id": "ingest-kb",
+      "from": "ingest",
+      "to": "kb",
+      "label": "切块",
+      "classification": "replaceSourceChunks",
+      "variant": "emphasis",
+      "labelDy": 76,
+      "route": "straight"
+    },
+    {
+      "id": "kb-retrieve",
+      "from": "kb",
+      "to": "retrieve",
+      "label": "候选块",
+      "classification": "倒排 + 向量召回",
+      "variant": "emphasis",
+      "labelDy": 76,
+      "route": "straight"
+    },
+    {
+      "id": "retrieve-consumers",
+      "from": "retrieve",
+      "to": "consumers",
+      "label": "context",
+      "classification": "带 citations",
+      "labelDy": 76,
+      "route": "straight"
+    },
+    {
+      "id": "card-src-review",
+      "from": "card-src",
+      "to": "card-review",
+      "label": "提交",
+      "classification": "revalidate",
+      "labelDy": 76,
+      "route": "straight"
+    },
+    {
+      "id": "card-review-store",
+      "from": "card-review",
+      "to": "card-store",
+      "label": "发布",
+      "classification": "snapshot 版本",
+      "labelDy": 76,
+      "route": "straight"
+    },
+    {
+      "id": "card-store-retrieve",
+      "from": "card-store",
+      "to": "card-retrieve",
+      "label": "卡片",
+      "classification": "status=published",
+      "labelDy": 76,
+      "route": "straight"
+    },
+    {
+      "id": "card-retrieve-consumers",
+      "from": "card-retrieve",
+      "to": "card-consumers",
+      "label": "知识卡",
+      "classification": "讲解锚点",
+      "labelDy": 76,
+      "route": "straight"
+    },
+    {
+      "id": "unindexed-bypass",
+      "from": "unindexed",
+      "to": "bypass",
+      "label": "旁路",
+      "classification": "不进检索",
+      "variant": "dashed",
+      "route": "straight"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "真正进 AI 的两条检索链",
+      "items": [
+        "教材/课标/课外书/专项 → kb_chunks → kbRetrieve → QA、教学 Agent、备课、作业、研究",
+        "知识卡 → kb_cards → retrieveCards → 备课、出题、教学 Agent",
+        "两条链都带 citations，可回查页码/章节"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "知识库的断头路",
+      "items": [
+        "kb_queries 记录每次检索（含孩子问题），只被后台统计读取，不进任何 prompt",
+        "作业、问答、备课卡、学习建议、媒体反思从不入索引；AI 要么直读原文，要么完全看不到",
+        "AI 生成的阅读学习卡、学习建议也不会回灌知识库"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "索引新鲜度风险",
+      "items": [
+        "只有单本教材/课外书导入与手动 rebuild 会同步；教材包、阅读包、专项包导入不触发",
+        "删除课外书、归档教材不清理旧 source；syncReadingBooks 不回删已删书",
+        "知识点重建后 markCardStale 无人调用，知识卡不会自动过期"
+      ]
+    }
+  ]
+}

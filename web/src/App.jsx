@@ -9,6 +9,7 @@ import Parent from './pages/Parent.jsx';
 import ParentLogin from './pages/ParentLogin.jsx';
 import Setup from './pages/Setup.jsx';
 import ReaderPage from './pages/ReaderPage.jsx';
+import TextbookDetailPage from './pages/TextbookDetailPage.jsx';
 import BookReaderPage from './pages/BookReaderPage.jsx';
 import WatchPage from './pages/WatchPage.jsx';
 import Teacher from './pages/Teacher.jsx';
@@ -128,6 +129,7 @@ export default function App() {
       <Route path="/guardian/*" element={<GuardianGate />} />
       <Route path="/researcher/*" element={<ResearcherGate />} />
       <Route path="/read/:id" element={<ReaderPage />} />
+      <Route path="/textbook/:id" element={<TextbookDetailPage />} />
       <Route path="/read-book/:id" element={<BookReaderPage />} />
       <Route path="/watch/:id" element={<WatchPage />} />
       <Route path="*" element={<Navigate to="/" replace />} />

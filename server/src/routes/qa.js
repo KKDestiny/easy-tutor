@@ -8,6 +8,7 @@ import { isUsageBlocked } from '../screenTime.js';
 import { kbRetrieve } from '../kb/index.js';
 import { createRun, finishRun } from '../agent/runs.js';
 import { buildAgentPolicy, checkAnswerPolicy } from '../agent/policy.js';
+import { tenantOf } from '../tenant.js';
 import { runTeachingAgent } from '../teaching/agent.js';
 import { pickAuthorizedTeacher } from '../learnerAiTeachers.js';
 
@@ -98,6 +99,8 @@ r.post('/learners/:id/ask', async (req, res, next) => {
         runId: run.id,
         policy,
         teacher,
+        tenantId: tenantOf(req),
+        space: agentSpace,
       });
       const policyCheck = checkAnswerPolicy(out.answer, policy);
       if (!policyCheck.ok) {
@@ -114,6 +117,9 @@ r.post('/learners/:id/ask', async (req, res, next) => {
       });
     } catch (e) {
       finishRun(run.id, { status: 'failed', error: e.message || '教学 Agent 失败' });
+      if (e.code === 'agent_quota_exceeded' || e.code === 'agent_busy') {
+        return res.status(429).json({ error: e.code, message: e.message });
+      }
       console.warn(`[teaching] Agent 失败，回退原生回答: ${e.message}`);
     }
   }
@@ -170,6 +176,8 @@ r.post('/learners/:id/ask', async (req, res, next) => {
           runId: run.id,
           policy,
           teacher,
+          tenantId: tenantOf(req),
+          space: agentSpace,
         });
         const check = checkAnswerPolicy(out.answer, policy);
         finishRun(run.id, {
@@ -184,8 +192,8 @@ r.post('/learners/:id/ask', async (req, res, next) => {
 
   const id = uid('qa_');
   db.prepare(
-    'INSERT INTO qa(id,learner_id,subject,context,question,answer,citations,created_at) VALUES(?,?,?,?,?,?,?,?)',
-  ).run(id, req.params.id, subject, lessonId || '', text, JSON.stringify(answer), JSON.stringify(citations), nowIso());
+    'INSERT INTO qa(id,learner_id,tenant_id,subject,context,question,answer,citations,created_at,grade,term) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+  ).run(id, req.params.id, tenantOf(req), subject, lessonId || '', text, JSON.stringify(answer), JSON.stringify(citations), nowIso(), learner.grade || '', learner.term || '');
   logEvent({ learnerId: req.params.id, actor: req.session.role, type: 'qa.ask', payload: { qaId: id, lessonId } });
   res.json({ id, ...answer, citations, teacher: teacher ? { id: teacher.id, name: teacher.name } : null });
 });
@@ -198,11 +206,16 @@ r.get('/learners/:id/qa', (req, res) => {
   }
   const subject = req.query.subject ? String(req.query.subject) : '';
   const kind = ['textbook', 'homework'].includes(String(req.query.kind)) ? String(req.query.kind) : '';
-  const clauses = ['qa.learner_id=?'];
-  const params = [req.params.id];
+  const grade = String(req.query.grade || '').trim();
+  const term = req.query.term === '下' ? '下' : (req.query.term === '上' ? '上' : '');
+  const tenantId = tenantOf(req);
+  const clauses = ['qa.tenant_id=?', 'qa.learner_id=?'];
+  const params = [tenantId, req.params.id];
   if (date) { clauses.push("date(qa.created_at,'localtime')=?"); params.push(date); }
   if (subject) { clauses.push('qa.subject=?'); params.push(subject); }
   if (kind) { clauses.push('qa.kind=?'); params.push(kind); }
+  if (grade) { clauses.push('qa.grade=?'); params.push(grade); }
+  if (term) { clauses.push('qa.term=?'); params.push(term); }
   const rows = db.prepare(
     `SELECT qa.*, l.title AS lesson_title, h.title AS homework_title, t.name AS ai_teacher_name
        FROM qa
@@ -212,11 +225,15 @@ r.get('/learners/:id/qa', (req, res) => {
       WHERE ${clauses.join(' AND ')}
       ORDER BY qa.created_at DESC LIMIT 100`,
   ).all(...params);
+  const dateClauses = ['tenant_id=?', 'learner_id=?'];
+  const dateParams = [tenantId, req.params.id];
+  if (grade) { dateClauses.push('grade=?'); dateParams.push(grade); }
+  if (term) { dateClauses.push('term=?'); dateParams.push(term); }
   const dates = db.prepare(
     `SELECT date(created_at,'localtime') AS date, COUNT(*) AS count
-       FROM qa WHERE learner_id=?
+       FROM qa WHERE ${dateClauses.join(' AND ')}
       GROUP BY date ORDER BY date DESC LIMIT 180`,
-  ).all(req.params.id).map((d) => ({ date: d.date, count: Number(d.count) || 0 }));
+  ).all(...dateParams).map((d) => ({ date: d.date, count: Number(d.count) || 0 }));
   res.json({
     items: rows.map((q) => ({
       id: q.id, subject: q.subject, context: q.context, lessonTitle: q.lesson_title || '',

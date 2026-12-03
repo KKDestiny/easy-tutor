@@ -10,6 +10,28 @@ export const AUDIT_CATEGORIES = [
   { key: 'settings', label: '设置调整', desc: '运行模式、管理员密码、学校与教师配置' },
 ];
 
+/** 审计时间范围：只接受可解析的时间，非法值按未设置处理；起止颠倒时自动交换。 */
+export function parseAuditRange(from, to) {
+  const parse = (value) => {
+    if (!value) return '';
+    const date = new Date(String(value));
+    return Number.isNaN(date.getTime()) ? '' : date.toISOString();
+  };
+  const start = parse(from);
+  const end = parse(to);
+  if (start && end && start > end) return { from: end, to: start };
+  return { from: start, to: end };
+}
+
+/** 生成 created_at 范围条件，alias 可传表名或别名。 */
+export function auditRangeWhere(alias, range = {}) {
+  const clauses = [];
+  const params = [];
+  if (range.from) { clauses.push(`${alias}.created_at >= ?`); params.push(range.from); }
+  if (range.to) { clauses.push(`${alias}.created_at <= ?`); params.push(range.to); }
+  return { sql: clauses.length ? `WHERE ${clauses.join(' AND ')}` : '', params };
+}
+
 const CONTENT_EXACT = new Set([
   'textbook.import', 'textbook.delete', 'textbook.rename', 'textbook.package.import',
   'reading.import', 'reading.delete', 'reading.recommend', 'reading.package.import',

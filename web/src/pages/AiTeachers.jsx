@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { useUiState } from '../uiState.js';
-import { AI_TEACHER_STAGES, stageLabel } from '../aiStages.js';
+import { AI_TEACHER_STAGES, stageLabel, stageLabelOfGrade } from '../aiStages.js';
 import {
   Checkbox, ConfirmDialog, ErrBox, Loading, Modal, PageHead, Select, useToast,
 } from '../components.jsx';
@@ -11,7 +11,7 @@ import {
 } from '../icons.jsx';
 
 const SOURCE_LABEL = { builtin: '内置', custom: '自定义', imported: '外部导入' };
-const SUBJECTS = ['语文', '数学', '英语', '科学', '道德与法治', '思想政治', '历史', '地理', '物理', '化学', '生物', '其他'];
+const SUBJECTS = ['语文', '数学', '英语', '科学', '道德与法治', '思想政治', '历史', '地理', '物理', '化学', '生物', '健康', '语言', '社会', '科学探究', '艺术', '其他'];
 
 export default function AiTeachers({ initialLearnerId = '', onManageAll = null }) {
   const toast = useToast();
@@ -123,6 +123,11 @@ export default function AiTeachers({ initialLearnerId = '', onManageAll = null }
   const subjects = useMemo(() => [...new Set((teachers || []).map((t) => t.subject).filter(Boolean))], [teachers]);
   const shown = (teachers || []).filter((t) => (!subject || t.subject === subject)
     && (!stageFilter || (t.stage || 'all') === stageFilter));
+  const assignmentLearner = learners.find((item) => item.id === learnerId);
+  const assignmentStageLabel = assignmentLearner?.grade
+    ? stageLabelOfGrade(assignmentLearner.grade)
+    : (assignmentData ? stageLabel(assignmentData.stage) : '');
+  const teacherById = useMemo(() => new Map((teachers || []).map((item) => [item.id, item])), [teachers]);
 
   async function clone(row) {
     setBusy(true);
@@ -165,7 +170,7 @@ export default function AiTeachers({ initialLearnerId = '', onManageAll = null }
         title="AI 老师"
         desc={embedded
           ? '为当前孩子设置每个学科可用的 AI 老师；导入 Skill、新建老师或查看全部老师，请从右上角「管理」进入。'
-          : '20 位内置老师各有独立姓名与专业教研档案：知识领域、学科方法、常见错误和回答自检。系统按孩子年级自动匹配学段，并优先结合家庭已导入的教材页面。'}
+          : '25 位内置老师各有独立姓名与专业教研档案：知识领域、学科方法、常见错误和回答自检。系统按孩子年级自动匹配学段，并优先结合家庭已导入的教材页面。'}
       >
         {embedded ? (
           <div className="ai-teacher-manage" ref={manageRef}>
@@ -205,7 +210,7 @@ export default function AiTeachers({ initialLearnerId = '', onManageAll = null }
             <h3>{embedded ? '当前孩子的 AI 老师' : '按孩子授权 AI 老师'}</h3>
             <p className="muted" style={{ margin: '2px 0 0' }}>每个学科至少保留 1 位，可多选；孩子提问时只会在已授权老师中匹配。</p>
           </div>
-          {assignmentData ? <span className="pill pen">{stageLabel(assignmentData.stage)}</span> : null}
+          {assignmentData ? <span className="pill pen">{assignmentStageLabel}</span> : null}
         </div>
         <div className="teacher-toolbar" style={{ marginBottom: 8 }}>
           {!embedded ? (
@@ -231,21 +236,26 @@ export default function AiTeachers({ initialLearnerId = '', onManageAll = null }
                 </div>
                 {!item.available.length ? <p className="muted">这个学科还没有启用的 AI 老师，请先新建或启用。</p> : null}
                 {item.available.map((teacher) => (
-                  <Checkbox
-                    key={teacher.id}
-                    className="ai-teacher-pick"
-                    checked={(assignmentDraft[item.subject] || []).includes(teacher.id)}
-                    onChange={() => toggleAssignment(item.subject, teacher.id)}
-                    ariaLabel={`授权 ${teacher.name}`}
-                  >
-                    <span className="grow">
-                      <b style={{ fontSize: '.82rem' }}>{teacher.name}</b>
-                      <span className="muted" style={{ display: 'block', fontSize: '.7rem' }}>
-                        {stageLabel(teacher.stage)}
-                        {teacher.stageMatch ? ' · 当前学段' : teacher.allStages ? ' · 全学段' : ' · 跨学段'}
+                  <div className="ai-teacher-pick-row" key={teacher.id}>
+                    <Checkbox
+                      className="ai-teacher-pick"
+                      checked={(assignmentDraft[item.subject] || []).includes(teacher.id)}
+                      onChange={() => toggleAssignment(item.subject, teacher.id)}
+                      ariaLabel={`授权 ${teacher.name}`}
+                    >
+                      <span className="grow">
+                        <b style={{ fontSize: '.82rem' }}>{teacher.name}</b>
+                        <span className="muted" style={{ display: 'block', fontSize: '.7rem' }}>
+                          {stageLabel(teacher.stage)}
+                          {teacher.stageMatch ? ' · 当前学段' : teacher.allStages ? ' · 全学段' : ' · 跨学段'}
+                        </span>
                       </span>
-                    </span>
-                  </Checkbox>
+                    </Checkbox>
+                    <button type="button" className="btn ghost mini ai-teacher-view"
+                      onClick={() => setExpertiseTarget(teacherById.get(teacher.id) || teacher)}>
+                      <IconBookOpen size={13} />查看
+                    </button>
+                  </div>
                 ))}
                 {!(assignmentDraft[item.subject] || []).length ? <p className="hint">至少勾选一位老师后才能保存。</p> : null}
               </div>
@@ -361,7 +371,7 @@ export default function AiTeachers({ initialLearnerId = '', onManageAll = null }
   );
 }
 
-function TeacherExpertiseModal({ teacher, onClose }) {
+export function TeacherExpertiseModal({ teacher, onClose, onEdit }) {
   const expertise = teacher.expertise || {};
   const groups = [
     ['覆盖知识领域', expertise.domains],
@@ -371,7 +381,7 @@ function TeacherExpertiseModal({ teacher, onClose }) {
   ];
   return (
     <Modal title={`${teacher.name} · 专业档案`} onClose={onClose} wide
-      footer={<div className="modal-actions"><button type="button" className="btn pri mini" onClick={onClose}>关闭</button></div>}>
+      footer={<div className="modal-actions">{onEdit ? <button type="button" className="btn ghost mini" onClick={onEdit}><IconPencil size={13} />编辑</button> : null}<button type="button" className="btn pri mini" onClick={onClose}>关闭</button></div>}>
       <div className="expertise-head">
         <span className="ai-teacher-avatar">{Array.from(teacher.name || '师')[0]}</span>
         <div className="grow">
@@ -410,7 +420,7 @@ function TeacherExpertiseModal({ teacher, onClose }) {
   );
 }
 
-function TeacherEditModal({ target, defaultStage = 'all', onClose, onDone }) {
+export function TeacherEditModal({ target, defaultStage = 'all', onClose, onDone }) {
   const toast = useToast();
   const [subject, setSubject] = useState(target?.subject || '数学');
   const [stage, setStage] = useState(target?.stage || defaultStage || 'all');

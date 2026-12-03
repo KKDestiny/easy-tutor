@@ -6,13 +6,26 @@ import {
 import { hashPassword } from '../passwords.js';
 import { getLlmSettings, saveLlmSettings, testLlmProvider } from '../llm.js';
 import { getMailSettings, saveMailSettings, sendTestMail } from '../mail.js';
-import { AUDIT_CATEGORIES, categoryOfEvent } from '../audit.js';
+import { AUDIT_CATEGORIES, auditRangeWhere, categoryOfEvent, parseAuditRange } from '../audit.js';
 import { networkAddresses } from '../network.js';
+import { restartServer } from '../restart.js';
 
 const r = Router();
 r.use(auth, requireParent);
 
 r.get('/models', (req, res) => res.json(getLlmSettings()));
+
+/** 管理员主动重启本机服务；用于加载新安装的二进制或配置。 */
+r.post('/restart', (req, res) => {
+  const httpServer = req.socket?.server;
+  logSystemEvent({
+    actor: 'parent',
+    type: 'system.restart',
+    payload: { host: req.hostname || '' },
+  });
+  res.json({ ok: true });
+  setTimeout(() => restartServer(httpServer), 200);
+});
 
 r.put('/models', (req, res) => {
   try {
@@ -253,12 +266,14 @@ r.get('/overview/content', (req, res) => {
 
 const AUDIT_MAX = 5000;
 
-function auditEvents(conn, space, allowAll) {
+function auditEvents(conn, space, allowAll, range = {}) {
+  const where = auditRangeWhere('e', range);
   const rows = conn.prepare(
     `SELECT e.*, l.name AS learner_name FROM events e
        LEFT JOIN learners l ON l.id = e.learner_id
+      ${where.sql}
       ORDER BY e.created_at DESC LIMIT ?`,
-  ).all(AUDIT_MAX);
+  ).all(...where.params, AUDIT_MAX);
   return rows
     .map((e) => {
       const category = categoryOfEvent(e.type);
@@ -286,11 +301,12 @@ r.get('/audit', (req, res) => {
   const category = AUDIT_CATEGORIES.some((c) => c.key === requested) ? requested : 'all';
   const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 50));
   const offset = Math.max(0, Number(req.query.offset) || 0);
+  const range = parseAuditRange(req.query.from, req.query.to);
 
   const systemDb = getSystemDb();
   const activeSpace = systemDb === db ? 'family' : 'school';
-  const events = auditEvents(db, activeSpace, true);
-  if (systemDb !== db) events.push(...auditEvents(systemDb, 'system', false));
+  const events = auditEvents(db, activeSpace, true, range);
+  if (systemDb !== db) events.push(...auditEvents(systemDb, 'system', false, range));
   const seen = new Set();
   const uniqueEvents = events.filter((e) => {
     if (seen.has(e.id)) return false;
@@ -298,11 +314,13 @@ r.get('/audit', (req, res) => {
     return true;
   });
 
+  const appWhere = auditRangeWhere('l', range);
   const appLogs = systemDb.prepare(
     `SELECT l.*, c.name AS app_name FROM app_call_logs l
        LEFT JOIN app_credentials c ON c.app_id = l.app_id
+      ${appWhere.sql}
       ORDER BY l.created_at DESC LIMIT ?`,
-  ).all(AUDIT_MAX).map((log) => ({
+  ).all(...appWhere.params, AUDIT_MAX).map((log) => ({
     id: log.id,
     category: 'api',
     source: 'api_call',
@@ -320,9 +338,10 @@ r.get('/audit', (req, res) => {
     createdAt: log.created_at,
   }));
 
+  const mcpWhere = auditRangeWhere('mcp_call_logs', range);
   const mcpLogs = systemDb.prepare(
-    'SELECT * FROM mcp_call_logs ORDER BY created_at DESC LIMIT ?',
-  ).all(AUDIT_MAX).map((log) => ({
+    `SELECT * FROM mcp_call_logs ${mcpWhere.sql} ORDER BY created_at DESC LIMIT ?`,
+  ).all(...mcpWhere.params, AUDIT_MAX).map((log) => ({
     id: log.id,
     category: 'mcp',
     source: 'mcp_call',
@@ -352,6 +371,8 @@ r.get('/audit', (req, res) => {
     total: filtered.length,
     limit,
     offset,
+    from: range.from,
+    to: range.to,
     items: filtered.slice(offset, offset + limit),
   });
 });

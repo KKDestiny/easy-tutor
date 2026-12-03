@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { repairMojibake } from './textEncoding.js';
+import { ensureAgentPlatformSchema } from './agentPlatform/schema.js';
+import { ensureTenantSchema } from './tenantSchema.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const DATA_DIR = process.env.DATA_DIR || path.join(ROOT, 'data');
@@ -13,6 +15,7 @@ function openConn(file) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const conn = new DatabaseSync(file);
   conn.exec('PRAGMA journal_mode = WAL;');
+  conn.exec('PRAGMA busy_timeout = 5000;');
   conn.exec('PRAGMA foreign_keys = ON;');
   return conn;
 }
@@ -66,6 +69,7 @@ CREATE TABLE IF NOT EXISTS learners (
   avatar        TEXT NOT NULL DEFAULT '',
   ai_profile    TEXT NOT NULL DEFAULT '',
   disabled      INTEGER NOT NULL DEFAULT 0,
+  sort          INTEGER NOT NULL DEFAULT 0,
   created_at    TEXT NOT NULL
 );
 
@@ -152,6 +156,7 @@ CREATE TABLE IF NOT EXISTS reading_library (
   title      TEXT NOT NULL,
   author     TEXT NOT NULL DEFAULT '',
   band       TEXT NOT NULL,
+  group_id   TEXT NOT NULL DEFAULT '',
   mode       TEXT NOT NULL DEFAULT '讨论模式',
   total      INTEGER NOT NULL DEFAULT 0,
   status     TEXT NOT NULL DEFAULT 'pending',
@@ -237,6 +242,7 @@ CREATE TABLE IF NOT EXISTS ai_app_messages (
   role       TEXT NOT NULL,
   content    TEXT NOT NULL DEFAULT '',
   version_id TEXT NOT NULL DEFAULT '',
+  tools      TEXT NOT NULL DEFAULT '[]',
   created_at TEXT NOT NULL
 );
 
@@ -922,6 +928,7 @@ CREATE TABLE IF NOT EXISTS semester_plan_goals (
   id           TEXT PRIMARY KEY,
   plan_id      TEXT NOT NULL REFERENCES semester_plans(id) ON DELETE CASCADE,
   subject      TEXT NOT NULL DEFAULT '',
+  guide_area   TEXT NOT NULL DEFAULT '',
   title        TEXT NOT NULL,
   measure      TEXT NOT NULL DEFAULT '',
   status       TEXT NOT NULL DEFAULT 'pending',   -- pending / done
@@ -1113,12 +1120,14 @@ CREATE TABLE IF NOT EXISTS research_resources (
 CREATE INDEX IF NOT EXISTS idx_research_resource_project
   ON research_resources(project_id, created_at);
 
--- 音乐 / 视频媒体库：分组不限层级（parent_id 指向自身表），条目可上传文件、外链或智能导入
+-- 音乐 / 视频 / 课外书：分组不限层级（parent_id 指向自身表）；stage 为学段（空=通用）
 CREATE TABLE IF NOT EXISTS media_groups (
   id         TEXT PRIMARY KEY,
-  kind       TEXT NOT NULL,                       -- music / video
+  kind       TEXT NOT NULL,                       -- music / video / reading
   parent_id  TEXT NOT NULL DEFAULT '',
   name       TEXT NOT NULL,
+  stage      TEXT NOT NULL DEFAULT '',
+  stages     TEXT NOT NULL DEFAULT '[]',
   sort       INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL
 );
@@ -1289,6 +1298,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_reading_library_title_band ON reading_libr
 CREATE INDEX IF NOT EXISTS idx_reading_progress_learner ON reading_progress(learner_id, updated_at);
 `);
 
+ensureAgentPlatformSchema(db);
+ensureTenantSchema(db);
+
 function hasTable(name) {
   return !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name);
 }
@@ -1313,7 +1325,23 @@ ensureColumn('textbooks', 'archived_at', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('reading_library', 'file_path', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('reading_library', 'file_type', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('reading_library', 'file_name', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('reading_library', 'group_id', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('media_groups', 'stage', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('media_groups', 'stages', "TEXT NOT NULL DEFAULT '[]'");
+db.exec('CREATE INDEX IF NOT EXISTS idx_reading_library_group ON reading_library(group_id)');
+// 兼容旧数据：把单值 stage 迁到 stages 数组；stage 仍保留为首个学段（空=通用）。
+try {
+  const groupRows = db.prepare('SELECT id, stage, stages FROM media_groups').all();
+  const fixStages = db.prepare('UPDATE media_groups SET stages=? WHERE id=?');
+  for (const row of groupRows) {
+    if ((!row.stages || row.stages === '[]') && row.stage) {
+      fixStages.run(JSON.stringify([row.stage]), row.id);
+    }
+  }
+} catch { /* 旧库无 stage/stages 列时忽略 */ }
+ensureColumn('semester_plan_goals', 'guide_area', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('learners', 'edition', "TEXT NOT NULL DEFAULT '人教版'");
+ensureColumn('learners', 'sort', 'INTEGER NOT NULL DEFAULT 0');
 ensureColumn('learners', 'term', "TEXT NOT NULL DEFAULT '上'");
 ensureColumn('learners', 'used_date', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('learners', 'disabled', 'INTEGER NOT NULL DEFAULT 0');
@@ -1324,6 +1352,11 @@ ensureColumn('learners', 'group_id', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('learners', 'school_id', "TEXT NOT NULL DEFAULT 'school_default'");
 ensureColumn('learner_groups', 'school_id', "TEXT NOT NULL DEFAULT 'school_default'");
 ensureColumn('sessions', 'user_id', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('agent_runs', 'tenant_id', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('agent_runs', 'agent_instance_id', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('agent_runs', 'thread_id', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('agent_runs', 'definition_version', 'INTEGER NOT NULL DEFAULT 0');
+ensureColumn('agent_threads', 'subject', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('pair_codes', 'kind', "TEXT NOT NULL DEFAULT 'learner'");
 // 配对码改为长期有效：清掉旧的临时码，并保证每个学习者/角色只有一条长期码。
 db.exec(`
@@ -1338,6 +1371,8 @@ ensureColumn('media_jobs', 'playlist_all', 'INTEGER NOT NULL DEFAULT 0');
 ensureColumn('media_jobs', 'playlist_indices', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('ai_teacher_skills', 'stage', "TEXT NOT NULL DEFAULT 'all'");
 ensureColumn('ai_teacher_skills', 'expertise', "TEXT NOT NULL DEFAULT '{}'");
+// AI 应用生成的工具痕迹（时间线）：老库补列，默认空数组
+ensureColumn('ai_app_messages', 'tools', "TEXT NOT NULL DEFAULT '[]'");
 db.exec('CREATE INDEX IF NOT EXISTS idx_ai_teacher_stage ON ai_teacher_skills(subject, stage, enabled);');
 ensureColumn('homework_evaluations', 'submitter_role', "TEXT NOT NULL DEFAULT 'parent'");
 ensureColumn('homework_evaluations', 'submitter_name', "TEXT NOT NULL DEFAULT '家长'");
@@ -1354,6 +1389,21 @@ ensureColumn('qa', 'kind', "TEXT NOT NULL DEFAULT 'textbook'");
 ensureColumn('qa', 'homework_id', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('qa', 'question_id', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('qa', 'ai_teacher_id', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('qa', 'grade', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('qa', 'term', "TEXT NOT NULL DEFAULT ''");
+// 旧问答没有学期快照：优先取关联教材/作业的学期，再退回孩子当前学期。
+db.exec(`UPDATE qa
+  SET grade=COALESCE(
+        (SELECT t.grade FROM lessons l JOIN textbooks t ON t.id=l.textbook_id WHERE l.id=qa.context),
+        (SELECT h.grade FROM homework_assignments h WHERE h.id=qa.homework_id),
+        (SELECT grade FROM learners WHERE learners.id=qa.learner_id),
+        ''),
+      term=COALESCE(
+        (SELECT t.term FROM lessons l JOIN textbooks t ON t.id=l.textbook_id WHERE l.id=qa.context),
+        (SELECT h.term FROM homework_assignments h WHERE h.id=qa.homework_id),
+        (SELECT term FROM learners WHERE learners.id=qa.learner_id),
+        '')
+  WHERE grade='' OR term=''`);
 
 // 旧孩子的单一时长限额迁移为四类：初始都沿用原来的每日限额，家长可再细分。
 for (const row of db.prepare("SELECT id,daily_limit FROM learners WHERE usage_limits IS NULL OR usage_limits='' OR usage_limits='{}'").all()) {

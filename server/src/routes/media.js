@@ -5,6 +5,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import { db, getActiveDb, logEvent, nowIso, paths, uid } from '../db.js';
 import { auth, requireParent } from '../auth.js';
+import { READING_BANDS } from '../subjects.js';
 import { buildCoverForItem } from '../mediaCover.js';
 import { canLearnerSeeItem, grantSummary, grantsForSource, learnerMediaScope, replaceGrants } from '../mediaAccess.js';
 import { isUsageBlocked } from '../screenTime.js';
@@ -12,6 +13,8 @@ import { generateMediaPlan, getMediaPlan, mediaStudySummary, saveMediaProgress }
 import {
   AUDIO_EXT, VIDEO_EXT, inspectMediaPlaylist, isBilibiliUrl, mediaFilePath, mediaJobView, runMediaJob, ytdlpStatus,
 } from '../mediaDownload.js';
+import { mediaToolsStatus, startMediaToolsInstall } from '../mediaTools.js';
+import { tenantOf } from '../tenant.js';
 
 const r = Router();
 r.use(auth);
@@ -31,12 +34,16 @@ function urlOk(value) {
   }
 }
 
-function groupOr404(id) {
-  return db.prepare('SELECT * FROM media_groups WHERE id=?').get(String(id || '')) || null;
+function groupOr404(id, tenantId = '') {
+  return tenantId
+    ? (db.prepare('SELECT * FROM media_groups WHERE id=? AND tenant_id=?').get(String(id || ''), tenantId) || null)
+    : (db.prepare('SELECT * FROM media_groups WHERE id=?').get(String(id || '')) || null);
 }
 
-function itemOr404(id) {
-  return db.prepare('SELECT * FROM media_items WHERE id=?').get(String(id || '')) || null;
+function itemOr404(id, tenantId = '') {
+  return tenantId
+    ? (db.prepare('SELECT * FROM media_items WHERE id=? AND tenant_id=?').get(String(id || ''), tenantId) || null)
+    : (db.prepare('SELECT * FROM media_items WHERE id=?').get(String(id || '')) || null);
 }
 
 function extOf(name = '') {
@@ -50,9 +57,34 @@ function fileAllowed(kind, filename = '', mimetype = '') {
   return VIDEO_EXT.has(ext) || /^video\//i.test(mimetype);
 }
 
+/** 文件夹学段数组：空数组=通用，元素必须是 READING_BANDS 之一。 */
+function parseStages(row = {}) {
+  try {
+    const arr = JSON.parse(row.stages || '[]');
+    if (Array.isArray(arr)) {
+      const out = [...new Set(arr.map((item) => String(item || '').trim()).filter((item) => READING_BANDS.includes(item)))];
+      if (out.length) return out;
+    }
+  } catch { /* ignore */ }
+  return row.stage ? [row.stage] : [];
+}
+
+function stagesOf(value) {
+  const list = Array.isArray(value) ? value : (value ? [value] : []);
+  const out = [];
+  for (const item of list) {
+    const stage = String(item || '').trim();
+    if (!READING_BANDS.includes(stage) || out.includes(stage)) continue;
+    out.push(stage);
+  }
+  return out;
+}
+
 function groupView(row) {
+  const stages = parseStages(row);
   return {
     id: row.id, kind: row.kind, parentId: row.parent_id || '', name: row.name,
+    stage: row.stage || stages[0] || '', stages,
     sort: Number(row.sort) || 0, createdAt: row.created_at,
   };
 }
@@ -88,7 +120,7 @@ function studyLearner(req, explicit) {
 
 /* 影音学习任务：孩子端生成/打卡，家长可按孩子查看。 */
 r.get('/items/:id/study', (req, res) => {
-  const item = itemOr404(req.params.id);
+  const item = itemOr404(req.params.id, tenantOf(req));
   if (!item || !canViewItem(req, item)) return res.status(404).json({ error: 'not_found' });
   const learnerId = studyLearner(req, req.query.learnerId);
   if (!learnerId) return res.status(400).json({ error: 'learner_required' });
@@ -96,7 +128,7 @@ r.get('/items/:id/study', (req, res) => {
 });
 
 r.post('/items/:id/study/generate', async (req, res) => {
-  const item = itemOr404(req.params.id);
+  const item = itemOr404(req.params.id, tenantOf(req));
   if (!item || !canViewItem(req, item)) return res.status(404).json({ error: 'not_found' });
   const learnerId = studyLearner(req, req.body?.learnerId);
   const learner = learnerId ? db.prepare('SELECT * FROM learners WHERE id=?').get(learnerId) : null;
@@ -109,7 +141,7 @@ r.post('/items/:id/study/generate', async (req, res) => {
 });
 
 r.post('/items/:id/study/progress', (req, res) => {
-  const item = itemOr404(req.params.id);
+  const item = itemOr404(req.params.id, tenantOf(req));
   if (!item || !canViewItem(req, item)) return res.status(404).json({ error: 'not_found' });
   const learnerId = studyLearner(req, req.body?.learnerId);
   if (!learnerId) return res.status(400).json({ error: 'learner_required' });
@@ -136,7 +168,7 @@ r.get('/learners/:id/study', (req, res) => {
 
 /* 孩子端可访问：文件流与封面（音视频标签用 ?token= 直接引用） */
 r.get('/items/:id/file', (req, res) => {
-  const row = itemOr404(req.params.id);
+  const row = itemOr404(req.params.id, tenantOf(req));
   if (!row || !canViewItem(req, row)) return res.status(404).json({ error: 'not_found' });
   if (req.session?.role === 'learner') {
     const category = row.kind === 'video' ? 'video' : 'audio';
@@ -151,14 +183,14 @@ r.get('/items/:id/file', (req, res) => {
 });
 
 r.get('/items/:id/play', (req, res) => {
-  const row = itemOr404(req.params.id);
+  const row = itemOr404(req.params.id, tenantOf(req));
   if (!row || !canViewItem(req, row)) return res.status(404).json({ error: 'not_found' });
-  const group = row.group_id ? groupOr404(row.group_id) : null;
+  const group = row.group_id ? groupOr404(row.group_id, tenantOf(req)) : null;
   res.json({ item: itemView(row), group: group ? groupView(group) : null });
 });
 
 r.get('/items/:id/cover', (req, res) => {
-  const row = itemOr404(req.params.id);
+  const row = itemOr404(req.params.id, tenantOf(req));
   if (!row || !canViewItem(req, row)) return res.status(404).json({ error: 'not_found' });
   const payload = coverPayload(row.cover);
   if (!payload) return res.status(404).json({ error: 'not_found' });
@@ -241,15 +273,36 @@ r.get('/my', (req, res) => {
 // 以下是管理端接口，仅管理员可用
 r.use(requireParent);
 
+/* ---------- 智能导入依赖检测与安装 ---------- */
+r.get('/tools/status', (req, res) => {
+  res.json(mediaToolsStatus());
+});
+
+r.post('/tools/install', (req, res) => {
+  const out = startMediaToolsInstall();
+  logEvent({
+    actor: 'parent',
+    type: 'media.tools.install',
+    payload: {
+      started: out.started,
+      installer: out.job?.installer || '',
+      command: out.job?.command || '',
+      error: out.job?.error || '',
+    },
+  });
+  res.json(out);
+});
+
 /* ---------- 分组：不限层级，parent_id 自关联 ---------- */
 r.get('/groups', (req, res) => {
   const kind = kindOf(req.query.kind);
+  const tenantId = tenantOf(req);
   const rows = kind
-    ? db.prepare('SELECT * FROM media_groups WHERE kind=? ORDER BY sort, created_at').all(kind)
-    : db.prepare('SELECT * FROM media_groups ORDER BY kind, sort, created_at').all();
+    ? db.prepare('SELECT * FROM media_groups WHERE tenant_id=? AND kind=? ORDER BY sort, created_at').all(tenantId, kind)
+    : db.prepare('SELECT * FROM media_groups WHERE tenant_id=? ORDER BY kind, sort, created_at').all(tenantId);
   const counts = db.prepare(
-    `SELECT group_id, COUNT(*) AS c FROM media_items ${kind ? 'WHERE kind=?' : ''} GROUP BY group_id`,
-  ).all(...(kind ? [kind] : []));
+    `SELECT group_id, COUNT(*) AS c FROM media_items WHERE tenant_id=? ${kind ? 'AND kind=?' : ''} GROUP BY group_id`,
+  ).all(...(kind ? [tenantId, kind] : [tenantId]));
   const byGroup = Object.fromEntries(counts.map((x) => [x.group_id, Number(x.c)]));
   res.json({
     groups: rows.map((row) => ({ ...groupView(row), itemCount: byGroup[row.id] || 0 })),
@@ -258,37 +311,47 @@ r.get('/groups', (req, res) => {
 });
 
 r.post('/groups', (req, res) => {
+  const tenantId = tenantOf(req);
   const kind = kindOf(req.body?.kind);
   const name = String(req.body?.name || '').trim().slice(0, 60);
   const parentId = String(req.body?.parentId || '').trim();
   if (!kind) return res.status(400).json({ error: 'bad_kind', message: '媒体类型不正确' });
   if (!name) return res.status(400).json({ error: 'bad_request', message: '分组名称不能为空' });
+  const hasStageInput = req.body?.stages !== undefined || req.body?.stage !== undefined;
+  let stages = stagesOf(req.body?.stages !== undefined ? req.body.stages : req.body?.stage);
   if (parentId) {
-    const parent = groupOr404(parentId);
-    if (!parent || parent.kind !== kind) {
+    const parent = groupOr404(parentId, tenantOf(req));
+    if (!parent || parent.kind !== kind || (parent.tenant_id || 'default') !== tenantId) {
       return res.status(400).json({ error: 'bad_parent', message: '上级分组不存在' });
     }
+    if (!hasStageInput) stages = parseStages(parent);
   }
+  const stage = stages[0] || '';
   const id = uid('mg_');
-  const sort = Number(db.prepare('SELECT COALESCE(MAX(sort),0) AS s FROM media_groups WHERE kind=? AND parent_id=?').get(kind, parentId).s || 0) + 1;
-  db.prepare('INSERT INTO media_groups(id,kind,parent_id,name,sort,created_at) VALUES(?,?,?,?,?,?)')
-    .run(id, kind, parentId, name, sort, nowIso());
-  logEvent({ actor: 'parent', type: 'media.group.create', payload: { id, kind, name, parentId } });
+  const sort = Number(db.prepare('SELECT COALESCE(MAX(sort),0) AS s FROM media_groups WHERE tenant_id=? AND kind=? AND parent_id=?').get(tenantId, kind, parentId).s || 0) + 1;
+  db.prepare('INSERT INTO media_groups(id,tenant_id,kind,parent_id,name,stage,stages,sort,created_at) VALUES(?,?,?,?,?,?,?,?,?)')
+    .run(id, tenantId, kind, parentId, name, stage, JSON.stringify(stages), sort, nowIso());
+  logEvent({ actor: 'parent', type: 'media.group.create', payload: { id, kind, name, parentId, stages } });
   res.status(201).json(groupView(db.prepare('SELECT * FROM media_groups WHERE id=?').get(id)));
 });
 
 r.patch('/groups/:id', (req, res) => {
-  const cur = groupOr404(req.params.id);
+  const cur = groupOr404(req.params.id, tenantOf(req));
   if (!cur) return res.status(404).json({ error: 'not_found' });
   const name = req.body?.name == null ? cur.name : String(req.body.name).trim().slice(0, 60);
   if (!name) return res.status(400).json({ error: 'bad_request', message: '分组名称不能为空' });
+  const hasStageInput = req.body?.stages !== undefined || req.body?.stage !== undefined;
+  const stages = hasStageInput
+    ? stagesOf(req.body?.stages !== undefined ? req.body.stages : req.body.stage)
+    : parseStages(cur);
+  const stage = stages[0] || '';
   if (req.body?.parentId === undefined) {
-    db.prepare('UPDATE media_groups SET name=? WHERE id=?').run(name, cur.id);
+    db.prepare('UPDATE media_groups SET name=?, stage=?, stages=? WHERE id=?').run(name, stage, JSON.stringify(stages), cur.id);
     return res.json(groupView(db.prepare('SELECT * FROM media_groups WHERE id=?').get(cur.id)));
   }
   const parentId = String(req.body.parentId || '').trim();
   if (parentId) {
-    const parent = groupOr404(parentId);
+    const parent = groupOr404(parentId, tenantOf(req));
     if (!parent || parent.kind !== cur.kind) {
       return res.status(400).json({ error: 'bad_parent', message: '上级分组不存在' });
     }
@@ -298,16 +361,17 @@ r.patch('/groups/:id', (req, res) => {
       if (cursor.id === cur.id) {
         return res.status(409).json({ error: 'cycle', message: '不能移动到自身或其子分组' });
       }
-      cursor = cursor.parent_id ? groupOr404(cursor.parent_id) : null;
+      cursor = cursor.parent_id ? groupOr404(cursor.parent_id, tenantOf(req)) : null;
     }
   }
-  db.prepare('UPDATE media_groups SET name=?, parent_id=? WHERE id=?').run(name, parentId, cur.id);
-  logEvent({ actor: 'parent', type: 'media.group.update', payload: { id: cur.id, name, parentId } });
+  db.prepare('UPDATE media_groups SET name=?, parent_id=?, stage=?, stages=? WHERE id=?')
+    .run(name, parentId, stage, JSON.stringify(stages), cur.id);
+  logEvent({ actor: 'parent', type: 'media.group.update', payload: { id: cur.id, name, parentId, stages } });
   res.json(groupView(db.prepare('SELECT * FROM media_groups WHERE id=?').get(cur.id)));
 });
 
 r.delete('/groups/:id', (req, res) => {
-  const cur = groupOr404(req.params.id);
+  const cur = groupOr404(req.params.id, tenantOf(req));
   if (!cur) return res.status(404).json({ error: 'not_found' });
   const mode = req.query.mode === 'purge' ? 'purge' : 'keep';
 
@@ -374,11 +438,28 @@ r.delete('/groups/:id', (req, res) => {
 r.get('/items', (req, res) => {
   const kind = kindOf(req.query.kind);
   const groupId = req.query.groupId == null ? null : String(req.query.groupId);
+  const stage = String(req.query.stage || '').trim();
+  const byStage = stage && stage !== '全部';
+  const alias = byStage ? 'i.' : '';
   const clauses = [];
   const params = [];
-  if (kind) { clauses.push('kind=?'); params.push(kind); }
-  if (groupId != null) { clauses.push('group_id=?'); params.push(groupId); }
+  clauses.push(`${alias}tenant_id=?`);
+  params.push(tenantOf(req));
+  if (kind) { clauses.push(`${alias}kind=?`); params.push(kind); }
+  if (groupId != null) { clauses.push(`${alias}group_id=?`); params.push(groupId); }
+  if (byStage) {
+    if (stage === '通用') {
+      clauses.push(`(${alias}group_id='' OR g.stages='[]' OR g.stage='')`);
+    } else {
+      clauses.push(`(g.stage=? OR EXISTS (SELECT 1 FROM json_each(g.stages) AS je WHERE je.value=?))`);
+      params.push(stage, stage);
+    }
+  }
   const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+  const source = byStage
+    ? 'media_items i LEFT JOIN media_groups g ON g.id = i.group_id AND g.tenant_id = i.tenant_id'
+    : 'media_items i';
+  const select = byStage ? 'i.*' : '*';
 
   // 文件管理器排序：字段白名单，避免把查询参数拼进 SQL。
   const sortMap = {
@@ -389,16 +470,16 @@ r.get('/items', (req, res) => {
   };
   const sortKey = sortMap[String(req.query.sort || 'created')] || sortMap.created;
   const direction = String(req.query.order || 'desc').toLowerCase() === 'asc' ? 'ASC' : 'DESC';
-  const orderBy = `${sortKey} ${direction}, created_at DESC`;
+  const orderBy = `${alias}${sortKey} ${direction}, ${alias}created_at DESC`;
 
-  const total = Number(db.prepare(`SELECT COUNT(*) AS c FROM media_items ${where}`).get(...params).c) || 0;
+  const total = Number(db.prepare(`SELECT COUNT(*) AS c FROM ${source} ${where}`).get(...params).c) || 0;
   // limit=0/缺省表示不分页（兼容旧调用）；管理端文件视图传 limit 与 offset。
   const limit = Math.min(200, Math.max(0, Number(req.query.limit) || 0));
   const offset = Math.max(0, Number(req.query.offset) || 0);
   const pageSql = limit > 0 ? ' LIMIT ? OFFSET ?' : '';
   const pageParams = limit > 0 ? [limit, offset] : [];
   const rows = db.prepare(
-    `SELECT * FROM media_items ${where} ORDER BY ${orderBy}${pageSql}`,
+    `SELECT ${select} FROM ${source} ${where} ORDER BY ${orderBy}${pageSql}`,
   ).all(...params, ...pageParams);
   res.json({ items: rows.map(itemView), total, limit: limit || total, offset });
 });
@@ -413,22 +494,23 @@ r.post('/items/link', (req, res) => {
   if (!title) return res.status(400).json({ error: 'bad_request', message: '标题不能为空' });
   if (!urlOk(url)) return res.status(400).json({ error: 'bad_url', message: '请填写 http 或 https 链接' });
   if (groupId) {
-    const g = groupOr404(groupId);
+    const g = groupOr404(groupId, tenantOf(req));
     if (!g || g.kind !== kind) return res.status(400).json({ error: 'bad_group', message: '分组不存在' });
   }
   const id = uid('mi_');
   const now = nowIso();
+  const tenantId = tenantOf(req);
   db.prepare(
-    `INSERT INTO media_items(id,kind,group_id,title,description,source,url,created_at,updated_at)
-     VALUES(?,?,?,?,?,?,?,?,?)`,
-  ).run(id, kind, groupId, title, description, 'link', url, now, now);
+    `INSERT INTO media_items(id,tenant_id,kind,group_id,title,description,source,url,created_at,updated_at)
+     VALUES(?,?,?,?,?,?,?,?,?,?)`,
+  ).run(id, tenantId, kind, groupId, title, description, 'link', url, now, now);
   // 外链封面异步抓取，不阻塞保存；绑定当前连接避免切换空间后写错库
   const conn = getActiveDb();
   buildCoverForItem({ kind, title, pageUrl: url })
     .then((cover) => { if (cover) conn.prepare('UPDATE media_items SET cover=? WHERE id=?').run(cover, id); })
     .catch(() => {});
   logEvent({ actor: 'parent', type: 'media.item.link', payload: { id, kind, title } });
-  res.status(201).json(itemView(itemOr404(id)));
+  res.status(201).json(itemView(itemOr404(id, tenantOf(req))));
 });
 
 const storage = multer.diskStorage({
@@ -471,7 +553,7 @@ r.post('/items/upload', uploadOne, async (req, res) => {
   }
   const groupId = String(req.body?.groupId || '').trim();
   if (groupId) {
-    const g = groupOr404(groupId);
+    const g = groupOr404(groupId, tenantOf(req));
     if (!g || g.kind !== kind) { cleanup(); return res.status(400).json({ error: 'bad_group', message: '分组不存在' }); }
   }
   const title = String(req.body?.title || '').trim().slice(0, 160)
@@ -480,27 +562,28 @@ r.post('/items/upload', uploadOne, async (req, res) => {
   const id = uid('mi_');
   const now = nowIso();
   const cover = await buildCoverForItem({ filePath: req.file.path, kind, title });
+  const tenantId = tenantOf(req);
   db.prepare(
-    `INSERT INTO media_items(id,kind,group_id,title,description,source,file_path,file_name,file_type,file_size,cover,created_at,updated_at)
-     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    `INSERT INTO media_items(id,tenant_id,kind,group_id,title,description,source,file_path,file_name,file_type,file_size,cover,created_at,updated_at)
+     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
   ).run(
-    id, kind, groupId, title, description, 'upload',
+    id, tenantId, kind, groupId, title, description, 'upload',
     req.file.path, String(req.file.originalname || '').slice(0, 200),
     String(req.file.mimetype || '').slice(0, 100), Number(req.file.size) || 0, cover, now, now,
   );
   logEvent({ actor: 'parent', type: 'media.item.upload', payload: { id, kind, title, size: req.file.size } });
-  res.status(201).json(itemView(itemOr404(id)));
+  res.status(201).json(itemView(itemOr404(id, tenantOf(req))));
 });
 
 r.patch('/items/:id', (req, res) => {
-  const cur = itemOr404(req.params.id);
+  const cur = itemOr404(req.params.id, tenantOf(req));
   if (!cur) return res.status(404).json({ error: 'not_found' });
   const title = req.body?.title == null ? cur.title : String(req.body.title).trim().slice(0, 160);
   if (!title) return res.status(400).json({ error: 'bad_request', message: '标题不能为空' });
   const description = req.body?.description == null ? cur.description : String(req.body.description).slice(0, 1000);
   const groupId = req.body?.groupId == null ? cur.group_id : String(req.body.groupId || '').trim();
   if (groupId) {
-    const g = groupOr404(groupId);
+    const g = groupOr404(groupId, tenantOf(req));
     if (!g || g.kind !== cur.kind) return res.status(400).json({ error: 'bad_group', message: '分组不存在' });
   }
   let url = cur.url;
@@ -512,11 +595,11 @@ r.patch('/items/:id', (req, res) => {
   }
   db.prepare('UPDATE media_items SET title=?, description=?, group_id=?, url=?, updated_at=? WHERE id=?')
     .run(title, description, groupId, url, nowIso(), cur.id);
-  res.json(itemView(itemOr404(cur.id)));
+  res.json(itemView(itemOr404(cur.id, tenantOf(req))));
 });
 
 r.delete('/items/:id', (req, res) => {
-  const cur = itemOr404(req.params.id);
+  const cur = itemOr404(req.params.id, tenantOf(req));
   if (!cur) return res.status(404).json({ error: 'not_found' });
   if (cur.file_path) { try { fs.unlinkSync(cur.file_path); } catch { /* ignore */ } }
   db.prepare("DELETE FROM media_grants WHERE source_type='item' AND source_id=?").run(cur.id);
@@ -529,7 +612,7 @@ r.delete('/items/:id', (req, res) => {
 r.get('/grants', (req, res) => {
   const sourceType = req.query.sourceType === 'group' ? 'group' : 'item';
   const sourceId = String(req.query.sourceId || '');
-  const source = sourceType === 'group' ? groupOr404(sourceId) : itemOr404(sourceId);
+  const source = sourceType === 'group' ? groupOr404(sourceId, tenantOf(req)) : itemOr404(sourceId, tenantOf(req));
   if (!source) return res.status(404).json({ error: 'not_found' });
   res.json({ ...grantsForSource(sourceType, sourceId) });
 });
@@ -537,7 +620,7 @@ r.get('/grants', (req, res) => {
 r.put('/grants', (req, res) => {
   const sourceType = req.body?.sourceType === 'group' ? 'group' : 'item';
   const sourceId = String(req.body?.sourceId || '');
-  const source = sourceType === 'group' ? groupOr404(sourceId) : itemOr404(sourceId);
+  const source = sourceType === 'group' ? groupOr404(sourceId, tenantOf(req)) : itemOr404(sourceId, tenantOf(req));
   if (!source) return res.status(404).json({ error: 'not_found' });
   const learnerIds = Array.from(new Set(Array.isArray(req.body?.learnerIds) ? req.body.learnerIds.map(String) : []))
     .filter((id) => db.prepare('SELECT 1 FROM learners WHERE id=?').get(id));
@@ -558,7 +641,7 @@ r.get('/grant-summary', (req, res) => {
 });
 
 r.post('/items/:id/cover', async (req, res) => {
-  const row = itemOr404(req.params.id);
+  const row = itemOr404(req.params.id, tenantOf(req));
   if (!row) return res.status(404).json({ error: 'not_found' });
   const cover = await buildCoverForItem({
     filePath: row.file_path, kind: row.kind, title: row.title,
@@ -637,7 +720,7 @@ r.post('/items/download', async (req, res) => {
     return res.status(400).json({ error: 'no_episodes', message: '请至少选择一集' });
   }
   if (groupId) {
-    const g = groupOr404(groupId);
+    const g = groupOr404(groupId, tenantOf(req));
     if (!g || g.kind !== kind) return res.status(400).json({ error: 'bad_group', message: '分组不存在' });
   }
 

@@ -143,6 +143,7 @@ export const api = {
   me: () => request('/auth/me'),
 
   learners: (q = {}) => request(`/learners?${new URLSearchParams(q)}`),
+  reorderLearners: (ids) => request('/learners/order', { method: 'PATCH', body: { ids } }),
   learnerGroups: (q = {}) => request(`/learner-groups?${new URLSearchParams(q)}`),
   createLearnerGroup: (body) => request('/learner-groups', { method: 'POST', body }),
   patchLearnerGroup: (id, body) => request(`/learner-groups/${id}`, { method: 'PATCH', body }),
@@ -210,9 +211,15 @@ export const api = {
     return request(`/learners/${id}/plan/goals/${goalId}${params.toString() ? `?${params}` : ''}`, { method: 'DELETE' });
   },
   generateSemesterPlan: (id, body = {}) => request(`/learners/${id}/plan/ai`, { method: 'POST', body }),
-  learnerAudit: (id, limit = 30) => request(`/learners/${id}/audit?limit=${limit}`),
+  previewSemesterPlan: (id, body = {}) => request(`/learners/${id}/plan/ai/preview`, { method: 'POST', body }),
+  bulkSemesterGoals: (id, body = {}) => request(`/learners/${id}/plan/goals/bulk`, { method: 'POST', body }),
+  learnerAudit: (id, q = {}) => request(`/learners/${id}/audit?${new URLSearchParams(q)}`),
   kidPrefs: (id, body) => request(`/learners/${id}/kid-prefs`, { method: 'PUT', body }),
-  library: (edition) => request(`/library?edition=${encodeURIComponent(edition || '人教版')}`),
+  library: (edition, scope = '') => {
+    const q = new URLSearchParams({ edition: edition || '人教版' });
+    if (scope) q.set('scope', scope);
+    return request(`/library?${q}`);
+  },
   textbookDetail: (id) => request(`/textbooks/${id}`),
   textbookPages: (id) => request(`/textbooks/${id}/pages`),
   textbookPdfUrl: (id) => `/api/textbooks/${id}/pdf?token=${encodeURIComponent(auth.token)}`,
@@ -257,6 +264,12 @@ export const api = {
   readingInfo: (bookId) => request(`/reading/${bookId}`),
   readingFileUrl: (bookId) => `/api/reading/${bookId}/file?token=${encodeURIComponent(auth.token)}`,
   readingLibrary: (band = '') => request(`/reading-library${band ? `?band=${encodeURIComponent(band)}` : ''}`),
+  readingGroups: () => request('/reading-library/groups'),
+  createReadingGroup: (body) => request('/reading-library/groups', { method: 'POST', body }),
+  patchReadingGroup: (id, body) => request(`/reading-library/groups/${id}`, { method: 'PATCH', body }),
+  deleteReadingGroup: (id, mode = 'keep') => request(`/reading-library/groups/${id}?mode=${encodeURIComponent(mode)}`, { method: 'DELETE' }),
+  moveReadingBook: (id, groupId) => request(`/reading-library/${id}`, { method: 'PATCH', body: { groupId } }),
+  updateReadingBook: (id, body) => request(`/reading-library/${id}`, { method: 'PATCH', body }),
   mediaGroups: (kind) => request(`/media/groups?kind=${encodeURIComponent(kind)}`),
   createMediaGroup: (body) => request('/media/groups', { method: 'POST', body }),
   patchMediaGroup: (id, body) => request(`/media/groups/${id}`, { method: 'PATCH', body }),
@@ -269,6 +282,8 @@ export const api = {
   mediaFileUrl: (id) => `/api/media/items/${id}/file?token=${encodeURIComponent(auth.token)}`,
   inspectMediaDownload: (body) => request('/media/items/inspect', { method: 'POST', body }),
   mediaDownload: (body) => request('/media/items/download', { method: 'POST', body }),
+  mediaToolsStatus: () => request('/media/tools/status'),
+  installMediaTools: () => request('/media/tools/install', { method: 'POST', body: {} }),
   mediaJob: (id) => request(`/media/jobs/${id}`),
   mediaJobs: () => request('/media/jobs'),
   mediaCoverUrl: (id) => `/api/media/items/${id}/cover?token=${encodeURIComponent(auth.token)}`,
@@ -409,6 +424,69 @@ export const api = {
   agentRun: (id) => request(`/agent/runs/${id}`),
   agentRestart: (name) => request(`/agent/runtimes/${name}/restart`, { method: 'POST' }),
 
+  agentPlatformDefinitions: (params = {}) => {
+    const qs = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) if (value) qs.set(key, value);
+    return request(`/agent-platform/definitions${qs.toString() ? `?${qs}` : ''}`);
+  },
+  agentPlatformInstances: (params = {}) => {
+    const qs = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) if (value) qs.set(key, value);
+    return request(`/agent-platform/instances${qs.toString() ? `?${qs}` : ''}`);
+  },
+  agentPlatformThreads: (params = {}) => {
+    const qs = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) if (value) qs.set(key, value);
+    return request(`/agent-platform/threads${qs.toString() ? `?${qs}` : ''}`);
+  },
+  agentPlatformCreateThread: (body) => request('/agent-platform/threads', { method: 'POST', body }),
+  agentPlatformThread: (id) => request(`/agent-platform/threads/${id}`),
+  agentPlatformSend: (id, content) => request(`/agent-platform/threads/${id}/messages`, { method: 'POST', body: { content } }),
+  agentPlatformSummarize: (id) => request(`/agent-platform/threads/${id}/summarize`, { method: 'POST', body: {} }),
+  agentPlatformQuota: (learnerId) => request(`/agent-platform/quotas/${encodeURIComponent(learnerId)}`),
+  agentPlatformReview: (learnerId, subject = '') => request(`/agent-platform/learners/${encodeURIComponent(learnerId)}/review${subject ? `?subject=${encodeURIComponent(subject)}` : ''}`),
+  agentPlatformDirectives: (params = {}) => {
+    const qs = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) if (value) qs.set(key, value);
+    return request(`/agent-platform/directives${qs.toString() ? `?${qs}` : ''}`);
+  },
+  agentPlatformCreateDirective: (body) => request('/agent-platform/directives', { method: 'POST', body }),
+  agentPlatformDraftDirective: (body) => request('/agent-platform/directives/draft', { method: 'POST', body }),
+  agentPlatformApproveDirective: (id) => request(`/agent-platform/directives/${id}/approve`, { method: 'POST', body: {} }),
+  agentPlatformRevokeDirective: (id) => request(`/agent-platform/directives/${id}/revoke`, { method: 'POST', body: {} }),
+  agentPlatformEvalCases: (params = {}) => {
+    const qs = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) if (value) qs.set(key, value);
+    return request(`/agent-platform/eval/cases${qs.toString() ? `?${qs}` : ''}`);
+  },
+  agentPlatformCreateEvalCase: (body) => request('/agent-platform/eval/cases', { method: 'POST', body }),
+  agentPlatformUpdateEvalCase: (id, body) => request(`/agent-platform/eval/cases/${id}`, { method: 'PATCH', body }),
+  agentPlatformDeleteEvalCase: (id) => request(`/agent-platform/eval/cases/${id}`, { method: 'DELETE' }),
+  agentPlatformEvalBatches: (limit = 20) => request(`/agent-platform/eval/batches?limit=${limit}`),
+  agentPlatformEvalRuns: (batchId, limit = 100) => request(`/agent-platform/eval/batches/${batchId}/runs?limit=${limit}`),
+  agentPlatformRunEval: (body) => request('/agent-platform/eval/run', { method: 'POST', body }),
+  agentPlatformEvalSummary: (days = 7) => request(`/agent-platform/eval/summary?days=${days}`),
+  agentPlatformCanary: () => request('/agent-platform/canary'),
+  agentPlatformSaveCanary: (body) => request('/agent-platform/canary', { method: 'PUT', body }),
+  agentPlans: (learnerId, params = {}) => {
+    const qs = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) if (value) qs.set(key, value);
+    return request(`/agent-platform/learners/${encodeURIComponent(learnerId)}/plans${qs.toString() ? `?${qs}` : ''}`);
+  },
+  agentPlanGenerate: (learnerId, body) => request(`/agent-platform/learners/${encodeURIComponent(learnerId)}/plans`, { method: 'POST', body }),
+  agentPlan: (id) => request(`/agent-platform/plans/${id}`),
+  agentPlanCollaboration: (id) => request(`/agent-platform/plans/${id}/collaboration`),
+  agentPlanSetAutonomy: (id, level) => request(`/agent-platform/plans/${id}/autonomy`, { method: 'PUT', body: { level } }),
+  agentPlanDailyReport: (learnerId, date = '') => request(`/agent-platform/learners/${encodeURIComponent(learnerId)}/plans/daily-report${date ? `?date=${encodeURIComponent(date)}` : ''}`),
+  agentSchedulerRun: () => request('/agent-platform/scheduler/run', { method: 'POST', body: {} }),
+  agentPlanApprove: (id) => request(`/agent-platform/plans/${id}/approve`, { method: 'POST', body: {} }),
+  agentPlanDelete: (id) => request(`/agent-platform/plans/${id}`, { method: 'DELETE' }),
+  agentPlanPause: (id) => request(`/agent-platform/plans/${id}/pause`, { method: 'POST', body: {} }),
+  agentPlanResume: (id) => request(`/agent-platform/plans/${id}/resume`, { method: 'POST', body: {} }),
+  agentPlanSync: (id) => request(`/agent-platform/plans/${id}/sync`, { method: 'POST', body: {} }),
+  agentPlanActivateStep: (id, stepId) => request(`/agent-platform/plans/${id}/steps/${stepId}/activate`, { method: 'POST', body: {} }),
+  agentPlanPractice: (id, stepId, body = {}) => request(`/agent-platform/plans/${id}/steps/${stepId}/practice`, { method: 'POST', body }),
+
   visualPlan: (body) => request('/visuals/plan', { method: 'POST', body }),
   researchCreate: (body) => request('/research', { method: 'POST', body }),
   researchList: (params = {}) => {
@@ -466,7 +544,13 @@ export const api = {
   kbCardVersions: (id) => request(`/kb/cards/${id}/versions`),
 
   learnerMemory: (id) => request(`/learners/${id}/memory`),
+  createMemoryFact: (id, body) => request(`/learners/${id}/memory/facts`, { method: 'POST', body }),
+  generateMemoryCandidates: (id, body = {}) => request(`/learners/${id}/memory/candidates/generate`, { method: 'POST', body }),
   setMemoryFactStatus: (id, factId, status) => request(`/learners/${id}/memory/facts/${factId}`, { method: 'PATCH', body: { status } }),
+  exportLearnerMemory: (id) => request(`/learners/${id}/memory/export`),
+  clearLearnerMemory: (id, body = {}) => request(`/learners/${id}/memory`, { method: 'DELETE', body }),
+  memoryEvents: (id, limit = 50) => request(`/learners/${id}/memory/events?limit=${encodeURIComponent(limit)}`),
+  agentPlatformMemoryCandidates: (threadId) => request(`/agent-platform/threads/${threadId}/memory/candidates`, { method: 'POST', body: {} }),
 
   ask: (id, text, lessonId, teacherId = '', subject = '') => request(`/learners/${id}/ask`, { method: 'POST', body: { text, lessonId, teacherId, subject } }),
   readingChat: (bookId, body) => request(`/reading/${bookId}/chat`, { method: 'POST', body }),
@@ -474,13 +558,14 @@ export const api = {
   readingCardsGenerate: (bookId, index, learnerId) => request(`/reading/${bookId}/chapter/${index}/cards/generate`, { method: 'POST', body: { learnerId } }),
   flashcardReview: (id, body) => request(`/flashcards/${id}/review`, { method: 'POST', body }),
   dueFlashcards: (id, limit = 20) => request(`/learners/${id}/flashcards?limit=${limit}`),
-  qaList: (id, date, kind = '') => request(`/learners/${id}/qa?${new URLSearchParams({ ...(date ? { date } : {}), ...(kind ? { kind } : {}) })}`),
-
-  prepLessons: (q = {}) => {
+  qaList: (id, date, kind = '', q = {}) => {
     const params = new URLSearchParams();
+    if (date) params.set('date', date);
+    if (kind) params.set('kind', kind);
     for (const [k, v] of Object.entries(q)) if (v) params.set(k, v);
-    return request(`/prep/lessons${params.toString() ? `?${params}` : ''}`);
+    return request(`/learners/${id}/qa${params.toString() ? `?${params}` : ''}`);
   },
+
   learnerPrepLessons: (id, subject = '', q = {}) => {
     const params = new URLSearchParams();
     if (subject) params.set('subject', subject);
@@ -495,9 +580,6 @@ export const api = {
     for (const [k, v] of Object.entries(q)) if (v) params.set(k, v);
     return request(`/learners/${id}/exams/analysis${params.toString() ? `?${params}` : ''}`);
   },
-  prepCard: (lessonId) => request(`/prep/lessons/${lessonId}`),
-  prepGenerate: (lessonId, body) => request(`/prep/lessons/${lessonId}/generate`, { method: 'POST', body }),
-  prepNote: (lessonId, note) => request(`/prep/lessons/${lessonId}/note`, { method: 'PUT', body: { note } }),
 
   report: (id, period = 'week', q = {}) => request(`/learners/${id}/report?period=${period}&${new URLSearchParams(q)}`),
   groupReport: (id, period = 'week', q = {}) => request(`/learner-groups/${id}/report?period=${period}&${new URLSearchParams(q)}`),
@@ -506,6 +588,7 @@ export const api = {
   models: () => request('/parent/models'),
   saveModels: (body) => request('/parent/models', { method: 'PUT', body }),
   testModel: (body) => request('/parent/models/test', { method: 'POST', body }),
+  restartService: () => request('/parent/restart', { method: 'POST', body: {} }),
   usageOverview: (q = {}) => request(`/parent/usage/overview?${new URLSearchParams(q)}`),
   contentOverview: () => request('/parent/overview/content'),
   networkAddresses: () => request('/parent/network'),

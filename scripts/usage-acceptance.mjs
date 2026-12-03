@@ -69,4 +69,7 @@ ok(secondUsage.limits.ai === 5 && secondUsage.limits.video === 10
   && secondUsage.limits.audio === null && secondUsage.limits.reading === 0
   && firstUsage.limits.ai === 1 && firstUsage.limits.audio === null,
   '不同孩子的四类时长限额互相独立');
+const history = (await req(`/api/learners/${learner.id}/usage/history?days=371`, { token })).data;
+ok(history.days === 371 && history.categories.length === 371, '历史接口支持近一年逐日数据', `${history.days} 天`);
+ok(history.categories.every((day) => Object.keys(day.categories).length === 4), '历史每日数据包含四类内容');
 console.log(`\n通过 ${passed} 项，失败 0 项（分类时长）`);

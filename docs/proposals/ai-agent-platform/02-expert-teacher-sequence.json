@@ -1,0 +1,224 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "专家 → 老师：教学方针交接与数据回流",
+    "locale": "zh-CN",
+    "output": "docs/proposals/ai-agent-platform/02-expert-teacher-sequence.html",
+    "viewBox": [
+      1080,
+      660
+    ],
+    "quality_profile": "showcase",
+    "column_fit": "spread"
+  },
+  "participants": [
+    {
+      "id": "parent",
+      "type": "external",
+      "label": "家长 / 教师",
+      "sublabel": "成人入口"
+    },
+    {
+      "id": "expert",
+      "type": "backend",
+      "label": "AI 教育专家",
+      "sublabel": "跨学段顾问"
+    },
+    {
+      "id": "context",
+      "type": "database",
+      "label": "孩子画像 / 课标",
+      "sublabel": "记忆 + 教材"
+    },
+    {
+      "id": "teacher",
+      "type": "backend",
+      "label": "AI 老师",
+      "sublabel": "学科执行"
+    },
+    {
+      "id": "child",
+      "type": "external",
+      "label": "孩子",
+      "sublabel": "学习现场"
+    }
+  ],
+  "segments": [
+    {
+      "from": 150,
+      "to": 292,
+      "label": "诊断与方针"
+    },
+    {
+      "from": 300,
+      "to": 356,
+      "label": "交接"
+    },
+    {
+      "from": 364,
+      "to": 520,
+      "label": "教学执行"
+    },
+    {
+      "from": 528,
+      "to": 590,
+      "label": "数据回流"
+    }
+  ],
+  "messages": [
+    {
+      "from": "parent",
+      "to": "expert",
+      "y": 180,
+      "label": "跨学段问题：数学下滑",
+      "variant": "emphasis"
+    },
+    {
+      "from": "expert",
+      "to": "context",
+      "y": 212,
+      "label": "读画像 + 各学段课标",
+      "variant": "default"
+    },
+    {
+      "from": "context",
+      "to": "expert",
+      "y": 244,
+      "label": "事实 / 薄弱点 / 大纲依据",
+      "variant": "return"
+    },
+    {
+      "from": "expert",
+      "to": "parent",
+      "y": 276,
+      "label": "诊断 + 教育方针 + 一周方案",
+      "variant": "return"
+    },
+    {
+      "from": "parent",
+      "to": "expert",
+      "y": 308,
+      "label": "确认方针",
+      "variant": "default"
+    },
+    {
+      "from": "expert",
+      "to": "teacher",
+      "y": 340,
+      "label": "交接教学方针",
+      "variant": "emphasis"
+    },
+    {
+      "from": "child",
+      "to": "teacher",
+      "y": 372,
+      "label": "提问 / 作业卡住",
+      "variant": "emphasis"
+    },
+    {
+      "from": "teacher",
+      "to": "context",
+      "y": 404,
+      "label": "读记忆 + 教材页",
+      "variant": "default"
+    },
+    {
+      "from": "context",
+      "to": "teacher",
+      "y": 436,
+      "label": "记忆 + 原文引用",
+      "variant": "return"
+    },
+    {
+      "from": "teacher",
+      "to": "child",
+      "y": 468,
+      "label": "引导 / 追问 / 下一步",
+      "variant": "return"
+    },
+    {
+      "from": "teacher",
+      "to": "context",
+      "y": 500,
+      "label": "写回掌握度 / 错因",
+      "variant": "default"
+    },
+    {
+      "from": "teacher",
+      "to": "expert",
+      "y": 532,
+      "label": "学习数据回流",
+      "variant": "dashed"
+    },
+    {
+      "from": "expert",
+      "to": "parent",
+      "y": 564,
+      "label": "周期复盘 / 调整建议",
+      "variant": "dashed"
+    }
+  ],
+  "activations": [
+    {
+      "participant": "parent",
+      "from": 174,
+      "to": 284,
+      "type": "external"
+    },
+    {
+      "participant": "parent",
+      "from": 302,
+      "to": 316,
+      "type": "external"
+    },
+    {
+      "participant": "expert",
+      "from": 174,
+      "to": 284,
+      "type": "backend"
+    },
+    {
+      "participant": "expert",
+      "from": 334,
+      "to": 348,
+      "type": "backend"
+    },
+    {
+      "participant": "expert",
+      "from": 526,
+      "to": 576,
+      "type": "backend"
+    },
+    {
+      "participant": "context",
+      "from": 204,
+      "to": 252,
+      "type": "database"
+    },
+    {
+      "participant": "context",
+      "from": 396,
+      "to": 444,
+      "type": "database"
+    },
+    {
+      "participant": "context",
+      "from": 492,
+      "to": 508,
+      "type": "database"
+    },
+    {
+      "participant": "teacher",
+      "from": 334,
+      "to": 512,
+      "type": "backend"
+    },
+    {
+      "participant": "child",
+      "from": 364,
+      "to": 476,
+      "type": "external"
+    }
+  ]
+}

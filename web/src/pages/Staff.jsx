@@ -16,7 +16,7 @@ const ASSIGN_ROLE_OPTIONS = [
   { value: 'subject', label: '学科教师' },
   { value: 'homeroom', label: '班主任' },
 ];
-const SUBJECTS = ['语文', '数学', '英语', '科学', '道德与法治', '思想政治', '历史', '地理', '物理', '化学', '生物'];
+const SUBJECTS = ['语文', '数学', '英语', '科学', '道德与法治', '思想政治', '历史', '地理', '物理', '化学', '生物', '健康', '语言', '社会', '科学探究', '艺术'];
 
 export default function Staff() {
   const toast = useToast();

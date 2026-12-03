@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
-import { Loading, PageHead, useToast } from '../components.jsx';
+import { Loading, PageHead, Select, useToast } from '../components.jsx';
 import { IconBookMarked, IconRefresh, IconSparkles } from '../icons.jsx';
 
 const CARD_TYPES = [
@@ -305,9 +305,8 @@ export default function KnowledgeBase() {
             </div>
             <div className="teacher-toolbar" style={{ marginBottom: 10, alignItems: 'flex-start' }}>
               <input className="i" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="知识卡标题" style={{ flex: 1, minWidth: 180 }} />
-              <select className="i" value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} style={{ width: 120 }}>
-                {CARD_TYPES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              </select>
+              <Select className="kb-type-select" value={form.type} onChange={(value) => setForm({ ...form, type: value })}
+                options={CARD_TYPES.map(([value, label]) => ({ value, label }))} ariaLabel="知识卡类型" />
               <input className="i" value={form.lessonId} onChange={(e) => setForm({ ...form, lessonId: e.target.value })} placeholder="课时 ID（可选）" style={{ width: 160 }} />
               <button className="btn pri mini" onClick={createCard} disabled={cardBusy}>新建草稿</button>
             </div>

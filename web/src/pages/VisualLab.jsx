@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { api } from '../api.js';
 import { PageHead, useToast } from '../components.jsx';
-import { IconTarget } from '../icons.jsx';
+import { IconFlask } from '../icons.jsx';
 
 const EXAMPLES = [
   '把 3/4 画成分数条',
@@ -207,7 +207,7 @@ export default function VisualLab() {
 
   return (
     <>
-      <PageHead icon={IconTarget} title="可视化实验室" desc="把数轴、分数、面积、钟面、等式和坐标直接画出来；先保证看得懂，再考虑生成式绘图。" />
+      <PageHead icon={IconFlask} title="实验室" desc="把数轴、分数、面积、钟面、等式和坐标直接画出来；先保证看得懂，再考虑生成式绘图。" />
       <div className="card">
         <div className="teacher-toolbar" style={{ marginBottom: 10 }}>
           <input

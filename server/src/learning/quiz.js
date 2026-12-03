@@ -134,18 +134,23 @@ export async function generateQuiz({
   const prompt = buildQuizPrompt({
     learner, lessonContext, cards, weakSkills, subject: resolvedSubject, count: take,
   });
-  const raw = await chat({
-    system: prompt.system,
-    user: prompt.user,
-    temperature: 0.2,
-    timeoutMs: 120000,
-    trace: {
-      feature: 'quiz',
-      learnerId: learner.id,
-      learnerName: learner.name,
-      meta: { subject: resolvedSubject, lessonId, count: take },
-    },
-  });
+  let raw = '';
+  try {
+    raw = await chat({
+      system: prompt.system,
+      user: prompt.user,
+      temperature: 0.2,
+      timeoutMs: 120000,
+      trace: {
+        feature: 'quiz',
+        learnerId: learner.id,
+        learnerName: learner.name,
+        meta: { subject: resolvedSubject, lessonId, count: take },
+      },
+    });
+  } catch (e) {
+    throw fail('model_unavailable', `AI 出题失败：${e.message || '模型不可用'}`);
+  }
   if (!raw) throw fail('model_unavailable', '当前没有可用的 AI 模型，请先配置供应商');
   const parsed = parseQuizJson(raw, { count: take, fallbackTag: lessonContext?.lesson?.title || resolvedSubject });
   if (!parsed.length) throw fail('no_questions', 'AI 没有返回可用的题目，请稍后重试');

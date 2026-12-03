@@ -1,0 +1,181 @@
+{
+  "schema_version": 1,
+  "diagram_type": "lifecycle",
+  "meta": {
+    "title": "易启学 AI 数据流 4：记忆事实生命周期",
+    "locale": "zh-CN",
+    "output": "04-fact-lifecycle.html",
+    "quality_profile": "showcase",
+    "viewBox": [
+      1060,
+      700
+    ],
+    "views": [
+      {
+        "id": "main-rail",
+        "label": "练习证据主轨",
+        "focus": [
+          "start",
+          "practice",
+          "candidate",
+          "confirmed",
+          "consumed"
+        ],
+        "note": "只有练习证据能自动生成候选事实。"
+      },
+      {
+        "id": "parent-gate",
+        "label": "家长确认",
+        "focus": [
+          "candidate",
+          "confirmed"
+        ],
+        "note": "候选不会自动生效，必须由家长确认。"
+      },
+      {
+        "id": "exits",
+        "label": "两个终止分支",
+        "focus": [
+          "practice",
+          "confirmed",
+          "retired"
+        ],
+        "note": "没有可靠证据就不生成；已确认事实也可以被家长停用。"
+      }
+    ]
+  },
+  "lanes": [
+    {
+      "id": "main",
+      "label": "记忆事实阶段"
+    },
+    {
+      "id": "terminal",
+      "label": "终止 / 不生成"
+    }
+  ],
+  "states": [
+    {
+      "id": "start",
+      "type": "start",
+      "label": "没有记忆记录",
+      "sublabel": "learner_facts 为空",
+      "lane": "main",
+      "col": 0,
+      "step": "01"
+    },
+    {
+      "id": "practice",
+      "type": "active",
+      "label": "练习证据",
+      "sublabel": "evidence + 技能状态",
+      "lane": "main",
+      "col": 1,
+      "step": "02",
+      "tag": "唯一自动来源"
+    },
+    {
+      "id": "candidate",
+      "type": "waiting",
+      "label": "候选事实",
+      "sublabel": "status=candidate",
+      "lane": "main",
+      "col": 2,
+      "step": "03",
+      "tag": "规则 / AI 整理"
+    },
+    {
+      "id": "confirmed",
+      "type": "success",
+      "label": "已确认",
+      "sublabel": "status=confirmed",
+      "lane": "main",
+      "col": 3,
+      "step": "04",
+      "tag": "家长确认"
+    },
+    {
+      "id": "consumed",
+      "type": "success",
+      "label": "进入 AI 上下文",
+      "sublabel": "备课 / 计划 / 阅读 / 研究",
+      "lane": "main",
+      "col": 4,
+      "step": "05",
+      "tag": "learnerContext"
+    },
+    {
+      "id": "retired",
+      "type": "failure",
+      "label": "已退休",
+      "sublabel": "status=retired",
+      "lane": "terminal",
+      "col": 1,
+      "tag": "不再进入 AI"
+    }
+  ],
+  "transitions": [
+    {
+      "from": "start",
+      "to": "practice",
+      "variant": "emphasis",
+      "route": "straight"
+    },
+    {
+      "from": "practice",
+      "to": "candidate",
+      "variant": "emphasis",
+      "route": "straight"
+    },
+    {
+      "from": "candidate",
+      "to": "confirmed",
+      "variant": "security",
+      "route": "straight"
+    },
+    {
+      "from": "confirmed",
+      "to": "consumed",
+      "variant": "emphasis",
+      "route": "straight"
+    },
+    {
+      "from": "confirmed",
+      "to": "retired",
+      "label": "家长停用",
+      "variant": "dashed",
+      "route": "drop",
+      "fromSide": "bottom",
+      "toSide": "top"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "唯一的自动入口",
+      "items": [
+        "练习答题 → learning_evidence → learner_skill_state → 候选事实",
+        "AI 与规则都只读 skills + evidence，不读作业、考试、提问、评语、阅读",
+        "不跑练习的孩子，候选事实永远为空"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "生效与停用",
+      "items": [
+        "候选事实必须由家长逐条确认，未确认不会进入任何 prompt",
+        "家长手动新增的事实直接写为 confirmed",
+        "已确认事实可被停用为 retired，之后不再进入 AI"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "被设计但未接通的证据类型",
+      "items": [
+        "EVIDENCE_WEIGHTS 里定义了 homework / exam / quiz / qa 的权重",
+        "生产代码只写入 practice 一种证据类型",
+        "因此作业与考试无法通过“证据”进入记忆主轨"
+      ]
+    }
+  ]
+}

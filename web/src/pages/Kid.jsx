@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, auth } from '../api.js';
 import { readUiState, useUiState, writeUiState } from '../uiState.js';
-import { stageLabel, stageOfGrade } from '../aiStages.js';
+import { stageLabel, stageLabelOfGrade, stageOfGrade } from '../aiStages.js';
 import { BrandLockup } from '../brand/BrandLogo.jsx';
 import { VoiceButton } from '../voiceInput.jsx';
 import { MediaViewer } from '../components/MediaViewer.jsx';
@@ -47,6 +47,7 @@ const USAGE_ICONS = {
 };
 
 const STAGE_HERO = {
+  pre_k: '今天玩一玩、说一说，就是很重要的学习。',
   primary_low: '每完成一小步，就给自己一个小鼓励。',
   primary_high: '先完成今天的任务，再去做喜欢的事。',
   junior: '按自己的节奏推进，卡住时先标记出来。',
@@ -875,7 +876,7 @@ export default function Kid() {
                 <LearnerAvatar learner={learner} />
                 <div>
                   <b>{learner.name}</b>
-                  <span>{learner.grade} · {stageLabel(stage)}</span>
+                  <span>{learner.grade} · {stageLabelOfGrade(learner.grade)}</span>
                 </div>
               </div>
               <button type="button" role="menuitem" onClick={openStyleSettings}>

@@ -1,0 +1,182 @@
+{
+  "schema_version": 1,
+  "diagram_type": "dataflow",
+  "meta": {
+    "title": "AI 老师 Agent 平台数据流转",
+    "locale": "zh-CN",
+    "output": "docs/proposals/ai-agent-platform/01-dataflow.html",
+    "viewBox": [
+      1068,
+      640
+    ],
+    "quality_profile": "showcase"
+  },
+  "stages": [
+    {
+      "label": "入口"
+    },
+    {
+      "label": "编排"
+    },
+    {
+      "label": "角色"
+    },
+    {
+      "label": "执行"
+    },
+    {
+      "label": "状态与回流"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "client",
+      "type": "frontend",
+      "label": "家长 / 教师 / 孩子",
+      "sublabel": "提问、作业、计划",
+      "stage": 0,
+      "row": 1,
+      "tag": "入口"
+    },
+    {
+      "id": "orchestrator",
+      "type": "backend",
+      "label": "Agent 编排器",
+      "sublabel": "租户 + 角色 + 任务路由",
+      "stage": 1,
+      "row": 1,
+      "tag": "tenant"
+    },
+    {
+      "id": "expert",
+      "type": "backend",
+      "label": "AI 教育专家 Agent",
+      "sublabel": "跨学段诊断 / 方针",
+      "stage": 2,
+      "row": 0,
+      "tag": "adult"
+    },
+    {
+      "id": "teacher",
+      "type": "backend",
+      "label": "AI 老师 Agent",
+      "sublabel": "学科 / 学段 / 教材",
+      "stage": 2,
+      "row": 2,
+      "tag": "child"
+    },
+    {
+      "id": "worker",
+      "type": "cloud",
+      "label": "Agent Worker",
+      "sublabel": "PI Runtime + 工具调用",
+      "stage": 3,
+      "row": 1,
+      "tag": "run"
+    },
+    {
+      "id": "model",
+      "type": "cloud",
+      "label": "模型网关",
+      "sublabel": "路由 / 配额 / 计量",
+      "stage": 3,
+      "row": 0,
+      "tag": "LLM"
+    },
+    {
+      "id": "knowledge",
+      "type": "database",
+      "label": "记忆与知识",
+      "sublabel": "孩子记忆 / 教材 / 课标",
+      "stage": 4,
+      "row": 1,
+      "tag": "per learner"
+    },
+    {
+      "id": "runs",
+      "type": "database",
+      "label": "Runs / Events",
+      "sublabel": "状态 / 引用 / 成本",
+      "stage": 4,
+      "row": 3,
+      "tag": "audit"
+    }
+  ],
+  "flows": [
+    {
+      "id": "task-request",
+      "from": "client",
+      "to": "orchestrator",
+      "label": "任务请求",
+      "variant": "emphasis"
+    },
+    {
+      "id": "route-expert",
+      "from": "orchestrator",
+      "to": "expert",
+      "label": "成人决策任务",
+      "variant": "emphasis"
+    },
+    {
+      "id": "route-teacher",
+      "from": "orchestrator",
+      "to": "teacher",
+      "label": "教学执行任务",
+      "variant": "emphasis"
+    },
+    {
+      "id": "expert-handoff",
+      "from": "expert",
+      "to": "teacher",
+      "label": "教育方针交接",
+      "variant": "security",
+      "labelDx": -60,
+      "labelDy": -30
+    },
+    {
+      "id": "teacher-run",
+      "from": "teacher",
+      "to": "worker",
+      "label": "辅导 / 批改",
+      "variant": "emphasis"
+    },
+    {
+      "id": "expert-run",
+      "from": "expert",
+      "to": "worker",
+      "label": "诊断 / 规划",
+      "variant": "default"
+    },
+    {
+      "id": "worker-knowledge",
+      "from": "worker",
+      "to": "knowledge",
+      "label": "检索 + 读写记忆",
+      "variant": "default",
+      "route": "straight"
+    },
+    {
+      "id": "worker-model",
+      "from": "worker",
+      "to": "model",
+      "label": "推理",
+      "variant": "default"
+    },
+    {
+      "id": "worker-runs",
+      "from": "worker",
+      "to": "runs",
+      "label": "记录 run / 用量",
+      "variant": "dashed"
+    },
+    {
+      "id": "data-return",
+      "from": "teacher",
+      "to": "expert",
+      "label": "学习数据回流",
+      "variant": "dashed",
+      "labelDy": 24,
+      "labelDx": 58
+    }
+  ]
+}

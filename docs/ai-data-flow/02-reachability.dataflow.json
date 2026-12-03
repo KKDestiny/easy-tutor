@@ -1,0 +1,425 @@
+{
+  "schema_version": 1,
+  "diagram_type": "dataflow",
+  "meta": {
+    "title": "易启学 AI 数据流 2：全量输入与 AI 可达性",
+    "locale": "zh-CN",
+    "output": "02-reachability.html",
+    "quality_profile": "showcase",
+    "viewBox": [1080, 980],
+    "views": [
+      {
+        "id": "live-rows",
+        "label": "真正进入 AI 的两行",
+        "focus": ["kid", "ev", "fact", "ai-learn", "hw-in", "hw-store", "hw-ai"],
+        "note": "只有练习证据和作业题目/历史会稳定进入 AI 上下文。"
+      },
+      {
+        "id": "dead-rows",
+        "label": "停在展示层的两行",
+        "focus": ["grade-in", "grade-store", "grade-proc", "grade-out", "c-in", "c-store", "c-out"],
+        "note": "作业批改、考试成绩、评语留言都没有任何后续 AI 读取方。"
+      },
+      {
+        "id": "gated-row",
+        "label": "被开关挡住的提问",
+        "focus": ["ask", "qa", "agent-ctx", "agent", "ans"],
+        "note": "只有 teachingMode=on 时，孩子提问才会进入带记忆的教学 Agent。"
+      }
+    ]
+  },
+  "stages": [
+    { "label": "数据产生" },
+    { "label": "数据落库" },
+    { "label": "加工" },
+    { "label": "被 AI 读取" },
+    { "label": "最终去向" }
+  ],
+  "nodes": [
+    {
+      "id": "kid",
+      "type": "frontend",
+      "label": "孩子答练习",
+      "sublabel": "唯一自动写证据",
+      "tag": "输入",
+      "stage": 0,
+      "row": 0
+    },
+    {
+      "id": "ev",
+      "type": "database",
+      "label": "证据 + 技能状态",
+      "sublabel": "learning_evidence / skill_state",
+      "tag": "SQLite",
+      "stage": 1,
+      "row": 0,
+      "width": 150
+    },
+    {
+      "id": "fact",
+      "type": "backend",
+      "label": "掌握度 / 候选事实",
+      "sublabel": "生成与家长确认",
+      "tag": "只读练习",
+      "stage": 2,
+      "row": 0,
+      "width": 150
+    },
+    {
+      "id": "ai-learn",
+      "type": "backend",
+      "label": "AI 教学上下文",
+      "sublabel": "出题 / 备课 / 计划",
+      "tag": "读取",
+      "stage": 3,
+      "row": 0,
+      "width": 150
+    },
+    {
+      "id": "out-learn",
+      "type": "external",
+      "label": "练习 / 备课卡",
+      "sublabel": "回答 / 计划",
+      "stage": 4,
+      "row": 0,
+      "width": 150
+    },
+    {
+      "id": "hw-in",
+      "type": "frontend",
+      "label": "家长布置 / 拆题",
+      "sublabel": "孩子逐题提问",
+      "tag": "输入",
+      "stage": 0,
+      "row": 1,
+      "width": 150
+    },
+    {
+      "id": "hw-store",
+      "type": "database",
+      "label": "homework_questions",
+      "sublabel": "作业题目 + 历史",
+      "tag": "SQLite",
+      "stage": 1,
+      "row": 1,
+      "width": 150
+    },
+    {
+      "id": "hw-ctx",
+      "type": "backend",
+      "label": "作业辅导上下文",
+      "sublabel": "统计 / 错题 / 教材依据",
+      "tag": "homeworkTutorContext",
+      "stage": 2,
+      "row": 1,
+      "width": 150
+    },
+    {
+      "id": "hw-ai",
+      "type": "backend",
+      "label": "AI 作业辅导",
+      "sublabel": "逐题提示",
+      "tag": "读取",
+      "stage": 3,
+      "row": 1,
+      "width": 150
+    },
+    {
+      "id": "hw-out",
+      "type": "external",
+      "label": "qa 记录",
+      "sublabel": "孩子看到回答",
+      "stage": 4,
+      "row": 1,
+      "width": 150
+    },
+    {
+      "id": "grade-in",
+      "type": "frontend",
+      "label": "家长录成绩 / 交作业",
+      "sublabel": "考试 / 作业照片",
+      "tag": "输入",
+      "stage": 0,
+      "row": 2,
+      "width": 150
+    },
+    {
+      "id": "grade-store",
+      "type": "database",
+      "label": "考试与批改结果",
+      "sublabel": "exam_* / homework_evaluations",
+      "tag": "SQLite",
+      "stage": 1,
+      "row": 2,
+      "width": 150
+    },
+    {
+      "id": "grade-proc",
+      "type": "backend",
+      "label": "规则分析 / AI 批改",
+      "sublabel": "考试分析 / 作业评价",
+      "tag": "有 AI 输出",
+      "stage": 2,
+      "row": 2,
+      "width": 150
+    },
+    {
+      "id": "grade-out",
+      "type": "external",
+      "label": "报告页 / 仅家长可见",
+      "sublabel": "不回写记忆与下一轮 AI",
+      "tag": "断头路",
+      "stage": 4,
+      "row": 2,
+      "width": 150
+    },
+    {
+      "id": "ask",
+      "type": "frontend",
+      "label": "孩子提问",
+      "sublabel": "课本 / 作业 / 阅读",
+      "tag": "输入",
+      "stage": 0,
+      "row": 3,
+      "width": 150
+    },
+    {
+      "id": "qa",
+      "type": "database",
+      "label": "qa",
+      "sublabel": "问题 + 回答 + 引用",
+      "tag": "SQLite",
+      "stage": 1,
+      "row": 3,
+      "width": 150
+    },
+    {
+      "id": "agent-ctx",
+      "type": "backend",
+      "label": "教学上下文",
+      "sublabel": "facts / weakSkills / 错题",
+      "tag": "仅 Agent 工具",
+      "stage": 2,
+      "row": 3,
+      "width": 150
+    },
+    {
+      "id": "agent",
+      "type": "security",
+      "label": "PI 教学 Agent",
+      "sublabel": "teachingMode=on 才走",
+      "tag": "开关默认 off",
+      "stage": 3,
+      "row": 3,
+      "width": 150
+    },
+    {
+      "id": "ans",
+      "type": "external",
+      "label": "回答 / 统计",
+      "sublabel": "原生路径不读记忆",
+      "stage": 4,
+      "row": 3,
+      "width": 150
+    },
+    {
+      "id": "c-in",
+      "type": "frontend",
+      "label": "老师评语 / 家长留言",
+      "sublabel": "学期评语 / 评教 / 站内信",
+      "tag": "输入",
+      "stage": 0,
+      "row": 4,
+      "width": 150
+    },
+    {
+      "id": "c-store",
+      "type": "database",
+      "label": "评语与留言",
+      "sublabel": "semester_comments / messages",
+      "tag": "SQLite",
+      "stage": 1,
+      "row": 4,
+      "width": 150
+    },
+    {
+      "id": "c-out",
+      "type": "external",
+      "label": "只做展示",
+      "sublabel": "学生端 / 家长端",
+      "tag": "无 AI 读取",
+      "stage": 4,
+      "row": 4,
+      "width": 150
+    }
+  ],
+  "flows": [
+    {
+      "id": "kid-ev",
+      "from": "kid",
+      "to": "ev",
+      "label": "证据",
+      "classification": "recordPracticeEvidence",
+      "variant": "emphasis",
+      "labelDy": 76
+    },
+    {
+      "id": "ev-fact",
+      "from": "ev",
+      "to": "fact",
+      "label": "掌握度",
+      "classification": "factCandidates",
+      "variant": "emphasis",
+      "labelDy": 76
+    },
+    {
+      "id": "fact-ai",
+      "from": "fact",
+      "to": "ai-learn",
+      "label": "facts",
+      "classification": "confirmed only",
+      "variant": "emphasis",
+      "labelDy": 76
+    },
+    {
+      "id": "ai-out",
+      "from": "ai-learn",
+      "to": "out-learn",
+      "label": "产出",
+      "classification": "出题 / 备课 / 计划",
+      "labelDy": 76
+    },
+    {
+      "id": "hw-in-store",
+      "from": "hw-in",
+      "to": "hw-store",
+      "label": "拆题",
+      "classification": "homework_parse",
+      "labelDy": 76
+    },
+    {
+      "id": "hw-store-ctx",
+      "from": "hw-store",
+      "to": "hw-ctx",
+      "label": "读题",
+      "classification": "题目 + 历史 + 统计",
+      "labelDy": 76
+    },
+    {
+      "id": "hw-ctx-ai",
+      "from": "hw-ctx",
+      "to": "hw-ai",
+      "label": "上下文",
+      "classification": "ai_profile + attempts",
+      "labelDy": 76
+    },
+    {
+      "id": "hw-ai-out",
+      "from": "hw-ai",
+      "to": "hw-out",
+      "label": "回答",
+      "classification": "INSERT INTO qa",
+      "labelDy": 76
+    },
+    {
+      "id": "grade-in-store",
+      "from": "grade-in",
+      "to": "grade-store",
+      "label": "录入",
+      "classification": "无 AI 参与",
+      "variant": "dashed",
+      "labelDy": 76
+    },
+    {
+      "id": "grade-store-proc",
+      "from": "grade-store",
+      "to": "grade-proc",
+      "label": "批改 / 分析",
+      "classification": "AI 批改或规则分析",
+      "variant": "dashed",
+      "labelDy": 76
+    },
+    {
+      "id": "grade-dead",
+      "from": "grade-proc",
+      "to": "grade-out",
+      "label": "仅展示",
+      "classification": "不进记忆 / 不进下一轮 AI",
+      "variant": "dashed",
+      "route": "straight"
+    },
+    {
+      "id": "ask-qa",
+      "from": "ask",
+      "to": "qa",
+      "label": "落库",
+      "classification": "qa.ask",
+      "labelDy": 76
+    },
+    {
+      "id": "qa-agent",
+      "from": "qa",
+      "to": "agent-ctx",
+      "label": "仅 on",
+      "classification": "teachingMode",
+      "variant": "dashed",
+      "labelDy": 76
+    },
+    {
+      "id": "agent-ctx-ai",
+      "from": "agent-ctx",
+      "to": "agent",
+      "label": "记忆",
+      "classification": "facts + weakSkills",
+      "variant": "dashed",
+      "labelDy": 76
+    },
+    {
+      "id": "agent-ans",
+      "from": "agent",
+      "to": "ans",
+      "label": "回答",
+      "classification": "否则走原生 QA",
+      "labelDy": 76
+    },
+    {
+      "id": "c-dead",
+      "from": "c-store",
+      "to": "c-out",
+      "label": "仅展示",
+      "classification": "无 AI 读取",
+      "variant": "dashed",
+      "route": "straight"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "真正被 AI 读取的只有两类",
+      "items": [
+        "练习证据：自动写 evidence、更新掌握度，并进入出题 / 备课 / 计划",
+        "作业题目与历史：进入作业辅导上下文，但只读分数/状态，不读家长评语",
+        "AI 批改、考试成绩、评语留言都没有任何后续 AI 读取方"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "四条断头路",
+      "items": [
+        "AI 作业批改：结果只给家长看，不回写证据，也不进入下一次批改",
+        "考试成绩：只做规则分析与报告页，任何 prompt 都不读 exam_*",
+        "孩子提问：仅 PI Agent 的 get_learner_context 读最近 3 条，且开关默认关闭",
+        "评语/留言/评教：全部止于展示页，未进入记忆或 AI 上下文"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "被默认值挡住的能力",
+      "items": [
+        "agent_teaching_mode 默认 off，代码中没有任何写入该设置的入口",
+        "关闭时孩子提问走原生 chat：只带教材页与 ai_profile，不读 facts/weakSkills",
+        "因此“带记忆的教学 Agent”在默认部署下实际不可达"
+      ]
+    }
+  ]
+}

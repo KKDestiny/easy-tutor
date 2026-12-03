@@ -3,6 +3,7 @@ import { api, auth } from '../api.js';
 import { Select, ThemeToggle } from '../components.jsx';
 import { IconLamp, IconSchool } from '../icons.jsx';
 import { BrandLockup } from '../brand/BrandLogo.jsx';
+import { isPreschoolGrade } from '../aiStages.js';
 
 const EDITIONS = ['人教版', '北师大版', '苏教版', '沪教版'];
 const EDITION_OPTIONS = EDITIONS.map((v) => ({ value: v, label: v }));
@@ -225,7 +226,7 @@ export default function Setup({ status, onRetryStatus }) {
                   <span>年级</span>
                   <Select
                     value={form.grade} disabled={busy}
-                    onChange={(v) => set({ grade: v })}
+                    onChange={(v) => set({ grade: v, edition: isPreschoolGrade(v) ? '通用' : (form.edition === '通用' ? '人教版' : form.edition) })}
                     options={grades.map((g) => ({ value: g, label: g }))}
                     ariaLabel="年级"
                   />
@@ -239,15 +240,22 @@ export default function Setup({ status, onRetryStatus }) {
                     ariaLabel="学期"
                   />
                 </label>
-                <label className="mp-field">
-                  <span>教材版本</span>
-                  <Select
-                    value={form.edition} disabled={busy}
-                    onChange={(v) => set({ edition: v })}
-                    options={EDITION_OPTIONS}
-                    ariaLabel="教材版本"
-                  />
-                </label>
+                {isPreschoolGrade(form.grade) ? (
+                  <label className="mp-field">
+                    <span>教材版本</span>
+                    <input className="i" value="通用 · 学龄前五大领域" disabled />
+                  </label>
+                ) : (
+                  <label className="mp-field">
+                    <span>教材版本</span>
+                    <Select
+                      value={form.edition} disabled={busy}
+                      onChange={(v) => set({ edition: v })}
+                      options={EDITION_OPTIONS}
+                      ariaLabel="教材版本"
+                    />
+                  </label>
+                )}
 
                 {canImportMath ? (
                   <label className="setup-check">

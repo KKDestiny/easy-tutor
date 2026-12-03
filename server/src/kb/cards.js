@@ -310,9 +310,11 @@ export function retrieveCards(query, rawFilters = {}, { limit = 4 } = {}) {
     term: clean(rawFilters.term, 20),
     edition: clean(rawFilters.edition, 40),
     lessonId: clean(rawFilters.lessonId, 80),
+    tenantId: clean(rawFilters.tenantId, 80),
   };
   const clauses = ["status='published'"];
   const params = [];
+  if (filters.tenantId) { clauses.push('tenant_id=?'); params.push(filters.tenantId); }
   if (filters.subject) { clauses.push('subject=?'); params.push(filters.subject); }
   if (filters.grade) { clauses.push('(grade=? OR grade=\'\')'); params.push(filters.grade); }
   if (filters.term) { clauses.push('(term=? OR term=\'\')'); params.push(filters.term); }

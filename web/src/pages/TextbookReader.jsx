@@ -66,7 +66,7 @@ export default function TextbookReader({ book, onClose }) {
   const page = pages[idx];
   const hasPdf = Boolean(data?.hasPdf);
   const pdfSrc = hasPdf && page
-    ? `/api/textbooks/${book.id}/pdf?token=${encodeURIComponent(auth.token)}#page=${pageNum(page.page) || 1}&zoom=page-width`
+    ? `/api/textbooks/${book.id}/pdf?token=${encodeURIComponent(auth.token)}#page=${pageNum(page.page) || 1}&zoom=page-fit`
     : '';
   const currentLesson = useMemo(() => {
     if (!page || !data) return null;

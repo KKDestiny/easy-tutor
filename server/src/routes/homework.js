@@ -105,10 +105,12 @@ r.get('/learners/:id/homework', familyOnly, (req, res) => {
   if (!learner || !canAccessLearner(req, learner.id)) return res.status(403).json({ error: 'forbidden' });
   const from = normalizeDate(req.query.from, localDayKey());
   const to = normalizeDate(req.query.to, from);
+  const grade = String(req.query.grade || '').trim();
+  const term = req.query.term === '下' ? '下' : (req.query.term === '上' ? '上' : '');
   res.json({
     learnerId: learner.id,
     from, to,
-    assignments: listAssignments(db, learner.id, from, to),
+    assignments: listAssignments(db, learner.id, from, to, { grade, term }),
   });
 });
 
@@ -121,11 +123,17 @@ r.get('/learners/:id/homework/summary', familyOnly, requireParent, (req, res) =>
   if (to < from) return res.status(400).json({ error: 'bad_range', message: '结束日期不能早于开始日期' });
   const span = Math.round((new Date(`${to}T00:00:00`) - new Date(`${from}T00:00:00`)) / 86400000);
   if (span > 400) return res.status(400).json({ error: 'range_too_large', message: '最多查询 400 天' });
+  const grade = String(req.query.grade || '').trim();
+  const term = req.query.term === '下' ? '下' : (req.query.term === '上' ? '上' : '');
+  const clauses = ['learner_id=?', 'due_date<=?', 'due_end>=?'];
+  const params = [learner.id, to, from];
+  if (grade) { clauses.push('grade=?'); params.push(grade); }
+  if (term) { clauses.push('term=?'); params.push(term); }
   const rows = db.prepare(
     `SELECT due_date, due_end, status, subject FROM homework_assignments
-      WHERE learner_id=? AND due_date<=? AND due_end>=?
+      WHERE ${clauses.join(' AND ')}
       ORDER BY due_date`,
-  ).all(learner.id, to, from);
+  ).all(...params);
   const days = [];
   for (let day = from; day <= to; day = addDays(day, 1)) {
     const hits = rows.filter((row) => row.due_date <= day && row.due_end >= day);
@@ -164,7 +172,7 @@ r.post('/learners/:id/homework', familyOnly, requireParent, async (req, res, nex
       learner, subject: subject || '语文', title: title || '作业',
       scope: body.scope === 'week' ? 'week' : 'day',
       date: normalizeDate(body.date), source: body.source, teacherName: body.teacherName,
-      aiTeacherId: body.aiTeacherId,
+      aiTeacherId: body.aiTeacherId, grade: body.grade, term: body.term,
       aiHelpEnabled: body.aiHelpEnabled === true || body.aiHelpEnabled === 1 || body.aiHelpEnabled === '1',
       parsedText: rawText, questions,
     });
@@ -202,6 +210,8 @@ r.post('/learners/:id/homework/import', familyOnly, requireParent, upload.single
       source: req.body?.source,
       teacherName: req.body?.teacherName,
       aiTeacherId: req.body?.aiTeacherId,
+      grade: req.body?.grade,
+      term: req.body?.term,
       aiHelpEnabled: ['1', 'true', 'on', 'yes'].includes(String(req.body?.aiHelpEnabled || '').toLowerCase()),
       fileBuffer: req.file.buffer,
       originalName: name,
@@ -682,7 +692,7 @@ r.get('/homework/:id/evaluations/:evaluationId/files/:index/file', familyOnly, r
 
 /* ---------- AI 老师 Skill 管理 ---------- */
 r.get('/ai-teachers', familyOnly, requireParent, (req, res) => {
-  const rows = db.prepare("SELECT * FROM ai_teacher_skills ORDER BY subject, CASE stage WHEN 'primary_low' THEN 1 WHEN 'primary_high' THEN 2 WHEN 'junior' THEN 3 WHEN 'senior' THEN 4 ELSE 5 END, source, created_at").all();
+  const rows = db.prepare("SELECT * FROM ai_teacher_skills ORDER BY subject, CASE stage WHEN 'pre_k' THEN 0 WHEN 'primary_low' THEN 1 WHEN 'primary_high' THEN 2 WHEN 'junior' THEN 3 WHEN 'senior' THEN 4 ELSE 5 END, source, created_at").all();
   res.json({ teachers: rows.map(teacherView) });
 });
 

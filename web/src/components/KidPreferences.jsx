@@ -17,22 +17,22 @@ export const KID_STYLES = [
   {
     id: 'sunny', name: '阳光橙', desc: '暖暖的橙，圆润活泼',
     swatch: ['#f3b26a', '#b85f24'],
-    stages: ['primary_low', 'primary_high', 'junior', 'senior'],
+    stages: ['pre_k', 'primary_low', 'primary_high', 'junior', 'senior'],
   },
   {
     id: 'candy', name: '糖果粉', desc: '轻盈可爱，像糖果纸',
     swatch: ['#f5a7bb', '#c45377'],
-    stages: ['primary_low', 'junior', 'senior'],
+    stages: ['pre_k', 'primary_low', 'junior', 'senior'],
   },
   {
     id: 'grape', name: '葡萄紫', desc: '柔和的紫，安静一点',
     swatch: ['#b49be0', '#7257ad'],
-    stages: ['primary_low', 'junior', 'senior'],
+    stages: ['pre_k', 'primary_low', 'junior', 'senior'],
   },
   {
     id: 'ocean', name: '海洋蓝', desc: '清爽干净，专注不刺眼',
     swatch: ['#7ac2e4', '#2f7fae'],
-    stages: ['primary_low', 'primary_high', 'junior', 'senior'],
+    stages: ['pre_k', 'primary_low', 'primary_high', 'junior', 'senior'],
   },
   {
     id: 'mint', name: '薄荷青', desc: '清新的青绿，适合每天用',
@@ -67,6 +67,7 @@ export const KID_STYLES = [
 ];
 
 export const STAGE_DEFAULT_STYLE = {
+  pre_k: 'candy',
   primary_low: 'sunny',
   primary_high: 'mint',
   junior: 'indigo',

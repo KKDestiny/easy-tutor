@@ -3,6 +3,7 @@ import { db, logEvent, nowIso, uid } from '../db.js';
 import { auth, requireParent } from '../auth.js';
 import { currentSchool, schoolById, visibleToAdmin } from '../school.js';
 import { GRADES } from '../subjects.js';
+import { tenantOf } from '../tenant.js';
 
 const r = Router();
 r.use(auth, requireParent);
@@ -17,29 +18,31 @@ function normalized(body = {}, existing = {}) {
   return { name, grade };
 }
 
-function duplicate(name, grade, schoolId, excludeId = '') {
+function duplicate(name, grade, schoolId, tenantId, excludeId = '') {
   return db.prepare(
-    'SELECT id FROM learner_groups WHERE name=? AND grade=? AND school_id=? AND id<>?',
-  ).get(name, grade, schoolId, excludeId);
+    'SELECT id FROM learner_groups WHERE name=? AND grade=? AND school_id=? AND tenant_id=? AND id<>?',
+  ).get(name, grade, schoolId, tenantId, excludeId);
 }
 
 r.get('/', (req, res) => {
-  // 返回所有学校的班级（带 schoolId），支持 ?schoolId= 过滤；家庭空间只有家庭班级。
+  // 返回当前租户的班级（带 schoolId），支持 ?schoolId= 过滤；家庭空间只有家庭班级。
   const schoolFilter = String(req.query.schoolId || '');
+  const tenantId = tenantOf(req);
   const rows = schoolFilter
     ? db.prepare(
       `SELECT g.*, s.name AS school_name,
-              (SELECT COUNT(*) FROM learners l WHERE l.group_id=g.id) AS learner_count
+              (SELECT COUNT(*) FROM learners l WHERE l.group_id=g.id AND l.tenant_id=g.tenant_id) AS learner_count
          FROM learner_groups g JOIN schools s ON s.id=g.school_id
-        WHERE g.school_id=?
+        WHERE g.tenant_id=? AND g.school_id=?
         ORDER BY g.sort, g.created_at`,
-    ).all(schoolFilter)
+    ).all(tenantId, schoolFilter)
     : db.prepare(
       `SELECT g.*, s.name AS school_name,
-              (SELECT COUNT(*) FROM learners l WHERE l.group_id=g.id) AS learner_count
+              (SELECT COUNT(*) FROM learners l WHERE l.group_id=g.id AND l.tenant_id=g.tenant_id) AS learner_count
          FROM learner_groups g JOIN schools s ON s.id=g.school_id
+        WHERE g.tenant_id=?
         ORDER BY g.school_id, g.sort, g.created_at`,
-    ).all();
+    ).all(tenantId);
   res.json({
     groups: rows.map((g) => ({
       id: g.id,
@@ -57,16 +60,17 @@ r.get('/', (req, res) => {
 r.post('/', (req, res, next) => {
   try {
     const data = normalized(req.body || {});
+    const tenantId = tenantOf(req);
     // 学校空间显式指定所属学校；家庭空间回退到内置家庭学校。
     const school = schoolById(req.body?.schoolId) || currentSchool();
     if (!school) throw Object.assign(new Error('请选择所属学校'), { status: 400 });
-    if (duplicate(data.name, data.grade, school.id)) {
+    if (duplicate(data.name, data.grade, school.id, tenantId)) {
       return res.status(409).json({ error: 'duplicate_group', message: '同年级下已有同名班级' });
     }
     const id = uid('lg_');
-    const sort = Number(db.prepare('SELECT COALESCE(MAX(sort),0) AS s FROM learner_groups WHERE school_id=?').get(school.id).s || 0) + 1;
-    db.prepare('INSERT INTO learner_groups(id,name,grade,sort,school_id,created_at) VALUES(?,?,?,?,?,?)')
-      .run(id, data.name, data.grade, sort, school.id, nowIso());
+    const sort = Number(db.prepare('SELECT COALESCE(MAX(sort),0) AS s FROM learner_groups WHERE school_id=? AND tenant_id=?').get(school.id, tenantId).s || 0) + 1;
+    db.prepare('INSERT INTO learner_groups(id,name,grade,sort,school_id,tenant_id,created_at) VALUES(?,?,?,?,?,?,?)')
+      .run(id, data.name, data.grade, sort, school.id, tenantId, nowIso());
     logEvent({ actor: 'parent', type: 'learner_group.create', payload: { groupId: id, name: data.name, grade: data.grade, schoolId: school.id } });
     res.status(201).json({
       id, schoolId: school.id, schoolName: school.name, name: data.name,
@@ -78,11 +82,11 @@ r.post('/', (req, res, next) => {
 r.patch('/:id', (req, res, next) => {
   try {
     const cur = db.prepare('SELECT * FROM learner_groups WHERE id=?').get(req.params.id);
-    if (!visibleToAdmin(cur)) {
+    if (!visibleToAdmin(cur, tenantOf(req))) {
       return res.status(404).json({ error: 'not_found', message: '班级不存在' });
     }
     const data = normalized(req.body || {}, cur);
-    if (duplicate(data.name, data.grade, cur.school_id, cur.id)) {
+    if (duplicate(data.name, data.grade, cur.school_id, cur.tenant_id || 'default', cur.id)) {
       return res.status(409).json({ error: 'duplicate_group', message: '同年级下已有同名班级' });
     }
     db.prepare('UPDATE learner_groups SET name=?, grade=? WHERE id=?')
@@ -101,7 +105,7 @@ r.patch('/:id', (req, res, next) => {
 
 r.delete('/:id', (req, res) => {
   const cur = db.prepare('SELECT * FROM learner_groups WHERE id=?').get(req.params.id);
-  if (!visibleToAdmin(cur)) {
+  if (!visibleToAdmin(cur, tenantOf(req))) {
     return res.status(404).json({ error: 'not_found', message: '班级不存在' });
   }
   const count = Number(db.prepare('SELECT COUNT(*) AS c FROM learners WHERE group_id=?').get(cur.id)?.c || 0);

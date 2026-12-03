@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
+import ServiceRestartButton from '../components/ServiceRestart.jsx';
 import { useUiState } from '../uiState.js';
 import {
   ConfirmDialog, ErrBox, Loading, Modal, PageHead, Select, useToast,
@@ -9,6 +10,7 @@ import {
   IconFolderTree, IconGrid, IconLink, IconList, IconDetails, IconMusic, IconPencil, IconPlay, IconRefresh, IconTrash, IconUpload, IconAlert,
   IconVideo,
 } from '../icons.jsx';
+import { READING_BANDS, STAGE_FILTERS } from '../readingBands.js';
 
 const KIND_META = {
   music: { label: '音乐', noun: '音频', icon: IconMusic, accept: 'audio/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus,.wma' },
@@ -59,6 +61,21 @@ function descendantIds(groups, id) {
   return out;
 }
 
+/** 文件夹学段：兼容旧的单值 stage；空数组表示通用。 */
+function groupStages(g) {
+  const list = Array.isArray(g?.stages) ? g.stages.filter(Boolean) : [];
+  return list.length ? list : (g?.stage ? [g.stage] : []);
+}
+
+function groupStageText(g) {
+  const list = groupStages(g);
+  return list.length ? list.join(' / ') : '通用';
+}
+
+function toggleStage(list, stage) {
+  return list.includes(stage) ? list.filter((item) => item !== stage) : [...list, stage];
+}
+
 const PAGE_SIZE = 30;
 const SORT_OPTIONS = [
   { value: 'name', label: '名称' },
@@ -87,6 +104,9 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
   const [items, setItems] = useState([]);
   const [total, setTotal] = useState(0);
   const [selectedGroup, setSelectedGroup] = useUiState(uiKey('group'), '');
+  const [stage, setStage] = useUiState(uiKey('stage'), '', {
+    validate: (value) => value === '' || STAGE_FILTERS.includes(value),
+  });
   const [viewMode, setViewMode] = useUiState(uiKey('view'), 'folders', {
     validate: (value) => ['folders', 'all'].includes(value),
   }); // folders | all
@@ -137,6 +157,15 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
       .sort((a, b) => (a.sort - b.sort) || a.name.localeCompare(b.name)),
     [groups, selectedGroup],
   );
+
+  // 根目录按学段过滤；进入文件夹后不再过滤（内容继承文件夹学段）。
+  const visibleChildGroups = useMemo(() => {
+    if (selectedGroup || !stage) return childGroups;
+    return childGroups.filter((g) => {
+      const stages = groupStages(g);
+      return stage === '通用' ? stages.length === 0 : stages.includes(stage);
+    });
+  }, [childGroups, selectedGroup, stage]);
 
   const pathGroups = useMemo(() => {
     const chain = [];
@@ -253,6 +282,7 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
       order,
     };
     if (viewMode === 'folders') params.groupId = selectedGroup;
+    else if (stage) params.stage = stage;
     api.mediaItems(params)
       .then((out) => {
         if (!alive) return;
@@ -262,7 +292,7 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
       .catch((e) => { if (alive) setError(e.message); })
       .finally(() => { if (alive) setItemsLoading(false); });
     return () => { alive = false; };
-  }, [kind, viewMode, selectedGroup, page, sort, order, itemsTick]);
+  }, [kind, viewMode, selectedGroup, stage, page, sort, order, itemsTick]);
 
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
   useEffect(() => {
@@ -317,6 +347,19 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
     setPage(1);
   }
 
+  function pickStage(next) {
+    setStage(next);
+    setSelectedGroup('');
+    setViewMode('folders');
+    setPage(1);
+  }
+
+  /** 新文件夹默认学段：子文件夹继承父级，根目录跟随当前筛选（可多选）。 */
+  function defaultStages(parentId) {
+    if (parentId) return groupStages(groupMap.get(parentId));
+    return stage && stage !== '通用' ? [stage] : [];
+  }
+
   function goBack() {
     if (viewMode === 'all') { showFolders(); return; }
     if (selectedGroup) openFolder(selected?.parentId || '');
@@ -367,14 +410,18 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
     try {
       if (groupModal.mode === 'create') {
         const parentId = groupModal.parentId || '';
-        await api.createMediaGroup({ kind, name: groupModal.name.trim(), parentId });
+        await api.createMediaGroup({
+          kind, name: groupModal.name.trim(), parentId, stages: groupModal.stages || [],
+        });
         toast('文件夹已创建');
         setViewMode('folders');
         setSelectedGroup(parentId);
         setPage(1);
       } else {
-        await api.patchMediaGroup(groupModal.id, { name: groupModal.name.trim() });
-        toast('文件夹已重命名');
+        await api.patchMediaGroup(groupModal.id, {
+          name: groupModal.name.trim(), stages: groupModal.stages || [],
+        });
+        toast('文件夹已更新');
       }
       setGroupModal(null);
       refresh();
@@ -465,7 +512,7 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
   if (loading) return <Loading text={`正在读取${meta.label}库…`} />;
 
   const dragging = Boolean(dragGroupId || dragItemId);
-  const hasContent = childGroups.length > 0 || items.length > 0;
+  const hasContent = visibleChildGroups.length > 0 || items.length > 0;
   const contextFolderName = contextMenu?.kind === 'folder'
     ? contextMenu.folder?.name || '文件夹'
     : contextMenu?.kind === 'item'
@@ -493,7 +540,7 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
       <span className="media-tile-thumb folder"><IconFolderTree size={40} /></span>
       <span className="media-tile-copy">
         <b title={g.name}>{g.name}</b>
-        <small>{folderCounts.get(g.id) || 0} 项内容</small>
+        <small>{folderCounts.get(g.id) || 0} 项内容 · {groupStageText(g)}</small>
       </span>
       {grantCounts.groups[g.id] ? (
         <span className="media-grant-badge media-tile-badge"><IconKey size={10} />{grantCounts.groups[g.id]}</span>
@@ -502,9 +549,9 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
         <button type="button" className="media-act" title={grantLabel}
           onClick={() => setGrantSource({ type: 'group', id: g.id, name: g.name })}><IconKey size={13} /></button>
         <button type="button" className="media-act" title="新建子文件夹"
-          onClick={() => setGroupModal({ mode: 'create', name: '', parentId: g.id })}><IconFolderPlus size={13} /></button>
+          onClick={() => setGroupModal({ mode: 'create', name: '', parentId: g.id, stages: groupStages(g) })}><IconFolderPlus size={13} /></button>
         <button type="button" className="media-act" title="重命名"
-          onClick={() => setGroupModal({ mode: 'edit', id: g.id, name: g.name, parentId: g.parentId })}><IconPencil size={13} /></button>
+          onClick={() => setGroupModal({ mode: 'edit', id: g.id, name: g.name, parentId: g.parentId, stages: groupStages(g) })}><IconPencil size={13} /></button>
         <button type="button" className="media-act danger" title="删除文件夹"
           onClick={() => setDeleteGroup({ ...g, count: folderCounts.get(g.id) || 0 })}><IconTrash size={13} /></button>
       </span>
@@ -565,7 +612,7 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
         </button>
         {viewMode === 'folders' ? (
           <button type="button" className="btn ghost mini"
-            onClick={() => setGroupModal({ mode: 'create', name: '', parentId: selectedGroup })}>
+            onClick={() => setGroupModal({ mode: 'create', name: '', parentId: selectedGroup, stages: defaultStages(selectedGroup) })}>
             <IconFolderPlus size={14} />新建文件夹
           </button>
         ) : null}
@@ -573,6 +620,23 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
         <button type="button" className="btn ghost mini" onClick={() => openAddModal('link')}><IconLink size={14} />添加链接</button>
         <button type="button" className="btn pri mini" onClick={() => openAddModal('download')}><IconCloudDownload size={14} />智能导入</button>
       </PageHead>
+
+      <div className="media-stagebar">
+        <span className="media-stage-label">学段</span>
+        <div className="chips">
+          <button type="button" className={stage === '' ? 'on' : ''} onClick={() => pickStage('')}>全部</button>
+          {STAGE_FILTERS.map((item) => (
+            <button type="button" key={item} className={stage === item ? 'on' : ''}
+              onClick={() => pickStage(item)}>
+              {item}
+            </button>
+          ))}
+        </div>
+        <span className="spacer" />
+        <span className="muted" style={{ fontSize: '.66rem' }}>
+          学段只作用于顶层文件夹，进入文件夹后内容继承学段
+        </span>
+      </div>
 
       {error ? <ErrBox error={error} onRetry={refresh} /> : null}
 
@@ -639,7 +703,7 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
             ))}
           </nav>
           <span className="pill media-count-pill">
-            {itemsLoading ? '正在读取…' : (viewMode === 'all' ? `${total} 个文件` : `${childGroups.length} 个文件夹 · ${total} 个文件`)}
+            {itemsLoading ? '正在读取…' : (viewMode === 'all' ? `${total} 个文件` : `${visibleChildGroups.length} 个文件夹 · ${total} 个文件`)}
           </span>
           <span className="spacer" />
           <span className="media-toolbar-break" />
@@ -676,7 +740,7 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
         {layout === 'grid' && hasContent ? (
           <div className="media-tile-wrap">
             <div className="media-tile-grid">
-              {viewMode === 'folders' ? childGroups.map((g) => folderTile(g)) : null}
+              {viewMode === 'folders' ? visibleChildGroups.map((g) => folderTile(g)) : null}
               {items.map((item) => fileTile(item))}
             </div>
             {itemsLoading ? <span className="media-tile-loading">正在读取…</span> : null}
@@ -689,9 +753,9 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
           </div>
         ) : null}
 
-        {layout !== 'grid' && viewMode === 'folders' && childGroups.length ? (
+        {layout !== 'grid' && viewMode === 'folders' && visibleChildGroups.length ? (
           <>
-            {childGroups.map((g) => (
+            {visibleChildGroups.map((g) => (
               <div key={g.id}
                 className={`finder-folder${dropTarget === g.id ? ' drop' : ''}`}
                 role="button" tabIndex={0}
@@ -711,16 +775,16 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
                 <span className="finder-folder-icon"><IconFolderTree size={21} /></span>
                 <span className="finder-folder-copy">
                   <b>{g.name}</b>
-                  <small>{folderCounts.get(g.id) || 0} 项内容{g.createdAt ? ` · ${fmtDate(g.createdAt)} 创建` : ''}</small>
+                  <small>{folderCounts.get(g.id) || 0} 项内容 · {groupStageText(g)}{g.createdAt ? ` · ${fmtDate(g.createdAt)} 创建` : ''}</small>
                 </span>
                 {grantCounts.groups[g.id] ? <span className="media-grant-badge"><IconKey size={10} />{grantCounts.groups[g.id]}</span> : null}
                 <span className="finder-actions" onClick={(e) => e.stopPropagation()}>
                   <button type="button" className="media-act" title={grantLabel}
                     onClick={() => setGrantSource({ type: 'group', id: g.id, name: g.name })}><IconKey size={14} /></button>
                   <button type="button" className="media-act" title="新建子文件夹"
-                    onClick={() => setGroupModal({ mode: 'create', name: '', parentId: g.id })}><IconFolderPlus size={14} /></button>
+                    onClick={() => setGroupModal({ mode: 'create', name: '', parentId: g.id, stages: groupStages(g) })}><IconFolderPlus size={14} /></button>
                   <button type="button" className="media-act" title="重命名"
-                    onClick={() => setGroupModal({ mode: 'edit', id: g.id, name: g.name, parentId: g.parentId })}><IconPencil size={14} /></button>
+                    onClick={() => setGroupModal({ mode: 'edit', id: g.id, name: g.name, parentId: g.parentId, stages: groupStages(g) })}><IconPencil size={14} /></button>
                   <button type="button" className="media-act danger" title="删除文件夹"
                     onClick={() => setDeleteGroup({ ...g, count: folderCounts.get(g.id) || 0 })}><IconTrash size={14} /></button>
                 </span>
@@ -785,7 +849,7 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
             <div className="action-row" style={{ justifyContent: 'center', marginTop: 12 }}>
               {viewMode === 'folders' ? (
                 <button type="button" className="btn ghost mini"
-                  onClick={() => setGroupModal({ mode: 'create', name: '', parentId: selectedGroup })}>
+                  onClick={() => setGroupModal({ mode: 'create', name: '', parentId: selectedGroup, stages: defaultStages(selectedGroup) })}>
                   <IconFolderPlus size={14} />新建文件夹
                 </button>
               ) : null}
@@ -839,7 +903,7 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
                 <IconFolderTree size={15} />打开文件夹
               </button>
               <button type="button" role="menuitem"
-                onClick={() => { const id = contextMenu.folder.id; setGroupModal({ mode: 'create', name: '', parentId: id }); setContextMenu(null); }}>
+                onClick={() => { const id = contextMenu.folder.id; setGroupModal({ mode: 'create', name: '', parentId: id, stages: groupStages(groupMap.get(id)) }); setContextMenu(null); }}>
                 <IconFolderPlus size={15} />新建子文件夹
               </button>
 
@@ -864,7 +928,7 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
 
               <div className="media-context-label">管理</div>
               <button type="button" role="menuitem"
-                onClick={() => { setGroupModal({ mode: 'edit', id: contextMenu.folder.id, name: contextMenu.folder.name, parentId: contextMenu.folder.parentId }); setContextMenu(null); }}>
+                onClick={() => { setGroupModal({ mode: 'edit', id: contextMenu.folder.id, name: contextMenu.folder.name, parentId: contextMenu.folder.parentId, stages: groupStages(contextMenu.folder) }); setContextMenu(null); }}>
                 <IconPencil size={15} />重命名文件夹
               </button>
               <button type="button" role="menuitem" className="danger"
@@ -901,7 +965,7 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
             <>
               <div className="media-context-label">新建</div>
               <button type="button" role="menuitem"
-                onClick={() => { setGroupModal({ mode: 'create', name: '', parentId: contextMenu.folderId }); setContextMenu(null); }}>
+                onClick={() => { setGroupModal({ mode: 'create', name: '', parentId: contextMenu.folderId, stages: defaultStages(contextMenu.folderId) }); setContextMenu(null); }}>
                 <IconFolderPlus size={15} />新建文件夹
               </button>
 
@@ -933,12 +997,31 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
               onChange={(e) => setGroupModal({ ...groupModal, name: e.target.value })}
               placeholder={groupModal.mode === 'create' ? '例如：儿歌、历史纪录片' : ''} />
           </label>
+          <div className="f">
+            <span>学段（可多选）</span>
+            <div className="chips td-stage-picker" role="group" aria-label="文件夹学段">
+              <button type="button" className={!groupModal.stages?.length ? 'on' : ''}
+                onClick={() => setGroupModal({ ...groupModal, stages: [] })}>
+                通用
+              </button>
+              {READING_BANDS.map((band) => (
+                <button type="button" key={band}
+                  className={(groupModal.stages || []).includes(band) ? 'on' : ''}
+                  onClick={() => setGroupModal({
+                    ...groupModal,
+                    stages: toggleStage(groupModal.stages || [], band),
+                  })}>
+                  {band}
+                </button>
+              ))}
+            </div>
+          </div>
           {groupModal.mode === 'create' ? (
             <p className="hint">
               将创建在：{groupModal.parentId ? (groupMap.get(groupModal.parentId)?.name || '当前文件夹') : `全部${meta.label}`} 下。
-              文件夹可以无限嵌套，也可以把文件夹或文件直接拖进另一个文件夹。
+              文件夹可以无限嵌套，也可以把文件夹或文件直接拖进另一个文件夹。学段可多选，「通用」表示所有学段可见；子文件夹默认继承父级学段。
             </p>
-          ) : <p className="hint">重命名不会影响其中的文件夹和文件。</p>}
+          ) : <p className="hint">重命名或调整学段不会影响其中的文件夹和文件。</p>}
         </Modal>
       ) : null}
 
@@ -1001,6 +1084,7 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
       {addModal === 'download' ? (
         <DownloadModal kind={kind} meta={meta} groupOptions={groupOptions} defaultGroup={addTarget}
           available={downloadsAvailable}
+          onToolsChanged={loadMeta}
           onClose={() => setAddModal('')}
           onDone={(created) => { setAddModal(''); setJobCollapsed(false); setJob(created); refresh(); }} />
       ) : null}
@@ -1143,7 +1227,7 @@ function LinkModal({ kind, meta, groupOptions, defaultGroup, onClose, onDone }) 
   );
 }
 
-function DownloadModal({ kind, meta, groupOptions, defaultGroup, available, onClose, onDone }) {
+function DownloadModal({ kind, meta, groupOptions, defaultGroup, available, onToolsChanged, onClose, onDone }) {
   const toast = useToast();
   const [url, setUrl] = useState('');
   const [mode, setMode] = useState(kind === 'music' ? 'audio' : 'video');
@@ -1154,6 +1238,78 @@ function DownloadModal({ kind, meta, groupOptions, defaultGroup, available, onCl
   const [singleInfo, setSingleInfo] = useState(null);
   const [playlist, setPlaylist] = useState(null);
   const [selectedEpisodes, setSelectedEpisodes] = useState([]);
+  const [tools, setTools] = useState(null);
+  const [installing, setInstalling] = useState(false);
+  const [installStarting, setInstallStarting] = useState(false);
+  const [installLog, setInstallLog] = useState([]);
+
+  useEffect(() => {
+    let alive = true;
+    api.mediaToolsStatus().then((out) => {
+      if (!alive) return;
+      setTools(out);
+      setInstallLog(out.job?.log || []);
+      if (out.job?.status === 'running') setInstalling(true);
+    }).catch(() => { /* 依赖状态读取失败时仍保留直链导入 */ });
+    return () => { alive = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!installing) return undefined;
+    let alive = true;
+    let timer = null;
+    const poll = async () => {
+      try {
+        const out = await api.mediaToolsStatus();
+        if (!alive) return;
+        setTools(out);
+        setInstallLog(out.job?.log || []);
+        if (!out.job) {
+          setInstalling(false);
+          toast('安装状态已丢失，请重新点击安装');
+          return;
+        }
+        if (out.job?.status === 'done') {
+          setInstalling(false);
+          toast('智能导入依赖已安装完成');
+          onToolsChanged?.();
+          return;
+        }
+        if (out.job?.status === 'failed') {
+          setInstalling(false);
+          toast(out.job.error || '依赖安装失败，请查看安装日志');
+          return;
+        }
+      } catch { /* 安装进程仍在跑时继续轮询 */ }
+      if (alive) timer = setTimeout(poll, 1500);
+    };
+    poll();
+    return () => {
+      alive = false;
+      if (timer) clearTimeout(timer);
+    };
+  }, [installing, toast, onToolsChanged]);
+
+  async function installTools() {
+    if (installing || installStarting) return;
+    setInstallStarting(true);
+    setInstallLog(['正在启动安装…']);
+    try {
+      const out = await api.installMediaTools();
+      setInstallLog(out.job?.log || []);
+      if (out.started) {
+        setInstalling(true);
+      } else {
+        const next = await api.mediaToolsStatus().catch(() => null);
+        if (next) setTools(next);
+        toast(out.job?.error || '无法自动安装，请按页面提示在服务器手动安装');
+      }
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      setInstallStarting(false);
+    }
+  }
 
   function resetCheck() {
     setPhase('input');
@@ -1227,6 +1383,17 @@ function DownloadModal({ kind, meta, groupOptions, defaultGroup, available, onCl
     setSelectedEpisodes(episodeIndexes.filter((index) => !selectedSet.has(index)));
   }
 
+  const ytdlpMissing = tools ? !tools.ytdlp?.available : !available;
+  const ffmpegMissing = Boolean(tools && !tools.ffmpeg?.available);
+  const missingTools = [
+    ytdlpMissing ? 'yt-dlp' : '',
+    ffmpegMissing ? 'ffmpeg' : '',
+  ].filter(Boolean);
+  const missingLabel = missingTools.join(' 与 ');
+  const toolWarningText = ytdlpMissing
+    ? '直链文件仍可下载；B 站等网页地址需要 yt-dlp 解析，音频提取和视频合并还需要 ffmpeg。'
+    : '网页视频仍可导入，但音频提取和最佳画质合并需要 ffmpeg。';
+
   let footer;
   if (phase === 'playlist') {
     footer = (
@@ -1277,7 +1444,43 @@ function DownloadModal({ kind, meta, groupOptions, defaultGroup, available, onCl
 
   return (
     <Modal wide title="智能导入" onClose={onClose} footer={footer}>
-      {!available ? <div className="callout warn"><b>服务器未安装 yt-dlp</b><p>直链文件仍可下载；B 站等网页地址需要服务器安装 yt-dlp 与 ffmpeg。</p></div> : null}
+      {missingTools.length ? (
+        <div className="import-tool-card">
+          <span className="import-tool-card-icon"><IconAlert size={18} /></span>
+          <div className="import-tool-card-body">
+            <div className="import-tool-card-head">
+              <b>{missingTools.length > 1 ? '智能导入依赖未安装' : `服务器未安装 ${missingLabel}`}</b>
+              <span className="pill warn">{missingTools.length > 1 ? missingLabel : '需要安装'}</span>
+            </div>
+            <p>{toolWarningText}</p>
+            <div className="import-tool-actions">
+              <button type="button" className="btn pri mini" onClick={installTools}
+                disabled={installing || installStarting || tools?.canInstall === false}>
+                {installing || installStarting ? '安装中…' : tools?.canInstall === false ? '需手动安装' : '安装依赖'}
+              </button>
+              {tools?.installer ? (
+                <span className="import-tool-meta">将使用 {tools.installer} 安装，可能需要几分钟</span>
+              ) : null}
+            </div>
+            {installing || installStarting ? <p className="import-tool-status" role="status">正在服务器安装，请保持页面打开…</p> : null}
+            {!installing && !installStarting && tools?.job?.status === 'failed' ? (
+              <p className="import-tool-error">{tools.job.error}</p>
+            ) : null}
+            {(installing || installStarting || tools?.job?.status === 'failed') && installLog.length ? (
+              <pre className="import-tool-log">{installLog.slice(-6).join('\n')}</pre>
+            ) : null}
+            {tools?.canInstall === false || tools?.job?.status === 'failed' ? (
+              <div className="import-tool-manual">
+                请在服务器执行：<code>{tools?.manualCommand || 'brew install yt-dlp ffmpeg'}</code>
+                <div className="import-tool-manual-actions">
+                  <ServiceRestartButton />
+                  <span>安装完成后点击“重启服务”，让新依赖生效。</span>
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
 
       {phase === 'single' && singleInfo ? (
         <div className="import-result">

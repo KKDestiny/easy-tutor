@@ -3,8 +3,10 @@ import { db, logEvent, nowIso, uid } from '../db.js';
 import { auth, canAccessLearner, ensurePairCode, requireParent, resetPairCode } from '../auth.js';
 import { deploymentMode } from '../setup.js';
 import { stageOfGrade } from '../aiTeachers.js';
+import { parseAuditRange } from '../audit.js';
 import {
-  addSemesterGoal, deleteSemesterGoal, generateSemesterPlan, getSemesterPlan, updateSemesterGoal,
+  addSemesterGoal, addSemesterGoals, deleteSemesterGoal, generateSemesterDrafts, generateSemesterPlan,
+  getSemesterPlan, updateSemesterGoal,
 } from '../semesterPlan.js';
 import {
   applyStageSwitch, ensureLearnerAiTeachers, listLearnerAiTeachers, saveLearnerAssignments,
@@ -12,7 +14,7 @@ import {
 } from '../learnerAiTeachers.js';
 import { currentSchool, schoolById, visibleToAdmin } from '../school.js';
 import {
-  GRADES, enabledSubjects, learnerSubjects, textbookVisibleTo,
+  GRADES, SUBJECTS, applies, enabledSubjects, learnerSubjects, textbookVisibleTo,
 } from '../subjects.js';
 import { readingBooksForLearner } from '../reading.js';
 import { specialForLearner, specialsForLearner } from '../specials.js';
@@ -23,6 +25,7 @@ import {
 import {
   clearUsageMailNotices, notifyUsageExhausted, notifyUsageRequest,
 } from '../mail.js';
+import { tenantOf } from '../tenant.js';
 
 const r = Router();
 r.use(auth);
@@ -64,40 +67,72 @@ function textbooksFor(learner, { onlyEnabled = true, grade = '', term = '' } = {
 }
 
 r.get('/', requireParent, (req, res) => {
-  // 返回所有学校的学生（带 schoolId），支持 ?schoolId= 过滤；家庭空间只有家庭孩子。
+  // 返回当前租户的学生（带 schoolId），支持 ?schoolId= 过滤；家庭空间只有家庭孩子。
   const schoolId = String(req.query.schoolId || '');
+  const tenantId = tenantOf(req);
   const rows = schoolId
-    ? db.prepare('SELECT * FROM learners WHERE school_id=? ORDER BY created_at').all(schoolId)
-    : db.prepare('SELECT * FROM learners ORDER BY created_at').all();
+    ? db.prepare('SELECT * FROM learners WHERE tenant_id=? AND school_id=? ORDER BY sort, created_at').all(tenantId, schoolId)
+    : db.prepare('SELECT * FROM learners WHERE tenant_id=? ORDER BY sort, created_at').all(tenantId);
   res.json(rows.map((l) => parse(l, true)));
+});
+
+/** 拖拽排序：按前端提交的 id 顺序写入 sort。 */
+r.patch('/order', requireParent, (req, res) => {
+  const ids = Array.isArray(req.body?.ids)
+    ? [...new Set(req.body.ids.map((id) => String(id || '').trim()).filter(Boolean))]
+    : [];
+  if (!ids.length) return res.status(400).json({ error: 'bad_request', message: '排序列表不能为空' });
+  if (ids.length > 500) return res.status(400).json({ error: 'bad_request', message: '排序列表过长' });
+  const marks = ids.map(() => '?').join(',');
+  const rows = db.prepare(`SELECT * FROM learners WHERE id IN (${marks})`).all(...ids);
+  if (rows.length !== ids.length || rows.some((row) => !visibleToAdmin(row, tenantOf(req)))) {
+    return res.status(404).json({ error: 'not_found', message: '包含不存在或不可见的学习者' });
+  }
+  try {
+    db.exec('BEGIN');
+    const update = db.prepare('UPDATE learners SET sort=? WHERE id=?');
+    ids.forEach((id, index) => update.run(index + 1, id));
+    db.exec('COMMIT');
+  } catch (e) {
+    try { db.exec('ROLLBACK'); } catch { /* ignore */ }
+    return res.status(500).json({ error: 'reorder_failed', message: e.message || '排序保存失败' });
+  }
+  logEvent({ actor: 'parent', type: 'learner.reorder', payload: { ids } });
+  res.json({ ok: true });
 });
 
 r.post('/', requireParent, (req, res) => {
   const { name, grade, dailyLimit = 30, usageLimits } = req.body || {};
   if (!name || !grade) return res.status(400).json({ error: 'name_and_grade_required' });
+  const gradeDef = GRADES.find((item) => item.key === String(grade));
+  if (!gradeDef) return res.status(400).json({ error: 'bad_grade', message: '请选择有效年级' });
+  const tenantId = tenantOf(req);
   // 学校空间显式指定所属学校；家庭空间回退到内置家庭学校。
   const school = schoolById(req.body?.schoolId) || currentSchool();
   if (!school) return res.status(400).json({ error: 'bad_school', message: '请选择所属学校' });
   const groupId = String(req.body?.groupId || '').trim();
-  if (groupId && !db.prepare('SELECT 1 FROM learner_groups WHERE id=? AND school_id=?').get(groupId, school.id)) {
+  if (groupId && !db.prepare('SELECT 1 FROM learner_groups WHERE id=? AND school_id=? AND tenant_id=?').get(groupId, school.id, tenantId)) {
     return res.status(400).json({ error: 'bad_group', message: '班级不存在或不属于该学校' });
   }
   const term = req.body?.term === '下' || req.body?.term === '下学期' ? '下' : '上';
-  const edition = String(req.body?.edition || '人教版').trim().slice(0, 20) || '人教版';
+  const edition = gradeDef.n === 0 ? '通用' : (String(req.body?.edition || '人教版').trim().slice(0, 20) || '人教版');
+  const subjects = SUBJECTS.filter((subject) => applies(subject, gradeDef.n))
+    .map((subject) => ({ key: subject.key, label: subject.label, icon: '', on: true }));
   const id = 'l' + uid().slice(0, 8);
   const limits = normalizeUsageLimits(usageLimits, Number(dailyLimit) || 30);
+  const sort = Number(db.prepare(
+    'SELECT COALESCE(MAX(sort),0) AS s FROM learners WHERE school_id=? AND tenant_id=?',
+  ).get(school.id, tenantId).s || 0) + 1;
   db.prepare(
-    `INSERT INTO learners(id,group_id,name,initial,grade,term,edition,daily_limit,used_minutes,usage_limits,hours,flags,subjects,school_id,created_at)
-     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    `INSERT INTO learners(id,group_id,tenant_id,name,initial,grade,term,edition,daily_limit,used_minutes,usage_limits,hours,flags,subjects,school_id,sort,created_at)
+     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
   ).run(
-    id, groupId, String(name), String(name).slice(0, 1), String(grade), term, edition,
+    id, groupId, tenantId, String(name), String(name).slice(0, 1), String(grade), term, edition,
     Number(dailyLimit) || 30, 0, JSON.stringify(limits), JSON.stringify(['16:30', '21:00']),
     JSON.stringify({ search: false, approve: true, hours: true, im: false }),
-    JSON.stringify([
-      { key: '语文', label: '语文', icon: '', on: true },
-      { key: '数学', label: '数学', icon: '', on: true },
-    ]),
+    JSON.stringify(subjects),
     school.id,
+    sort,
     nowIso(),
   );
   const created = db.prepare('SELECT * FROM learners WHERE id = ?').get(id);
@@ -136,14 +171,35 @@ r.get('/:id/audit', requireParent, (req, res) => {
   if (!canAccessLearner(req, req.params.id)) return res.status(403).json({ error: 'forbidden' });
   const learner = db.prepare('SELECT id FROM learners WHERE id=?').get(req.params.id);
   if (!learner) return res.status(404).json({ error: 'not_found' });
-  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 30));
+  const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 20));
+  const offset = Math.max(0, Number(req.query.offset) || 0);
+  const status = ['success', 'failed'].includes(String(req.query.status)) ? String(req.query.status) : 'all';
+  const range = parseAuditRange(req.query.from, req.query.to);
+
+  const clauses = [
+    'learner_id=?',
+    `(type LIKE 'auth.learner.%' OR type IN
+      ('learner.update','learner.ai_teachers.save','learner.ai_teachers.stage_switch','learner.usage.reset','message.parent.send'))`,
+  ];
+  const params = [learner.id];
+  if (range.from) { clauses.push('created_at >= ?'); params.push(range.from); }
+  if (range.to) { clauses.push('created_at <= ?'); params.push(range.to); }
+  if (status === 'failed') clauses.push("type='auth.learner.login_failed'");
+  if (status === 'success') clauses.push("type<>'auth.learner.login_failed'");
+  const where = `WHERE ${clauses.join(' AND ')}`;
+
+  const total = Number(db.prepare(`SELECT COUNT(*) AS c FROM events ${where}`).get(...params).c) || 0;
   const rows = db.prepare(
     `SELECT id,type,payload,created_at FROM events
-      WHERE learner_id=? AND (type LIKE 'auth.learner.%' OR type IN
-        ('learner.update','learner.ai_teachers.save','learner.ai_teachers.stage_switch','learner.usage.reset','message.parent.send'))
-      ORDER BY created_at DESC LIMIT ?`,
-  ).all(learner.id, limit);
+      ${where}
+      ORDER BY created_at DESC LIMIT ? OFFSET ?`,
+  ).all(...params, limit, offset);
   res.json({
+    total,
+    limit,
+    offset,
+    from: range.from,
+    to: range.to,
     items: rows.map((row) => {
       const payload = (() => { try { return JSON.parse(row.payload || '{}'); } catch { return {}; } })();
       const failed = row.type === 'auth.learner.login_failed';
@@ -202,6 +258,35 @@ r.delete('/:id/plan/goals/:goalId', requireParent, (req, res) => {
   }
 });
 
+r.post('/:id/plan/goals/bulk', requireParent, (req, res) => {
+  const learner = db.prepare('SELECT * FROM learners WHERE id=?').get(req.params.id);
+  if (!learner || !canAccessLearner(req, req.params.id)) return res.status(404).json({ error: 'not_found' });
+  try {
+    res.status(201).json(addSemesterGoals(learner, {
+      goals: req.body?.goals,
+      replacePending: req.body?.replacePending,
+      grade: req.body?.grade,
+      term: req.body?.term,
+    }));
+  } catch (e) {
+    res.status(400).json({ error: e.code || 'goals_failed', message: e.message });
+  }
+});
+
+r.post('/:id/plan/ai/preview', requireParent, async (req, res) => {
+  const learner = db.prepare('SELECT * FROM learners WHERE id=?').get(req.params.id);
+  if (!learner || !canAccessLearner(req, req.params.id)) return res.status(404).json({ error: 'not_found' });
+  try {
+    res.json(await generateSemesterDrafts(learner, {
+      brief: req.body?.brief,
+      grade: req.body?.grade,
+      term: req.body?.term,
+    }));
+  } catch (e) {
+    res.status(500).json({ error: e.code || 'plan_ai_failed', message: e.message });
+  }
+});
+
 r.post('/:id/plan/ai', requireParent, async (req, res) => {
   const learner = db.prepare('SELECT * FROM learners WHERE id=?').get(req.params.id);
   if (!learner || !canAccessLearner(req, req.params.id)) return res.status(404).json({ error: 'not_found' });
@@ -226,7 +311,7 @@ r.get('/:id/ai-teachers', (req, res) => {
 
 r.put('/:id/ai-teachers', requireParent, (req, res) => {
   const learner = db.prepare('SELECT * FROM learners WHERE id = ?').get(req.params.id);
-  if (!visibleToAdmin(learner)) return res.status(404).json({ error: 'not_found' });
+  if (!visibleToAdmin(learner, tenantOf(req))) return res.status(404).json({ error: 'not_found' });
   try {
     const out = saveLearnerAssignments(learner.id, req.body?.assignments);
     logEvent({
@@ -241,7 +326,7 @@ r.put('/:id/ai-teachers', requireParent, (req, res) => {
 
 r.post('/:id/ai-teachers/stage-switch', requireParent, (req, res) => {
   const learner = db.prepare('SELECT * FROM learners WHERE id = ?').get(req.params.id);
-  if (!visibleToAdmin(learner)) return res.status(404).json({ error: 'not_found' });
+  if (!visibleToAdmin(learner, tenantOf(req))) return res.status(404).json({ error: 'not_found' });
   const action = req.body?.action === 'keep' ? 'keep' : 'switch';
   try {
     const out = applyStageSwitch(learner, action);
@@ -305,7 +390,7 @@ r.get('/:id/usage/history', (req, res) => {
 
 r.post('/:id/usage/reset', requireParent, (req, res) => {
   const learner = db.prepare('SELECT id FROM learners WHERE id = ?').get(req.params.id);
-  if (!visibleToAdmin(learner)) return res.status(404).json({ error: 'not_found' });
+  if (!visibleToAdmin(learner, tenantOf(req))) return res.status(404).json({ error: 'not_found' });
   const category = normalizeUsageCategory(req.body?.category);
   const summary = resetUsage(db, learner.id, category);
   clearUsageMailNotices(learner.id, category);
@@ -348,12 +433,23 @@ r.post('/:id/usage/request', async (req, res) => {
 
 r.patch('/:id', requireParent, (req, res) => {
   const cur = db.prepare('SELECT * FROM learners WHERE id = ?').get(req.params.id);
-  if (!visibleToAdmin(cur)) {
+  if (!visibleToAdmin(cur, tenantOf(req))) {
     return res.status(404).json({ error: 'not_found' });
   }
   const { dailyLimit, usageLimits, hours, flags, subjects, term, edition, grade, disabled, avatar, aiProfile, groupId, schoolId } = req.body || {};
   if (term && !['上', '下'].includes(term)) return res.status(400).json({ error: 'bad_term' });
-  if (grade && !GRADES.some((g) => g.key === grade)) return res.status(400).json({ error: 'bad_grade' });
+  const nextGradeDef = grade ? GRADES.find((g) => g.key === grade) : GRADES.find((g) => g.key === cur.grade);
+  if (!nextGradeDef) return res.status(400).json({ error: 'bad_grade' });
+  const curGradeDef = GRADES.find((g) => g.key === cur.grade);
+  const crossingPreschool = grade != null && Boolean(curGradeDef?.n === 0) !== Boolean(nextGradeDef.n === 0);
+  const nextEdition = nextGradeDef.n === 0
+    ? '通用'
+    : (crossingPreschool && edition == null ? '人教版' : (edition || cur.edition));
+  const nextSubjects = subjects != null
+    ? JSON.stringify(subjects)
+    : (crossingPreschool
+      ? JSON.stringify(SUBJECTS.filter((item) => applies(item, nextGradeDef.n)).map((item) => ({ key: item.key, label: item.label, icon: '', on: true })))
+      : cur.subjects);
   // 支持调整学生所属学校；换校后原班级若不属于新学校则自动移出。
   const nextSchool = schoolId != null ? schoolById(schoolId) : null;
   if (schoolId != null && !nextSchool) {
@@ -384,9 +480,9 @@ r.patch('/:id', requireParent, (req, res) => {
     nextUsageLimits,
     hours ? JSON.stringify(hours) : cur.hours,
     flags ? JSON.stringify(flags) : cur.flags,
-    subjects ? JSON.stringify(subjects) : cur.subjects,
+    nextSubjects,
     term || cur.term,
-    edition || cur.edition,
+    nextEdition,
     grade || cur.grade,
     nextDisabled,
     nextAvatar,
@@ -418,7 +514,7 @@ r.patch('/:id', requireParent, (req, res) => {
 
 r.delete('/:id', requireParent, (req, res) => {
   const learner = db.prepare('SELECT * FROM learners WHERE id = ?').get(req.params.id);
-  if (!visibleToAdmin(learner)) {
+  if (!visibleToAdmin(learner, tenantOf(req))) {
     return res.status(404).json({ error: 'not_found' });
   }
   db.prepare("DELETE FROM sessions WHERE role='learner' AND learner_id=?").run(req.params.id);
@@ -614,7 +710,7 @@ r.post('/:id/specials/:moduleId/complete', (req, res) => {
 
 function pairCodeFor(req, res, { reset = false } = {}) {
   const learner = db.prepare('SELECT id, disabled, school_id, name FROM learners WHERE id = ?').get(req.params.id);
-  if (!visibleToAdmin(learner)) {
+  if (!visibleToAdmin(learner, tenantOf(req))) {
     return res.status(404).json({ error: 'not_found' });
   }
   if (learner.disabled) {

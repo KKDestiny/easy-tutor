@@ -3,25 +3,16 @@ import { Navigate, useParams } from 'react-router-dom';
 import { api, auth } from '../api.js';
 import { readUiState, writeUiState } from '../uiState.js';
 import { Select } from '../components.jsx';
+import { EBOOK_TYPES, flattenToc, initEbookParser } from '../ebookReader.js';
 import {
   useActiveUsage, useLearnerUsage, usePageVisible, useReadingActivity, usageBlocked,
 } from '../screenTime.js';
-
-const EBOOK_TYPES = new Set(['epub', 'mobi', 'azw', 'azw3']);
 
 function closeTab() {
   window.close();
   window.setTimeout(() => {
     if (!window.closed) window.location.assign(auth.role === 'learner' ? '/kid' : '/parent');
   }, 250);
-}
-
-function flattenToc(items, out = []) {
-  for (const it of items || []) {
-    if (it?.label) out.push(it);
-    if (it?.children?.length) flattenToc(it.children, out);
-  }
-  return out;
 }
 
 export default function BookReaderPage() {
@@ -97,17 +88,7 @@ export default function BookReaderPage() {
       if (!res.ok) throw new Error(`读取电子书失败 HTTP ${res.status}`);
       const buf = await res.arrayBuffer();
       const file = new File([buf], info.fileName || `book.${type}`, { type: res.headers.get('content-type') || 'application/octet-stream' });
-      let p;
-      if (type === 'epub') {
-        const { initEpubFile } = await import('@lingo-reader/epub-parser');
-        p = await initEpubFile(file);
-      } else if (type === 'azw3') {
-        const { initKf8File } = await import('@lingo-reader/mobi-parser');
-        p = await initKf8File(file);
-      } else {
-        const { initMobiFile } = await import('@lingo-reader/mobi-parser');
-        p = await initMobiFile(file);
-      }
+      const p = await initEbookParser(file, type);
       if (!alive) { try { p.destroy?.(); } catch { /* ignore */ } return; }
       parserRef.current = p;
       const sp = p.getSpine() || [];
@@ -214,7 +195,7 @@ export default function BookReaderPage() {
 
       {!loading && !error && info && !info.hasFile ? (
         <div className="br-center">
-          <div className="tr-no-pdf">这本书是旧版导入，没有保存原文件。请在「课外书管理」中重新上传电子书。</div>
+          <div className="tr-no-pdf">这本书是旧版导入，没有保存原文件。请在「课外书」中重新上传电子书。</div>
         </div>
       ) : null}
 

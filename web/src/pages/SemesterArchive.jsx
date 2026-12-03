@@ -10,7 +10,7 @@ import {
 } from '../semester.js';
 import ExamReport from './ExamReport.jsx';
 
-const DEFAULT_SUBJECTS = ['语文', '数学', '英语'];
+const DEFAULT_SUBJECTS = ['语文', '数学', '英语', '健康', '语言', '社会', '科学探究', '艺术'];
 
 export function ProgressEditor({ learner, book, onClose, onSaved }) {
   const toast = useToast();

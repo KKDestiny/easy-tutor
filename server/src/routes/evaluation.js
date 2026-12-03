@@ -5,6 +5,7 @@ import { currentSchool, currentTerm, schoolById, schoolCounts, visibleToAdmin } 
 import { metricsForLearner } from '../schoolAnalytics.js';
 import { feedbackCampaignView as feedbackAdminRow, publicQuestions, summarizeFeedback } from '../feedback.js';
 import { commentAdminView as commentRow } from '../commentView.js';
+import { tenantOf } from '../tenant.js';
 
 const r = Router();
 r.use(auth, requireParent);
@@ -103,7 +104,7 @@ r.get('/comments', (req, res) => {
 
 r.patch('/comments/:id', (req, res) => {
   const row = db.prepare('SELECT * FROM semester_comments WHERE id=?').get(req.params.id);
-  if (!visibleToAdmin(row)) return res.status(404).json({ error: 'not_found' });
+  if (!visibleToAdmin(row, tenantOf(req))) return res.status(404).json({ error: 'not_found' });
   const status = String(req.body?.status || '');
   if (!['approved', 'published', 'returned'].includes(status)) {
     return res.status(400).json({ error: 'bad_status', message: '不支持的审核状态' });
@@ -154,7 +155,7 @@ r.get('/feedback/:id/results', (req, res) => {
        LEFT JOIN learner_groups g ON g.id=c.group_id
       WHERE c.id=?`,
   ).get(req.params.id);
-  if (!visibleToAdmin(row)) return res.status(404).json({ error: 'not_found' });
+  if (!visibleToAdmin(row, tenantOf(req))) return res.status(404).json({ error: 'not_found' });
   const campaign = feedbackAdminRow(row);
   const responses = db.prepare('SELECT * FROM feedback_responses WHERE campaign_id=?').all(row.id);
   if (responses.length < campaign.minResponses) {

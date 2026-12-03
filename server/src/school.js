@@ -1,4 +1,5 @@
 import { db, getSetting, setSetting } from './db.js';
+import { DEFAULT_TENANT_ID, visibleInTenant } from './tenant.js';
 
 export function schoolById(id) {
   return db.prepare('SELECT * FROM schools WHERE id=?').get(String(id || '')) || null;
@@ -14,9 +15,9 @@ export function currentSchool() {
     || { id: 'school_default', name: '本校', code: '' };
 }
 
-/** 管理端数据可见性守卫：管理员全局管理，行存在即可见。 */
-export function visibleToAdmin(row) {
-  return Boolean(row);
+/** 管理端数据可见性守卫：默认租户内可见；跨租户行一律不可见。 */
+export function visibleToAdmin(row, tenantId = DEFAULT_TENANT_ID) {
+  return visibleInTenant(row, tenantId);
 }
 
 /** 学校规模计数：学生 / 在职教师 / 班级。学校卡片、区域视图与总览共用同一口径。 */

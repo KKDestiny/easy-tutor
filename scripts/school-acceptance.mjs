@@ -307,8 +307,6 @@ ok(studentForbidden.status === 403, '学生不能访问教师工作台接口');
 /* ---------- 部署模式门禁：学校模式禁用家庭专属管理接口 ---------- */
 const prepBlocked = await request(`/learners/${learner.id}/prep`, { token: adminToken, expect: null });
 ok(prepBlocked.status === 403, '学校模式禁用家庭备课接口');
-const gradePrepBlocked = await request('/prep/lessons?grade=一年级&term=上&edition=人教版', { token: adminToken, expect: null });
-ok(gradePrepBlocked.status === 403, '学校模式禁用年级备课接口');
 const reportBlocked = await request(`/learners/${learner.id}/report?period=week`, { token: adminToken, expect: null });
 ok(reportBlocked.status === 403, '学校模式禁用家庭教学报告接口');
 
@@ -541,8 +539,6 @@ const familyMedia = (await request('/media/groups?kind=music', { token: adminTok
 ok(Array.isArray(familyMedia.groups) && familyMedia.groups.length === 0, '家庭空间媒体库独立（无学校分组）');
 const prepAlive = await request('/learners/space-check/prep', { token: adminToken });
 ok(prepAlive.status === 200, '家庭模式备课接口恢复可用');
-const gradePrep = await request('/prep/lessons?grade=一年级&term=上&edition=人教版', { token: adminToken });
-ok(Array.isArray(gradePrep.data), '年级备课目录无需孩子档案即可读取');
 
 await request('/auth/mode', { method: 'POST', token: adminToken, body: { mode: 'school' } });
 const meAfterBack = (await request('/auth/me', { token: adminToken })).data;

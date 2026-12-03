@@ -7,6 +7,7 @@ import {
   extractPages, jobId, splitChapters,
 } from '../ingest.js';
 import { GRADES, SUBJECTS, applies, editionFor, READING_BANDS, UNIFIED } from '../subjects.js';
+import { tenantOf } from '../tenant.js';
 import { resolveSmeduLink } from '../smedu.js';
 import { uploadFileName } from '../textEncoding.js';
 import { parseTextbookTocSmart } from '../tocAi.js';
@@ -38,6 +39,7 @@ const upload = multer({
 });
 
 const TERMS = ['上', '下', '全'];
+const READING_MODES = ['讲述模式', '复述模式', '讨论模式', '主题模式', '思辨模式'];
 
 async function fetchUrl(url) {
   const u = new URL(url);
@@ -63,23 +65,33 @@ function modeForBand(band = '') {
 /* ---------- 公共课本库:矩阵 ---------- */
 r.get('/library', (req, res) => {
   const edition = String(req.query.edition || '人教版');
-  const rows = db.prepare('SELECT * FROM textbooks WHERE archived=0 ORDER BY grade, subject, term').all()
-    .filter((t) => t.edition === editionFor(t.subject, edition));
+  const scope = String(req.query.scope || '').trim();
+  const preschool = scope === 'preschool' || (!scope && edition === '通用');
+  const schoolStage = { primary: '小学', junior: '初中', senior: '高中' }[scope] || '';
+  const grades = preschool
+    ? GRADES.filter((g) => g.n === 0)
+    : (schoolStage ? GRADES.filter((g) => g.stage === schoolStage) : GRADES.filter((g) => g.n > 0));
+  const subjectDefs = SUBJECTS.filter((s) => Boolean(s.preschool) === preschool);
+  const allowed = new Set(subjectDefs.map((s) => s.key));
+  const rows = db.prepare('SELECT * FROM textbooks WHERE tenant_id=? AND archived=0 ORDER BY grade, subject, term').all(tenantOf(req))
+    .filter((t) => allowed.has(t.subject) && t.edition === editionFor(t.subject, edition));
 
   const cells = {};
   for (const t of rows) {
     const k = `${t.grade}|${t.subject}`;
     cells[k] = cells[k] || {};
-    cells[k][t.term] = {
+    const book = {
       id: t.id, title: t.title, version: t.version, term: t.term,
       totalLessons: t.total_lessons, source: t.source, importedAt: t.imported_at,
       status: t.status,
     };
+    if (!cells[k][t.term]) cells[k][t.term] = { ...book, books: [] };
+    cells[k][t.term].books.push(book);
   }
 
   let applicable = 0; let covered = 0;
-  for (const g of GRADES) {
-    for (const s of SUBJECTS) {
+  for (const g of grades) {
+    for (const s of subjectDefs) {
       if (!applies(s, g.n)) continue;
       applicable += 1;
       const c = cells[`${g.key}|${s.key}`];
@@ -89,8 +101,9 @@ r.get('/library', (req, res) => {
 
   res.json({
     edition,
-    grades: GRADES,
-    subjects: SUBJECTS.map((s) => ({ ...s, unified: UNIFIED.has(s.key), edition: editionFor(s.key, edition) })),
+    scope,
+    grades,
+    subjects: subjectDefs.map((s) => ({ ...s, unified: UNIFIED.has(s.key), edition: editionFor(s.key, edition) })),
     cells,
     coverage: { applicable, covered },
   });
@@ -238,18 +251,29 @@ r.post('/imports/commit', (req, res) => {
 
   try {
     if (job.kind === 'reading') {
+      const tenantId = tenantOf(req);
       const title = String(req.body?.title || meta.filename || '未命名').trim();
       const author = String(req.body?.author || '').trim();
       const band = String(req.body?.band || '5-6 年级').trim();
       if (!READING_BANDS.includes(band)) return res.status(400).json({ error: 'bad_band' });
       const mode = String(req.body?.mode || modeForBand(band));
+      const requestedGroup = String(req.body?.groupId || '').trim();
+      if (requestedGroup) {
+        const group = readingGroupOr404(requestedGroup, tenantId);
+        if (!group || group.stage !== band) {
+          return res.status(400).json({ error: 'bad_group', message: '目标文件夹与学段不匹配' });
+        }
+      }
       const chapters = parsed;
       const total = chapters.length;
       const excerpt = (chapters[0]?.text || '').slice(0, 300);
       const source = meta.source === 'url' ? 'url' : 'upload';
       const existing = db.prepare(
-        'SELECT * FROM reading_library WHERE title=? AND band=?',
-      ).get(title, band);
+        'SELECT * FROM reading_library WHERE tenant_id=? AND title=? AND band=?',
+      ).get(tenantId, title, band);
+      const groupId = req.body?.groupId === undefined
+        ? (existing?.group_id || '')
+        : requestedGroup;
 
       let bookId;
       if (existing) {
@@ -257,20 +281,20 @@ r.post('/imports/commit', (req, res) => {
         if (meta.tempFile) removeReadingFile(existing.file_path);
         db.prepare(
           `UPDATE reading_library
-              SET chapters=?, total=?, status='ready', excerpt=?, mode=?, author=?, source=?
-            WHERE id=?`,
+              SET chapters=?, total=?, status='ready', excerpt=?, mode=?, author=?, source=?, group_id=?
+            WHERE id=? AND tenant_id=?`,
         ).run(
           JSON.stringify(chapters), total, excerpt, mode, author || existing.author,
-          source, bookId,
+          source, groupId, bookId, tenantId,
         );
       } else {
         bookId = uid('rl_');
-        const sort = (db.prepare('SELECT COALESCE(MAX(sort),0) AS s FROM reading_library WHERE band=?').get(band)?.s || 0) + 1;
+        const sort = (db.prepare('SELECT COALESCE(MAX(sort),0) AS s FROM reading_library WHERE tenant_id=? AND band=?').get(tenantId, band)?.s || 0) + 1;
         db.prepare(
-          `INSERT INTO reading_library(id,title,author,band,mode,total,status,color,excerpt,question,chapters,sort,source,created_at)
-           VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+          `INSERT INTO reading_library(id,tenant_id,title,author,band,group_id,mode,total,status,color,excerpt,question,chapters,sort,source,created_at)
+           VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
         ).run(
-          bookId, title, author, band, mode, total, 'ready', '#2B5CA8',
+          bookId, tenantId, title, author, band, groupId, mode, total, 'ready', '#2B5CA8',
           excerpt, '', JSON.stringify(chapters), sort, source, nowIso(),
         );
       }
@@ -281,8 +305,8 @@ r.post('/imports/commit', (req, res) => {
         try {
           filePath = promoteImportFile(meta.tempFile, bookId, fileType);
           db.prepare(
-            'UPDATE reading_library SET file_path=?, file_type=?, file_name=? WHERE id=?',
-          ).run(filePath, fileType, String(meta.filename || ''), bookId);
+            'UPDATE reading_library SET file_path=?, file_type=?, file_name=? WHERE id=? AND tenant_id=?',
+          ).run(filePath, fileType, String(meta.filename || ''), bookId, tenantId);
         } catch (e) {
           console.warn('[import] 课外书原文件落盘失败:', e.message);
         }
@@ -316,24 +340,28 @@ r.post('/imports/commit', (req, res) => {
     const totalLessons = toc.reduce((a, u) => a + u.ls.length, 0);
     if (!totalLessons) return res.status(422).json({ error: 'empty_toc' });
 
+    const tenantId = tenantOf(req);
     const siblings = db.prepare(
-      'SELECT id, term, pdf_path FROM textbooks WHERE grade=? AND subject=? AND edition=? AND archived=0',
-    ).all(grade, subject, edition);
+      'SELECT id, term, pdf_path FROM textbooks WHERE tenant_id=? AND grade=? AND subject=? AND edition=? AND archived=0',
+    ).all(tenantId, grade, subject, edition);
 
-    if (term === '全' && siblings.some((x) => x.term === '上' || x.term === '下')) {
-      return res.status(409).json({ error: 'term_conflict', hint: '已存在上/下册,不能再导入全一册;请先删除上册或下册。' });
-    }
-    if (term !== '全' && siblings.some((x) => x.term === '全')) {
-      return res.status(409).json({ error: 'term_conflict', hint: '已存在全一册,不能再导入上/下册。' });
-    }
-
-    const same = siblings.find((x) => x.term === term);
-    if (same) {
-      if (!req.body?.replace) {
-        return res.status(409).json({ error: 'already_exists', hint: '这个格子已有教材;确认替换请带 replace=true。' });
+    // 学龄前没有统一教材，同一领域允许家长上传多本自备教材/活动方案。
+    if (!subjectDef.preschool) {
+      if (term === '全' && siblings.some((x) => x.term === '上' || x.term === '下')) {
+        return res.status(409).json({ error: 'term_conflict', hint: '已存在上/下册,不能再导入全一册;请先删除上册或下册。' });
       }
-      removeBookPdf(same.pdf_path);
-      db.prepare('DELETE FROM textbooks WHERE id=?').run(same.id);
+      if (term !== '全' && siblings.some((x) => x.term === '全')) {
+        return res.status(409).json({ error: 'term_conflict', hint: '已存在全一册,不能再导入上/下册。' });
+      }
+
+      const same = siblings.find((x) => x.term === term);
+      if (same) {
+        if (!req.body?.replace) {
+          return res.status(409).json({ error: 'already_exists', hint: '这个格子已有教材;确认替换请带 replace=true。' });
+        }
+        removeBookPdf(same.pdf_path);
+        db.prepare('DELETE FROM textbooks WHERE id=? AND tenant_id=?').run(same.id, tenantId);
+      }
     }
 
     const title = String(req.body?.title || meta.filename?.replace(/\.[^.]+$/, '') || `${grade}${term}${subject}`).trim();
@@ -341,9 +369,9 @@ r.post('/imports/commit', (req, res) => {
     const bookId = uid('tb_');
 
     db.prepare(
-      `INSERT INTO textbooks(id,grade,term,subject,edition,title,version,total_lessons,toc,pages,source,source_url,pdf_url,status,imported_at)
-       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-    ).run(bookId, grade, term, subject, edition, title, version, totalLessons,
+      `INSERT INTO textbooks(id,tenant_id,grade,term,subject,edition,title,version,total_lessons,toc,pages,source,source_url,pdf_url,status,imported_at)
+       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    ).run(bookId, tenantId, grade, term, subject, edition, title, version, totalLessons,
       JSON.stringify(toc),
       JSON.stringify(Object.fromEntries(pages.map((t, i) => [`P${i + 1}`, t]))),
       ['url', 'smartedu'].includes(meta.source) ? meta.source : 'upload',
@@ -405,7 +433,8 @@ r.get('/textbooks/archived', (req, res) => {
 r.post('/textbooks/:id/restore', (req, res) => {
   const t = db.prepare('SELECT * FROM textbooks WHERE id=?').get(req.params.id);
   if (!t) return res.status(404).json({ error: 'not_found' });
-  const conflict = db.prepare(
+  const subjectDef = SUBJECTS.find((item) => item.key === t.subject);
+  const conflict = subjectDef?.preschool ? null : db.prepare(
     `SELECT id,title FROM textbooks
       WHERE grade=? AND term=? AND subject=? AND edition=? AND archived=0 AND id<>?`,
   ).get(t.grade, t.term, t.subject, t.edition, t.id);
@@ -549,17 +578,223 @@ r.delete('/reading/:id', (req, res) => {
   res.json({ ok: true });
 });
 
+/* ---------- 课外书文件夹 ---------- */
+function readingGroupOr404(id, tenantId = '') {
+  return tenantId
+    ? (db.prepare("SELECT * FROM media_groups WHERE id=? AND kind='reading' AND tenant_id=?").get(String(id || ''), tenantId) || null)
+    : (db.prepare("SELECT * FROM media_groups WHERE id=? AND kind='reading'").get(String(id || '')) || null);
+}
+
+function readingGroupView(row, itemCount = 0) {
+  return {
+    id: row.id, kind: 'reading', parentId: row.parent_id || '', name: row.name,
+    stage: row.stage || '', stages: row.stage ? [row.stage] : [],
+    sort: Number(row.sort) || 0, createdAt: row.created_at, itemCount,
+  };
+}
+
+function readingSubtreeIds(rootId, tenantId = 'default') {
+  return db.prepare(
+    `WITH RECURSIVE subtree(id) AS (
+       SELECT id FROM media_groups WHERE id=? AND kind='reading' AND tenant_id=?
+       UNION ALL
+       SELECT g.id FROM media_groups g JOIN subtree s ON g.parent_id = s.id
+        WHERE g.kind='reading' AND g.tenant_id=?
+     )
+     SELECT id FROM subtree`,
+  ).all(rootId, tenantId, tenantId).map((row) => row.id);
+}
+
+r.get('/reading-library/groups', (req, res) => {
+  const tenantId = tenantOf(req);
+  const rows = db.prepare(
+    "SELECT * FROM media_groups WHERE kind='reading' AND tenant_id=? ORDER BY stage, sort, created_at",
+  ).all(tenantId);
+  const counts = db.prepare(
+    'SELECT group_id, COUNT(*) AS c FROM reading_library WHERE tenant_id=? GROUP BY group_id',
+  ).all(tenantId);
+  const byGroup = Object.fromEntries(counts.map((row) => [row.group_id, Number(row.c)]));
+  res.json({ groups: rows.map((row) => readingGroupView(row, byGroup[row.id] || 0)) });
+});
+
+r.post('/reading-library/groups', (req, res) => {
+  const name = String(req.body?.name || '').trim().slice(0, 60);
+  const band = String(req.body?.band || '').trim();
+  const parentId = String(req.body?.parentId || '').trim();
+  if (!name) return res.status(400).json({ error: 'bad_request', message: '文件夹名称不能为空' });
+  if (!READING_BANDS.includes(band)) return res.status(400).json({ error: 'bad_band', message: '学段不正确' });
+  if (parentId) {
+    const parent = readingGroupOr404(parentId, tenantOf(req));
+    if (!parent || parent.stage !== band) {
+      return res.status(400).json({ error: 'bad_parent', message: '上级文件夹不存在' });
+    }
+  }
+  const id = uid('rg_');
+  const sort = Number(db.prepare(
+    'SELECT COALESCE(MAX(sort),0) AS s FROM media_groups WHERE tenant_id=? AND kind=? AND parent_id=?',
+  ).get(tenantOf(req), 'reading', parentId).s || 0) + 1;
+  db.prepare(
+    'INSERT INTO media_groups(id,tenant_id,kind,parent_id,name,stage,stages,sort,created_at) VALUES(?,?,?,?,?,?,?,?,?)',
+  ).run(id, tenantOf(req), 'reading', parentId, name, band, JSON.stringify([band]), sort, nowIso());
+  logEvent({ actor: 'parent', type: 'reading.group.create', payload: { id, name, band, parentId } });
+  res.status(201).json(readingGroupView(readingGroupOr404(id, tenantOf(req))));
+});
+
+r.patch('/reading-library/groups/:id', (req, res) => {
+  const cur = readingGroupOr404(req.params.id, tenantOf(req));
+  if (!cur) return res.status(404).json({ error: 'not_found' });
+  const name = req.body?.name == null ? cur.name : String(req.body.name).trim().slice(0, 60);
+  if (!name) return res.status(400).json({ error: 'bad_request', message: '文件夹名称不能为空' });
+  if (req.body?.parentId === undefined) {
+    db.prepare('UPDATE media_groups SET name=? WHERE id=?').run(name, cur.id);
+    return res.json(readingGroupView(readingGroupOr404(cur.id, tenantOf(req))));
+  }
+  const parentId = String(req.body.parentId || '').trim();
+  if (parentId) {
+    const parent = readingGroupOr404(parentId, tenantOf(req));
+    if (!parent || parent.stage !== cur.stage) {
+      return res.status(400).json({ error: 'bad_parent', message: '只能在同学段内移动文件夹' });
+    }
+    let cursor = parent;
+    while (cursor) {
+      if (cursor.id === cur.id) {
+        return res.status(409).json({ error: 'cycle', message: '不能移动到自身或其子文件夹' });
+      }
+      cursor = cursor.parent_id ? readingGroupOr404(cursor.parent_id, tenantOf(req)) : null;
+    }
+  }
+  db.prepare('UPDATE media_groups SET name=?, parent_id=? WHERE id=?').run(name, parentId, cur.id);
+  logEvent({ actor: 'parent', type: 'reading.group.update', payload: { id: cur.id, name, parentId } });
+  res.json(readingGroupView(readingGroupOr404(cur.id, tenantOf(req))));
+});
+
+r.delete('/reading-library/groups/:id', (req, res) => {
+  const cur = readingGroupOr404(req.params.id, tenantOf(req));
+  if (!cur) return res.status(404).json({ error: 'not_found' });
+  const mode = req.query.mode === 'purge' ? 'purge' : 'keep';
+  try {
+    db.exec('BEGIN');
+    if (mode === 'purge') {
+      const ids = readingSubtreeIds(cur.id, tenantOf(req));
+      const marks = ids.map(() => '?').join(',');
+      const books = db.prepare(`SELECT * FROM reading_library WHERE group_id IN (${marks})`).all(...ids);
+      for (const book of books) removeReadingFile(book.file_path);
+      if (books.length) db.prepare(`DELETE FROM reading_library WHERE group_id IN (${marks})`).run(...ids);
+      db.prepare(`DELETE FROM media_groups WHERE id IN (${marks})`).run(...ids);
+    } else {
+      db.prepare('UPDATE media_groups SET parent_id=? WHERE parent_id=?').run(cur.parent_id || '', cur.id);
+      db.prepare('UPDATE reading_library SET group_id=? WHERE group_id=?').run(cur.parent_id || '', cur.id);
+      db.prepare('DELETE FROM media_groups WHERE id=?').run(cur.id);
+    }
+    db.exec('COMMIT');
+    logEvent({
+      actor: 'parent', type: 'reading.group.delete',
+      payload: { id: cur.id, name: cur.name, band: cur.stage, mode },
+    });
+    res.json({ ok: true, mode });
+  } catch (e) {
+    try { db.exec('ROLLBACK'); } catch { /* ignore */ }
+    res.status(500).json({ error: 'delete_failed', message: e.message || '删除文件夹失败' });
+  }
+});
+
+r.patch('/reading-library/:id', (req, res) => {
+  const book = db.prepare('SELECT * FROM reading_library WHERE id=?').get(String(req.params.id || ''));
+  if (!book) return res.status(404).json({ error: 'not_found' });
+  const body = req.body || {};
+
+  const next = {
+    title: book.title,
+    author: book.author || '',
+    band: book.band,
+    mode: book.mode,
+    groupId: book.group_id || '',
+  };
+
+  if (body.title !== undefined) {
+    const title = String(body.title || '').trim();
+    if (!title) return res.status(400).json({ error: 'title_required', message: '书名不能为空' });
+    if (title.length > 120) return res.status(400).json({ error: 'title_too_long', message: '书名不能超过 120 字' });
+    next.title = title;
+  }
+  if (body.author !== undefined) {
+    next.author = String(body.author || '').trim().slice(0, 80);
+  }
+  if (body.mode !== undefined) {
+    const mode = String(body.mode || '').trim();
+    if (!READING_MODES.includes(mode)) {
+      return res.status(400).json({ error: 'bad_mode', message: '讲法不正确' });
+    }
+    next.mode = mode;
+  }
+  if (body.band !== undefined) {
+    const band = String(body.band || '').trim();
+    if (!READING_BANDS.includes(band)) {
+      return res.status(400).json({ error: 'bad_band', message: '学段不正确' });
+    }
+    if (band !== next.band) next.groupId = ''; // 换学段后旧文件夹不再适用
+    next.band = band;
+  }
+  if (body.groupId !== undefined) {
+    next.groupId = String(body.groupId || '').trim();
+  }
+  if (next.groupId) {
+    const group = readingGroupOr404(next.groupId, tenantOf(req));
+    if (!group || group.stage !== next.band) {
+      return res.status(400).json({ error: 'bad_group', message: '只能移动到同学段的文件夹' });
+    }
+  }
+
+  const changes = {};
+  for (const key of ['title', 'author', 'band', 'mode']) {
+    if (next[key] !== (book[key] ?? '')) changes[key] = { from: book[key] ?? '', to: next[key] };
+  }
+  if (next.groupId !== (book.group_id || '')) {
+    changes.groupId = { from: book.group_id || '', to: next.groupId };
+  }
+
+  try {
+    db.prepare(
+      'UPDATE reading_library SET title=?, author=?, band=?, mode=?, group_id=? WHERE id=?',
+    ).run(next.title, next.author, next.band, next.mode, next.groupId, book.id);
+  } catch (e) {
+    if (String(e.message || '').includes('UNIQUE')) {
+      return res.status(409).json({
+        error: 'duplicate_title',
+        message: `「${next.band}」学段已有同名书籍`,
+      });
+    }
+    throw e;
+  }
+
+  logEvent({
+    actor: 'parent', type: 'reading.update',
+    payload: { bookId: book.id, title: next.title, band: next.band, changes },
+  });
+  res.json({
+    ok: true,
+    id: book.id,
+    title: next.title,
+    author: next.author,
+    band: next.band,
+    mode: next.mode,
+    groupId: next.groupId,
+  });
+});
+
 /* ---------- 学段公共书库 ---------- */
 r.get('/reading-library', (req, res) => {
   const band = req.query.band ? String(req.query.band) : '';
+  const tenantId = tenantOf(req);
   const rows = db.prepare(
-    `SELECT * FROM reading_library ${band ? 'WHERE band=?' : ''}
+    `SELECT * FROM reading_library WHERE tenant_id=? ${band ? 'AND band=?' : ''}
       ORDER BY band, sort, title`,
-  ).all(...(band ? [band] : []));
+  ).all(...(band ? [tenantId, band] : [tenantId]));
   res.json(rows.map((b) => {
     const chapters = JSON.parse(b.chapters || '[]');
     return {
       id: b.id, title: b.title, author: b.author, band: b.band, mode: b.mode,
+      groupId: b.group_id || '',
       total: Number(b.total) || chapters.length, status: b.status, color: b.color,
       excerpt: b.excerpt, question: b.question, source: b.source, createdAt: b.created_at,
       chapterCount: chapters.length,

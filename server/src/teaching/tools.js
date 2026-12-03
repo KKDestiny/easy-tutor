@@ -4,7 +4,22 @@ import { kbRetrieve } from '../kb/index.js';
 import { getLessonContext } from '../prep.js';
 import { learnerContext as buildLearnerMemory } from '../learner/memory.js';
 
-export const TEACHING_TOOL_NAMES = ['kb_search', 'read_textbook_page', 'get_learner_context'];
+export const TEACHING_TOOL_REGISTRY = {
+  kb_search: { level: 'read', label: '查知识库' },
+  read_textbook_page: { level: 'read', label: '读教材页' },
+  get_learner_context: { level: 'read', label: '看学习者状态' },
+};
+
+export const TEACHING_TOOL_NAMES = Object.keys(TEACHING_TOOL_REGISTRY);
+
+/** 只接受注册表里的工具；input 可以是数组或 { allowedTools }。 */
+export function resolveTeachingTools(input) {
+  const requested = Array.isArray(input)
+    ? input
+    : (input && Array.isArray(input.allowedTools) ? input.allowedTools : TEACHING_TOOL_NAMES);
+  const names = [...new Set(requested.map((item) => String(item || '').trim()))];
+  return names.filter((name) => Boolean(TEACHING_TOOL_REGISTRY[name]));
+}
 
 function toolOk(obj) {
   return { content: [{ type: 'text', text: JSON.stringify(obj) }], details: {} };
@@ -58,8 +73,11 @@ function learnerContext(learner) {
   };
 }
 
-export function buildTeachingTools(pi, { learner, lessonId = '' } = {}) {
+export function buildTeachingTools(pi, {
+  learner, lessonId = '', tenantId = 'default', allowedTools = TEACHING_TOOL_NAMES,
+} = {}) {
   if (!learner?.id) throw new Error('learner_required');
+  const allowed = resolveTeachingTools(allowedTools);
   const baseFilters = {
     grade: learner.grade || '',
     term: learner.term || '',
@@ -76,7 +94,7 @@ export function buildTeachingTools(pi, { learner, lessonId = '' } = {}) {
     }),
     execute: async (_id, p) => {
       try {
-        const out = kbRetrieve(p.query, { ...baseFilters, subject: p.subject || '' }, {
+        const out = kbRetrieve(p.query, { ...baseFilters, subject: p.subject || '', tenantId }, {
           usedIn: 'teaching.tool', limit: 6, budgetChars: 2200,
         });
         return toolOk({ context: out.context, citations: out.citations });
@@ -111,9 +129,9 @@ export function buildTeachingTools(pi, { learner, lessonId = '' } = {}) {
         }
         const books = db.prepare(
           `SELECT id,title,subject,pages FROM textbooks
-            WHERE grade=? AND archived=0 AND (term=? OR term='全')
+            WHERE tenant_id=? AND grade=? AND archived=0 AND (term=? OR term='全')
             ORDER BY CASE WHEN edition=? THEN 0 ELSE 1 END, imported_at DESC LIMIT 1`,
-        ).all(learner.grade, learner.term || '', learner.edition || '');
+        ).all(tenantId, learner.grade, learner.term || '', learner.edition || '');
         const book = books[0];
         if (!book) return toolFail('还没有可用的教材');
         const pages = parseJson(book.pages, {});
@@ -152,5 +170,9 @@ export function buildTeachingTools(pi, { learner, lessonId = '' } = {}) {
     },
   });
 
-  return [kbSearch, readPage, learnerCtx];
+  return [
+    ['kb_search', kbSearch],
+    ['read_textbook_page', readPage],
+    ['get_learner_context', learnerCtx],
+  ].filter(([name]) => allowed.includes(name)).map(([, tool]) => tool);
 }

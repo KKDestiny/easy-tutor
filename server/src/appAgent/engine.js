@@ -16,8 +16,11 @@ const SYSTEM_PROMPT = `你是「易启学」的 AI 应用生成引擎。把站�
 - 不访问外网 API、不写 CDN 地址；图片用内联 SVG 或 CSS 绘制，图标用简单 SVG。
 - 界面用中文，适合孩子使用；不用 emoji；适配手机、平板和电脑，同时支持浅色和深色。
 - 文件数不超过 24 个，单文件不超过 300KB，总大小不超过 3MB。
-- 应用目录已提供文件工具：file_read / file_write / file_edit / file_glob / file_grep / check_app。
+- 应用目录已提供文件工具：file_read / file_write / file_edit / file_delete / file_move / file_copy / file_glob / file_grep / check_app。
 - 修改前先 file_glob / file_read 看现状；能局部 file_edit 就不要整站重写。
+- 改已有文件前必须先 file_read；file_write / file_edit 会校验读取状态，没读过或读后文件又变了会被拒绝。新建文件不需要先读。
+- 删除 / 移动 / 复制文件用 file_delete / file_move / file_copy，不要用 file_write 写空内容冒充删除。
+- 独立的读取可以并行；写操作会串行执行，不要在同一批里对同一个文件排多个写操作。
 - 每轮结束前必须调用 check_app；有错误先修复，通过后再结束本轮。
 - 如果站长只是提问或讨论，不改文件，直接回答。
 - 回复要具体、简洁，不要输出 Markdown 代码块；不要声称做了实际没做的修改。`;
@@ -55,6 +58,48 @@ function delay(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function toolTarget(args) {
+  if (!args || typeof args !== 'object') return '';
+  if (typeof args.from === 'string' || typeof args.to === 'string') {
+    return `${args.from || ''} → ${args.to || ''}`.trim();
+  }
+  for (const key of ['path', 'file', 'dir', 'pattern', 'source', 'url', 'query']) {
+    if (typeof args[key] === 'string' && args[key].trim()) return args[key];
+  }
+  return '';
+}
+
+function clipLine(line, max = 240) {
+  const s = String(line || '').replace(/\r$/, '');
+  return s.length > max ? `${s.slice(0, max)}…` : s;
+}
+
+function diffLines(text, prefix, maxLines = 8) {
+  const lines = String(text || '').split('\n');
+  const shown = lines.slice(0, maxLines).map((line) => `${prefix} ${clipLine(line)}`);
+  if (lines.length > maxLines) shown.push(`… 共 ${lines.length} 行`);
+  return shown;
+}
+
+/** 工具调用的简短内容：写/改用 diff 预览，其他工具取第一个字符串 */
+function toolSnippet(name, args) {
+  if (!args || typeof args !== 'object') return '';
+  if (name === 'file_edit') {
+    return [
+      ...diffLines(String(args.oldString || ''), '-', 6),
+      ...diffLines(String(args.newString || ''), '+', 6),
+    ].join('\n').slice(0, 1600);
+  }
+  if (name === 'file_write') {
+    return diffLines(String(args.content || ''), '+', 8).join('\n').slice(0, 1600);
+  }
+  if (name === 'check_app') return '自检';
+  for (const value of Object.values(args)) {
+    if (typeof value === 'string' && value.trim()) return value.slice(0, 300);
+  }
+  return '';
+}
+
 /**
  * 跑一轮 AI 应用生成。每应用 FIFO，一轮一个 AgentSession；staging 从上一版恢复，
  * 结束后读回文件并清理 staging，版本落库仍由 routes/aiApps.js 负责。
@@ -79,6 +124,9 @@ export async function runAppAgent({
     let completionTokens = 0;
     let lastError = '';
     let turns = 0;
+    /** 本轮工具痕迹：启动时间单独存，结束时算 ms 并保留 status/snippet 给后台时间线 */
+    const tools = [];
+    const toolStartTimes = new Map();
     let resolveSettled;
     const settled = new Promise((resolve) => { resolveSettled = resolve; });
 
@@ -119,6 +167,35 @@ export async function runAppAgent({
 
       session.subscribe((event) => {
         switch (event?.type) {
+          case 'tool_execution_start': {
+            const id = String(event.toolCallId || '');
+            const tool = String(event.toolName || 'tool');
+            if (!id) break;
+            tools.push({
+              id,
+              tool,
+              target: toolTarget(event.args),
+              status: 'start',
+              ms: null,
+              snippet: toolSnippet(tool, event.args),
+            });
+            toolStartTimes.set(id, Date.now());
+            break;
+          }
+          case 'tool_execution_end': {
+            const id = String(event.toolCallId || '');
+            const index = tools.findIndex((item) => item.id === id);
+            if (index >= 0) {
+              const startedAt = toolStartTimes.get(id) || Date.now();
+              tools[index] = {
+                ...tools[index],
+                status: event.isError ? 'error' : 'ok',
+                ms: Date.now() - startedAt,
+              };
+            }
+            toolStartTimes.delete(id);
+            break;
+          }
           case 'message_update': {
             const inner = event.assistantMessageEvent;
             if (inner?.type === 'text_delta' && inner.delta) answer += inner.delta;
@@ -188,7 +265,7 @@ export async function runAppAgent({
         refTitle: app.name || '',
         meta: { appId: app.id, turns },
       });
-      return { reply, files, promptTokens, completionTokens, turns };
+      return { reply, files, tools, promptTokens, completionTokens, turns };
     } finally {
       try { session?.dispose(); } catch { /* ignore */ }
       try { await clearStaging(app.id); } catch { /* ignore */ }

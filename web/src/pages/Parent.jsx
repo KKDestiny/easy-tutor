@@ -1,15 +1,26 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import {
+  DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors,
+} from '@dnd-kit/core';
+import {
+  SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
 import { api, auth } from '../api.js';
 import { readUiState, useUiState, writeUiState } from '../uiState.js';
 import { USAGE_CATEGORIES, fmtSeconds, usageCategory } from '../screenTime.js';
+import { SEMESTER_GRADES } from '../semester.js';
+import { isPreschoolGrade } from '../aiStages.js';
 import { ConfirmDialog, ErrBox, LearnerAvatar, Loading, Meter, Modal, PageHead, Select, ThemeToggle, useToast } from '../components.jsx';
+import ServiceRestartButton from '../components/ServiceRestart.jsx';
+import { AUDIT_PAGE_SIZES, AUDIT_RANGES, AuditPager, AuditRangeBar, auditRangeQuery, ymd } from '../auditUi.jsx';
 import ProviderLogo from '../ProviderLogo.jsx';
 import { fmtInt, shortTokens } from '../usageFormat.js';
 import {
   IconArrowRight, IconArrowUpRight, IconAudit, IconBookMarked, IconCalendar, IconCheck, IconCheckCircle, IconChevronDown, IconClock,
   IconChevronRight, IconDashboard, IconDatabase, IconEye, IconEyeOff, IconHome, IconKey, IconLibrary, IconLogout, IconMail, IconMessages, IconModel, IconServer, IconShield,
-  IconCopy, IconDownload, IconHomework, IconMonitor, IconMusic, IconNotebook, IconPlus, IconRefresh, IconReport, IconSchool, IconSettings, IconSparkles, IconTarget, IconTeacher, IconTrash, IconUpload, IconUsage, IconUsers, IconVideo, SubjectIcon,
+  IconCopy, IconDownload, IconFlask, IconGrip, IconHomework, IconMonitor, IconMusic, IconPlus, IconRefresh, IconReport, IconSchool, IconSettings, IconSparkles, IconTarget, IconTeacher, IconTrash, IconUpload, IconUsage, IconUsers, IconVideo, SubjectIcon,
 } from '../icons.jsx';
 import ModelSettings from './ModelSettings.jsx';
 import Usage from './Usage.jsx';
@@ -25,7 +36,7 @@ import McpSummaryCard from './McpSummaryCard.jsx';
 import Homework from './Homework.jsx';
 import LearningReport from './LearningReport.jsx';
 import AiTeachers from './AiTeachers.jsx';
-import PrepTextbook from './PrepTextbook.jsx';
+import TextbookDetail from './TextbookDetail.jsx';
 import MailSettings from './MailSettings.jsx';
 import Messages from './Messages.jsx';
 import DataMigration from './DataMigration.jsx';
@@ -36,40 +47,46 @@ import ResourceSummaryCard from './ResourceSummaryCard.jsx';
 import AvatarCrop from '../components/AvatarCrop.jsx';
 import SchoolOverview from './SchoolOverview.jsx';
 import AgentRuns from './AgentRuns.jsx';
+import AgentQuality from './AgentQuality.jsx';
 import KnowledgeBase from './KnowledgeBase.jsx';
 import VisualLab from './VisualLab.jsx';
 import DeepResearch from './DeepResearch.jsx';
 import Partners from './Partners.jsx';
 import CreativeStudio from './CreativeStudio.jsx';
-import LearnerMemory from './LearnerMemory.jsx';
 import ChildUsage from './ChildUsage.jsx';
 import ChildWorkspace from './ChildWorkspace.jsx';
+import { PreschoolGuideMiniCards, PreschoolGuideModal, PreschoolSourceLinks } from '../components/PreschoolGuide.jsx';
 
 const CONTENT_SECTIONS = [
   { key: 'content', label: '教材管理', icon: IconBookMarked, group: '内容' },
-  { key: 'readinglib', label: '课外书管理', icon: IconLibrary, group: '内容' },
+  { key: 'readinglib', label: '课外阅读', icon: IconLibrary, group: '内容' },
   { key: 'music', label: '音乐', icon: IconMusic, group: '内容' },
   { key: 'video', label: '视频', icon: IconVideo, group: '内容' },
   { key: 'specials', label: '专项训练', icon: IconTarget, group: '内容' },
   { key: 'kb', label: '知识库', icon: IconBookMarked, group: '内容' },
-  { key: 'visuals', label: '可视化', icon: IconTarget, group: '内容' },
+  { key: 'visuals', label: '实验室', icon: IconFlask, group: '内容' },
   { key: 'aiapps', label: 'AI 应用', icon: IconSparkles, group: '内容' },
 ];
 
 // 家庭模式的「辅导」放在教材管理下面；知识库移到管理组最后，避免学校模式也出现家庭专属入口。
 const FAMILY_CONTENT_SECTIONS = [
   CONTENT_SECTIONS.find((item) => item.key === 'content'),
-  { key: 'prep', label: '辅导', icon: IconNotebook, group: '内容' },
   ...CONTENT_SECTIONS.filter((item) => !['content', 'kb'].includes(item.key)),
 ];
 const KB_SECTION = CONTENT_SECTIONS.find((item) => item.key === 'kb');
+const AI_SECTIONS = [
+  { key: 'usage', label: 'AI 用量', icon: IconUsage, group: '管理' },
+  { key: 'agentruns', label: 'Agent 运行状态', icon: IconModel, group: '管理' },
+];
+// 学校模式没有「管理」分组，AI 工具继续放在「系统」下，但不再有 AI 管理一级入口。
+const SCHOOL_AI_SECTIONS = AI_SECTIONS.map((item) => ({ ...item, group: '系统' }));
 const SYSTEM_SECTIONS = [
-  { key: 'agentruns', label: 'Agent 运行状态', icon: IconModel, group: '系统' },
-  { key: 'usage', label: 'AI 用量', icon: IconUsage, group: '系统' },
   { key: 'audit', label: '审计日志', icon: IconAudit, group: '系统' },
   { key: 'system', label: '系统设置', icon: IconSettings, group: '系统' },
 ];
 
+// 这些入口的功能都已并入孩子工作台；保留 section 键供旧链接与内部跳转解析，
+// 但 group「教学」不在侧栏分组里，因此不再显示为后台一级入口。
 const TEACHING_SECTIONS = [
   { key: 'homework', label: '作业', icon: IconHomework, group: '教学' },
   { key: 'qa', label: '问答记录', icon: IconMessages, group: '教学' },
@@ -78,13 +95,6 @@ const TEACHING_SECTIONS = [
   { key: 'reports', label: '统计报告', icon: IconReport, group: '教学' },
   { key: 'partners', label: 'AI 教育专家', icon: IconMessages, group: '教学' },
 ];
-const TEACHING_NAV = {
-  key: 'teaching-management',
-  label: '教学管理',
-  icon: IconNotebook,
-  group: '管理',
-  children: TEACHING_SECTIONS,
-};
 
 const MODES = {
   family: {
@@ -101,12 +111,11 @@ const MODES = {
       { key: 'child', label: '孩子工作台', icon: IconUsers, group: '__hidden' },
       ...FAMILY_CONTENT_SECTIONS,
       ...TEACHING_SECTIONS,
-      { key: 'learners', label: '孩子', icon: IconUsers, group: '管理' },
       { key: 'aiteachers', label: 'AI 老师', icon: IconTeacher, group: '管理' },
-      { key: 'memory', label: '学习记忆', icon: IconTarget, group: '管理' },
-      TEACHING_NAV,
+      { key: 'agentquality', label: 'Agent 质量', icon: IconShield, group: '管理' },
       { key: 'messages', label: '站内信', icon: IconMail, group: '管理' },
       { ...KB_SECTION, group: '管理' },
+      ...AI_SECTIONS,
       ...SYSTEM_SECTIONS,
     ],
     groups: ['内容', '管理', '系统'],
@@ -128,6 +137,7 @@ const MODES = {
       ...CONTENT_SECTIONS,
       { key: 'school', label: '学校设置', icon: IconSchool, group: '系统' },
       ...SYSTEM_SECTIONS.filter((item) => item.key !== 'system'),
+      ...SCHOOL_AI_SECTIONS,
       SYSTEM_SECTIONS.find((item) => item.key === 'system'),
     ],
     groups: ['教学管理', '内容', '系统'],
@@ -165,10 +175,39 @@ function usageLimitSummary(learner) {
   }).join(' · ');
 }
 
-const GRADE_OPTIONS = ['一年级', '二年级', '三年级', '四年级', '五年级', '六年级', '初一', '初二', '初三', '高一', '高二', '高三']
-  .map((g) => ({ value: g, label: g }));
+const GRADE_OPTIONS = SEMESTER_GRADES.map((g) => ({ value: g, label: g }));
 const TERM_OPTIONS = [{ value: '上', label: '上学期' }, { value: '下', label: '下学期' }];
 const EDITION_OPTIONS = ['人教版', '北师大版', '苏教版'].map((v) => ({ value: v, label: v }));
+const withGrade = (form, grade) => ({
+  ...form,
+  grade,
+  edition: isPreschoolGrade(grade) ? '通用' : (form.edition === '通用' ? '人教版' : form.edition),
+});
+
+function SortableChildEntry({ learner, active, onPick }) {
+  const {
+    attributes, listeners, setNodeRef, transform, transition, isDragging,
+  } = useSortable({ id: learner.id });
+  const style = { transform: CSS.Transform.toString(transform), transition };
+  return (
+    <div ref={setNodeRef} style={style}
+      className={`side-child-entry${active ? ' on' : ''}${isDragging ? ' is-dragging' : ''}`}>
+      <button type="button" className="side-child-main"
+        onClick={() => onPick(learner.id)} title={`${learner.name} · ${learner.grade}`}>
+        <LearnerAvatar learner={learner} className="sm" />
+        <span className="side-child-copy">
+          <b>{learner.name}</b>
+          <small>{learner.grade} · {learner.term}学期</small>
+        </span>
+        {learner.disabled ? <span className="pill warn">禁用</span> : null}
+      </button>
+      <button type="button" className="side-child-drag" {...attributes} {...listeners}
+        aria-label={`拖动${learner.name}排序`} title="按住拖动排序">
+        <IconGrip size={14} />
+      </button>
+    </div>
+  );
+}
 
 export default function Parent() {
   const nav = useNavigate();
@@ -178,9 +217,11 @@ export default function Parent() {
   const [modeLoaded, setModeLoaded] = useState(false);
   const [navRestored, setNavRestored] = useState(false);
   const [section, setSection] = useState('dash');
-  const [teachingNavOpen, setTeachingNavOpen] = useState(false);
+  const [openNavs, setOpenNavs] = useUiState('parent:navs', {}, {
+    validate: (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value),
+  });
   const [settingsSection, setSettingsSection] = useUiState('parent:settings', 'model', {
-    validate: (value) => ['model', 'mcp', 'app', 'mail', 'password', 'data', 'mode'].includes(value),
+    validate: (value) => ['model', 'mcp', 'app', 'mail', 'password', 'data', 'mode', 'maintenance'].includes(value),
   });
   const [adminProfile, setAdminProfile] = useState({ username: 'admin', nickname: '管理员' });
   const [learners, setLearners] = useState([]);
@@ -191,6 +232,10 @@ export default function Parent() {
   const [showAddChild, setShowAddChild] = useState(false);
   const [loading, setLoading] = useState(true);
   const [aiDash, setAiDash] = useState({ loading: true, total: null, entities: [], models: null, apps: null });
+  const childSensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
 
   const loadLearners = useCallback(async () => {
     try {
@@ -209,6 +254,21 @@ export default function Parent() {
     } finally { setLoading(false); }
   }, [mode, nav]);
 
+  async function reorderChildren({ active, over }) {
+    if (!over || active.id === over.id) return;
+    const oldIndex = learners.findIndex((item) => item.id === active.id);
+    const newIndex = learners.findIndex((item) => item.id === over.id);
+    if (oldIndex < 0 || newIndex < 0) return;
+    const next = arrayMove(learners, oldIndex, newIndex);
+    setLearners(next);
+    try {
+      await api.reorderLearners(next.map((item) => item.id));
+    } catch (e) {
+      toast(e.message);
+      loadLearners();
+    }
+  }
+
   useEffect(() => {
     let alive = true;
     api.me().then((me) => {
@@ -226,7 +286,7 @@ export default function Parent() {
   // 模式确定后恢复该模式最后一次打开的页面；无效页面回到该模式概览。
   useEffect(() => {
     if (!modeLoaded || navRestored) return;
-    const sections = MODES[mode].sections;
+    const sections = MODES[mode].sections.flatMap((s) => [s, ...(s.children || [])]);
     const saved = readUiState(`parent:${mode}:section`, '');
     setSection(sections.some((s) => s.key === saved) ? saved : MODES[mode].homeKey);
     setNavRestored(true);
@@ -241,9 +301,12 @@ export default function Parent() {
     if (lid) writeUiState(`parent:${mode}:learner`, lid);
   }, [lid, mode]);
 
+  // 直接落在二级页面时自动展开所属分组；手动收起的组不会因页面切换被反复弹开。
   useEffect(() => {
-    if (TEACHING_SECTIONS.some((item) => item.key === section)) setTeachingNavOpen(true);
-  }, [section]);
+    const parent = MODES[mode].sections.find((item) => item.children?.some((child) => child.key === section));
+    if (!parent) return;
+    setOpenNavs((cur) => (cur[parent.key] ? cur : { ...cur, [parent.key]: true }));
+  }, [section, mode, setOpenNavs]);
 
 
   // 模式确认后再拉数据，避免学校部署先按家庭上下文误取一次。
@@ -330,7 +393,9 @@ export default function Parent() {
   const learner = learners.find((l) => l.id === lid);
   const currentMode = MODES[mode];
   const sections = currentMode.sections;
-  const active = sections.find((s) => s.key === section) || sections[0];
+  const active = sections.find((s) => s.key === section)
+    || sections.flatMap((s) => s.children || []).find((c) => c.key === section)
+    || sections[0];
 
   if (loading || !modeLoaded) return <div className="center"><Loading text="正在读取本机数据…" /></div>;
 
@@ -338,20 +403,21 @@ export default function Parent() {
     const Icon = s.icon;
     if (s.children?.length) {
       const childActive = s.children.some((child) => child.key === section);
+      const navOpen = Boolean(openNavs[s.key]);
       return (
-        <div className={`side-nav-parent${teachingNavOpen ? ' open' : ''}`} key={s.key}>
+        <div className={`side-nav-parent${navOpen ? ' open' : ''}`} key={s.key}>
           <button
             className={childActive ? 'parent-active' : ''}
             aria-haspopup="true"
-            aria-expanded={teachingNavOpen}
+            aria-expanded={navOpen}
             title={s.label}
-            onClick={() => setTeachingNavOpen((open) => !open)}
+            onClick={() => setOpenNavs((cur) => ({ ...cur, [s.key]: !cur[s.key] }))}
           >
             <Icon size={17} />
             <span>{s.label}</span>
             <IconChevronRight size={14} className="side-caret" />
           </button>
-          {teachingNavOpen ? (
+          {navOpen ? (
             <div className="side-submenu" role="menu">
               {s.children.map((child) => {
                 const ChildIcon = child.icon;
@@ -433,17 +499,18 @@ export default function Parent() {
                       <IconPlus size={13} />
                     </button>
                   </div>
-                  <div className="side-children">
-                    {learners.map((item) => (
-                      <button type="button" key={item.id} className={`side-child-entry${section === 'child' && lid === item.id ? ' on' : ''}`}
-                        onClick={() => { setLid(item.id); setSection('child'); }} title={`${item.name} · ${item.grade}`}>
-                        <LearnerAvatar learner={item} className="sm" />
-                        <span className="side-child-copy"><b>{item.name}</b><small>{item.grade} · {item.term}学期</small></span>
-                        {item.disabled ? <span className="pill warn">禁用</span> : null}
-                      </button>
-                    ))}
-                    {!learners.length ? <p className="muted" style={{ padding: '4px 8px' }}>还没有孩子，点击右上角 + 添加。</p> : null}
-                  </div>
+                  <DndContext sensors={childSensors} collisionDetection={closestCenter} onDragEnd={reorderChildren}>
+                    <SortableContext items={learners.map((item) => item.id)} strategy={verticalListSortingStrategy}>
+                      <div className="side-children">
+                        {learners.map((item) => (
+                          <SortableChildEntry key={item.id} learner={item}
+                            active={section === 'child' && lid === item.id}
+                            onPick={(id) => { setLid(id); setSection('child'); }} />
+                        ))}
+                        {!learners.length ? <p className="muted" style={{ padding: '4px 8px' }}>还没有孩子，点击右上角 + 添加。</p> : null}
+                      </div>
+                    </SortableContext>
+                  </DndContext>
                 </div>
               ) : null}
             </React.Fragment>
@@ -494,7 +561,14 @@ export default function Parent() {
 
           {mode === 'family' && section === 'child' && (
             learner ? <ChildWorkspace key={learner.id} learner={learner} learners={learners} lid={lid} setLid={setLid} onReload={loadLearners} onOpenSection={setSection} />
-              : <LearnerEmpty mode={mode} onCreated={async () => { await loadLearners(); setSection('learners'); }} />
+              : <LearnerEmpty mode={mode} onCreated={async (body) => {
+                try {
+                  const created = await api.createLearner(body);
+                  await loadLearners();
+                  if (created?.id) { setLid(created.id); setSection('child'); }
+                  toast(`${currentMode.noun}已创建`);
+                } catch (e) { toast(e.message); }
+              }} />
           )}
 
           {mode === 'family' && section === 'dash' && (
@@ -535,13 +609,11 @@ export default function Parent() {
           {section === 'video' && <MediaLibrary kind="video" mode={mode} />}
           {section === 'specials' && <Specials />}
           {section === 'aiapps' && <AIApps />}
-          {mode === 'family' && section === 'prep' && <Prep />}
           {mode === 'family' && section === 'homework' && (
             <Homework key={learner?.id || 'none'} learner={learner} learners={learners} lid={lid} setLid={setLid} />
           )}
           {mode === 'family' && section === 'messages' && <Messages learners={learners} />}
           {mode === 'family' && section === 'aiteachers' && <AiTeachers />}
-          {mode === 'family' && section === 'memory' && <LearnerMemory />}
           {section === 'kb' && <KnowledgeBase />}
           {section === 'visuals' && <VisualLab />}
           {mode === 'family' && section === 'qa' && learner && <QA key={learner.id} learner={learner} learners={learners} groups={groups} lid={lid} setLid={setLid} />}
@@ -553,6 +625,7 @@ export default function Parent() {
           {mode === 'school' && section === 'evaluation' && <Evaluation />}
           {section === 'usage' && <Usage />}
           {section === 'agentruns' && <AgentRuns />}
+          {section === 'agentquality' && <AgentQuality />}
           {section === 'audit' && <Audit />}
           {mode === 'school' && section === 'school' && <SchoolSettings onSchoolChanged={loadLearners} />}
           {section === 'system' && <SystemSettings mode={mode} onSwitchMode={switchMode} otherLabel={otherLabel} initialSection={settingsSection}
@@ -572,9 +645,10 @@ export default function Parent() {
       {showAddChild ? (
         <LearnerCreateModal mode="family" onClose={() => setShowAddChild(false)}
           onCreated={async (body) => {
-            await api.createLearner(body);
+            const created = await api.createLearner(body);
             await loadLearners();
-            toast('孩子已创建');
+            if (created?.id) { setLid(created.id); setSection('child'); }
+            toast('孩子已创建，已进入孩子工作台');
           }} />
       ) : null}
     </div>
@@ -1175,15 +1249,21 @@ function LearnerCreateModal({ mode = 'family', onClose, onCreated }) {
       </label>
       <div className="field-pair">
         <label className="f"><span>年级</span>
-          <Select value={form.grade} onChange={(v) => setForm({ ...form, grade: v })} options={GRADE_OPTIONS} ariaLabel="年级" />
+          <Select value={form.grade} onChange={(v) => setForm(withGrade(form, v))} options={GRADE_OPTIONS} ariaLabel="年级" />
         </label>
         <label className="f"><span>学期</span>
           <Select value={form.term} onChange={(v) => setForm({ ...form, term: v })} options={TERM_OPTIONS} ariaLabel="学期" />
         </label>
       </div>
-      <label className="f"><span>教材版本</span>
-        <Select value={form.edition} onChange={(v) => setForm({ ...form, edition: v })} options={EDITION_OPTIONS} ariaLabel="教材版本" />
-      </label>
+      {isPreschoolGrade(form.grade) ? (
+        <label className="f"><span>教材版本</span>
+          <input className="i" value="通用 · 学龄前五大领域" disabled />
+        </label>
+      ) : (
+        <label className="f"><span>教材版本</span>
+          <Select value={form.edition} onChange={(v) => setForm({ ...form, edition: v })} options={EDITION_OPTIONS} ariaLabel="教材版本" />
+        </label>
+      )}
       {!isFamily ? (
         <label className="f"><span>班级</span>
           <Select value={form.groupId} onChange={(v) => setForm({ ...form, groupId: v })}
@@ -1191,7 +1271,7 @@ function LearnerCreateModal({ mode = 'family', onClose, onCreated }) {
             options={[{ value: '', label: '未分组' }, ...visibleGroups.map((g) => ({ value: g.id, label: g.grade ? `${g.grade} · ${g.name}` : g.name }))]} />
         </label>
       ) : null}
-      <p className="hint">统编科目固定使用统编版；教材本身在「教材管理」的公共课本库中维护。</p>
+      {isPreschoolGrade(form.grade) ? <p className="hint">学龄前使用通用版，按健康、语言、社会、科学探究、艺术五大领域管理。</p> : <p className="hint">统编科目固定使用统编版；教材本身在「教材管理」的公共课本库中维护。</p>}
     </Modal>
   );
 }
@@ -1472,17 +1552,23 @@ function Learners({ learners, groups, learner, lid, setLid, onSaved, onGroupsCha
             </>
           ) : null}
           <label className="f"><span>年级</span>
-            <Select value={grade} onChange={setGrade} options={GRADE_OPTIONS} ariaLabel="年级" />
+            <Select value={grade} onChange={(v) => { setGrade(v); setEdition(isPreschoolGrade(v) ? '通用' : (edition === '通用' ? '人教版' : edition)); }} options={GRADE_OPTIONS} ariaLabel="年级" />
           </label>
           <div className="field-pair">
             <label className="f"><span>学期</span>
               <Select value={term} onChange={setTerm} options={TERM_OPTIONS} ariaLabel="学期" />
             </label>
-            <label className="f"><span>教材版本</span>
-              <Select value={edition} onChange={setEdition} options={EDITION_OPTIONS} ariaLabel="教材版本" />
-            </label>
+            {isPreschoolGrade(grade) ? (
+              <label className="f"><span>教材版本</span><input className="i" value="通用 · 学龄前五大领域" disabled /></label>
+            ) : (
+              <label className="f"><span>教材版本</span>
+                <Select value={edition} onChange={setEdition} options={EDITION_OPTIONS} ariaLabel="教材版本" />
+              </label>
+            )}
           </div>
-          <p className="hint">统编科目（语文、道德与法治、思想政治、历史）固定使用统编版；教材本身在「教材管理」的公共课本库中维护。</p>
+          {isPreschoolGrade(grade)
+            ? <p className="hint">学龄前使用通用版，按健康、语言、社会、科学探究、艺术五大领域管理。</p>
+            : <p className="hint">统编科目（语文、道德与法治、思想政治、历史）固定使用统编版；教材本身在「教材管理」的公共课本库中维护。</p>}
           <p className="hint">使用时长由下方「使用时长与限额」按 AI 提问、视频、音频、课外阅读分别设置。</p>
           <div className="form-actions">
             <button className="btn pri" onClick={save}>保存设置</button>
@@ -1645,15 +1731,21 @@ function Learners({ learners, groups, learner, lid, setLid, onSaved, onGroupsCha
           <label className="f"><span>姓名</span><input className="i" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="孩子的名字或昵称" /></label>
           <div className="field-pair">
             <label className="f"><span>年级</span>
-              <Select value={form.grade} onChange={(v) => setForm({ ...form, grade: v })} options={GRADE_OPTIONS} ariaLabel="年级" />
+              <Select value={form.grade} onChange={(v) => setForm(withGrade(form, v))} options={GRADE_OPTIONS} ariaLabel="年级" />
             </label>
             <label className="f"><span>学期</span>
               <Select value={form.term} onChange={(v) => setForm({ ...form, term: v })} options={TERM_OPTIONS} ariaLabel="学期" />
             </label>
           </div>
-          <label className="f"><span>教材版本</span>
-            <Select value={form.edition} onChange={(v) => setForm({ ...form, edition: v })} options={EDITION_OPTIONS} ariaLabel="教材版本" />
-          </label>
+          {isPreschoolGrade(form.grade) ? (
+            <label className="f"><span>教材版本</span>
+              <input className="i" value="通用 · 学龄前五大领域" disabled />
+            </label>
+          ) : (
+            <label className="f"><span>教材版本</span>
+              <Select value={form.edition} onChange={(v) => setForm({ ...form, edition: v })} options={EDITION_OPTIONS} ariaLabel="教材版本" />
+            </label>
+          )}
           {!isFamily ? (
             <>
               <label className="f"><span>学校</span>
@@ -1672,240 +1764,10 @@ function Learners({ learners, groups, learner, lid, setLid, onSaved, onGroupsCha
               </label>
             </>
           ) : null}
-          <p className="hint">统编科目固定使用统编版；教材本身在「教材管理」的公共课本库中维护。</p>
+          {isPreschoolGrade(form.grade) ? <p className="hint">学龄前使用通用版，按健康、语言、社会、科学探究、艺术五大领域管理。</p> : <p className="hint">统编科目固定使用统编版；教材本身在「教材管理」的公共课本库中维护。</p>}
           <p className="hint">创建后可在孩子详情中分别设置 AI 提问、视频、音频和课外阅读的每日时长。</p>
         </Modal>
       )}
-    </>
-  );
-}
-
-/* ---------------- 辅导 ---------------- */
-function currentTerm() {
-  const month = new Date().getMonth() + 1;
-  return month >= 9 || month <= 1 ? '上' : '下';
-}
-
-function Prep() {
-  const toast = useToast();
-  const [grade, setGrade] = useState(() => localStorage.getItem('et_prep_grade') || '一年级');
-  const [term, setTerm] = useState(() => localStorage.getItem('et_prep_term') || currentTerm());
-  const [edition, setEdition] = useState(() => localStorage.getItem('et_prep_edition') || '人教版');
-  const [lessons, setLessons] = useState([]);
-  const [subject, setSubject] = useUiState('prep:subject', '');
-  const [selected, setSelected] = useUiState('prep:selected', null);
-  const [card, setCard] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [learners, setLearners] = useState([]);
-  const [learnerId, setLearnerId] = useState('');
-
-  useEffect(() => {
-    api.learners().then((rows) => setLearners(rows || [])).catch(() => setLearners([]));
-  }, []);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem('et_prep_grade', grade);
-      localStorage.setItem('et_prep_term', term);
-      localStorage.setItem('et_prep_edition', edition);
-    } catch { /* ignore */ }
-  }, [grade, term, edition]);
-
-  const load = useCallback(async () => {
-    try {
-      const list = learnerId
-        ? await api.learnerPrepLessons(learnerId, subject)
-        : await api.prepLessons({ grade, term, edition, subject });
-      setLessons(list);
-      setSelected((cur) => (cur && list.some((x) => x.id === cur) ? cur : (list[0]?.id || null)));
-    } catch (e) {
-      toast(e.message);
-      setLessons([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [grade, term, edition, subject, learnerId, toast]);
-
-  const prepFilterRef = useRef(`${grade}|${term}|${edition}|generic`);
-  useEffect(() => {
-    const key = `${grade}|${term}|${edition}|${learnerId || 'generic'}`;
-    if (prepFilterRef.current === key) return;
-    prepFilterRef.current = key;
-    setSelected(null);
-    setCard(null);
-    setNote('');
-    setLoading(true);
-  }, [grade, term, edition, learnerId]);
-  useEffect(() => { load(); }, [load]);
-
-  useEffect(() => {
-    if (!selected) { setCard(null); return undefined; }
-    let alive = true;
-    (learnerId ? api.learnerPrepCard(learnerId, selected) : api.prepCard(selected))
-      .then((c) => { if (alive) { setCard(c); setNote(c.note || ''); } })
-      .catch(() => { if (alive) { setCard(null); setNote(''); } });
-    return () => { alive = false; };
-  }, [selected, learnerId]);
-
-  const subjects = [...new Set(lessons.map((l) => l.subject))];
-  const shown = lessons.filter((l) => !subject || l.subject === subject);
-  const selectedLesson = shown.find((l) => l.id === selected) || null;
-
-  async function generate() {
-    if (!selected) return;
-    setBusy(true);
-    try {
-      const out = learnerId
-        ? await api.learnerPrepGenerate(learnerId, selected)
-        : await api.prepGenerate(selected, { grade, term, edition });
-      const fresh = learnerId ? await api.learnerPrepCard(learnerId, selected) : await api.prepCard(selected);
-      setCard(fresh); setNote(fresh.note || '');
-      toast(out.warning
-        ? `模型生成失败，已回退本地模板：${out.warning}`.slice(0, 180)
-        : `辅导方案已生成(${out.generatedBy === 'llm' ? '模型' : '本地模板'}),引用 ${out.validation.verified.length} 条已核对`);
-      await load();
-    } catch (e) { toast(e.message); }
-    finally { setBusy(false); }
-  }
-
-  async function saveNote() {
-    if (!selected) return;
-    try {
-      if (learnerId) await api.learnerPrepNote(learnerId, selected, note);
-      else await api.prepNote(selected, note);
-      toast('备注已保存');
-    } catch (e) { toast(e.message); }
-  }
-
-  const c = card?.card;
-
-  return (
-    <>
-      <PageHead
-        icon={IconNotebook}
-        title="辅导"
-        desc={learnerId
-          ? '按这个孩子的学习记忆与薄弱点生成专属备课；共享备课仍保留在「通用」视图。'
-          : '按年级、学期、教材版本和课时查看教学目标、重难点、教学流程与讲解分寸。选择孩子后可生成专属备课。'}
-      />
-      <div className="teacher-toolbar prep-toolbar">
-        <Select value={learnerId} onChange={(v) => { setLearnerId(v); setSubject(''); }}
-          options={[{ value: '', label: '通用（按年级）' }, ...learners.map((l) => ({ value: l.id, label: `专属 · ${l.name}` }))]}
-          ariaLabel="选择备课对象" />
-        <Select value={grade} onChange={(v) => { setGrade(v); setSubject(''); }}
-          options={GRADE_OPTIONS} ariaLabel="选择辅导年级" />
-        <Select value={term} onChange={(v) => { setTerm(v); setSubject(''); }}
-          options={TERM_OPTIONS.map((t) => ({ value: t.value, label: t.label }))} ariaLabel="选择辅导学期" />
-        <Select value={edition} onChange={(v) => { setEdition(v); setSubject(''); }}
-          options={EDITION_OPTIONS} ariaLabel="选择教材版本" />
-        <div className="chips">
-          <button className={!subject ? 'on' : ''} onClick={() => setSubject('')}>全部学科</button>
-          {subjects.map((s) => <button key={s} className={subject === s ? 'on' : ''} onClick={() => setSubject(s)}>{s}</button>)}
-        </div>
-        <span className="spacer" />
-        <span className="muted">按年级辅导 · {grade}{term === '上' ? '上' : '下'}学期 · {edition}</span>
-      </div>
-
-      <div className="prep-grid">
-        <div className="card prep-catalog">
-          <div className="card-head"><h3>课程目录</h3><span className="muted">{shown.filter((x) => x.status !== 'none').length}/{shown.length} 已备</span></div>
-          {!loading && !shown.length ? (
-            <p className="muted">这个年级、学期和版本还没有教材，请先到「教材管理」导入对应课本。</p>
-          ) : null}
-          {[...new Set(shown.map((x) => `${x.book} · ${x.unit}`))].map((group) => {
-            const list = shown.filter((x) => `${x.book} · ${x.unit}` === group);
-            return (
-            <div key={group}>
-              <div className="muted" style={{ padding: '8px 0 2px', fontWeight: 700 }}>{group}</div>
-              {list.map((l) => (
-                <button key={l.id} className={`tocrow${selected === l.id ? ' on' : ''}`}
-                  style={{ display: 'flex', width: '100%', justifyContent: 'space-between', gap: 8, border: 'none', background: selected === l.id ? 'var(--pen-tint)' : 'none', color: selected === l.id ? 'var(--pen-deep)' : 'var(--ink)', padding: '7px 8px', borderRadius: 8, textAlign: 'left', fontSize: '.86rem' }}
-                  onClick={() => setSelected(l.id)}>
-                  <span>{l.no} {l.title}</span>
-                  <span className={`pill ${l.status === 'verified' ? 'ok' : l.status === 'draft' ? 'warn' : ''}`}>
-                    {l.status === 'verified' ? '已备' : l.status === 'draft' ? '待核对' : '未备'}
-                  </span>
-                </button>
-              ))}
-            </div>
-          );})}
-        </div>
-
-        <div>
-          {selectedLesson?.textbookId ? <PrepTextbook lesson={selectedLesson} /> : null}
-          {!selected && <div className="card muted">{shown.length ? '选择左侧一节课。' : '请选择有教材的年级、学期和版本。'}</div>}
-          {selected && !c && (
-            <div className="card">
-              <p>这节课还没有辅导方案。</p>
-              <button className="btn pri" onClick={generate} disabled={busy}>{busy ? '生成中…' : '生成辅导方案'}</button>
-            </div>
-          )}
-          {c && (
-            <>
-              <div className="card">
-                <div className="card-head">
-                  <h3>{c.meta.subject} · {c.meta.lesson}</h3>
-                  <span className="pill pen">{c.meta.pages}</span>
-                </div>
-                <div className="muted" style={{ fontFamily: 'var(--mono)', fontSize: '.72rem' }}>
-                  生成方式:{card.generatedBy === 'llm' ? '模型' : '本地模板'} · {new Date(card.generatedAt).toLocaleString()}
-                </div>
-                <div className="ai" style={{ marginTop: 10 }}><b>目标(一句话)</b><br />{c.objective}</div>
-                <div style={{ marginTop: 12 }}>
-                  {[['知识', c.goals.knowledge], ['能力', c.goals.ability], ['素养', c.goals.literacy]].map(([k, v]) => (
-                    <div className="goal" key={k}><span className="k">{k}</span><span>{v}</span></div>
-                  ))}
-                  <div className="goal"><span className="k">重点</span><span>{c.key_point}</span></div>
-                  <div className="goal"><span className="k">难点</span><span>{c.difficulty}</span></div>
-                </div>
-              </div>
-
-              <div className="card">
-                <div className="card-head"><h3>建议教学方式</h3><span className="muted">共 {c.total_minutes} 分钟 · 讲引导不讲答案</span></div>
-                <div className="flowline">
-                  {c.flow.map((f) => (
-                    <span key={f.stage}><b>{f.stage}</b><em>{f.minutes} 分钟</em>{f.how}</span>
-                  ))}
-                </div>
-                {[['讲解分寸', c.tone_rules], ['常见误区', c.mistakes], ['家长自检', c.parent_selfcheck]].map(([title, arr]) => (
-                  <div key={title} style={{ marginTop: 10 }}>
-                    <b style={{ fontSize: '.86rem' }}>{title}</b>
-                    {(arr || []).map((x, i) => <div className="muted" key={i}>· {x}</div>)}
-                  </div>
-                ))}
-              </div>
-
-              <div className="card">
-                <div className="card-head">
-                  <h3>引用核对</h3>
-                  <span className={`pill ${card.status === 'verified' ? 'ok' : 'warn'}`}>
-                    {card.status === 'verified' ? '全部已核对' : '有引用待核对'}
-                  </span>
-                </div>
-                {(card.citations || []).map((x, i) => (
-                  <div key={i} className="quote" style={{ marginTop: i ? 8 : 0 }}>
-                    <b>{x.kind === 'standard' ? x.ref : `教材第 ${x.page} 页`}</b>
-                    <p>{x.quote}</p>
-                    <span className={`pill ${x.ok ? 'ok' : 'warn'}`}>{x.ok ? '已核对' : '待核对'}</span>
-                  </div>
-                ))}
-              </div>
-
-              <div className="card">
-                <div className="card-head"><h3>我的备注</h3></div>
-                <textarea className="i" value={note} onChange={(e) => setNote(e.target.value)} placeholder="例如：这节课先复习上一单元的关键方法，再看本课例题…" />
-                <div className="chips" style={{ marginTop: 10 }}>
-                  <button className="btn pri mini" onClick={saveNote}>保存备注</button>
-                  <button className="btn ghost mini" onClick={generate} disabled={busy}>{busy ? '生成中…' : '重新生成'}</button>
-                  <button className="btn ghost mini" onClick={() => window.print()}>打印</button>
-                </div>
-              </div>
-            </>
-          )}
-        </div>
-      </div>
     </>
   );
 }
@@ -2185,26 +2047,45 @@ function Audit() {
   const [page, setPage] = useUiState('audit:page', 0, {
     validate: (value) => Number.isInteger(value) && value >= 0,
   });
+  const [range, setRange] = useUiState('audit:range', 'all', {
+    validate: (value) => AUDIT_RANGES.some((item) => item.key === value),
+  });
+  const [fromDate, setFromDate] = useUiState('audit:from', '');
+  const [toDate, setToDate] = useUiState('audit:to', '');
+  const [pageSize, setPageSize] = useUiState('audit:size', 50, {
+    validate: (value) => AUDIT_PAGE_SIZES.includes(value),
+  });
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [tick, setTick] = useState(0);
 
+  const rangeQuery = useMemo(
+    () => auditRangeQuery(range, fromDate, toDate),
+    [range, fromDate, toDate],
+  );
+
   useEffect(() => {
     let alive = true;
     setLoading(true);
     setError('');
-    api.audit({ category, limit: 50, offset: page * 50 })
+    api.audit({
+      category,
+      limit: pageSize,
+      offset: page * pageSize,
+      from: rangeQuery.from,
+      to: rangeQuery.to,
+    })
       .then((out) => { if (alive) setData(out); })
       .catch((e) => { if (alive) setError(e.message); })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
-  }, [category, page, tick]);
+  }, [category, page, pageSize, rangeQuery.from, rangeQuery.to, tick]);
 
   const categories = data?.categories || [];
   const allCount = categories.reduce((sum, c) => sum + (Number(c.count) || 0), 0);
   const current = categories.find((c) => c.key === category);
-  const pages = data ? Math.max(1, Math.ceil((data.total || 0) / (data.limit || 50))) : 1;
+  const pages = data ? Math.max(1, Math.ceil((data.total || 0) / (data.limit || pageSize))) : 1;
 
   useEffect(() => {
     if (data && page >= pages) setPage(pages - 1);
@@ -2212,6 +2093,34 @@ function Audit() {
 
   function pick(key) {
     setCategory(key);
+    setPage(0);
+  }
+
+  function pickRange(key) {
+    setRange(key);
+    setPage(0);
+    if (key === 'custom' && !fromDate && !toDate) {
+      const now = new Date();
+      const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6);
+      setFromDate(ymd(start));
+      setToDate(ymd(now));
+    }
+  }
+
+  function changeFromDate(value) {
+    setFromDate(value);
+    if (value && toDate && value > toDate) setToDate(value);
+    setPage(0);
+  }
+
+  function changeToDate(value) {
+    setToDate(value);
+    if (value && fromDate && value < fromDate) setFromDate(value);
+    setPage(0);
+  }
+
+  function changePageSize(value) {
+    setPageSize(Number(value));
     setPage(0);
   }
 
@@ -2240,6 +2149,16 @@ function Audit() {
         ))}
       </div>
 
+      <AuditRangeBar
+        range={range}
+        fromDate={fromDate}
+        toDate={toDate}
+        query={rangeQuery}
+        onPick={pickRange}
+        onFromChange={changeFromDate}
+        onToChange={changeToDate}
+      />
+
       <p className="audit-category-desc">
         {category === 'all' ? '全部事件与接口调用按时间倒序排列。' : (current?.desc || '')}
       </p>
@@ -2248,7 +2167,7 @@ function Audit() {
 
       <div className="card table-card audit-card">
         {loading && !data ? <Loading text="正在读取审计日志…" /> : (
-          <div style={{ overflowX: 'auto' }}>
+          <div className="audit-table-scroll">
             <table className="tb audit-table">
               <thead>
                 <tr><th>时间</th><th>类型</th><th>操作者</th><th>事件</th><th>对象</th><th>详情</th></tr>
@@ -2272,8 +2191,8 @@ function Audit() {
             {data && !data.items.length && !loading ? (
               <div className="empty-state" style={{ padding: '28px 16px' }}>
                 <span className="empty-icon"><IconAudit size={22} /></span>
-                <b>这个类型还没有记录</b>
-                <p className="muted">发生对应操作后，日志会出现在这里。</p>
+                <b>这个范围内还没有记录</b>
+                <p className="muted">换一个时间范围，或等发生对应操作后再查看。</p>
               </div>
             ) : null}
           </div>
@@ -2282,19 +2201,16 @@ function Audit() {
       </div>
 
       {data && data.total > 0 ? (
-        <div className="audit-pager">
-          <span className="muted">共 {data.total} 条</span>
-          <span className="spacer" />
-          <button type="button" className="btn ghost mini" disabled={page <= 0}
-            onClick={() => setPage((p) => Math.max(0, p - 1))}>
-            <IconChevronRight size={13} style={{ transform: 'rotate(180deg)' }} />上一页
-          </button>
-          <span className="audit-page-num">第 {page + 1} / {pages} 页</span>
-          <button type="button" className="btn ghost mini" disabled={page + 1 >= pages}
-            onClick={() => setPage((p) => Math.min(pages - 1, p + 1))}>
-            下一页<IconChevronRight size={13} />
-          </button>
-        </div>
+        <AuditPager
+          page={page}
+          pages={pages}
+          pageSize={pageSize}
+          total={data.total}
+          offset={data.offset || 0}
+          limit={data.limit || pageSize}
+          onPage={setPage}
+          onPageSize={changePageSize}
+        />
       ) : null}
     </>
   );
@@ -2304,7 +2220,7 @@ function Audit() {
 function SystemSettings({ mode = 'family', onSwitchMode, otherLabel = '', initialSection = 'model', onSectionChange, adminProfile, onNicknameChanged }) {
   const toast = useToast();
   const [section, setSection] = useUiState('parent:settings', initialSection, {
-    validate: (value) => ['model', 'mcp', 'app', 'mail', 'password', 'data', 'mode'].includes(value),
+    validate: (value) => ['model', 'mcp', 'app', 'mail', 'password', 'data', 'mode', 'maintenance'].includes(value),
   });
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
@@ -2407,6 +2323,7 @@ function SystemSettings({ mode = 'family', onSwitchMode, otherLabel = '', initia
     ...(isFamily ? [{ key: 'mail', label: '邮件通知', desc: '超时提醒与加时申请', icon: IconMail }] : []),
     { key: 'password', label: '管理员', desc: '昵称与登录密码', icon: IconKey },
     { key: 'data', label: '数据迁移', desc: '全量导出 / 覆盖导入', icon: IconDatabase },
+    { key: 'maintenance', label: '服务维护', desc: '重启后台服务', icon: IconRefresh },
     { key: 'mode', label: '运行模式', desc: '家庭 / 学校空间', icon: IconHome },
   ];
 
@@ -2416,8 +2333,8 @@ function SystemSettings({ mode = 'family', onSwitchMode, otherLabel = '', initia
         icon={IconSettings}
         title="系统设置"
         desc={isFamily
-          ? '管理大模型、MCP Server、AppId / AppKey、邮件通知、管理员信息、数据迁移与运行模式。'
-          : '管理大模型、MCP Server、AppId / AppKey、管理员信息、数据迁移与运行模式。'}
+          ? '管理大模型、MCP Server、AppId / AppKey、邮件通知、管理员信息、数据迁移、服务维护与运行模式。'
+          : '管理大模型、MCP Server、AppId / AppKey、管理员信息、数据迁移、服务维护与运行模式。'}
       />
 
       <div className="settings-workspace">
@@ -2525,6 +2442,27 @@ function SystemSettings({ mode = 'family', onSwitchMode, otherLabel = '', initia
           {section === 'app' ? <AppCredentialSettings /> : null}
 
           {isFamily && section === 'mail' ? <MailSettings /> : null}
+
+          {section === 'maintenance' ? (
+            <section className="card settings-panel">
+              <div className="settings-panel-head">
+                <div>
+                  <h3>服务维护</h3>
+                  <p>安装系统依赖、修改服务器环境或更新后端代码后，可在这里重启后台服务。</p>
+                </div>
+                <span className="pill pen">管理员</span>
+              </div>
+              <div className="row" style={{ alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+                <div className="grow">
+                  <b>重启后台服务</b>
+                  <p className="hint" style={{ margin: '4px 0 0' }}>
+                    重启期间后台会短暂不可用，正在进行的下载任务会中断；已保存的数据不会丢失。
+                  </p>
+                </div>
+                <ServiceRestartButton className="btn pri mini" />
+              </div>
+            </section>
+          ) : null}
 
           {section === 'data' ? <DataMigration /> : null}
 
@@ -2678,6 +2616,7 @@ const VERSION_SUBJECTS = {
   '统编版': new Set(['语文', '道德与法治', '思想政治', '历史']),
   '北师大版': new Set(['数学']),
   '苏教版': new Set(['数学', '科学']),
+  '通用': new Set(['健康', '语言', '社会', '科学探究', '艺术']),
 };
 const libOffered = (subject, edition) => {
   if (subject.unified) return true;
@@ -2687,78 +2626,40 @@ const libOffered = (subject, edition) => {
 
 function Content() {
   const toast = useToast();
-  const [edition, setEdition] = useUiState('content:edition', '人教版', {
-    validate: (value) => EDITION_OPTIONS.some((item) => item.value === value),
+  const [scope, setScope] = useUiState('content:scope', 'primary', {
+    validate: (value) => ['preschool', 'primary', 'junior', 'senior'].includes(value),
   });
+  const [edition, setEdition] = useUiState('content:edition', '人教版', {
+    validate: (value) => LIB_VERSIONS.includes(value),
+  });
+  const activeEdition = scope === 'preschool' ? '通用' : edition;
   const [lib, setLib] = useState(null);
   const [detail, setDetail] = useState(null);   // 已导入的教材详情
-  const [renaming, setRenaming] = useState(false);
-  const [nameDraft, setNameDraft] = useState('');
-  const [savingName, setSavingName] = useState(false);
-  const [confirmRemove, setConfirmRemove] = useState(false);
-  const [removing, setRemoving] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [archived, setArchived] = useState([]);
   const [archiveBusy, setArchiveBusy] = useState(false);
-  const [confirmReparse, setConfirmReparse] = useState(false);
-  const [reparsing, setReparsing] = useState(false);
   const [imp, setImp] = useState(null);         // 导入预填 {grade,term,subject,edition}
   const [exportOpen, setExportOpen] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
+  const [guide, setGuide] = useState(null);       // {stage, domain}
 
   const load = useCallback(() => {
-    api.library(edition).then(setLib).catch((e) => toast(e.message));
-  }, [edition, toast]);
+    api.library(activeEdition, scope).then(setLib).catch((e) => toast(e.message));
+  }, [activeEdition, scope, toast]);
   useEffect(() => { load(); }, [load]);
 
   async function openBook(book, grade, subject) {
     try {
       const full = await api.textbookDetail(book.id);
       setDetail({ ...full, grade, subject });
-      setRenaming(false);
-      setNameDraft('');
     } catch (e) { toast(e.message); }
-  }
-
-  async function renameBook() {
-    if (!detail) return;
-    const title = nameDraft.trim();
-    if (!title) { toast('教材名称不能为空'); return; }
-    setSavingName(true);
-    try {
-      const out = await api.renameTextbook(detail.id, title);
-      setDetail((d) => (d ? { ...d, title: out.title } : d));
-      setRenaming(false);
-      toast('教材名称已更新');
-      load();
-    } catch (e) {
-      toast(e.message);
-    } finally {
-      setSavingName(false);
-    }
-  }
-
-  async function removeBook() {
-    if (!detail) return;
-    setRemoving(true);
-    try {
-      await api.deleteTextbook(detail.id);
-      setConfirmRemove(false);
-      setDetail(null);
-      load();
-      toast('已从教材库移除，课时与孩子的学习进度已保留');
-    } catch (e) {
-      toast(e.message);
-    } finally {
-      setRemoving(false);
-    }
   }
 
   async function openArchived() {
     setArchiveOpen(true);
     setArchiveBusy(true);
     try {
-      const out = await api.archivedTextbooks(edition);
+      const out = await api.archivedTextbooks(activeEdition);
       setArchived(out.books || []);
     } catch (e) { toast(e.message); }
     finally { setArchiveBusy(false); }
@@ -2769,28 +2670,11 @@ function Content() {
     try {
       await api.restoreTextbook(book.id);
       toast('教材已恢复，原有课时与学习进度仍然保留');
-      const out = await api.archivedTextbooks(edition);
+      const out = await api.archivedTextbooks(activeEdition);
       setArchived(out.books || []);
       load();
     } catch (e) { toast(e.message); }
     finally { setArchiveBusy(false); }
-  }
-
-  async function reparseToc() {
-    if (!detail) return;
-    setReparsing(true);
-    try {
-      const out = await api.reparseTextbookToc(detail.id);
-      const full = await api.textbookDetail(detail.id);
-      setDetail({ ...full, grade: detail.grade, subject: detail.subject });
-      setConfirmReparse(false);
-      load();
-      toast(`目录已重新解析：${out.totalLessons} 课（${out.resolver === 'ai' ? 'AI' : '本地规则'}）${out.aiError ? `；AI 未采用：${out.aiError}` : ''}`);
-    } catch (e) {
-      toast(e.message);
-    } finally {
-      setReparsing(false);
-    }
   }
 
   if (!lib) return <Loading text="正在读取课本库…" />;
@@ -2800,7 +2684,9 @@ function Content() {
       <PageHead
         icon={IconBookMarked}
         title="教材管理"
-        desc="课本按年级、科目、版本和册次存放在公共库，不属于某个孩子。全一册在上下两个学期都可见。"
+        desc={scope === 'preschool'
+          ? '学龄前按小班、中班、大班和健康、语言、社会、科学、艺术五个领域管理；没有统一教材，家长可上传自备 PDF 或链接。'
+          : '教材按学龄前、小学、初中、高中分开管理。课本按年级、科目、版本和册次存放在公共库，不属于某个孩子。'}
       >
         <button className="btn ghost mini" onClick={openArchived}>
           <IconTrash size={15} />已移除教材
@@ -2814,30 +2700,52 @@ function Content() {
       </PageHead>
 
       <div className="mxbar">
+        <span className="muted" style={{ fontSize: '.72rem' }}>教材范围</span>
         <div className="seg">
-          {LIB_VERSIONS.map((v) => (
-            <button key={v} className={v === edition ? 'on' : ''} onClick={() => setEdition(v)}>{v}</button>
-          ))}
+          <button className={scope === 'preschool' ? 'on' : ''} onClick={() => setScope('preschool')}>学龄前</button>
+          <button className={scope === 'primary' ? 'on' : ''} onClick={() => setScope('primary')}>小学</button>
+          <button className={scope === 'junior' ? 'on' : ''} onClick={() => setScope('junior')}>初中</button>
+          <button className={scope === 'senior' ? 'on' : ''} onClick={() => setScope('senior')}>高中</button>
         </div>
-        <span className="pill pen">每格：上 / 下 / 全</span>
+        {scope !== 'preschool' ? (
+          <div className="seg">
+            {LIB_VERSIONS.map((v) => (
+              <button key={v} className={v === edition ? 'on' : ''} onClick={() => setEdition(v)}>{v}</button>
+            ))}
+          </div>
+        ) : null}
         <div className="spacer" style={{ flex: 1 }} />
         <div className="coverage">
-          <span className="cov">覆盖 <b>{lib.coverage.covered}/{lib.coverage.applicable}</b> 个年级科目</span>
+          <span className="cov">覆盖 <b>{lib.coverage.covered}/{lib.coverage.applicable}</b> 个{scope === 'preschool' ? '学龄前领域' : '年级科目'}</span>
           <div className="covbar"><i style={{ width: `${Math.round((lib.coverage.covered / Math.max(1, lib.coverage.applicable)) * 100)}%` }} /></div>
         </div>
-        <a className="btn ghost mini" style={{ textDecoration: 'none' }}
-          href="https://basic.smartedu.cn/tchMaterial" target="_blank" rel="noopener noreferrer">
-          教材来源：智慧教育平台 <IconArrowUpRight size={13} />
-        </a>
+        {scope !== 'preschool' ? (
+          <a className="btn ghost mini" style={{ textDecoration: 'none' }}
+            href="https://basic.smartedu.cn/tchMaterial" target="_blank" rel="noopener noreferrer">
+            教材来源：智慧教育平台 <IconArrowUpRight size={13} />
+          </a>
+        ) : (
+          <span className="pill">学龄前内容：园所 / 家庭自备</span>
+        )}
       </div>
 
+      {scope === 'preschool' ? (
+        <div className="preschool-docs">
+          <div className="preschool-docs-copy">
+            <b>学龄前没有全国统一教材</b>
+            <span>先参考教育部两份文件，再由家长/园所按领域上传自备的 PDF 或链接；同一领域可以放一本或多本。</span>
+          </div>
+          <PreschoolSourceLinks />
+        </div>
+      ) : null}
+
       <div className="mxwrap">
-        <table className="lmx">
+        <table className={`lmx${scope === 'preschool' ? ' preschool-lmx' : ''}`}>
           <thead>
             <tr>
-              <th>年级 / 册次</th>
+              <th>{scope === 'preschool' ? '年级 / 领域' : '年级 / 册次'}</th>
               {lib.subjects.map((s) => (
-                <th key={s.key} title={s.unified ? '统编科目,全国统一使用统编版' : ''}>{s.key}{s.unified ? <span className="unib">统编</span> : null}</th>
+                <th key={s.key} title={s.unified ? '统编科目,全国统一使用统编版' : ''}>{s.label || s.key}{s.unified ? <span className="unib">统编</span> : null}</th>
               ))}
             </tr>
           </thead>
@@ -2845,49 +2753,98 @@ function Content() {
             {lib.grades.map((g, gi) => {
               const stageStart = gi === 0 || lib.grades[gi - 1].stage !== g.stage;
               return (
-                <tr key={g.key} className={stageStart ? 'stage-start' : ''}>
-                  <th>{g.key}<small>{LIB_GRADE_STAGE[g.key] || g.stage}</small></th>
-                  {lib.subjects.map((s) => {
-                    if ((s.from && g.n < s.from) || (s.to && g.n > s.to) || !libOffered(s, edition)) {
-                      return <td key={s.key}><span className="slot3 na">无</span></td>;
-                    }
-                    const cell = lib.cells[`${g.key}|${s.key}`] || {};
-                    const terms = cell['全'] ? ['全'] : (cell['上'] || cell['下'] ? ['上', '下'] : ['上', '下', '全']);
-                    return (
-                      <td key={s.key} className="cellwrap">
-                        {terms.map((term) => {
-                          const b = cell[term];
-                          const cls = b ? (b.status === 'ready' ? 'ok' : 'pending') : 'missing';
-                          return (
-                            <button
-                              key={term}
-                              className={`slot3 ${cls}`}
-                              title={`${g.key}${term}册 · ${s.key}`}
-                              onClick={() => (b
-                                ? openBook(b, g.key, s.key)
-                                : setImp({ grade: g.key, term, subject: s.key, edition: s.unified ? '统编版' : edition, unified: s.unified }))}
-                            >
-                              <span className="tm">{term}</span>
-                              <span className="st">{b ? `${b.totalLessons}课` : <IconPlus size={12} />}</span>
-                            </button>
-                          );
-                        })}
+                <React.Fragment key={g.key}>
+                  {scope === 'preschool' ? (
+                    <tr className={`pg-matrix-row${stageStart ? ' stage-start' : ''}`}>
+                      <td colSpan={lib.subjects.length + 1}>
+                        <div className="pg-matrix-head">
+                          <div>
+                            <b>{g.key}发展指南</b>
+                            <span>{g.stage} · 5 个领域 · 11 个方面 · 32 条目标</span>
+                          </div>
+                          <button type="button" className="btn ghost mini" onClick={() => setGuide({ stage: g.key, domain: '' })}>
+                            完整指南
+                          </button>
+                        </div>
+                        <PreschoolGuideMiniCards stageKey={g.key}
+                          onOpenDomain={(domain, stage) => setGuide({ stage, domain })} />
                       </td>
-                    );
-                  })}
-                </tr>
+                    </tr>
+                  ) : null}
+                  <tr className={scope !== 'preschool' && stageStart ? 'stage-start' : ''}>
+                    <th>{g.key}<small>{LIB_GRADE_STAGE[g.key] || g.stage}</small></th>
+                    {lib.subjects.map((s) => {
+                      if ((s.from && g.n < s.from) || (s.to && g.n > s.to) || !libOffered(s, activeEdition)) {
+                        return <td key={s.key}><span className="slot3 na">无</span></td>;
+                      }
+                      const cell = lib.cells[`${g.key}|${s.key}`] || {};
+                      if (scope === 'preschool') {
+                        const books = Object.values(cell).flatMap((item) => item.books || [item]);
+                        return (
+                          <td key={s.key} className="cellwrap pg-book-cell">
+                            {books.map((b) => (
+                              <button type="button" key={b.id} className={`slot3 ${b.status === 'ready' ? 'ok' : 'pending'} pg-book`}
+                                title={`${b.title} · ${b.totalLessons} 课`}
+                                onClick={() => openBook(b, g.key, s.label || s.key)}>
+                                <span className="tm">{b.term || '全'}</span>
+                                <span className="st">{b.title}</span>
+                              </button>
+                            ))}
+                            <button type="button" className="slot3 missing pg-book-add"
+                              title={`为${g.key}${s.label || s.key}添加 PDF 或链接`}
+                              onClick={() => setImp({
+                                grade: g.key, term: '全', subject: s.key, label: s.label || s.key,
+                                edition: '通用', unified: false, preschool: true,
+                              })}>
+                              <span className="tm"><IconPlus size={12} /></span>
+                              <span className="st">{books.length ? '再添加一本' : '上传 / 链接'}</span>
+                            </button>
+                          </td>
+                        );
+                      }
+                      const terms = cell['全'] ? ['全'] : (cell['上'] || cell['下'] ? ['上', '下'] : ['上', '下', '全']);
+                      return (
+                        <td key={s.key} className="cellwrap">
+                          {terms.map((term) => {
+                            const b = cell[term];
+                            const cls = b ? (b.status === 'ready' ? 'ok' : 'pending') : 'missing';
+                            return (
+                              <button
+                                key={term}
+                                className={`slot3 ${cls}`}
+                                title={`${g.key}${term}册 · ${s.label || s.key}`}
+                                onClick={() => (b
+                                  ? openBook(b, g.key, s.key)
+                                  : setImp({ grade: g.key, term, subject: s.key, edition: s.unified ? '统编版' : activeEdition, unified: s.unified }))}
+                              >
+                                <span className="tm">{term}</span>
+                                <span className="st">{b ? `${b.totalLessons}课` : <IconPlus size={12} />}</span>
+                              </button>
+                            );
+                          })}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                </React.Fragment>
               );
             })}
           </tbody>
         </table>
       </div>
 
-      <p className="muted" style={{ marginTop: 8 }}>
-        规则:已有“全”则只显示全;已有上或下则不再显示全;两者不可并存。统编科目(语文/道法/思政/历史)固定使用统编版。
-      </p>
+      {scope !== 'preschool' ? (
+        <p className="muted" style={{ marginTop: 8, maxWidth: 'none' }}>
+          规则:已有“全”则只显示全;已有上或下则不再显示全;两者不可并存。统编科目(语文/道法/思政/历史)固定使用统编版。
+        </p>
+      ) : (
+        <p className="hint" style={{ marginTop: 8, maxWidth: 'none' }}>
+          学龄前阶段按《3-6岁儿童学习与发展指南》的健康、语言、社会、科学、艺术五大领域管理，使用通用版本；平台不内置统一教材，可为每个领域上传一本或多本 PDF / 链接。科学领域包含“科学探究”和“数学认知”两个方面。
+        </p>
+      )}
 
       {exportOpen ? (
-        <ExportTextbooks edition={edition} onClose={() => setExportOpen(false)} />
+        <ExportTextbooks edition={activeEdition} onClose={() => setExportOpen(false)} />
       ) : null}
 
       {bulkOpen ? (
@@ -2905,111 +2862,36 @@ function Content() {
         />
       )}
 
+      {guide ? (
+        <PreschoolGuideModal
+          stage={guide.stage || '小班'}
+          domain={guide.domain || ''}
+          onClose={() => setGuide(null)}
+        />
+      ) : null}
+
       {detail && (
-        <Modal title={`${detail.grade}${detail.term}册 · ${detail.subject}`} onClose={() => setDetail(null)}
-          footer={<div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <a className="btn pri mini" style={{ textDecoration: 'none' }} href={`/read/${detail.id}`} target="_blank" rel="noopener noreferrer">
-              阅读教材 <IconArrowUpRight size={14} />
+        <Modal
+          title={`${detail.grade}${detail.term}册 · ${detail.subject}`}
+          onClose={() => setDetail(null)}
+          sheetClassName="textbook-detail-sheet"
+          bodyClassName="textbook-detail-modal-body"
+          bodyStyle={{ padding: 0, overflow: 'hidden' }}
+          headerExtra={(
+            <a className="btn ghost mini" style={{ textDecoration: 'none' }}
+              href={`/textbook/${detail.id}`} target="_blank" rel="noopener noreferrer"
+              title="在新标签页打开教材详情">
+              <span className="td-newtab-label">新标签页打开</span> <IconArrowUpRight size={13} />
             </a>
-            <span className="grow" />
-            <button className="btn ghost mini" disabled={reparsing} onClick={() => setConfirmReparse(true)}>
-              <IconRefresh size={14} />{reparsing ? '解析中…' : '重新解析目录'}
-            </button>
-            <button className="btn ghost mini danger" onClick={() => setConfirmRemove(true)}><IconTrash size={14} /> 从教材库移除</button>
-            <button className="btn ghost mini" onClick={() => setDetail(null)}>关闭</button>
-          </div>}>
-          <div className="muted" style={{ fontFamily: 'var(--mono)', fontSize: '.74rem' }}>{detail.edition} · {detail.grade}{detail.term}册 · {detail.subject}</div>
-          <div className="row">
-            <span className="muted">教材名称</span><span className="grow" />
-            {renaming ? (
-              <span style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', maxWidth: '72%' }}>
-                <input
-                  className="i"
-                  style={{ width: 'min(260px, 42vw)' }}
-                  value={nameDraft}
-                  autoFocus
-                  maxLength={120}
-                  onChange={(e) => setNameDraft(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') renameBook();
-                    if (e.key === 'Escape') setRenaming(false);
-                  }}
-                />
-                <button className="btn pri mini" style={{ flex: 'none', whiteSpace: 'nowrap' }} onClick={renameBook} disabled={savingName}>{savingName ? '保存中…' : '保存'}</button>
-                <button className="btn ghost mini" style={{ flex: 'none', whiteSpace: 'nowrap' }} onClick={() => setRenaming(false)}>取消</button>
-              </span>
-            ) : (
-              <span style={{ display: 'flex', gap: 6, alignItems: 'center', maxWidth: '70%', minWidth: 0 }}>
-                <span style={{ flex: '1 1 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={detail.title}>{detail.title}</span>
-                <button
-                  className="btn ghost mini"
-                  style={{ flex: 'none', whiteSpace: 'nowrap' }}
-                  onClick={() => { setNameDraft(detail.title); setRenaming(true); }}
-                >
-                  修改
-                </button>
-              </span>
-            )}
-          </div>
-          <div className="row"><span className="muted">课时</span><span className="grow" /><b>{detail.totalLessons}</b></div>
-          <div className="row"><span className="muted">来源</span><span className="grow" /><span>{detail.source === 'seed' ? '内置示例' : detail.source === 'smartedu' ? '智慧教育平台' : detail.source === 'url' ? 'PDF 直链' : '上传'}</span></div>
-          <div className="row">
-            <span className="muted">原始链接</span><span className="grow" />
-            <span style={{ maxWidth: '62%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {detail.sourceUrl ? (
-                <a href={detail.sourceUrl} target="_blank" rel="noopener noreferrer" title={detail.sourceUrl}>{detail.sourceUrl}</a>
-              ) : detail.pdfUrl ? (
-                <a href={detail.pdfUrl} target="_blank" rel="noopener noreferrer" title={detail.pdfUrl}>{detail.pdfUrl}</a>
-              ) : <span className="muted">本地文件上传（无链接）</span>}
-            </span>
-          </div>
-          {detail.pdfUrl && detail.pdfUrl !== detail.sourceUrl ? (
-            <div className="row">
-              <span className="muted">PDF 地址</span><span className="grow" />
-              <span style={{ maxWidth: '62%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                <a href={detail.pdfUrl} target="_blank" rel="noopener noreferrer" title={detail.pdfUrl}>{detail.pdfUrl}</a>
-              </span>
-            </div>
-          ) : null}
-          <div className="row"><span className="muted">导入时间</span><span className="grow" /><span>{new Date(detail.importedAt).toLocaleString()}</span></div>
-          <div style={{ marginTop: 8, fontWeight: 700 }}>目录</div>
-          <div style={{ maxHeight: 260, overflow: 'auto', border: '1px solid var(--rule)', borderRadius: 8, padding: 8, marginTop: 6 }}>
-            {detail.toc.map((u) => (
-              <div key={u.u} style={{ marginBottom: 6 }}>
-                <b style={{ fontSize: '.84rem' }}>{u.u}</b>
-                {u.ls.map((l) => (
-                  <div key={l.no + l.t} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '.78rem', color: 'var(--ink2)', paddingLeft: 8 }}>
-                    <span>{l.no} {l.t}</span><span>{l.p}</span>
-                  </div>
-                ))}
-              </div>
-            ))}
-          </div>
+          )}
+        >
+          <TextbookDetail
+            initialBook={detail}
+            onClose={() => setDetail(null)}
+            onChanged={load}
+          />
         </Modal>
       )}
-
-      {confirmRemove && detail ? (
-        <ConfirmDialog
-          title="从教材库移除"
-          message={`移除「${detail.title}」？课本会从教材库和孩子端隐藏，但课时与孩子的学习进度会完整保留，可在「已移除教材」中恢复。`}
-          confirmText="移出教材库"
-          danger
-          busy={removing}
-          onCancel={() => { if (!removing) setConfirmRemove(false); }}
-          onConfirm={removeBook}
-        />
-      ) : null}
-
-      {confirmReparse && detail ? (
-        <ConfirmDialog
-          title="重新解析教材目录"
-          message={`让 AI 重新读取「${detail.title}」的 PDF 目录并重写单元、课时和页码。课时会按序号保留现有学习进度；如果新目录顺序变化，进度可能对应到不同课时。`}
-          confirmText="开始解析"
-          busy={reparsing}
-          onCancel={() => { if (!reparsing) setConfirmReparse(false); }}
-          onConfirm={reparseToc}
-        />
-      ) : null}
 
       {archiveOpen ? (
         <Modal title="已移除教材" onClose={() => { if (!archiveBusy) setArchiveOpen(false); }}
@@ -3400,7 +3282,7 @@ function ImportBook({ prefill, onClose, onDone }) {
         grade: prefill.grade, term: prefill.term, subject: prefill.subject, edition: prefill.edition,
         title: title.trim() || undefined, version: prefill.edition,
       });
-      toast(`已入库:${out.grade}${out.term}册 · ${out.subject}(${out.totalLessons} 课)`);
+      toast(`已入库:${out.grade}${prefill.preschool ? '' : `${out.term}册`} · ${prefill.label || out.subject}（${out.totalLessons} 课）`);
       onDone();
     } catch (e) {
       toast(e.data?.hint || e.message);
@@ -3408,7 +3290,7 @@ function ImportBook({ prefill, onClose, onDone }) {
   }
 
   return (
-    <Modal title={`导入 ${prefill.grade}${prefill.term}册 · ${prefill.subject}${prefill.unified ? '(统编版)' : ''}`} onClose={onClose}
+    <Modal title={`导入 ${prefill.grade}${prefill.preschool ? '' : `${prefill.term}册`} · ${prefill.label || prefill.subject}${prefill.unified ? '(统编版)' : ''}`} onClose={onClose}
       footer={<div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
         <button className="btn ghost mini" onClick={onClose}>取消</button>
         <button className="btn pri mini" onClick={doPreview} disabled={busy}>{busy ? '解析中…' : '解析预览'}</button>
@@ -3418,9 +3300,15 @@ function ImportBook({ prefill, onClose, onDone }) {
         <b>{prefill.edition}</b>
         {prefill.unified ? <span className="pill pen">统编科目 · 全国统一</span> : null}
       </div>
-      <div className="row"><span className="muted">册次</span><span className="grow" />
-        <span>{prefill.term === '全' ? '全一册(上下学期都可见)' : `${prefill.term}册`}</span>
-      </div>
+      {prefill.preschool ? (
+        <div className="row"><span className="muted">领域</span><span className="grow" />
+          <span>{prefill.label || prefill.subject} · 可上传多本</span>
+        </div>
+      ) : (
+        <div className="row"><span className="muted">册次</span><span className="grow" />
+          <span>{prefill.term === '全' ? '全一册(上下学期都可见)' : `${prefill.term}册`}</span>
+        </div>
+      )}
       {prefill.unified ? (
         <p className="muted" style={{ margin: '2px 0 8px' }}>
           语文 / 道德与法治 / 思想政治 / 历史 全国统一使用统编版,不受上方版本选择影响。
@@ -3449,7 +3337,11 @@ function ImportBook({ prefill, onClose, onDone }) {
           <b>{preview.resolved.title}</b><span className="pill ok">PDF 已找到</span>
         </div>
       ) : null}
-      <p className="muted">教材可在<a href="https://basic.smartedu.cn/tchMaterial" target="_blank" rel="noopener noreferrer">国家中小学智慧教育平台</a>查找;页面链接会自动解析成 PDF,也可以直接上传文件或填 PDF 直链。</p>
+      {prefill.preschool ? (
+        <p className="muted">学龄前没有统一教材。可以上传园所活动方案、家庭项目或绘本延伸材料；同一领域再次上传会新增一本，不会覆盖已有教材。</p>
+      ) : (
+        <p className="muted">教材可在<a href="https://basic.smartedu.cn/tchMaterial" target="_blank" rel="noopener noreferrer">国家中小学智慧教育平台</a>查找;页面链接会自动解析成 PDF,也可以直接上传文件或填 PDF 直链。</p>
+      )}
       {preview && (
         <div style={{ marginTop: 8 }}>
           <div className="muted">

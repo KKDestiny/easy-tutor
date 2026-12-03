@@ -1,4 +1,5 @@
 export const GRADES = [
+  { key: '小班', n: 0, stage: '学龄前' }, { key: '中班', n: 0, stage: '学龄前' }, { key: '大班', n: 0, stage: '学龄前' },
   { key: '一年级', n: 1, stage: '小学' }, { key: '二年级', n: 2, stage: '小学' },
   { key: '三年级', n: 3, stage: '小学' }, { key: '四年级', n: 4, stage: '小学' },
   { key: '五年级', n: 5, stage: '小学' }, { key: '六年级', n: 6, stage: '小学' },
@@ -7,6 +8,11 @@ export const GRADES = [
 ];
 
 export const SUBJECTS = [
+  { key: '健康', label: '健康', from: 0, to: 0, preschool: true },
+  { key: '语言', label: '语言', from: 0, to: 0, preschool: true },
+  { key: '社会', label: '社会', from: 0, to: 0, preschool: true },
+  { key: '科学探究', label: '科学', from: 0, to: 0, preschool: true },
+  { key: '艺术', label: '艺术', from: 0, to: 0, preschool: true },
   { key: '语文', label: '语文', from: 1 },
   { key: '数学', label: '数学', from: 1 },
   { key: '英语', label: '英语', from: 3 },
@@ -20,15 +26,19 @@ export const SUBJECTS = [
   { key: '化学', label: '化学', from: 9 },
 ];
 
+/** 学前五大领域：健康、语言、社会、科学、艺术。 */
+export const PRESCHOOL_SUBJECTS = new Set(['健康', '语言', '社会', '科学探究', '艺术']);
+
 /** 全国统一使用统编版的科目 */
 export const UNIFIED = new Set(['语文', '道德与法治', '思想政治', '历史']);
 
 /** 课外书按学段公共管理,不绑定某个孩子 */
-export const READING_BANDS = ['1-2 年级', '3-4 年级', '5-6 年级', '初中', '高中'];
+export const READING_BANDS = ['学龄前', '1-2 年级', '3-4 年级', '5-6 年级', '初中', '高中'];
 
 export function bandForGrade(grade) {
   const g = gradeOf(grade);
-  if (!g) return READING_BANDS[0];
+  if (!g) return READING_BANDS[1];
+  if (g.n === 0) return '学龄前';
   if (g.n <= 2) return '1-2 年级';
   if (g.n <= 4) return '3-4 年级';
   if (g.n <= 6) return '5-6 年级';
@@ -38,10 +48,13 @@ export function bandForGrade(grade) {
 
 export const gradeOf = (key) => GRADES.find((g) => g.key === key) || null;
 export const applies = (subject, n) =>
-  (!subject.from || n >= subject.from) && (!subject.to || n <= subject.to);
+  (subject.from == null || n >= subject.from) && (subject.to == null || n <= subject.to);
 
-/** 某科目实际使用的版本:统编科目固定统编版,其余用学习者/库选择的版本 */
-export const editionFor = (subject, edition) => (UNIFIED.has(subject) ? '统编版' : edition || '人教版');
+/** 某科目实际使用的版本:统编科目固定统编版,学前领域使用通用版,其余用学习者/库选择的版本 */
+export const editionFor = (subject, edition) => {
+  if (PRESCHOOL_SUBJECTS.has(subject)) return '通用';
+  return UNIFIED.has(subject) ? '统编版' : edition || '人教版';
+};
 
 /** 判断某教材是否属于该学习者当前可用(年级一致、册次匹配或全一册、版本匹配) */
 export function textbookVisibleTo(textbook, learner) {

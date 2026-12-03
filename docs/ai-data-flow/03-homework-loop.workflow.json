@@ -1,0 +1,289 @@
+{
+  "schema_version": 1,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "易启学 AI 数据流 3：作业闭环与三个断点",
+    "locale": "zh-CN",
+    "output": "03-homework-loop.html",
+    "quality_profile": "showcase",
+    "viewBox": [
+      1080,
+      760
+    ],
+    "views": [
+      {
+        "id": "happy-path",
+        "label": "作业主流程",
+        "focus": [
+          "import",
+          "parse",
+          "tutor",
+          "submit",
+          "evaluate",
+          "review",
+          "childview"
+        ],
+        "note": "从拍照拆题到孩子看到家长评语，主流程是通的。"
+      },
+      {
+        "id": "broken-links",
+        "label": "三处断点",
+        "focus": [
+          "tutor",
+          "qa-gap",
+          "evaluate",
+          "eval-gap",
+          "review",
+          "comment-gap"
+        ],
+        "note": "问答、AI 批改、家长评语都没有回到记忆或下一轮 AI。"
+      },
+      {
+        "id": "partial-feedback",
+        "label": "仅剩的弱反馈",
+        "focus": [
+          "review",
+          "childview"
+        ],
+        "note": "只有家长分数会进入下一次作业辅导，评语不会。"
+      }
+    ]
+  },
+  "lanes": [
+    {
+      "id": "parent",
+      "label": "家长"
+    },
+    {
+      "id": "system",
+      "label": "系统 / AI"
+    },
+    {
+      "id": "child",
+      "label": "孩子"
+    },
+    {
+      "id": "gaps",
+      "label": "断点",
+      "variant": "exception"
+    }
+  ],
+  "phases": [
+    {
+      "id": "prepare",
+      "label": "布置与拆题",
+      "fromCol": 0,
+      "toCol": 1
+    },
+    {
+      "id": "study",
+      "label": "做题与辅导",
+      "fromCol": 2,
+      "toCol": 3,
+      "variant": "emphasis"
+    },
+    {
+      "id": "close",
+      "label": "提交与批改",
+      "fromCol": 4,
+      "toCol": 5,
+      "variant": "dashed"
+    }
+  ],
+  "mainPath": [
+    "import",
+    "parse",
+    "tutor",
+    "submit",
+    "evaluate",
+    "review",
+    "childview"
+  ],
+  "nodes": [
+    {
+      "id": "import",
+      "lane": "parent",
+      "col": 0,
+      "type": "frontend",
+      "label": "拍照导入",
+      "sublabel": "家长布置",
+      "tag": "输入"
+    },
+    {
+      "id": "parse",
+      "lane": "system",
+      "col": 1,
+      "type": "backend",
+      "label": "AI 拆题",
+      "sublabel": "题目入库",
+      "tag": "homework_parse"
+    },
+    {
+      "id": "tutor",
+      "lane": "child",
+      "col": 2,
+      "type": "frontend",
+      "label": "逐题问 AI",
+      "sublabel": "不读 facts",
+      "tag": "作业辅导"
+    },
+    {
+      "id": "submit",
+      "lane": "child",
+      "col": 3,
+      "type": "frontend",
+      "label": "提交照片",
+      "sublabel": "孩子或家长",
+      "tag": "输入"
+    },
+    {
+      "id": "evaluate",
+      "lane": "system",
+      "col": 4,
+      "type": "backend",
+      "label": "AI 批改",
+      "sublabel": "评分 / 建议",
+      "tag": "homework_evaluate"
+    },
+    {
+      "id": "review",
+      "lane": "parent",
+      "col": 5,
+      "type": "frontend",
+      "label": "评分评语",
+      "sublabel": "分数 + 家长的话",
+      "tag": "唯一回写"
+    },
+    {
+      "id": "childview",
+      "lane": "child",
+      "col": 5,
+      "type": "external",
+      "label": "看家长评语",
+      "sublabel": "AI 评价不可见",
+      "tag": "展示"
+    },
+    {
+      "id": "qa-gap",
+      "lane": "gaps",
+      "col": 2,
+      "type": "security",
+      "label": "问答只存档",
+      "sublabel": "不写证据",
+      "tag": "断点 1"
+    },
+    {
+      "id": "eval-gap",
+      "lane": "gaps",
+      "col": 4,
+      "type": "security",
+      "label": "仅家长可见",
+      "sublabel": "不进孩子端",
+      "tag": "断点 2"
+    },
+    {
+      "id": "comment-gap",
+      "lane": "gaps",
+      "col": 5,
+      "type": "security",
+      "label": "不进记忆",
+      "sublabel": "不写 evidence",
+      "tag": "断点 3"
+    }
+  ],
+  "edges": [
+    {
+      "from": "import",
+      "to": "parse",
+      "label": "上传",
+      "variant": "emphasis",
+      "labelDy": 58
+    },
+    {
+      "from": "parse",
+      "to": "tutor"
+    },
+    {
+      "from": "tutor",
+      "to": "submit",
+      "variant": "emphasis"
+    },
+    {
+      "from": "submit",
+      "to": "evaluate"
+    },
+    {
+      "from": "evaluate",
+      "to": "review",
+      "label": "批改参考",
+      "variant": "emphasis",
+      "labelDy": 137,
+      "labelDx": 60
+    },
+    {
+      "from": "review",
+      "to": "childview",
+      "label": "评语",
+      "route": "drop",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "labelDy": -18
+    },
+    {
+      "from": "tutor",
+      "to": "qa-gap",
+      "variant": "security",
+      "role": "error",
+      "route": "drop",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "from": "evaluate",
+      "to": "eval-gap",
+      "variant": "security",
+      "role": "error",
+      "route": "drop",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "from": "review",
+      "to": "comment-gap",
+      "variant": "security",
+      "role": "error",
+      "route": "outside-right",
+      "fromSide": "right",
+      "toSide": "right"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "主流程本身是通的",
+      "items": [
+        "拍照/PDF → AI 拆题 → 逐题辅导 → 提交 → AI 批改 → 家长评分评语 → 孩子看到评语",
+        "作业辅导会读：作业题目、ai_profile、练习统计、易错点、历史作业分数、教材依据",
+        "家长分数会以历史记录形式进入下一次作业辅导"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "三个断点",
+      "items": [
+        "作业问答：只写 qa 表，不写 learning_evidence，也不进入候选事实",
+        "AI 批改：结构化结果只给家长看，孩子看不到，也不回写记忆",
+        "家长评语：孩子能看到，但任何 AI prompt 都不读它"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "作业管线读不到的记忆",
+      "items": [
+        "homeworkTutorContext 不读 learner_facts 与 learner_skill_state",
+        "也不读 mistake_entries，易错点是从 attempts 临时聚合的 tag",
+        "作业系统与练习—记忆闭环是两套并行数据面"
+      ]
+    }
+  ]
+}

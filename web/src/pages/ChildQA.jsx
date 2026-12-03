@@ -21,7 +21,7 @@ function dayOptionLabel(value, count, today) {
   return `${value.slice(5)} · ${count} 条`;
 }
 
-export default function ChildQA({ learner }) {
+export default function ChildQA({ learner, grade = '', term = '' }) {
   const toast = useToast();
   const [rows, setRows] = useState([]);
   const [dates, setDates] = useState([]);
@@ -35,10 +35,15 @@ export default function ChildQA({ learner }) {
   const today = dayKey();
 
   useEffect(() => {
+    setDate(grade === learner.grade && term === learner.term ? dayKey() : '');
+    setSubject('');
+  }, [grade, term, learner.grade, learner.term]);
+
+  useEffect(() => {
     let alive = true;
     setLoading(true);
     setError(null);
-    api.qaList(learner.id, date, kind)
+    api.qaList(learner.id, date, kind, { grade, term })
       .then((out) => {
         if (!alive) return;
         setRows(out.items || []);
@@ -52,7 +57,7 @@ export default function ChildQA({ learner }) {
       })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
-  }, [learner.id, date, kind, tick]);
+  }, [learner.id, date, kind, grade, term, tick]);
 
   const dateOptions = [];
   if (!dates.some((item) => item.date === today)) dateOptions.push({ value: today, label: '今天' });
@@ -65,7 +70,7 @@ export default function ChildQA({ learner }) {
     ? (date === '' ? '还没有作业辅导记录' : '这个时间没有作业辅导记录')
     : kind === 'textbook'
       ? (date === '' ? '还没有课本辅导记录' : '这个时间没有课本辅导记录')
-      : date === today ? '今天还没有提问' : '这一天没有提问记录';
+      : date === '' ? '还没有提问记录' : date === today ? '今天还没有提问' : '这一天没有提问记录';
 
   return (
     <>

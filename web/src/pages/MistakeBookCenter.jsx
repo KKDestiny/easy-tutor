@@ -13,7 +13,7 @@ const COVER_TONES = [
   'linear-gradient(135deg, #bd7f9f, #875070)',
   'linear-gradient(135deg, #8fa96a, #5b773d)',
 ];
-const DEFAULT_SUBJECTS = ['语文', '数学', '英语', '科学', '道德与法治'];
+const DEFAULT_SUBJECTS = ['语文', '数学', '英语', '科学', '道德与法治', '健康', '语言', '社会', '科学探究', '艺术'];
 
 function toneOf(book) {
   const text = String(book?.subject || '');

@@ -6,6 +6,7 @@ import {
 import { deploymentMode, needsSetup } from '../setup.js';
 import { normalizeUsageLimits } from '../screenTime.js';
 import { visibleToAdmin } from '../school.js';
+import { tenantOf } from '../tenant.js';
 
 const r = Router();
 
@@ -122,7 +123,7 @@ r.post('/parent', (req, res) => {
 
 r.post('/switch', auth, requireParent, (req, res) => {
   const learner = db.prepare('SELECT * FROM learners WHERE id = ?').get(String(req.body?.learnerId || ''));
-  if (!visibleToAdmin(learner)) {
+  if (!visibleToAdmin(learner, tenantOf(req))) {
     return res.status(404).json({ error: 'learner_not_found' });
   }
   if (learner.disabled) {

@@ -95,6 +95,7 @@ try {
     runId: run.id,
   });
   ok(out.answer.includes('小棒') || out.answer.includes('凑成一捆'), '返回教学回答');
+  ok(out.workerPid && out.workerPid !== process.pid, '教学 Agent 在独立 Worker 进程执行', String(out.workerPid));
   ok(out.turns === 2, 'Agent 调用 2 轮（工具 + 回答）', String(out.turns));
   ok(out.promptTokens === 20 && out.completionTokens === 10, '累计 token', `${out.promptTokens}/${out.completionTokens}`);
   ok(out.citations.some((c) => c.page === 'P6'), '引用课时页码', JSON.stringify(out.citations));

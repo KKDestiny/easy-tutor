@@ -16,6 +16,7 @@ import { recordPracticeEvidence } from '../learner/memory.js';
 import { classifyError, generateQuiz, gradeChoice, scheduleReview } from '../learning/index.js';
 import { askReading } from '../readingTutor.js';
 import { dueFlashcards, generateBookCards, listBookCards, reviewFlashcard } from '../readingBook.js';
+import { syncPracticeTaskProgress } from '../agentPlatform/plans.js';
 
 const r = Router();
 r.use(auth);
@@ -300,6 +301,11 @@ r.post('/learners/:id/attempts', (req, res) => {  if (!canAccessLearner(req, req
   } catch (e) {
     console.warn(`[memory] 练习证据写入失败: ${e.message}`);
   }
+  try {
+    syncPracticeTaskProgress({ tenantId: req.tenantId, learnerId: req.params.id });
+  } catch (e) {
+    console.warn(`[plan] 学习计划进度同步失败: ${e.message}`);
+  }
 
   const skillState = q.tag
     ? db.prepare('SELECT mastery FROM learner_skill_state WHERE learner_id=? AND skill=?').get(req.params.id, q.tag)
@@ -379,6 +385,8 @@ r.get('/reading/:bookId', (req, res) => {
     total: Number(book.total) || chapters.length, status: book.status,
     fileType: book.file_type || '', fileName: book.file_name || '', hasFile: Boolean(book.file_path),
     chapterCount: chapters.length,
+    chapterTitles: chapters.map((c) => String(c?.title || '')),
+    groupId: book.group_id || '', source: book.source || '', createdAt: book.created_at || '',
   });
 });
 

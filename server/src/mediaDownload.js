@@ -5,6 +5,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { getActiveDb, nowIso, paths, uid } from './db.js';
 import { buildCoverForItem } from './mediaCover.js';
+import { ffmpegBin, ffprobeBin, ytdlpBin } from './mediaBinaries.js';
 
 const AUDIO_EXT = new Set(['mp3', 'm4a', 'aac', 'wav', 'flac', 'ogg', 'opus', 'wma']);
 const VIDEO_EXT = new Set(['mp4', 'webm', 'mkv', 'mov', 'm4v', 'avi', 'flv', 'ts']);
@@ -24,21 +25,37 @@ function which(bin, flag) {
 }
 
 let ytdlpCache = null;
+
 export function ytdlpStatus() {
   if (ytdlpCache === null) {
-    const out = which(process.env.YTDLP_PATH || 'yt-dlp', '--version');
+    const out = which(ytdlpBin(), '--version');
     ytdlpCache = { available: out.status === 0, version: String(out.stdout || '').trim().split('\n')[0] || '' };
   }
   return ytdlpCache;
 }
 
 let ffmpegCache = null;
-function ffmpegAvailable() {
+export function ffmpegStatus() {
   if (ffmpegCache === null) {
-    const out = which('ffmpeg', '-version');
-    ffmpegCache = out.status === 0;
+    const out = which(ffmpegBin(), '-version');
+    const first = String(out.stdout || '').trim().split('\n')[0] || '';
+    ffmpegCache = {
+      available: out.status === 0,
+      version: first.replace(/^ffmpeg version\s*/i, '').split(' ')[0] || '',
+    };
   }
   return ffmpegCache;
+}
+
+function ffmpegAvailable() {
+  return ffmpegStatus().available;
+}
+
+/** 安装或重新检测后清除二进制探测缓存。 */
+export function resetMediaToolCache() {
+  ytdlpCache = null;
+  ffmpegCache = null;
+  ffprobeCache = null;
 }
 
 function updateJob(conn, id, patch) {
@@ -151,7 +168,7 @@ const TRANSIENT_ERRORS = ['No video formats found', 'Unable to download webpage'
 
 let ffprobeCache = null;
 function ffprobeAvailable() {
-  if (ffprobeCache === null) ffprobeCache = which('ffprobe', '-version').status === 0;
+  if (ffprobeCache === null) ffprobeCache = which(ffprobeBin(), '-version').status === 0;
   return ffprobeCache;
 }
 
@@ -169,7 +186,7 @@ function ytdlpMeta(url) {
   const cookies = process.env.YTDLP_COOKIES;
   if (cookies && fs.existsSync(cookies)) args.push('--cookies', cookies);
   args.push('--', url);
-  const out = spawnSync(process.env.YTDLP_PATH || 'yt-dlp', args,
+  const out = spawnSync(ytdlpBin(), args,
     { timeout: 45000, encoding: 'utf8', maxBuffer: 1024 * 1024 });
   if (out.status !== 0) return {};
   const line = String(out.stdout || '').trim().split('\n')[0] || '';
@@ -192,7 +209,7 @@ export function isBilibiliUrl(value) {
 
 function runYtdlpCapture(args, timeoutMs = 60000) {
   return new Promise((resolve) => {
-    const child = spawn(process.env.YTDLP_PATH || 'yt-dlp', args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(ytdlpBin(), args, { stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '';
     let stderr = '';
     let done = false;
@@ -246,11 +263,50 @@ async function inspectBilibiliInfo(url) {
     if (!res.ok) return null;
     const json = await res.json();
     const data = json?.code === 0 ? json.data : null;
+    const httpsUrl = (value) => {
+      const raw = String(value || '').trim();
+      if (raw.startsWith('//')) return `https:${raw}`;
+      return raw.replace(/^http:\/\//i, 'https://');
+    };
+    // B 站「合集」不是分 P：合集信息在 ugc_season.sections[].episodes 里。
+    const seasonSections = Array.isArray(data?.ugc_season?.sections) ? data.ugc_season.sections : [];
+    const seasonEpisodes = seasonSections.flatMap((section) => (
+      Array.isArray(section?.episodes) ? section.episodes : []
+    )).slice(0, 2000);
+    if (seasonEpisodes.length >= 2) {
+      const seasonTitle = String(data?.ugc_season?.title || data?.title || '').trim();
+      const seasonCover = httpsUrl(data?.ugc_season?.cover || data?.pic);
+      const episodes = seasonEpisodes.map((episode, idx) => {
+        const episodeBvid = String(episode?.bvid || episode?.arc?.bvid || '').trim();
+        const aid = episode?.aid || episode?.arc?.aid;
+        const pageNo = Number(episode?.page?.page) || 1;
+        const episodeUrl = episodeBvid
+          ? `https://www.bilibili.com/video/${episodeBvid}${pageNo > 1 ? `?p=${pageNo}` : ''}`
+          : (aid ? `https://www.bilibili.com/video/av${aid}` : '');
+        return {
+          index: idx + 1,
+          title: String(episode?.title || episode?.arc?.title || episode?.page?.part || `第 ${idx + 1} 集`).trim(),
+          url: episodeUrl,
+          duration: Number(episode?.arc?.duration || episode?.page?.duration) || 0,
+          thumbnail: httpsUrl(episode?.arc?.pic || seasonCover),
+        };
+      }).filter((episode) => /^https?:\/\//i.test(episode.url));
+      if (episodes.length >= 2) {
+        return {
+          isPlaylist: true,
+          site: 'bilibili',
+          title: seasonTitle || 'B 站合集',
+          count: episodes.length,
+          episodes,
+          totalReported: Number(data?.ugc_season?.ep_count) || episodes.length,
+        };
+      }
+    }
     const pages = Array.isArray(data?.pages) ? data.pages : [];
     if (!pages.length) return null;
     const title = String(data.title || '').trim();
     const canonicalBvid = String(data.bvid || bvid);
-    const thumb = String(data.pic || '').trim();
+    const thumb = httpsUrl(data.pic);
     const episodes = pages.map((page, idx) => {
       const no = Number(page.page) || idx + 1;
       const part = String(page.part || '').trim();
@@ -340,7 +396,7 @@ export async function inspectBilibiliPlaylist(url) {
 
 function runYtdlp(args, { conn, jobId, lastPctRef, timeoutMs = 45 * 60 * 1000, progressBase = 0, progressSpan = 100 }) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.env.YTDLP_PATH || 'yt-dlp', args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(ytdlpBin(), args, { stdio: ['ignore', 'pipe', 'pipe'] });
     let stderr = '';
     let stdout = '';
     const timer = setTimeout(() => { child.kill('SIGKILL'); reject(new Error('处理超时')); }, timeoutMs);
@@ -383,11 +439,17 @@ async function runYtdlpWithRetry(args, opts) {
   throw new Error(firstErr || `yt-dlp 退出码 ${result.code}`);
 }
 
+function ffmpegLocationArgs() {
+  const bin = ffmpegBin();
+  return bin && bin !== 'ffmpeg' ? ['--ffmpeg-location', bin] : [];
+}
+
 function audioArgs(url, tmpdir) {
   const args = [
     '--no-playlist', '--no-part', '--newline', '--progress',
     '-x', '--audio-format', 'm4a', '--audio-quality', '0',
     '-P', tmpdir, '-o', 'audio.%(ext)s',
+    ...ffmpegLocationArgs(),
   ];
   const cookies = process.env.YTDLP_COOKIES;
   if (cookies && fs.existsSync(cookies)) args.push('--cookies', cookies);
@@ -397,7 +459,9 @@ function audioArgs(url, tmpdir) {
 
 function videoArgs(url, fileBase) {
   const args = ['--no-playlist', '--no-part', '--newline', '--progress',
-    '-o', path.join(paths.MEDIA_DIR, `${fileBase}.%(ext)s`)];
+    '-o', path.join(paths.MEDIA_DIR, `${fileBase}.%(ext)s`),
+    ...ffmpegLocationArgs(),
+  ];
   if (ffmpegAvailable()) args.push('-f', 'bv*+ba/b', '--merge-output-format', 'mp4');
   else args.push('-f', 'b[ext=mp4]/b');
   const cookies = process.env.YTDLP_COOKIES;
@@ -415,7 +479,7 @@ function findAudioIn(dir) {
 
 function probeDuration(file) {
   if (!ffprobeAvailable()) return 0;
-  const out = spawnSync('ffprobe', [
+  const out = spawnSync(ffprobeBin(), [
     '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file,
   ], { timeout: 20000, encoding: 'utf8' });
   const value = Number(String(out.stdout || '').trim());
@@ -423,7 +487,7 @@ function probeDuration(file) {
 }
 
 function convertToMp3(src, dst) {
-  const out = spawnSync('ffmpeg', [
+  const out = spawnSync(ffmpegBin(), [
     '-nostdin', '-y', '-i', src,
     '-codec:a', 'libmp3lame', '-q:a', '0',
     '-map_metadata', '0', '-id3v2_version', '3', dst,
