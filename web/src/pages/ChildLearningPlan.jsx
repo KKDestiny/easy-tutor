@@ -841,9 +841,9 @@ export default function ChildLearningPlan({ learner, grade = '', term = '', onGo
           </button>
         </div>
         <div className="lp-settings-meta">
-          <span>孩子每天最多 2 批，共 12 题</span>
-          <span>孩子每周最多 10 批，共 60 题</span>
-          {report?.auto ? <span>孩子本周已自动生成 {report.auto.batches} 批，共 {report.auto.questions} 题</span> : null}
+          <span>按孩子：每天最多 2 批、12 题</span>
+          <span>每周最多 10 批、60 题</span>
+          {report?.auto ? <span>本周已自动生成 {report.auto.batches} 批、{report.auto.questions} 题</span> : null}
         </div>
         <div className="lp-settings-foot">
           <span className={`pill ${scheduled ? 'ok' : ''}`}>{scheduled ? '已开启' : '未开启'}</span>

@@ -7286,3 +7286,212 @@ table.lmx.preschool-lmx { min-width: 1050px; }
 .child-main .profile-group { margin-top: 0; }
 .child-main .overview-strip { margin-top: 0; margin-bottom: 0; }
 .child-main .child-prep-main { display: flex; flex-direction: column; gap: 14px; }
+
+/* ==========================================================================
+   可读性基线：把正文从 10-11px 拉回 13-14px，元信息不低于 11.4px
+   ========================================================================== */
+:root {
+  --fs-prose: .9375rem; /* 14px：弹窗与长文正文 */
+  --fs-body: .875rem;   /* 13.1px：页面说明与卡片正文 */
+  --fs-small: .84rem;   /* 12.6px：提示与次要说明 */
+  --fs-caption: .76rem; /* 11.4px：元信息、计数、时间 */
+  --fs-pill: .76rem;
+}
+
+/* 页面说明与卡片正文 */
+.pagehead-copy p,
+.card-head p,
+.semester-hero-copy p,
+.kid-semester-hero p,
+.homework-head p,
+.admin-account-card p,
+.homework-calendar-head p { font-size: var(--fs-body); line-height: 1.75; }
+.card p { font-size: var(--fs-body); line-height: 1.75; }
+.card li { font-size: var(--fs-body); line-height: 1.8; }
+.hint { font-size: var(--fs-small); line-height: 1.75; }
+.muted { font-size: var(--fs-small); }
+.stat span { font-size: var(--fs-caption); }
+.pill { font-size: var(--fs-pill); }
+.btn.mini { font-size: .8rem; }
+
+/* 弹窗：正文统一按阅读字号，标题拉开层级 */
+.sheet .sh b { font-size: 1.06rem; }
+.sheet p,
+.sheet li { font-size: var(--fs-prose); line-height: 1.85; }
+.sheet .hint { font-size: var(--fs-small); line-height: 1.75; }
+.sheet .muted { font-size: var(--fs-small); }
+
+/* 不是 p/li 的说明块 */
+.privacy-note,
+.expertise-standard,
+.pg-stage-note,
+.lesson-guide-note,
+.plan-ai-replace,
+.migration-note,
+.media-viewer-hint,
+.lr-note,
+.lp-auto-note { font-size: var(--fs-small); line-height: 1.75; }
+
+/* AI 老师专业档案 */
+.expertise-head p { font-size: var(--fs-body); line-height: 1.75; }
+.expertise-group h4 { font-size: .9rem; }
+.expertise-group ul { font-size: var(--fs-prose); line-height: 1.8; }
+.expertise-prompt summary { font-size: var(--fs-small); }
+.expertise-prompt pre { font-size: .78rem; line-height: 1.7; }
+
+/* 幼儿园发展指南 */
+.pg-domain-head p,
+.pg-goal-expect { font-size: var(--fs-prose); line-height: 1.9; }
+.pg-area h4 { font-size: .95rem; }
+.pg-goal-head b { font-size: .9rem; }
+.pg-goal-head span { font-size: .72rem; }
+.pg-domain-tabs button { font-size: var(--fs-small); }
+.pg-domain-tabs button span { font-size: .72rem; }
+.pg-stages button b { font-size: .86rem; }
+.pg-stages button span { font-size: .74rem; }
+.pg-sources a { font-size: .78rem; }
+.pg-sources > span { font-size: .72rem; }
+.pg-mini-expect { font-size: .8rem; line-height: 1.65; }
+.pg-mini-meta { font-size: .7rem; }
+.preschool-docs-copy span { font-size: var(--fs-small); }
+
+/* 其他页面的长文与说明 */
+.ai-msg-copy { font-size: var(--fs-prose); line-height: 1.8; }
+.qa-answer-body .cite { font-size: .78rem; }
+.teacher-timeline-item p,
+.teacher-activity p { font-size: var(--fs-small); line-height: 1.75; }
+.homework-review p,
+.homework-questions li { font-size: var(--fs-body); line-height: 1.8; }
+.ai-teacher-desc { font-size: var(--fs-small); }
+.kid-hw-tutor-note { font-size: var(--fs-small); }
+.migration-copy p,
+.migration-warning p,
+.migration-confirm-note { font-size: var(--fs-small); line-height: 1.75; }
+.media-viewer-copy p,
+.media-viewer-external p { font-size: var(--fs-small); line-height: 1.75; }
+.semester-comment p,
+.exam-comment p { font-size: var(--fs-small); line-height: 1.8; }
+.mistake-explanation p,
+.mistake-note > span { font-size: var(--fs-small); line-height: 1.75; }
+.lr-comment p,
+.lr-hero-id p { font-size: var(--fs-small); line-height: 1.75; }
+.child-msg-context,
+.child-msg-empty p,
+.child-msg-list-head p,
+.kid-msg-empty p,
+.kid-msg-placeholder p { font-size: var(--fs-small); line-height: 1.75; }
+.home-brand-text small,
+.home-role-note,
+.home-privacy-points span { font-size: var(--fs-small); }
+.homework-heatmap-weekdays { font-size: .64rem; }
+.homework-heatmap-legend { font-size: .72rem; }
+.ai-attach-chip small { font-size: .7rem; }
+.lesson-guide-point span { font-size: var(--fs-body); }
+.lesson-guide-point em { font-size: .78rem; }
+.plan-ai-fields label > span { font-size: .72rem; }
+.plan-ai-row-foot .muted { font-size: var(--fs-caption); }
+
+/* 表单标签可读性 */
+.f > span,
+.form-grid label > span { font-size: var(--fs-small); }
+
+/* 学习计划页的元信息与说明 */
+.lp-pagehead-copy p { font-size: var(--fs-small); line-height: 1.7; }
+.lp-toolbar-label,
+.lp-focus-meta,
+.lp-step-label,
+.lp-side-title { font-size: var(--fs-caption); }
+.lp-side-row { font-size: .8rem; }
+.lp-step-title span,
+.lp-step-criteria,
+.lp-progress-meta,
+.lp-task-meta,
+.lp-settings-meta,
+.lp-settings-foot .muted,
+.lp-collab-defs { font-size: var(--fs-caption); }
+.lp-progress-sub { font-size: .72rem; }
+.lp-progress.compact .lp-progress-meta { font-size: .72rem; }
+.lp-action-copy b { font-size: .88rem; }
+.lp-action-copy span { font-size: .8rem; line-height: 1.6; }
+.lp-step-action { font-size: var(--fs-body); line-height: 1.8; }
+.lp-setup-step span { font-size: .8rem; }
+.lp-setup-note,
+.lp-flow-label { font-size: .74rem; }
+.lp-collab-copy span { font-size: var(--fs-caption); }
+.lp-help-item p { font-size: var(--fs-small); }
+.lp-preview-note p { font-size: var(--fs-small); }
+.lp-question-head .muted { font-size: .74rem; }
+.lp-history summary { font-size: .74rem; }
+.lp-more-practice { font-size: .74rem; }
+.lp-week-head span { font-size: var(--fs-caption); }
+.lp-roadmap-head .muted { font-size: var(--fs-caption); }
+.lp-count > span { font-size: .74rem; }
+
+/* 学习计划：关键说明再提一档，避免正文变大后元信息反而更显小 */
+.lp-settings-meta,
+.lp-step-criteria,
+.lp-step-title span,
+.lp-task-meta,
+.lp-collab-defs { font-size: .8rem; }
+.lp-progress-sub,
+.lp-progress.compact .lp-progress-meta,
+.lp-flow-label,
+.lp-setup-note,
+.lp-count > span,
+.lp-question-head .muted,
+.lp-history summary,
+.lp-more-practice { font-size: .78rem; }
+
+/* 次要说明与列表副标题：统一到 11.7px，避免 9-10px 的小字 */
+.settings-nav-copy small,
+.learner-list-copy small,
+.learner-token-copy small,
+.group-manage-copy span,
+.learner-group-head span,
+.side-child-copy small,
+.side-brand-text small,
+.child-prep-unit-title,
+.child-prep-lesson-no,
+.mcp-summary-client small,
+.mcp-client-meta,
+.app-cred-field > small,
+.media-card-top .muted,
+.kid-media-copy .muted,
+.import-result-copy span,
+.finder-folder-copy small,
+.finder-file-copy small,
+.book-guide-btn-copy span,
+.lesson-guide-title span,
+.textbook-panel-copy span,
+.mp-item-sub,
+.mp-title-sub,
+.mp-doc,
+.ai-teacher-desc,
+.collab-teacher-copy small,
+.kid-media-row-copy span,
+.media-delete-option-copy span,
+.progress-editor-summary-line em,
+.mistake-book-copy span,
+.lr-kpi-copy small,
+.lr-hero-summary small,
+.lr-jump > span,
+.lr-jump button,
+.td-meta-summary,
+.rd-meta-summary,
+.pg-mini-domain,
+.semester-empty-group { font-size: .78rem; line-height: 1.6; }
+
+/* 纯元信息：时间、计数、角标，保底 10.8px */
+.side-group-label,
+.mcp-created,
+.mcp-prefix,
+.mcp-summary-stats span,
+.app-log-time,
+.app-log-ip,
+.mp-badge,
+.mp-gallery-meta,
+.media-group-count,
+.lr-date-sep,
+.child-hero-avatar-hint,
+.ai-version-chip,
+.ai-skill-chip { font-size: .72rem; }
