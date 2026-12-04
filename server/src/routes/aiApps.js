@@ -379,6 +379,34 @@ r.post('/llm-config/test', auth, requireParent, async (req, res) => {
   catch (e) { res.status(e.status || 400).json({ error: 'test_failed', message: e.message }); }
 });
 
+r.get('/skills', auth, requireParent, (req, res) => {
+  let rows = [];
+  try {
+    rows = db.prepare(
+      "SELECT id,name,profession,description,type,subject,stage,status FROM agent_definitions WHERE status='active' ORDER BY subject, name",
+    ).all();
+  } catch { rows = []; }
+  res.json({
+    skills: rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      description: row.description || '',
+      profession: row.profession || '',
+      type: row.type || '',
+      subject: row.subject || '',
+      stage: row.stage || 'all',
+      enabled: true,
+    })),
+  });
+});
+
+r.get('/export-batch', auth, requireParent, (req, res) => {
+  const withData = ['1', 'true', 'yes'].includes(String(req.query?.withData || req.query?.data || '').toLowerCase());
+  const apps = db.prepare('SELECT * FROM ai_apps ORDER BY updated_at DESC').all()
+    .map((row) => appBundleOf(row, { withData }));
+  res.json({ kind: 'easy-tutor-ai-app-batch', version: 1, exportedAt: nowIso(), apps });
+});
+
 /* ---------------- 后台：应用 ---------------- */
 r.post('/', auth, requireParent, (req, res) => {
   const name = String(req.body?.name || '').trim().slice(0, 60);

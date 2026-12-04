@@ -62,16 +62,15 @@
 - 易生花：没有
 - 需要：每应用 live 缓冲 + SSE 重放
 
-### 7. 批量迁移接口
+### 7. 批量迁移接口（部分完成）
 
 - 个人网站：`GET /export`（批量导出）、`POST /import-batch`（批量导入）
-- 易生花：目前只有前端循环单应用导入导出，没有后端批量接口
-- 需要：批量导出/导入接口；ZIP 应用包
+- 易生花：已补 `GET /export-batch`（含数据可选）；`POST /import-batch` 与 ZIP 应用包仍未补
 
 ### 8. 模型配置 / 技能接口（部分完成）
 
 - 个人网站：`GET/PUT /llm-config`、`POST /llm-config/test`、`GET/POST/DELETE /skills`
-- 易生花：已补 `GET/PUT /llm-config`、`POST /llm-config/test`（复用全局模型设置）；`/skills` 仍未补
+- 易生花：已补 `GET/PUT /llm-config`、`POST /llm-config/test`（复用全局模型设置）、`GET /skills`（返回启用中的 AI 老师定义）；技能的增删改仍未补
 
 ### 9. 预览票据（已完成）
 
@@ -98,8 +97,8 @@
 
 2. 对话附件（上传/读取/输入框 chip/消息展示）
 3. 断线重连 `/live`
-4. 批量迁移接口与 ZIP 应用包
-5. `/skills` 维护接口
+4. `POST /import-batch` 与 ZIP 应用包
+5. `/skills` 增删改接口
 6. AI 能力声明语义
 7. 响应结构统一
 
