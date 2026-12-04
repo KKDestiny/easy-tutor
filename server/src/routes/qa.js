@@ -9,7 +9,7 @@ import { kbRetrieve } from '../kb/index.js';
 import { createRun, finishRun } from '../agent/runs.js';
 import { buildAgentPolicy, checkAnswerPolicy } from '../agent/policy.js';
 import { tenantOf } from '../tenant.js';
-import { runTeachingAgent } from '../teaching/agent.js';
+import { runTeachingAgent, runTeachingAgentInProcess } from '../teaching/agent.js';
 import { pickAuthorizedTeacher } from '../learnerAiTeachers.js';
 
 const r = Router();
@@ -106,7 +106,7 @@ r.post('/learners/:id/ask', async (req, res, next) => {
       input: { message: text, lessonId, subject },
     });
     try {
-      const out = await runTeachingAgent({
+      const out = await (streamMode ? runTeachingAgentInProcess : runTeachingAgent)({
         learner,
         message: text,
         subject,
