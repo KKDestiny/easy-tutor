@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 
 function CopyButton({ text }) {
   const [copied, setCopied] = useState(false);
@@ -28,7 +30,7 @@ function CopyButton({ text }) {
 export default function ChatMessages({
   messages = [], roleLabels = {}, busy = false, typingText = '正在思考…',
   empty = null, listRef = null, className = '', renderExtra = null, streamingText = '',
-  streamingTools = [],
+  streamingTools = [], hasMore = false, loadingEarlier = false, onLoadEarlier = null,
 }) {
   const labelOf = (role) => (
     roleLabels[role] || (role === 'user' ? '管理员' : '助手')
@@ -37,6 +39,11 @@ export default function ChatMessages({
 
   return (
     <div className={`ai-messages${className ? ` ${className}` : ''}`} ref={listRef} aria-live="polite">
+      {hasMore ? (
+        <button type="button" className="ai-load-earlier" disabled={loadingEarlier} onClick={onLoadEarlier}>
+          {loadingEarlier ? '正在加载…' : '加载更早的消息'}
+        </button>
+      ) : null}
       {!messages.length && !busy ? empty : null}
       {messages.map((message) => (
         <div key={message.id} className={`ai-msg ${message.role === 'user' ? 'user' : 'assistant'}`}>
@@ -44,7 +51,13 @@ export default function ChatMessages({
             <div className="ai-msg-role">{labelOf(message.role)}</div>
             <CopyButton text={message.content} />
           </div>
-          <div className="ai-msg-body">{message.content}</div>
+          {message.role === 'assistant' ? (
+            <div className="ai-msg-body ai-md">
+              <ReactMarkdown remarkPlugins={[remarkGfm]}>{String(message.content || '')}</ReactMarkdown>
+            </div>
+          ) : (
+            <div className="ai-msg-body">{message.content}</div>
+          )}
           {renderExtra ? renderExtra(message) : null}
         </div>
       ))}

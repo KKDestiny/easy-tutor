@@ -15,6 +15,7 @@ import ChatMessages from '../../components/ChatMessages.jsx';
 import ModelSettings from '../ModelSettings.jsx';
 import AppList from './AppList.jsx';
 import ContextMenu from './ContextMenu.jsx';
+import SourceViewer from './SourceViewer.jsx';
 import {
   AppCoverDialog, AppFieldDialog, AppLockResultDialog, AppPasswordDialog, AppSettingsDialog,
   AppSlugDialog, AppTimeDialog, ConversationDataDialog, ImportDataDialog, ShareDialog,
@@ -132,15 +133,14 @@ export default function AppWorkbench({ onManageSkills = null }) {
   const [selId, setSelId] = useUiState('aiApps:selected', null);
   const [detail, setDetail] = useState(null);
   const [messages, setMessages] = useState([]);
+  const [hasMoreMessages, setHasMoreMessages] = useState(false);
+  const [loadingEarlier, setLoadingEarlier] = useState(false);
   const [versions, setVersions] = useState([]);
   const [previewVersionId, setPreviewVersionId] = useState('');
   const [previewTab, setPreviewTab] = useState('preview');
-  const [sourcePath, setSourcePath] = useState('');
-  const [sourceContent, setSourceContent] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [streamText, setStreamText] = useState('');
-  const [streamTools, setStreamTools] = useState([]);
-  const streamAbortRef = useRef(null);
+  const [liveByApp, setLiveByApp] = useState({});
+  const [pendingByApp, setPendingByApp] = useState({});
+  const streamAbortRef = useRef(new Map());
   const [busyIds, setBusyIds] = useState(() => new Set());
   const [menu, setMenu] = useState(null);
   const [newMenu, setNewMenu] = useState(null);
@@ -193,6 +193,13 @@ export default function AppWorkbench({ onManageSkills = null }) {
 
   useEffect(() => { loadAll(); }, [loadAll]);
 
+  /* 另一个标签页在生成时，列表靠服务端 generating 状态恢复并轮询到结束 */
+  useEffect(() => {
+    if (!apps.some((item) => item.generating)) return undefined;
+    const timer = setInterval(() => { loadAll(); }, 3000);
+    return () => clearInterval(timer);
+  }, [apps, loadAll]);
+
   useEffect(() => {
     let alive = true;
     api.agentPlatformDefinitions({ status: 'active' })
@@ -205,17 +212,16 @@ export default function AppWorkbench({ onManageSkills = null }) {
     if (!id) return;
     const seq = ++seqRef.current;
     try {
-      const [d, m] = await Promise.all([api.aiAppDetail(id), api.aiAppMessages(id)]);
+      const [d, m] = await Promise.all([api.aiAppDetail(id), api.aiAppMessages(id, { limit: 30 })]);
       if (seq !== seqRef.current) return;
       const app = normalizeApp(d.app);
       const vs = (d.versions || []).map(normalizeVersion);
       setDetail(app);
       setVersions(vs);
       setMessages((m.messages || []).map(normalizeMessage));
+      setHasMoreMessages(Boolean(m.hasMore));
       setPreviewVersionId((cur) => (vs.some((v) => v.id === cur) ? cur : (vs[0]?.id || '')));
       setPreviewTab('preview');
-      setSourcePath('');
-      setSourceContent('');
     } catch (e) {
       toast(e.message);
     }
@@ -228,26 +234,23 @@ export default function AppWorkbench({ onManageSkills = null }) {
     if (selId) loadApp(selId);
   }, [selId, loadApp]);
 
-  useEffect(() => {
-    if (msgRef.current) msgRef.current.scrollTop = msgRef.current.scrollHeight;
-  }, [messages, busy, streamText]);
-
-  useEffect(() => {
-    if (previewTab !== 'source' || !detail || !versions.length) return;
-    const version = versions.find((v) => v.id === previewVersionId) || versions[0];
-    if (!version) return;
-    const path = version.files.some((f) => f.path === sourcePath) ? sourcePath : (version.files[0]?.path || '');
-    if (!path) { setSourceContent(''); return; }
-    if (path !== sourcePath) { setSourcePath(path); return; }
-    let alive = true;
-    api.aiAppFile(detail.id, version.id, path)
-      .then((out) => { if (alive) setSourceContent(out.content || ''); })
-      .catch((e) => { if (alive) toast(e.message); });
-    return () => { alive = false; };
-  }, [previewTab, detail?.id, previewVersionId, versions, sourcePath, toast]);
-
   const app = detail || apps.find((a) => a.id === selId) || null;
   const selectedVersion = versions.find((v) => v.id === previewVersionId) || versions[0] || null;
+  const busy = Boolean(app && busyIds.has(app.id));
+  const live = (app && liveByApp[app.id]) || { text: '', tools: [] };
+  const pendingCount = (app && pendingByApp[app.id]?.length) || 0;
+  const selIdRef = useRef(selId);
+  const appsRef = useRef(apps);
+  const busyIdsRef = useRef(busyIds);
+  const pendingRef = useRef(pendingByApp);
+  selIdRef.current = selId;
+  appsRef.current = apps;
+  busyIdsRef.current = busyIds;
+  pendingRef.current = pendingByApp;
+
+  useEffect(() => {
+    if (msgRef.current) msgRef.current.scrollTop = msgRef.current.scrollHeight;
+  }, [messages, busy, live.text]);
 
   const selectApp = useCallback((id) => {
     setSelId(id);
@@ -287,86 +290,153 @@ export default function AppWorkbench({ onManageSkills = null }) {
     }
   }, [app, patchLocalApp, toast]);
 
-  async function send(message, meta = {}) {
-    const value = String(message || '').trim();
-    if (!value || !app || busy) return false;
+  function patchLive(appId, updater) {
+    setLiveByApp((prev) => {
+      const cur = prev[appId] || { text: '', tools: [] };
+      return { ...prev, [appId]: updater(cur) };
+    });
+  }
+
+  async function startRound(targetApp, value, meta = {}) {
+    const id = targetApp.id;
     const controller = new AbortController();
-    streamAbortRef.current = controller;
-    setBusy(true);
-    setStreamText('');
-    setStreamTools([]);
-    setBusyIds((prev) => new Set(prev).add(app.id));
-    setMessages((list) => [...list, {
-      id: `local-${Date.now()}`, role: 'user', content: value, createdAt: new Date().toISOString(),
-    }]);
+    streamAbortRef.current.set(id, controller);
+    setLiveByApp((prev) => ({ ...prev, [id]: { text: '', tools: [] } }));
+    setBusyIds((prev) => new Set(prev).add(id));
+    if (selIdRef.current === id) {
+      setMessages((list) => [...list, {
+        id: `local-${Date.now()}`, role: 'user', content: value, createdAt: new Date().toISOString(),
+      }]);
+    }
     try {
       /* 第一句话创建应用：个人网站里「新应用」不弹表单，名字和简介都来自这句话。 */
-      if (app.name === '新应用' && !messages.length) {
+      if (targetApp.name === '新应用' && !targetApp.messageCount) {
         const name = value.split('\n')[0].replace(/\s+/g, ' ').trim().slice(0, 30) || '新应用';
         const description = value.slice(0, 300);
-        const renamed = await api.patchAiApp(app.id, { name, description });
+        const renamed = await api.patchAiApp(id, { name, description });
         const next = normalizeApp(renamed);
-        patchLocalApp(app.id, { name: next.name, description: next.description });
+        patchLocalApp(id, { name: next.name, description: next.description });
       }
       const out = await api.aiAppChatStream(
-        app.id,
+        id,
         value,
         { skillIds: meta.skillIds || [], signal: controller.signal },
         {
           delta: (data) => {
-            if (data?.reset) { setStreamText(''); return; }
-            if (data?.text) setStreamText((prev) => prev + data.text);
+            if (data?.reset) {
+              patchLive(id, () => ({ text: '', tools: [] }));
+              return;
+            }
+            if (data?.text) patchLive(id, (cur) => ({ ...cur, text: cur.text + data.text }));
           },
           tool: (data) => {
             if (!data?.id) return;
-            setStreamTools((list) => {
-              const index = list.findIndex((item) => item.id === data.id);
-              if (index < 0) return [...list, { ...data }];
-              const next = list.slice();
-              next[index] = { ...next[index], ...data };
-              return next;
+            patchLive(id, (cur) => {
+              const index = cur.tools.findIndex((item) => item.id === data.id);
+              if (index < 0) return { ...cur, tools: [...cur.tools, { ...data }] };
+              const tools = cur.tools.slice();
+              tools[index] = { ...tools[index], ...data };
+              return { ...cur, tools };
             });
           },
         },
       );
-      setStreamText('');
+      setLiveByApp((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
       await loadAll();
-      await loadApp(app.id);
+      if (selIdRef.current === id) await loadApp(id);
       if (out?.version?.id) {
-        setPreviewVersionId(out.version.id);
-        setPreviewTab('preview');
-        toast(`已生成版本 v${out.version.versionNo}`);
+        if (selIdRef.current === id) {
+          setPreviewVersionId(out.version.id);
+          setPreviewTab('preview');
+        }
+        toast(selIdRef.current === id ? `已生成版本 v${out.version.versionNo}` : `「${targetApp.name}」已生成版本 v${out.version.versionNo}`);
       } else {
-        toast('已回复');
+        toast(selIdRef.current === id ? '已回复' : `「${targetApp.name}」已回复`);
       }
-      return true;
     } catch (e) {
       if (e?.name === 'AbortError') {
         toast('已停止接收生成结果；服务器可能仍会完成本轮');
-        setStreamText('');
-        setStreamTools([]);
-        setTimeout(() => { if (app?.id) loadApp(app.id); }, 2500);
-        return true;
+        setTimeout(() => { if (selIdRef.current === id) loadApp(id); }, 2500);
+      } else {
+        toast(e.message);
+        await loadAll();
+        if (selIdRef.current === id) await loadApp(id);
       }
-      toast(e.message);
-      await loadApp(app.id);
-      return true;
     } finally {
-      streamAbortRef.current = null;
-      setStreamText('');
-      setStreamTools([]);
-      setBusy(false);
-      setBusyIds((prev) => {
-        const next = new Set(prev);
-        next.delete(app.id);
+      streamAbortRef.current.delete(id);
+      setLiveByApp((prev) => {
+        if (!prev[id]) return prev;
+        const next = { ...prev };
+        delete next[id];
         return next;
       });
+      setBusyIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+      /* 上一轮结束，自动发送这个应用排队中的下一条 */
+      const queue = pendingRef.current[id] || [];
+      if (queue.length) {
+        const [next, ...rest] = queue;
+        const nextPending = { ...pendingRef.current, [id]: rest };
+        pendingRef.current = nextPending;
+        setPendingByApp(nextPending);
+        const nextApp = appsRef.current.find((item) => item.id === id) || targetApp;
+        setTimeout(() => { startRound(nextApp, next.message, next.meta); }, 0);
+      }
     }
   }
 
+  async function send(message, meta = {}) {
+    const value = String(message || '').trim();
+    if (!value || !app) return false;
+    if (busyIdsRef.current.has(app.id)) {
+      const nextPending = {
+        ...pendingRef.current,
+        [app.id]: [...(pendingRef.current[app.id] || []), { message: value, meta }],
+      };
+      pendingRef.current = nextPending;
+      setPendingByApp(nextPending);
+      toast(`已加入排队，前面完成后自动发送（${nextPending[app.id].length} 条）`);
+      return true;
+    }
+    startRound(app, value, meta);
+    return true;
+  }
+
   const stopGeneration = () => {
-    streamAbortRef.current?.abort();
+    if (app?.id) streamAbortRef.current.get(app.id)?.abort();
   };
+
+  async function loadEarlierMessages() {
+    if (!app || loadingEarlier || !hasMoreMessages || !messages.length) return;
+    setLoadingEarlier(true);
+    const listEl = msgRef.current;
+    const prevHeight = listEl?.scrollHeight || 0;
+    try {
+      const page = await api.aiAppMessages(app.id, { before: messages[0].createdAt, limit: 30 });
+      const older = (page.messages || []).map(normalizeMessage);
+      setMessages((list) => {
+        const seen = new Set(list.map((m) => m.id));
+        return [...older.filter((m) => !seen.has(m.id)), ...list];
+      });
+      setHasMoreMessages(Boolean(page.hasMore));
+      requestAnimationFrame(() => {
+        if (msgRef.current) {
+          msgRef.current.scrollTop += msgRef.current.scrollHeight - prevHeight;
+        }
+      });
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      setLoadingEarlier(false);
+    }
+  }
 
   async function deploy(versionId) {
     if (!app) return;
@@ -951,6 +1021,7 @@ export default function AppWorkbench({ onManageSkills = null }) {
                   <div className="ai-chat-title">
                     <b>{app.name}</b>
                     <span className={`pill ${statusMeta(app).cls}`}>{statusMeta(app).label}</span>
+                    {pendingCount ? <span className="pill warn">{pendingCount} 条排队</span> : null}
                   </div>
                   <span className="apps-preview-spacer" />
                   <button className="btn ghost mini apps-headbtn" title="应用设置" aria-label="应用设置"
@@ -989,8 +1060,11 @@ export default function AppWorkbench({ onManageSkills = null }) {
                 listRef={msgRef}
                 messages={messages}
                 busy={busy}
-                streamingText={streamText}
-                streamingTools={streamTools.map((tool) => ({
+                hasMore={hasMoreMessages}
+                loadingEarlier={loadingEarlier}
+                onLoadEarlier={loadEarlierMessages}
+                streamingText={live.text}
+                streamingTools={live.tools.map((tool) => ({
                   ...tool,
                   label: TOOL_LABELS[tool.tool] || tool.tool || '工具',
                 }))}
@@ -1113,16 +1187,7 @@ export default function AppWorkbench({ onManageSkills = null }) {
           ) : null}
           {app && previewTab === 'source' ? (
             selectedVersion ? (
-              <div className="ai-sourcepane">
-                <div className="ai-filelist">
-                  {selectedVersion.files.map((f) => (
-                    <button key={f.path} className={sourcePath === f.path ? 'on' : ''} onClick={() => setSourcePath(f.path)}>
-                      {f.path}
-                    </button>
-                  ))}
-                </div>
-                <pre className="ai-source">{sourceContent || '读取中…'}</pre>
-              </div>
+              <SourceViewer appId={app.id} version={selectedVersion} />
             ) : <div className="ai-pane-empty"><b>还没有源码</b></div>
           ) : null}
           {!app ? (

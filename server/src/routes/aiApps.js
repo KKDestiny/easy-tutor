@@ -19,6 +19,9 @@ const THINKING_LEVELS = new Set(['off', 'minimal', 'low', 'medium', 'high']);
 const thinkingOf = (value, fallback = 'medium') => (
   THINKING_LEVELS.has(String(value || '')) ? String(value) : fallback
 );
+/** 当前正在生成的应用（内存态，不落库）；跨标签页重新打开列表时据此恢复「生成中」。 */
+const generatingApps = new Set();
+const withGenerating = (app) => (app ? { ...app, generating: generatingApps.has(app.id) } : app);
 
 function hashFiles(files) {
   return crypto.createHash('sha1').update(JSON.stringify(files)).digest('hex');
@@ -249,7 +252,8 @@ r.get('/:id/asset/:kind/:token', (req, res) => {
 r.get('/', auth, requireParent, (req, res) => {
   const groups = db.prepare('SELECT * FROM ai_app_groups ORDER BY sort, created_at').all()
     .map((g) => ({ id: g.id, name: g.name, sort: g.sort }));
-  const apps = db.prepare('SELECT * FROM ai_apps ORDER BY updated_at DESC').all().map(appSummaryRow);
+  const apps = db.prepare('SELECT * FROM ai_apps ORDER BY updated_at DESC').all()
+    .map(appSummaryRow).map(withGenerating);
   res.json({ groups, apps });
 });
 
@@ -471,16 +475,25 @@ r.delete('/:id', auth, requireParent, (req, res) => {
 r.get('/:id', auth, requireParent, (req, res) => {
   const row = findAiApp(req.params.id);
   if (!row) return res.status(404).json({ error: 'not_found' });
-  res.json({ app: appSummaryRow(row), versions: versionsFor(row.id) });
+  res.json({ app: withGenerating(appSummaryRow(row)), versions: versionsFor(row.id) });
 });
 
 r.get('/:id/messages', auth, requireParent, (req, res) => {
   const row = findAiApp(req.params.id);
   if (!row) return res.status(404).json({ error: 'not_found' });
   const sessionId = row.session_id || '';
-  const messages = db.prepare(
-    'SELECT * FROM ai_app_messages WHERE app_id=? AND session_id=? ORDER BY created_at ASC LIMIT 200',
-  ).all(row.id, sessionId).map((m) => ({
+  const limit = Math.max(1, Math.min(200, Number(req.query.limit) || 30));
+  const before = String(req.query.before || '').trim();
+  const rows = before
+    ? db.prepare(
+      'SELECT * FROM ai_app_messages WHERE app_id=? AND session_id=? AND created_at<? ORDER BY created_at DESC LIMIT ?',
+    ).all(row.id, sessionId, before, limit + 1)
+    : db.prepare(
+      'SELECT * FROM ai_app_messages WHERE app_id=? AND session_id=? ORDER BY created_at DESC LIMIT ?',
+    ).all(row.id, sessionId, limit + 1);
+  const hasMore = rows.length > limit;
+  const page = rows.slice(0, limit).reverse();
+  const messages = page.map((m) => ({
     id: m.id,
     role: m.role,
     content: m.content,
@@ -490,7 +503,7 @@ r.get('/:id/messages', auth, requireParent, (req, res) => {
     })(),
     createdAt: m.created_at,
   }));
-  res.json({ messages, sessionId });
+  res.json({ messages, sessionId, hasMore });
 });
 
 /* ---------------- 后台：生成对话 ---------------- */
@@ -635,6 +648,7 @@ r.post('/:id/chat', auth, requireParent, async (req, res, next) => {
   if (!app) return res.status(404).json({ error: 'not_found', message: '应用不存在' });
   const message = String(req.body?.message || '').trim().slice(0, 20000);
   if (!message) return res.status(400).json({ error: 'bad_request', message: '请输入应用需求' });
+  generatingApps.add(app.id);
   try {
     const out = await runAppChatRound({
       app,
@@ -646,6 +660,8 @@ r.post('/:id/chat', auth, requireParent, async (req, res, next) => {
   } catch (e) {
     e.status = e.status || 502;
     next(e);
+  } finally {
+    generatingApps.delete(app.id);
   }
 });
 
@@ -671,6 +687,7 @@ r.post('/:id/chat/stream', auth, requireParent, async (req, res) => {
     res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
   };
   const ping = setInterval(() => send('ping', { at: Date.now() }), 15000);
+  generatingApps.add(app.id);
 
   try {
     const out = await runAppChatRound({
@@ -686,6 +703,7 @@ r.post('/:id/chat/stream', auth, requireParent, async (req, res) => {
   } catch (e) {
     send('error', { message: e.message || '生成失败' });
   } finally {
+    generatingApps.delete(app.id);
     clearInterval(ping);
     if (!closed) res.end();
   }

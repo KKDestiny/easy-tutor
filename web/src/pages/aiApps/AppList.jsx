@@ -163,7 +163,7 @@ export default function AppList({
   const openItemMenu = (app, x, y) => onItemMenu?.(app, x, y);
 
   const renderApp = (app) => {
-    const generating = Boolean(busyIds?.has(app.id));
+    const generating = Boolean(busyIds?.has(app.id) || app.generating);
     const thumb = thumbUrl(app);
     return (
       <div

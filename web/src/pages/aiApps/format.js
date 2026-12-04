@@ -46,6 +46,7 @@ export function normalizeApp(raw) {
     },
     aiNotice: a.aiNotice !== false,
     aiEnabled: a.aiEnabled !== false,
+    generating: Boolean(a.generating),
     createdAt: a.createdAt || '',
     updatedAt: a.updatedAt || '',
   };

@@ -65,7 +65,7 @@
 
 .apps-col--list { flex: 0 0 var(--col-list-w, 236px); }
 .apps-col--chat { flex: 1 1 0; position: relative; }
-.apps-col--preview { flex: 0 0 var(--col-preview-w, clamp(320px, 36vw, 560px)); }
+.apps-col--preview { flex: 0 0 var(--col-preview-w, clamp(320px, 36vw, 560px)); position: relative; }
 
 .apps-colresizer {
   flex: 0 0 5px;
@@ -291,6 +291,13 @@ body.apps-resizing iframe { pointer-events: none; }
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   color: var(--pen-deep); font-family: var(--mono); font-size: .58rem;
 }
+.ai-load-earlier {
+  align-self: center; margin-bottom: 4px; padding: 4px 10px;
+  border: 1px solid var(--rule); border-radius: 999px; background: var(--paper-2);
+  color: var(--ink3); font-size: .64rem; cursor: pointer;
+}
+.ai-load-earlier:hover:not(:disabled) { color: var(--ink); border-color: var(--rule-strong); }
+.ai-load-earlier:disabled { opacity: .55; cursor: default; }
 
 /* 对话列被拖窄时，输入条里的模型名只留模型本身，避免把发送键挤出面板 */
 .apps-col--chat .ai-composer-model { max-width: 132px; }
@@ -368,6 +375,62 @@ body.apps-resizing iframe { pointer-events: none; }
   margin: 10px 0 0; padding: 6px 8px; border-radius: 6px; background: var(--paper-2);
   color: var(--ink2); font-family: var(--mono); font-size: .62rem; word-break: break-all;
 }
+
+/* ---------------- 源码页签：文件树 + 只读代码 ---------------- */
+.apps-src { flex: 1; display: flex; min-height: 0; width: 100%; }
+.apps-src-tree {
+  flex: 0 0 clamp(150px, 38%, 210px); min-height: 0; overflow: auto;
+  padding: 4px 0; border-right: 1px solid var(--rule); background: var(--card);
+}
+.apps-src-row {
+  display: flex; align-items: center; gap: 4px; width: 100%; height: 24px;
+  padding-right: 8px; border: 0; background: none; color: var(--ink2);
+  font-size: .7rem; text-align: left; cursor: pointer; white-space: nowrap;
+}
+.apps-src-row:hover { background: var(--paper-2); color: var(--ink); }
+.apps-src-row.on { background: var(--pen-tint); color: var(--pen-deep); }
+.apps-src-row .apps-src-caret { flex: none; width: 12px; display: grid; place-items: center; color: var(--ink3); }
+.apps-src-caret-right { font-size: .62rem; }
+.apps-src-ico { flex: none; display: inline-flex; color: var(--ink3); }
+.apps-src-row.is-folder .apps-src-ico { color: #c59a4a; }
+.apps-src-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.apps-src-size { margin-left: auto; flex: none; color: var(--ink3); font-size: .55rem; font-family: var(--mono); }
+.apps-src-body { flex: 1; min-width: 0; min-height: 0; overflow: auto; }
+.apps-src-pre { margin: 0; overflow: auto; }
+.apps-src-pre code {
+  display: block; padding: 14px; font-family: var(--mono); font-size: .72rem;
+  line-height: 1.65; white-space: pre; tab-size: 2; color: var(--ink2);
+}
+.apps-src-none { margin: 0; padding: 14px; color: var(--ink3); font-size: .72rem; }
+
+/* Prism token 配色 */
+.apps-src-pre .token.comment,
+.apps-src-pre .token.prolog,
+.apps-src-pre .token.doctype,
+.apps-src-pre .token.cdata { color: #7a7f87; }
+.apps-src-pre .token.punctuation { color: var(--ink2); }
+.apps-src-pre .token.property,
+.apps-src-pre .token.tag,
+.apps-src-pre .token.constant,
+.apps-src-pre .token.symbol,
+.apps-src-pre .token.deleted { color: #b23b45; }
+.apps-src-pre .token.boolean,
+.apps-src-pre .token.number { color: #a05a1f; }
+.apps-src-pre .token.selector,
+.apps-src-pre .token.attr-name,
+.apps-src-pre .token.string,
+.apps-src-pre .token.char,
+.apps-src-pre .token.builtin,
+.apps-src-pre .token.inserted { color: #3f7d4f; }
+.apps-src-pre .token.operator,
+.apps-src-pre .token.entity,
+.apps-src-pre .token.url,
+.apps-src-pre .token.variable { color: #2f6f78; }
+.apps-src-pre .token.atrule,
+.apps-src-pre .token.attr-value,
+.apps-src-pre .token.keyword { color: #7a4fb0; }
+.apps-src-pre .token.function,
+.apps-src-pre .token.class-name { color: #2c5f8a; }
 .apps-pwd-list { display: flex; flex-direction: column; gap: 7px; margin-bottom: 9px; }
 .apps-pwd-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 130px auto; gap: 6px; align-items: center; }
 .apps-pwd-date { min-width: 0; }

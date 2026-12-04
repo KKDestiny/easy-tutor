@@ -404,7 +404,12 @@ export const api = {
   patchAiApp: (id, body) => request(`/ai-apps/${id}`, { method: 'PATCH', body }),
   deleteAiApp: (id) => request(`/ai-apps/${id}`, { method: 'DELETE' }),
   aiAppDetail: (id) => request(`/ai-apps/${id}`),
-  aiAppMessages: (id) => request(`/ai-apps/${id}/messages`),
+  aiAppMessages: (id, params = {}) => {
+    const qs = new URLSearchParams();
+    if (params.before) qs.set('before', params.before);
+    if (params.limit) qs.set('limit', String(params.limit));
+    return request(`/ai-apps/${id}/messages${qs.toString() ? `?${qs}` : ''}`);
+  },
   aiAppChat: (id, message, options = {}) => request(`/ai-apps/${id}/chat`, { method: 'POST', body: { message, ...options } }),
   /** SSE 流式生成：逐段回调 delta，最后回调 done；返回 done 数据。 */
   aiAppChatStream: async (id, message, options = {}, handlers = {}) => {

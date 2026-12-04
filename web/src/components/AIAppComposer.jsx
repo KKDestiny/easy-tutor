@@ -100,7 +100,7 @@ export default function AIAppComposer({
   app = null, models = null, messages = [], versions = [], busy = false, onSend, onStop = null, onUpdateApp, onManageModels,
   conversationKey = '',
   placeholder = '描述要构建或调整的功能',
-  busyPlaceholder = '正在生成，完成后再继续',
+  busyPlaceholder = '正在生成，可继续输入排队发送',
   inputAriaLabel = '',
   showAttachments = true,
   showContext = true,
@@ -161,7 +161,7 @@ export default function AIAppComposer({
     [app, models, messages, versions],
   );
   const thinking = THINKING_LEVELS.find((item) => item.value === (app?.thinkingLevel || 'medium')) || THINKING_LEVELS[3];
-  const canSend = Boolean(text.trim() || attachments.length || selectedSkills.length) && !busy && !uploading;
+  const canSend = Boolean(text.trim() || attachments.length || selectedSkills.length) && !uploading;
   const providerName = info.provider?.name || '';
   const modelLabel = info.modelId || '未配置模型';
 
