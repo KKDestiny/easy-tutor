@@ -7071,3 +7071,13 @@ table.lmx.preschool-lmx { min-width: 1050px; }
   .admin-hw-toolbar { grid-template-columns: minmax(0, 1fr) auto auto; }
   .admin-hw-add { grid-column: 3; grid-row: 1; }
 }
+
+/* 孩子工作台：统一卡片间距，避免组件自带 margin 与容器 gap 叠加 */
+.child-main { display: flex; flex-direction: column; gap: 14px; }
+.child-main > * { margin-top: 0; margin-bottom: 0; }
+.child-main > .pagehead:not(:has(.pagehead-actions)) { display: none; }
+.child-main .card { margin-top: 0; margin-bottom: 0; }
+.child-main .pagehead-actions { margin-bottom: 0; }
+.child-main .profile-group { margin-top: 0; }
+.child-main .overview-strip { margin-top: 0; margin-bottom: 0; }
+.child-main .child-prep-main { display: flex; flex-direction: column; gap: 14px; }

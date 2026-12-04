@@ -160,7 +160,7 @@ export default function ChildPlanning({ learner, grade = '', term = '' }) {
         ) : <p className="muted">还没有可用教材，请先在「教材管理」导入。</p>}
       </section>
 
-      <div className="prep-grid child-prep-layout" style={{ marginTop: 14 }}>
+      <div className="prep-grid child-prep-layout">
         <div className="card prep-catalog">
           <div className="card-head">
             <div>
@@ -201,7 +201,7 @@ export default function ChildPlanning({ learner, grade = '', term = '' }) {
           </div>
         </div>
 
-        <div>
+        <div className="child-prep-main">
           {selectedLesson?.textbookId ? <PrepTextbook lesson={selectedLesson} /> : null}
           {!selected && !loading ? <div className="card muted">选择左侧一节课，查看或生成这个孩子的学科备课。</div> : null}
           {selected && !currentCard ? (
