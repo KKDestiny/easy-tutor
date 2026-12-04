@@ -4,13 +4,14 @@ import { api } from '../../api.js';
 import { Modal, ConfirmDialog, Select, useToast } from '../../components.jsx';
 import {
   IconCheck, IconClock, IconCopy, IconDownload, IconImage, IconLock, IconPlus,
-  IconRocket, IconTrash,
+  IconRocket, IconSparkles, IconTrash,
 } from '../../icons.jsx';
 import { fmtInt, shortTokens } from '../../usageFormat.js';
 import {
   assetUrl, copyText, formatBytes, formatDateTime, formatTime, normalizeVersion,
   shrinkImage,
 } from './format.js';
+import { canvasToFile, drawCover, drawLogo, drawShareBg } from './coverCanvas.js';
 
 /* ---------------- 单字段编辑：改名 / 简介 ---------------- */
 export function AppFieldDialog({
@@ -280,12 +281,57 @@ const IMAGE_KINDS = [
   { id: 'share', label: '分享背景', hint: '二维码海报底图，建议 1080×1440' },
 ];
 
+/** 从封面图采样四种颜色，给分享背景当配色锚点 */
+async function samplePalette(url) {
+  if (!url) return null;
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = reject;
+      image.src = url;
+    });
+    const size = 24;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0, size, size);
+    const data = ctx.getImageData(0, 0, size, size).data;
+    const hex = (r, g, b) => `#${[r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+    let sr = 0; let sg = 0; let sb = 0; let n = 0;
+    let dark = [1e9, null]; let light = [-1, null]; let sat = [-1, null];
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] < 128) continue;
+      const r = data[i]; const g = data[i + 1]; const b = data[i + 2];
+      sr += r; sg += g; sb += b; n += 1;
+      const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      if (lum < dark[0]) dark = [lum, hex(r, g, b)];
+      if (lum > light[0]) light = [lum, hex(r, g, b)];
+      const s = Math.max(r, g, b) - Math.min(r, g, b);
+      if (s > sat[0]) sat = [s, hex(r, g, b)];
+    }
+    if (!n) return null;
+    return {
+      bgFrom: dark[1],
+      bgTo: hex(Math.round(sr / n), Math.round(sg / n), Math.round(sb / n)),
+      accent: sat[1],
+      titleColor: light[1],
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function AppCoverDialog({ app, busy = false, onSubmit, onRemove, onClose }) {
   const [kind, setKind] = useState('cover');
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState('');
   const [error, setError] = useState('');
   const [working, setWorking] = useState(false);
+  const [designing, setDesigning] = useState(false);
+  const [prompt, setPrompt] = useState('');
+  const [design, setDesign] = useState(null);
   const inputRef = useRef(null);
 
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
@@ -321,6 +367,37 @@ export function AppCoverDialog({ app, busy = false, onSubmit, onRemove, onClose 
       setError(e.message || '上传失败');
     } finally {
       setWorking(false);
+    }
+  };
+
+  /** 模型只出设计 JSON，真正出图在浏览器 canvas 里完成，不依赖图像生成 API。 */
+  const generateDesign = async () => {
+    if (!app?.id || designing || working) return;
+    setDesigning(true);
+    setError('');
+    try {
+      const palette = kind === 'share' ? await samplePalette(assetUrl(app, 'cover')) : null;
+      const out = await api.generateAiAppCoverDesign(app.id, {
+        kind,
+        prompt: prompt.trim(),
+        ...(palette ? { palette } : {}),
+      });
+      const nextDesign = out?.design || out;
+      if (!nextDesign) throw new Error('模型没有返回设计');
+      const canvas = document.createElement('canvas');
+      if (kind === 'logo') drawLogo(canvas, nextDesign, app?.name || '');
+      else if (kind === 'share') drawShareBg(canvas, nextDesign);
+      else drawCover(canvas, nextDesign);
+      const suffix = kind === 'logo' ? 'logo' : kind === 'share' ? 'share' : 'cover';
+      const generated = await canvasToFile(canvas, `${String(app.name || 'app').slice(0, 20)}-${suffix}.png`);
+      if (preview) URL.revokeObjectURL(preview);
+      setDesign(nextDesign);
+      setFile(generated);
+      setPreview(URL.createObjectURL(generated));
+    } catch (e) {
+      setError(e.message || 'AI 生成失败，请重试或换一个模型');
+    } finally {
+      setDesigning(false);
     }
   };
 
@@ -374,10 +451,34 @@ export function AppCoverDialog({ app, busy = false, onSubmit, onRemove, onClose 
         hidden
         onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }}
       />
-      <button type="button" className="btn ghost mini" onClick={() => inputRef.current?.click()} disabled={working}>
-        <IconImage size={14} />选择图片
-      </button>
-      {file ? <span className="apps-cover-file">{file.name} · {formatBytes(file.size)}</span> : null}
+      <div className="apps-cover-ai">
+        <input
+          className="i"
+          value={prompt}
+          maxLength={300}
+          placeholder="AI 生成要求（可选）：例如 深蓝紫色、孩子口算主题、右上角放一个放大镜"
+          onChange={(e) => setPrompt(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter') generateDesign(); }}
+        />
+        <button type="button" className="btn pri mini" onClick={generateDesign} disabled={designing || working}>
+          <IconSparkles size={13} />{designing ? '生成中…' : 'AI 生成'}
+        </button>
+      </div>
+      <div className="apps-cover-actions">
+        <button type="button" className="btn ghost mini" onClick={() => inputRef.current?.click()} disabled={working || designing}>
+          <IconImage size={14} />选择图片
+        </button>
+        {file ? <span className="apps-cover-file">{file.name} · {formatBytes(file.size)}</span> : null}
+      </div>
+      {design ? (
+        <p className="hint">
+          已生成：{design.layout === 'center' ? '居中' : design.layout === 'right' ? '右对齐' : '左对齐'}
+          {' · '}{design.pattern === 'none' ? '纯色背景' : design.pattern}
+          {design.glyph ? ` · 元素 ${design.glyph}` : ''}
+        </p>
+      ) : (
+        <p className="hint">让模型出一份设计稿，再用 canvas 画成图片；不需要图像生成模型。</p>
+      )}
       {error ? <p className="hint mark">{error}</p> : null}
     </Modal>
   );

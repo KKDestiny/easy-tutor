@@ -9,6 +9,7 @@ import { createRun, finishRun } from '../agent/runs.js';
 import { runAppAgent } from '../appAgent/engine.js';
 import { normalizeSkillIds, resolveChatSkills, skillPromptBlock } from '../chatSkills.js';
 import { tenantOf } from '../tenant.js';
+import { generateCoverDesign } from '../aiAppCover.js';
 import {
   AI_APP_MIME, appSummaryRow, filesOfVersion, findAiApp, findFile,
   safeFilePath, uniqueSlug, versionsFor,
@@ -226,6 +227,24 @@ r.delete('/:id/cover', auth, requireParent, (req, res) => {
   removeAssetFile(app.id, app[meta.column]);
   db.prepare(`UPDATE ai_apps SET ${meta.column}='', updated_at=? WHERE id=?`).run(nowIso(), app.id);
   res.json(appSummaryRow(db.prepare('SELECT * FROM ai_apps WHERE id=?').get(app.id)));
+});
+
+/** 模型出设计 JSON（封面/Logo/分享背景），前端用 canvas 画成 PNG 再走封面上传。 */
+r.post('/:id/cover/design', auth, requireParent, async (req, res, next) => {
+  const app = findAiApp(req.params.id);
+  if (!app) return res.status(404).json({ error: 'not_found', message: '应用不存在' });
+  const kind = ['cover', 'logo', 'share'].includes(String(req.body?.kind)) ? String(req.body.kind) : 'cover';
+  try {
+    const design = await generateCoverDesign(app, {
+      kind,
+      prompt: String(req.body?.prompt || '').slice(0, 300),
+      palette: req.body?.palette || null,
+    });
+    res.json({ design });
+  } catch (e) {
+    e.status = e.status || 502;
+    next(e);
+  }
 });
 
 /** 图片走路径里的 token（<img> 带不了 Authorization），与预览/孩子端托管同一套会话解析。 */

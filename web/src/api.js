@@ -552,6 +552,7 @@ export const api = {
     return data;
   },
   deleteAiAppCover: (id, kind) => request(`/ai-apps/${id}/cover?kind=${encodeURIComponent(kind)}`, { method: 'DELETE' }),
+  generateAiAppCoverDesign: (id, body) => request(`/ai-apps/${id}/cover/design`, { method: 'POST', body }),
   aiAppAssetUrl: (id, kind) => `/api/ai-apps/${id}/asset/${kind}/${encodeURIComponent(auth.token)}`,
   createAiAppGroup: (name) => request('/ai-apps/groups', { method: 'POST', body: { name } }),
   patchAiAppGroup: (id, name) => request(`/ai-apps/groups/${id}`, { method: 'PATCH', body: { name } }),
