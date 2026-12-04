@@ -354,6 +354,56 @@ export const api = {
   homeworkFileUrl: (id) => `/api/homework/${id}/file?token=${encodeURIComponent(auth.token)}`,
   homeworkTutorHistory: (learnerId, homeworkId) => request(`/learners/${learnerId}/homework/${homeworkId}/tutor`),
   askHomeworkTutor: (learnerId, homeworkId, body) => request(`/learners/${learnerId}/homework/${homeworkId}/tutor`, { method: 'POST', body }),
+  askHomeworkTutorStream: async (learnerId, homeworkId, body, handlers = {}) => {
+    const res = await fetch(`/api/learners/${learnerId}/homework/${homeworkId}/tutor?stream=1`, {
+      method: 'POST',
+      headers: {
+        ...(auth.token ? { Authorization: `Bearer ${auth.token}` } : {}),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok || !res.body) {
+      const data = await res.json().catch(() => null);
+      const err = new Error(data?.message || data?.error || `HTTP ${res.status}`);
+      err.status = res.status;
+      throw err;
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let doneData = null;
+    let streamError = null;
+    const dispatch = (block) => {
+      let event = 'message';
+      const dataLines = [];
+      for (const line of block.split('\n')) {
+        if (line.startsWith('event:')) event = line.slice(6).trim();
+        else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim());
+      }
+      if (!dataLines.length) return;
+      let data = null;
+      try { data = JSON.parse(dataLines.join('\n')); } catch { return; }
+      if (event === 'delta') handlers.delta?.(data);
+      else if (event === 'done') doneData = data;
+      else if (event === 'error') streamError = new Error(data?.message || 'AI 老师暂时无法回答');
+    };
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
+      let index = buffer.indexOf('\n\n');
+      while (index >= 0) {
+        const block = buffer.slice(0, index);
+        buffer = buffer.slice(index + 2);
+        dispatch(block);
+        index = buffer.indexOf('\n\n');
+      }
+    }
+    if (buffer.trim()) dispatch(buffer);
+    if (streamError) throw streamError;
+    return doneData;
+  },
   homeworkEvaluations: (homeworkId) => request(`/homework/${homeworkId}/evaluations`),
   evaluateHomework: (homeworkId, form) => request(`/homework/${homeworkId}/evaluations`, { method: 'POST', form }),
   submitHomeworkPhotos: (learnerId, homeworkId, form) => request(`/learners/${learnerId}/homework/${homeworkId}/submissions`, { method: 'POST', form }),
@@ -546,6 +596,56 @@ export const api = {
   agentPlatformThread: (id) => request(`/agent-platform/threads/${id}`),
   agentPlatformUpdateThread: (id, body) => request(`/agent-platform/threads/${id}`, { method: 'PATCH', body }),
   agentPlatformSend: (id, content, options = {}) => request(`/agent-platform/threads/${id}/messages`, { method: 'POST', body: { content, ...options } }),
+  agentPlatformSendStream: async (id, content, options = {}, handlers = {}) => {
+    const res = await fetch(`/api/agent-platform/threads/${id}/messages?stream=1`, {
+      method: 'POST',
+      headers: {
+        ...(auth.token ? { Authorization: `Bearer ${auth.token}` } : {}),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ content, ...options }),
+    });
+    if (!res.ok || !res.body) {
+      const data = await res.json().catch(() => null);
+      const err = new Error(data?.message || data?.error || `HTTP ${res.status}`);
+      err.status = res.status;
+      throw err;
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let doneData = null;
+    let streamError = null;
+    const dispatch = (block) => {
+      let event = 'message';
+      const dataLines = [];
+      for (const line of block.split('\n')) {
+        if (line.startsWith('event:')) event = line.slice(6).trim();
+        else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim());
+      }
+      if (!dataLines.length) return;
+      let data = null;
+      try { data = JSON.parse(dataLines.join('\n')); } catch { return; }
+      if (event === 'delta') handlers.delta?.(data);
+      else if (event === 'done') doneData = data;
+      else if (event === 'error') streamError = new Error(data?.message || 'AI 老师暂时无法回答');
+    };
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
+      let index = buffer.indexOf('\n\n');
+      while (index >= 0) {
+        const block = buffer.slice(0, index);
+        buffer = buffer.slice(index + 2);
+        dispatch(block);
+        index = buffer.indexOf('\n\n');
+      }
+    }
+    if (buffer.trim()) dispatch(buffer);
+    if (streamError) throw streamError;
+    return doneData;
+  },
   agentPlatformSummarize: (id) => request(`/agent-platform/threads/${id}/summarize`, { method: 'POST', body: {} }),
   agentPlatformQuota: (learnerId) => request(`/agent-platform/quotas/${encodeURIComponent(learnerId)}`),
   agentPlatformReview: (learnerId, subject = '') => request(`/agent-platform/learners/${encodeURIComponent(learnerId)}/review${subject ? `?subject=${encodeURIComponent(subject)}` : ''}`),
@@ -674,7 +774,107 @@ export const api = {
   agentPlatformMemoryCandidates: (threadId) => request(`/agent-platform/threads/${threadId}/memory/candidates`, { method: 'POST', body: {} }),
 
   ask: (id, text, lessonId, teacherId = '', subject = '') => request(`/learners/${id}/ask`, { method: 'POST', body: { text, lessonId, teacherId, subject } }),
+  askStream: async (id, text, lessonId, teacherId = '', subject = '', handlers = {}) => {
+    const res = await fetch(`/api/learners/${id}/ask?stream=1`, {
+      method: 'POST',
+      headers: {
+        ...(auth.token ? { Authorization: `Bearer ${auth.token}` } : {}),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ text, lessonId, teacherId, subject }),
+    });
+    if (!res.ok || !res.body) {
+      const data = await res.json().catch(() => null);
+      const err = new Error(data?.message || data?.error || `HTTP ${res.status}`);
+      err.status = res.status;
+      throw err;
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let doneData = null;
+    let streamError = null;
+    const dispatch = (block) => {
+      let event = 'message';
+      const dataLines = [];
+      for (const line of block.split('\n')) {
+        if (line.startsWith('event:')) event = line.slice(6).trim();
+        else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim());
+      }
+      if (!dataLines.length) return;
+      let data = null;
+      try { data = JSON.parse(dataLines.join('\n')); } catch { return; }
+      if (event === 'delta') handlers.delta?.(data);
+      else if (event === 'done') doneData = data;
+      else if (event === 'error') streamError = new Error(data?.message || 'AI 老师暂时无法回答');
+    };
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
+      let index = buffer.indexOf('\n\n');
+      while (index >= 0) {
+        const block = buffer.slice(0, index);
+        buffer = buffer.slice(index + 2);
+        dispatch(block);
+        index = buffer.indexOf('\n\n');
+      }
+    }
+    if (buffer.trim()) dispatch(buffer);
+    if (streamError) throw streamError;
+    return doneData;
+  },
   readingChat: (bookId, body) => request(`/reading/${bookId}/chat`, { method: 'POST', body }),
+  readingChatStream: async (bookId, body, handlers = {}) => {
+    const res = await fetch(`/api/reading/${bookId}/chat?stream=1`, {
+      method: 'POST',
+      headers: {
+        ...(auth.token ? { Authorization: `Bearer ${auth.token}` } : {}),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok || !res.body) {
+      const data = await res.json().catch(() => null);
+      const err = new Error(data?.message || data?.error || `HTTP ${res.status}`);
+      err.status = res.status;
+      throw err;
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let doneData = null;
+    let streamError = null;
+    const dispatch = (block) => {
+      let event = 'message';
+      const dataLines = [];
+      for (const line of block.split('\n')) {
+        if (line.startsWith('event:')) event = line.slice(6).trim();
+        else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim());
+      }
+      if (!dataLines.length) return;
+      let data = null;
+      try { data = JSON.parse(dataLines.join('\n')); } catch { return; }
+      if (event === 'delta') handlers.delta?.(data);
+      else if (event === 'done') doneData = data;
+      else if (event === 'error') streamError = new Error(data?.message || '阅读老师暂时无法回答');
+    };
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
+      let index = buffer.indexOf('\n\n');
+      while (index >= 0) {
+        const block = buffer.slice(0, index);
+        buffer = buffer.slice(index + 2);
+        dispatch(block);
+        index = buffer.indexOf('\n\n');
+      }
+    }
+    if (buffer.trim()) dispatch(buffer);
+    if (streamError) throw streamError;
+    return doneData;
+  },
   readingCards: (bookId, index, learnerId) => request(`/reading/${bookId}/chapter/${index}/cards?learnerId=${encodeURIComponent(learnerId)}`),
   readingCardsGenerate: (bookId, index, learnerId) => request(`/reading/${bookId}/chapter/${index}/cards/generate`, { method: 'POST', body: { learnerId } }),
   flashcardReview: (id, body) => request(`/flashcards/${id}/review`, { method: 'POST', body }),

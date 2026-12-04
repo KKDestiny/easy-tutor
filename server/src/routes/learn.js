@@ -482,6 +482,20 @@ r.post('/reading/:bookId/chat', async (req, res) => {
   }
   const learner = db.prepare('SELECT * FROM learners WHERE id=?').get(learnerId);
   if (!learner) return res.status(404).json({ error: 'learner_not_found' });
+  const streamMode = String(req.query?.stream || '') === '1';
+  let closed = false;
+  const send = (event, data) => {
+    if (closed) return;
+    res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  };
+  if (streamMode) {
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders?.();
+    res.on('close', () => { closed = true; });
+  }
   try {
     const out = await askReading({
       learner,
@@ -489,9 +503,20 @@ r.post('/reading/:bookId/chat', async (req, res) => {
       chapterIndex: req.body?.chapterIndex,
       question: req.body?.question,
       history: Array.isArray(req.body?.history) ? req.body.history : [],
+      onDelta: streamMode ? (text, full) => send('delta', { text, full }) : null,
     });
+    if (streamMode) {
+      send('done', out);
+      res.end();
+      return;
+    }
     res.json(out);
   } catch (e) {
+    if (streamMode) {
+      send('error', { message: e.message || '阅读老师暂时无法回答' });
+      res.end();
+      return;
+    }
     const status = e.code === 'model_unavailable' ? 503
       : e.code === 'chapter_text_required' ? 422
         : e.code === 'learner_required' || e.code === 'question_required' ? 400

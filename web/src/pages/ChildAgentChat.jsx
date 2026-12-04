@@ -30,6 +30,7 @@ export default function ChildAgentChat({ learner, onManageTeachers = null }) {
   const [loading, setLoading] = useState(true);
   const [threadLoading, setThreadLoading] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [streamText, setStreamText] = useState('');
   const [summarizing, setSummarizing] = useState(false);
   const [memoryBusy, setMemoryBusy] = useState(false);
   const scrollRef = useRef(null);
@@ -178,11 +179,21 @@ export default function ChildAgentChat({ learner, onManageTeachers = null }) {
     const content = String(value || '').trim();
     if (!content || !thread || busy) return false;
     setBusy(true);
+    setStreamText('');
     try {
-      const out = await api.agentPlatformSend(thread.id, content, {
+      let streamed = '';
+      const out = await api.agentPlatformSendStream(thread.id, content, {
         providerId: thread.providerId || '',
         modelId: thread.modelId || '',
         skillIds: meta.skillIds || [],
+      }, {
+        delta: (data) => {
+          if (data?.reset) { streamed = ''; setStreamText(''); return; }
+          if (data?.text) {
+            streamed += data.text;
+            setStreamText(streamed);
+          }
+        },
       });
       setThread(out.thread);
       await loadThreads();
@@ -191,6 +202,7 @@ export default function ChildAgentChat({ learner, onManageTeachers = null }) {
       toast(e.message);
       return false;
     } finally {
+      setStreamText('');
       setBusy(false);
     }
   }
@@ -371,6 +383,7 @@ export default function ChildAgentChat({ learner, onManageTeachers = null }) {
               listRef={scrollRef}
               messages={thread.messages}
               busy={busy}
+              streamingText={streamText}
               typingText="老师正在整理思路…"
               roleLabels={{ user: '家长', assistant: '老师' }}
               empty={(

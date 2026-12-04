@@ -240,6 +240,7 @@ export default function Kid() {
   const [msgs, setMsgs] = useState([]);
   const [askText, setAskText] = useState('');
   const [askBusy, setAskBusy] = useState(false);
+  const [askStreamText, setAskStreamText] = useState('');
   const [askTeachers, setAskTeachers] = useState([]);
   const [askTeacherId, setAskTeacherId] = useState('');
   const msgRef = useRef(null);
@@ -505,20 +506,49 @@ export default function Kid() {
     const value = (text ?? askText).trim();
     if (!value || askBusy) return;
     setAskText('');
+    setAskStreamText('');
     setMsgs((m) => [...m, { role: 'me', text: value }]);
     setAskBusy(true);
     try {
       const readingMode = view === 'shelf' && chapterData && bookId;
       const selectedTeacher = askTeachers.find((teacher) => teacher.id === askTeacherId);
-      const out = readingMode
-        ? await api.readingChat(bookId, {
+      if (readingMode) {
+        let streamed = '';
+        const out = await api.readingChatStream(bookId, {
           learnerId: learner.id,
           chapterIndex: chapterIdx,
           question: value,
           history: msgs.slice(-6),
-        })
-        : await api.ask(learner.id, value, view === 'book' ? lessonId : null, askTeacherId, selectedTeacher?.subject || '');
-      setMsgs((m) => [...m, { role: 'ai', text: out.html, cite: out.cite }]);
+        }, {
+          delta: (data) => {
+            if (data?.reset) { streamed = ''; setAskStreamText(''); return; }
+            if (data?.text) {
+              streamed += data.text;
+              setAskStreamText(streamed);
+            }
+          },
+        });
+        setMsgs((m) => [...m, { role: 'ai', text: out.html, cite: out.cite }]);
+      } else {
+        let streamed = '';
+        const out = await api.askStream(
+          learner.id,
+          value,
+          view === 'book' ? lessonId : null,
+          askTeacherId,
+          selectedTeacher?.subject || '',
+          {
+            delta: (data) => {
+              if (data?.reset) { streamed = ''; setAskStreamText(''); return; }
+              if (data?.text) {
+                streamed += data.text;
+                setAskStreamText(streamed);
+              }
+            },
+          },
+        );
+        setMsgs((m) => [...m, { role: 'ai', text: out.html, cite: out.cite }]);
+      }
     } catch (e) {
       if (e.status === 503) {
         setAiStatus((cur) => ({ ...cur, usable: false, message: e.message }));
@@ -530,7 +560,10 @@ export default function Kid() {
           ? '今天的 AI 提问时间已经用完，请让家长重置或明天再问。'
           : (e.status === 503 || e.status === 502 ? e.message : '老师这边暂时连不上，过一会儿再试试。'),
       }]);
-    } finally { setAskBusy(false); }
+    } finally {
+      setAskStreamText('');
+      setAskBusy(false);
+    }
   }
 
   function openAsk() {
@@ -1988,6 +2021,11 @@ export default function Kid() {
                   ) : (m.cite ? <span className="cite">引用：{m.cite}</span> : null)}
                 </div>
               ))}
+              {askBusy && askStreamText ? (
+                <div className="msg ai ask-streaming">
+                  {askStreamText}<span className="ask-caret" aria-hidden="true" />
+                </div>
+              ) : null}
             </div>
             <div className="chips ask-suggestions">
               {['这道题我不会', '为什么要这样做', '直接告诉我答案'].map((t) => (
@@ -2432,6 +2470,7 @@ function KidHomeworkTutor({ learner, assignment, initialQuestionId, aiBlocked = 
   const [selectedQuestionId, setSelectedQuestionId] = useState(initialQuestionId || '');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [hwStreamText, setHwStreamText] = useState('');
   const [error, setError] = useState('');
   const [tick, setTick] = useState(0);
   const listRef = useRef(null);
@@ -2482,8 +2521,18 @@ function KidHomeworkTutor({ learner, assignment, initialQuestionId, aiBlocked = 
     setBusy(true);
     setError('');
     setMsgs((cur) => [...cur, { role: 'me', text: question || '这道题我不知道从哪里开始。' }]);
+    setHwStreamText('');
     try {
-      const out = await api.askHomeworkTutor(learner.id, assignment.id, { text: question, questionId });
+      let streamed = '';
+      const out = await api.askHomeworkTutorStream(learner.id, assignment.id, { text: question, questionId }, {
+        delta: (data) => {
+          if (data?.reset) { streamed = ''; setHwStreamText(''); return; }
+          if (data?.text) {
+            streamed += data.text;
+            setHwStreamText(streamed);
+          }
+        },
+      });
       setMsgs((cur) => [...cur, {
         role: 'ai', html: out.answer?.html || '', teacherName: out.teacher?.name || teacherName,
       }]);
@@ -2495,7 +2544,10 @@ function KidHomeworkTutor({ learner, assignment, initialQuestionId, aiBlocked = 
           : (e.status === 503 || e.status === 502 ? e.message : '老师这边暂时连不上，过一会儿再试试。');
       setMsgs((cur) => [...cur, { role: 'ai', teacherName, html: `<p>${message}</p>` }]);
       if (e.status !== 403) toast(e.message);
-    } finally { setBusy(false); }
+    } finally {
+      setHwStreamText('');
+      setBusy(false);
+    }
   }
 
   useEffect(() => {
@@ -2542,7 +2594,14 @@ function KidHomeworkTutor({ learner, assignment, initialQuestionId, aiBlocked = 
             )}
           </div>
         ))}
-        {busy ? <div className="kid-hw-thinking"><span /><span /><span />老师正在想怎么提示你…</div> : null}
+        {busy && hwStreamText ? (
+          <div className="homework-chat theirs">
+            <div className="homework-chat-a">
+              <div className="homework-chat-a-head"><b>{teacherName}</b></div>
+              <div>{hwStreamText}<span className="ask-caret" aria-hidden="true" /></div>
+            </div>
+          </div>
+        ) : busy ? <div className="kid-hw-thinking"><span /><span /><span />老师正在想怎么提示你…</div> : null}
       </div>
 
       <div className="chips kid-hw-qchips">

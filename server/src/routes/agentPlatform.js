@@ -143,6 +143,20 @@ r.patch('/threads/:id', (req, res) => {
 });
 
 r.post('/threads/:id/messages', async (req, res) => {
+  const streamMode = String(req.query?.stream || '') === '1';
+  let closed = false;
+  const send = (event, data) => {
+    if (closed) return;
+    res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  };
+  if (streamMode) {
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders?.();
+    res.on('close', () => { closed = true; });
+  }
   try {
     const out = await sendThreadMessage({
       tenantId: tenantOf(req),
@@ -152,9 +166,22 @@ r.post('/threads/:id/messages', async (req, res) => {
       providerId: req.body?.providerId,
       modelId: req.body?.modelId,
       skillIds: req.body?.skillIds,
+      onDelta: streamMode ? (text, full) => send('delta', { text, full }) : null,
     });
+    if (streamMode) {
+      send('done', out);
+      res.end();
+      return;
+    }
     res.status(201).json(out);
-  } catch (e) { fail(res, e); }
+  } catch (e) {
+    if (streamMode) {
+      send('error', { message: e.message || 'AI 老师暂时无法回答' });
+      res.end();
+      return;
+    }
+    fail(res, e);
+  }
 });
 
 r.post('/threads/:id/memory/candidates', (req, res) => {

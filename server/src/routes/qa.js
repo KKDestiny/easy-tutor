@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { db, getSetting, getSchoolDb, logEvent, nowIso, uid } from '../db.js';
 import { auth, canAccessLearner } from '../auth.js';
-import { chat, modelStatus } from '../llm.js';
+import { chat, chatStream, modelStatus } from '../llm.js';
 import { getLessonContext } from '../prep.js';
 import { qaSystemPrompt } from '../qaPrompt.js';
 import { isUsageBlocked } from '../screenTime.js';
@@ -71,6 +71,21 @@ r.post('/learners/:id/ask', async (req, res, next) => {
     });
   }
 
+  const streamMode = String(req.query?.stream || '') === '1';
+  let streamClosed = false;
+  const send = (event, data) => {
+    if (streamClosed) return;
+    res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  };
+  if (streamMode) {
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders?.();
+    res.on('close', () => { streamClosed = true; });
+  }
+
   let answer;
   const teachingMode = getSetting('agent_teaching_mode', 'off');
   const agentSpace = db === getSchoolDb() ? 'school' : 'family';
@@ -101,6 +116,7 @@ r.post('/learners/:id/ask', async (req, res, next) => {
         teacher,
         tenantId: tenantOf(req),
         space: agentSpace,
+        onDelta: streamMode ? (delta, full) => send('delta', { text: delta, full }) : null,
       });
       const policyCheck = checkAnswerPolicy(out.answer, policy);
       if (!policyCheck.ok) {
@@ -118,15 +134,22 @@ r.post('/learners/:id/ask', async (req, res, next) => {
     } catch (e) {
       finishRun(run.id, { status: 'failed', error: e.message || '教学 Agent 失败' });
       if (e.code === 'agent_quota_exceeded' || e.code === 'agent_busy') {
+        if (streamMode) {
+          send('error', { message: e.message });
+          res.end();
+          return;
+        }
         return res.status(429).json({ error: e.code, message: e.message });
       }
+      if (streamMode) send('delta', { reset: true });
       console.warn(`[teaching] Agent 失败，回退原生回答: ${e.message}`);
     }
   }
 
   if (!answer) {
     try {
-      const out = await chat({
+      const call = streamMode ? chatStream : chat;
+      const out = await call({
         system: teacher?.systemPrompt
           ? `${teacher.systemPrompt}\n\n${qaSystemPrompt(learner)}`
           : qaSystemPrompt(learner),
@@ -138,12 +161,18 @@ r.post('/learners/:id/ask', async (req, res, next) => {
           lessonId,
           meta: { subject },
         },
+        ...(streamMode ? { onDelta: (delta, full) => send('delta', { text: delta, full }) } : {}),
       });
       answer = {
         html: out,
         cite: citations.map((c) => c.page || c.ref || '').filter(Boolean).join('、'),
       };
     } catch (e) {
+      if (streamMode) {
+        send('error', { message: 'AI 老师暂时无法回答，请稍后再试。' });
+        res.end();
+        return;
+      }
       return res.status(502).json({
         error: 'model_failed',
         message: 'AI 老师暂时无法回答，请稍后再试。',
@@ -156,6 +185,10 @@ r.post('/learners/:id/ask', async (req, res, next) => {
     console.warn(`[policy] 回答被后检拦截: ${answerCheck.violations.map((v) => v.reason).join('；')}`);
     answer = { html: '这个我们先不急着看答案。你先说说你卡在哪一步？', cite: '' };
     citations = [];
+    if (streamMode) {
+      send('delta', { reset: true });
+      send('delta', { text: answer.html, full: answer.html });
+    }
   }
 
   if (teachingMode === 'shadow') {
@@ -195,7 +228,13 @@ r.post('/learners/:id/ask', async (req, res, next) => {
     'INSERT INTO qa(id,learner_id,tenant_id,subject,context,question,answer,citations,created_at,grade,term) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
   ).run(id, req.params.id, tenantOf(req), subject, lessonId || '', text, JSON.stringify(answer), JSON.stringify(citations), nowIso(), learner.grade || '', learner.term || '');
   logEvent({ learnerId: req.params.id, actor: req.session.role, type: 'qa.ask', payload: { qaId: id, lessonId } });
-  res.json({ id, ...answer, citations, teacher: teacher ? { id: teacher.id, name: teacher.name } : null });
+  const payload = { id, ...answer, citations, teacher: teacher ? { id: teacher.id, name: teacher.name } : null };
+  if (streamMode) {
+    send('done', payload);
+    res.end();
+    return;
+  }
+  res.json(payload);
 });
 
 r.get('/learners/:id/qa', (req, res) => {

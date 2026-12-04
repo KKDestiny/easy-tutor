@@ -127,6 +127,7 @@ export async function runTeachingAgentInProcess({
   space = 'family',
   allowedTools = TEACHING_TOOL_NAMES,
   toolPolicy = null,
+  onDelta = null,
 } = {}) {
   if (!learner?.id) throw new Error('learner_required');
   const text = String(message || '').trim();
@@ -185,7 +186,10 @@ export async function runTeachingAgentInProcess({
           switch (event?.type) {
             case 'message_update': {
               const inner = event.assistantMessageEvent;
-              if (inner?.type === 'text_delta' && inner.delta) answer += inner.delta;
+              if (inner?.type === 'text_delta' && inner.delta) {
+                answer += inner.delta;
+                try { onDelta?.(inner.delta, answer); } catch { /* 断流忽略 */ }
+              }
               break;
             }
             case 'message_end': {

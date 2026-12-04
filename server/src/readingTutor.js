@@ -1,5 +1,5 @@
 import { db, logEvent, nowIso, uid } from './db.js';
-import { chat, modelStatus } from './llm.js';
+import { chat, chatStream, modelStatus } from './llm.js';
 import { learnerContext } from './learner/memory.js';
 
 function clean(value, max = 2000) {
@@ -54,7 +54,7 @@ export function buildReadingPrompt({ learner, book, chapter, question, history, 
 }
 
 export async function askReading({
-  learner, book, chapterIndex = 0, question = '', history = [],
+  learner, book, chapterIndex = 0, question = '', history = [], onDelta = null,
 } = {}) {
   if (!learner?.id) throw fail('learner_required', '缺少孩子');
   const text = clean(question, 1000);
@@ -66,7 +66,8 @@ export async function askReading({
   let memory = null;
   try { memory = learnerContext(learner, { type: 'reading' }); } catch { memory = null; }
   const prompt = buildReadingPrompt({ learner, book, chapter, question: text, history, memory });
-  const raw = await chat({
+  const call = onDelta ? chatStream : chat;
+  const raw = await call({
     system: prompt.system,
     user: prompt.user,
     temperature: 0.4,
@@ -77,6 +78,7 @@ export async function askReading({
       learnerName: learner.name,
       meta: { bookId: book.id, bookTitle: book.title, chapterIndex: chapter.index },
     },
+    ...(onDelta ? { onDelta } : {}),
   });
   if (!raw) throw fail('model_unavailable', '当前没有可用的 AI 模型');
   const answer = clean(raw, 4000);

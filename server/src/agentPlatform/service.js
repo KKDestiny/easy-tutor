@@ -5,7 +5,7 @@
  * 专家通过 expert_directives 把教学方针交给老师；老师在线程里执行并回流。
  */
 import { db, getSchoolDb, logEvent, nowIso, uid } from '../db.js';
-import { chat, modelStatus } from '../llm.js';
+import { chat, chatStream, modelStatus } from '../llm.js';
 import { normalizeSkillIds, resolveChatSkills, skillPromptBlock } from '../chatSkills.js';
 import { learnerContext } from '../learner/memory.js';
 import { kbRetrieve } from '../kb/index.js';
@@ -502,7 +502,7 @@ function fallbackReply({ directive, memory, audience = 'parent' }) {
 }
 
 async function sendThreadMessageUnlocked({
-  tenantId = DEFAULT_TENANT_ID, threadId, content, actor = 'parent', providerId = '', modelId = '', skillIds = [],
+  tenantId = DEFAULT_TENANT_ID, threadId, content, actor = 'parent', providerId = '', modelId = '', skillIds = [], onDelta = null,
 }) {
   const text = clip(content, 4000);
   if (!text) throw fail('content_required', '请输入内容');
@@ -563,7 +563,8 @@ ${appliedSkillBlock}` : '',
   let degraded = false;
   if (modelStatus().usable) {
     try {
-      reply = await chat({
+      const call = onDelta ? chatStream : chat;
+      reply = await call({
         system,
         user,
         temperature: 0.4,
@@ -578,6 +579,7 @@ ${appliedSkillBlock}` : '',
           refTitle: thread.title,
           meta: { subject: thread.subject, definitionVersion: thread.definitionVersion },
         },
+        ...(onDelta ? { onDelta } : {}),
       });
       generatedBy = 'llm';
     } catch (e) {
@@ -587,6 +589,9 @@ ${appliedSkillBlock}` : '',
   } else {
     degraded = true;
     reply = fallbackReply({ directive: thread.directive, memory, audience });
+  }
+  if (degraded && reply) {
+    try { onDelta?.(reply, reply); } catch { /* 断流忽略 */ }
   }
 
   const now = nowIso();

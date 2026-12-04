@@ -375,6 +375,163 @@ export async function chat({ system, user, images = [], temperature = 0.3, timeo
   }
 }
 
+/**
+ * 流式调用：OpenAI 兼容与 Anthropic 协议边收边回调 onDelta(text, full)。
+ * openai-responses 暂不支持增量，退回一次 chat() 并整段回调。
+ */
+export async function chatStream({
+  system, user, images = [], temperature = 0.3, timeoutMs = 90000,
+  trace = null, providerId = '', modelId = '', onDelta = null,
+}) {
+  const started = Date.now();
+  const cfg = readConfig();
+  const enabled = cfg.providers.filter((x) => x.enabled !== false);
+  const p = enabled.find((x) => x.id === providerId) || pickActive(cfg);
+  const model = modelId && p?.models?.some((m) => m.id === modelId) ? modelId : modelOf(p);
+  if (!p?.apiKey || !p.baseUrl || !model) return null;
+
+  if (p.protocol === 'openai-responses') {
+    const text = await chat({ system, user, images, temperature, timeoutMs, trace, providerId, modelId });
+    if (text) { try { onDelta?.(text, text); } catch { /* 断流忽略 */ } }
+    return text;
+  }
+
+  const base = normalizeBaseUrl(p.protocol, p.baseUrl);
+  const custom = buildRequestHeaders(p.headers, p.apiKey);
+  const modelConf = (p.models || []).find((m) => m.id === model);
+  const maxOut = Math.min(8192, Math.max(256, Number(modelConf?.maxTokens) || 8192));
+  const imageUrls = (Array.isArray(images) ? images : []).filter((url) => /^data:image\/[a-z0-9.+-]+;base64,/i.test(String(url || '')));
+  let url;
+  let headers;
+  let body;
+  if (p.protocol === 'anthropic-messages') {
+    url = `${base}/v1/messages`;
+    headers = {
+      'Content-Type': 'application/json',
+      'x-api-key': p.apiKey,
+      'anthropic-version': '2023-06-01',
+      ...custom,
+    };
+    const content = imageUrls.length ? [
+      { type: 'text', text: user },
+      ...imageUrls.map((u) => {
+        const match = u.match(/^data:([^;]+);base64,(.*)$/s);
+        return { type: 'image', source: { type: 'base64', media_type: match?.[1] || 'image/jpeg', data: match?.[2] || '' } };
+      }),
+    ] : user;
+    body = { model, max_tokens: maxOut, temperature, system, stream: true, messages: [{ role: 'user', content }] };
+  } else {
+    url = `${base}/chat/completions`;
+    headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${p.apiKey}`, ...custom };
+    body = {
+      model,
+      temperature,
+      max_tokens: maxOut,
+      stream: true,
+      messages: [
+        { role: 'system', content: system },
+        {
+          role: 'user',
+          content: imageUrls.length ? [
+            { type: 'text', text: user },
+            ...imageUrls.map((u) => ({ type: 'image_url', image_url: { url: u } })),
+          ] : user,
+        },
+      ],
+    };
+  }
+
+  const finishAiActivity = beginAiActivity({
+    feature: trace?.feature || 'chat',
+    modules: trace?.aiModules,
+    learnerId: trace?.learnerId || '',
+    tenantId: trace?.tenantId || trace?.meta?.tenantId || '',
+  });
+  let full = '';
+  let promptTokens = 0;
+  let completionTokens = 0;
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!res.ok) {
+      const detail = await res.text().catch(() => '');
+      throw new Error(`LLM ${res.status}: ${detail.slice(0, 200)}`);
+    }
+    if (!res.body) throw new Error('LLM 没有返回流');
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    const handle = (payload) => {
+      if (!payload || payload === '[DONE]') return;
+      let data;
+      try { data = JSON.parse(payload); } catch { return; }
+      if (p.protocol === 'anthropic-messages') {
+        if (data.type === 'message_start') {
+          promptTokens = Number(data.message?.usage?.input_tokens) || promptTokens;
+        } else if (data.type === 'content_block_delta' && data.delta?.text) {
+          full += data.delta.text;
+          try { onDelta?.(data.delta.text, full); } catch { /* 断流忽略 */ }
+        } else if (data.type === 'message_delta') {
+          completionTokens = Number(data.usage?.output_tokens) || completionTokens;
+        }
+      } else {
+        const delta = data.choices?.[0]?.delta?.content;
+        const text = Array.isArray(delta)
+          ? delta.map((x) => (typeof x === 'string' ? x : x?.text || '')).join('')
+          : (delta || '');
+        if (text) {
+          full += text;
+          try { onDelta?.(text, full); } catch { /* 断流忽略 */ }
+        }
+        if (data.usage) {
+          promptTokens = Number(data.usage.prompt_tokens) || promptTokens;
+          completionTokens = Number(data.usage.completion_tokens) || completionTokens;
+        }
+      }
+    };
+
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
+      let index = buffer.indexOf('\n\n');
+      while (index >= 0) {
+        const block = buffer.slice(0, index).trim();
+        buffer = buffer.slice(index + 2);
+        for (const line of block.split('\n')) {
+          if (line.startsWith('data:')) handle(line.slice(5).trim());
+        }
+        index = buffer.indexOf('\n\n');
+      }
+    }
+
+    if (!promptTokens) promptTokens = Math.ceil((String(system || '').length + String(user || '').length) / 2.5);
+    if (!completionTokens) completionTokens = Math.ceil(full.length / 2.5);
+    recordUsage({
+      scope: trace?.scope || (trace?.learnerId ? 'learner' : 'system'),
+      feature: trace?.feature || 'chat',
+      refId: trace?.refId || trace?.learnerId || 'system',
+      refTitle: trace?.refTitle || trace?.learnerName || '系统',
+      providerId: p.id,
+      providerName: p.name,
+      model,
+      promptTokens,
+      completionTokens,
+      durationMs: Date.now() - started,
+      ok: Boolean(full),
+      meta: trace?.meta || (trace?.lessonId ? { lessonId: trace.lessonId } : {}),
+    });
+    return full;
+  } finally {
+    finishAiActivity();
+  }
+}
+
 export function modelStatus() {
   const cfg = readConfig();
   const p = pickActive(cfg);

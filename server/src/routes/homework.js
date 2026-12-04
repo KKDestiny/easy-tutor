@@ -7,7 +7,7 @@ import { db, logEvent, nowIso, paths, uid } from '../db.js';
 import { adminNickname, auth, canAccessLearner, requireMode, requireParent } from '../auth.js';
 import { isUsageBlocked } from '../screenTime.js';
 import { builtinTeacher, normalizeStage, stageOfGrade } from '../aiTeachers.js';
-import { chat, modelStatus } from '../llm.js';
+import { chat, chatStream, modelStatus } from '../llm.js';
 import {
   addDays, assignmentView, createAssignment, evaluateHomeworkSubmission, extractHomeworkText,
   homeworkTutorContext, listAssignments, localDayKey, mondayOf, normalizeDate, parseHomeworkFileWithAI, parseHomeworkQuestions, submissionVisionInput, tesseractAvailable,
@@ -376,9 +376,25 @@ r.post('/learners/:id/homework/:homeworkId/tutor', familyOnly, async (req, res, 
       });
     }
 
+    const streamMode = String(req.query?.stream || '') === '1';
+    let closed = false;
+    const send = (event, data) => {
+      if (closed) return;
+      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    };
+    if (streamMode) {
+      res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache, no-transform');
+      res.setHeader('Connection', 'keep-alive');
+      res.setHeader('X-Accel-Buffering', 'no');
+      res.flushHeaders?.();
+      res.on('close', () => { closed = true; });
+    }
+
     let answer;
     try {
-      const out = await chat({
+      const call = streamMode ? chatStream : chat;
+      const out = await call({
         system: `${teacher.system_prompt}\n\n你正在辅导孩子完成当天的真实作业。不要直接代写整份作业；一次只给一个可执行的下一步。如果使用了教材参考，请指出对应页码或小节；没有教材依据时不要编造页码或原文。回答用简单 HTML（可用 <p>、<ul>、<strong>），不要输出 Markdown 代码块。`,
         user: context,
         timeoutMs: 180000,
@@ -387,9 +403,15 @@ r.post('/learners/:id/homework/:homeworkId/tutor', familyOnly, async (req, res, 
           refId: learner.id, refTitle: learner.name,
           meta: { homeworkId: row.id, questionId: questionId || '', teacherId: teacher.id, subject: row.subject },
         },
+        ...(streamMode ? { onDelta: (text, full) => send('delta', { text, full }) } : {}),
       });
       answer = { html: out, cite: teacher.name };
     } catch (e) {
+      if (streamMode) {
+        send('error', { message: 'AI 老师暂时无法回答，请稍后再试。' });
+        res.end();
+        return;
+      }
       return res.status(502).json({
         error: 'model_failed',
         message: 'AI 老师暂时无法回答，请稍后再试。',
@@ -411,11 +433,17 @@ r.post('/learners/:id/homework/:homeworkId/tutor', familyOnly, async (req, res, 
       learnerId: learner.id, actor: req.session.role, type: 'homework.tutor',
       payload: { qaId: id, homeworkId: row.id, questionId: questionId || '', teacherId: teacher.id, subject: row.subject },
     });
-    res.json({
+    const payload = {
       id, question: questionText, answer,
       teacher: { id: teacher.id, name: teacher.name, profession: teacher.profession || '', stage: teacher.stage || 'all' },
       createdAt: nowIso(),
-    });
+    };
+    if (streamMode) {
+      send('done', payload);
+      res.end();
+      return;
+    }
+    res.json(payload);
   } catch (e) { next(e); }
 });
 
