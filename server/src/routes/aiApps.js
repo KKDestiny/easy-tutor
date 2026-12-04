@@ -603,6 +603,30 @@ r.get('/:id/preview-ticket', auth, requireParent, (req, res) => {
   });
 });
 
+r.post('/:id/btw', auth, requireParent, async (req, res, next) => {
+  const app = findAiApp(req.params.id);
+  if (!app) return res.status(404).json({ error: 'not_found' });
+  const question = String(req.body?.question || '').trim().slice(0, 4000);
+  if (!question) return res.status(400).json({ error: 'bad_request', message: '问题不能为空' });
+  try {
+    const system = [
+      '你是易生花工作台里的「顺便一问」助手：这是与当前生成任务无关的独立提问，直接、简洁地回答。',
+      app.goal ? `当前应用目标（仅供背景参考）：${app.goal}` : '',
+    ].filter(Boolean).join('\n');
+    const answer = await chat({
+      system,
+      user: question,
+      temperature: 0.4,
+      timeoutMs: 60000,
+      providerId: app.provider_id || '',
+      modelId: app.model || '',
+      trace: { feature: 'btw', scope: 'app', refId: app.id, refTitle: app.name, meta: { appId: app.id } },
+    });
+    if (!answer) throw Object.assign(new Error('当前没有可用的大模型'), { status: 503 });
+    res.json({ answer });
+  } catch (e) { next(e); }
+});
+
 r.get('/:id/conversation-stats', auth, requireParent, (req, res) => {
   const cur = findAiApp(req.params.id);
   if (!cur) return res.status(404).json({ error: 'not_found' });
