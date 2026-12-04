@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
-import { ConfirmDialog, Loading, Modal, PageHead, Select, useToast } from '../components.jsx';
+import { ConfirmDialog, ErrBox, Loading, Modal, Select, useToast } from '../components.jsx';
 import {
-  IconCheckCircle, IconEye, IconFlask, IconPlay, IconRefresh, IconSparkles, IconStop,
-  IconTarget, IconTrash,
+  IconCheck, IconCheckCircle, IconChevronDown, IconEye, IconFlask, IconInfo, IconPlay,
+  IconRefresh, IconSparkles, IconStop, IconTarget, IconTrash,
 } from '../icons.jsx';
 
 const PLAN_STATUS = {
@@ -20,16 +20,36 @@ const STEP_STATUS = {
 };
 
 const TASK_STATUS = {
-  draft: { label: '待家长确认', tone: 'warn' },
-  assigned: { label: '已发给孩儿', tone: 'ok' },
+  draft: { label: '待确认', tone: 'warn' },
+  assigned: { label: '已发给孩子', tone: 'ok' },
   completed: { label: '已完成', tone: 'pen' },
 };
 
 const WEEK_OPTIONS = [
-  { value: '1', label: '1 周 · 3 个学习环节' },
-  { value: '2', label: '2 周 · 6 个学习环节' },
-  { value: '4', label: '4 周 · 12 个学习环节' },
-  { value: '8', label: '8 周 · 24 个学习环节' },
+  { value: '1', label: '1 周', steps: 3 },
+  { value: '2', label: '2 周', steps: 6 },
+  { value: '4', label: '4 周', steps: 12 },
+  { value: '8', label: '8 周', steps: 24 },
+];
+
+const SETUP_STEPS = [
+  { title: '找回起点', body: '讲清一个薄弱点，做 3 道基础题。' },
+  { title: '变式练习', body: '围绕同一方法做 5 道变式题，错题说出错因。' },
+  { title: '迁移复盘', body: '用 4 道综合题检验，让孩子讲出完整步骤。' },
+];
+
+const FLOW_STEPS = [
+  { key: 'approve', label: '批准计划' },
+  { key: 'generate', label: '生成题目' },
+  { key: 'confirm', label: '你确认' },
+  { key: 'practice', label: '孩子完成' },
+];
+
+const HELP_STEPS = [
+  { title: '生成草案', body: '选学科和跨度，AI 按学习画像里的薄弱点排每周 3 个环节：找回起点、变式练习、迁移复盘。' },
+  { title: '批准启动', body: '草案先给你看。批准后第 1 个环节开始，计划不会自动发题给孩子。' },
+  { title: '确认题目', body: '每个环节的目标是 3 到 5 道题；你预览答案和解析，确认后题目才进入孩子的「每日练习」。' },
+  { title: '孩子完成', body: '孩子答完一整批，环节自动完成并进入下一个；全部环节完成，计划结束。' },
 ];
 
 const ROLE_LABELS = {
@@ -49,36 +69,74 @@ const ROLE_TONES = {
 };
 
 const fmt = (value) => {
-  if (!value) return '—';
+  if (!value) return '暂无';
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString();
 };
 
+const fmtDate = (value) => {
+  if (!value) return '暂无';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleDateString();
+};
+
 const readableGoal = (goal) => String(goal || '')
-  .replace(/步骤/g, '环节')
+  .replace(/学习环节/g, '环节')
   .replace(/(\d+)\s*步/g, '$1 个环节');
 
-function ProgressBar({ value, target }) {
-  const percent = target > 0 ? Math.min(100, Math.round((value / target) * 100)) : 0;
-  return (
-    <div>
-      <div className="row" style={{ padding: 0, marginBottom: 4 }}>
-        <span className="muted" style={{ fontSize: '.68rem' }}>练习完成 {value}/{target}</span>
-        <span className="spacer" />
-        <span className="mono" style={{ fontSize: '.68rem' }}>{percent}%</span>
+function countOptionsFor(max) {
+  const values = [3, 5, 8, 10].filter((value) => value <= max);
+  if (max > 0 && !values.includes(max)) values.push(max);
+  return values.sort((a, b) => a - b).map((value) => ({ value: String(value), label: `${value} 题` }));
+}
+
+function StepProgress({ step, task = null, compact = false }) {
+  const target = Math.max(1, Number(step.practiceTarget) || 0);
+  const value = Math.min(Number(step.practiceCompleted) || 0, target);
+  const isDone = step.status === 'done';
+  if (task) {
+    const batchTarget = Math.max(1, Number(task.targetCount) || 0);
+    const batchDone = Math.min(Number(task.completedCount) || 0, batchTarget);
+    const batchPercent = Math.round((batchDone / batchTarget) * 100);
+    return (
+      <div className={`lp-progress${compact ? ' compact' : ''}`}>
+        <div className="lp-progress-meta">
+          <span>本批已完成 <b>{batchDone}</b> / {batchTarget} 题</span>
+          <span>{task.status === 'draft' ? '待你确认' : '整批完成后计入环节'}</span>
+        </div>
+        <div className="meter"><i style={{ width: `${Math.max(2, batchPercent)}%` }} /></div>
+        <div className="lp-progress-sub">环节目标 {target} 题，已计入 {value} 题</div>
       </div>
-      <div className="meter"><i style={{ width: `${Math.max(2, percent)}%` }} /></div>
+    );
+  }
+  const percent = Math.round((value / target) * 100);
+  return (
+    <div className={`lp-progress${compact ? ' compact' : ''}`}>
+      <div className="lp-progress-meta">
+        <span>本环节已完成 <b>{value}</b> / {target} 题</span>
+        <span>{isDone ? '已达标' : step.status === 'pending' ? `目标 ${target} 题` : `还差 ${target - value} 题`}</span>
+      </div>
+      <div className="meter"><i className={isDone ? 'ok' : ''} style={{ width: `${Math.max(2, percent)}%` }} /></div>
     </div>
   );
 }
 
-function Stat({ label, value, sub }) {
+function FlowSteps({ stage, done = false, skipConfirm = false }) {
   return (
-    <div className="stat">
-      <span>{label}</span>
-      <b>{value}</b>
-      {sub ? <span>{sub}</span> : null}
-    </div>
+    <ol className="lp-flow" aria-label="学习计划流程">
+      {FLOW_STEPS.map((item, index) => {
+        const skipped = !done && skipConfirm && index === 2;
+        const state = skipped ? 'skipped' : done ? 'done' : index < stage ? 'done' : index === stage ? 'current' : 'todo';
+        return (
+          <li className={`lp-flow-item ${state}`} key={item.key}>
+            <span className="lp-flow-dot">
+              {state === 'done' ? <IconCheck size={12} strokeWidth={2.6} /> : skipped ? '-' : index + 1}
+            </span>
+            <span className="lp-flow-label">{skipped ? '未确认' : item.label}</span>
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 
@@ -92,6 +150,7 @@ export default function ChildLearningPlan({ learner, grade = '', term = '', onGo
   const [subject, setSubject] = useState(subjects[0] || '数学');
   const [plans, setPlans] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [busy, setBusy] = useState(false);
   const [practiceCount, setPracticeCount] = useState('5');
   const [weeks, setWeeks] = useState('1');
@@ -102,21 +161,69 @@ export default function ChildLearningPlan({ learner, grade = '', term = '', onGo
   const [preview, setPreview] = useState(null);
   const [taskBusy, setTaskBusy] = useState(false);
   const [showAllWeeks, setShowAllWeeks] = useState(false);
+  const [showCollab, setShowCollab] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [refreshTick, setRefreshTick] = useState(0);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setLoading(true);
+      setPlans([]);
+    }
+    setLoadError('');
     try {
       const out = await api.agentPlans(learner.id, { subject, grade, term });
       setPlans(out.items || []);
     } catch (e) {
-      toast(e.message);
       setPlans([]);
+      setLoadError(e.message || '学习计划读取失败');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
-  }, [learner.id, subject, grade, term, toast]);
+  }, [learner.id, subject, grade, term]);
 
   useEffect(() => { load(); }, [load]);
+
+  // 从孩子端回到这个标签页时静默拉一次，家长不用再找“刷新”按钮。
+  useEffect(() => {
+    function onVisible() {
+      if (document.visibilityState === 'visible') {
+        load({ silent: true });
+        setRefreshTick((value) => value + 1);
+      }
+    }
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [load]);
+
+  useEffect(() => { setShowAllWeeks(false); }, [plans[0]?.id]);
+
+  useEffect(() => {
+    const planId = plans[0]?.id;
+    if (!planId) {
+      setCollab(null);
+      setReport(null);
+      return undefined;
+    }
+    let alive = true;
+    setExtraLoading(true);
+    Promise.all([
+      api.agentPlanCollaboration(planId),
+      api.agentPlanDailyReport(learner.id),
+    ]).then(([collaboration, daily]) => {
+      if (!alive) return;
+      setCollab(collaboration);
+      setReport(daily);
+    }).catch(() => {
+      if (alive) {
+        setCollab(null);
+        setReport(null);
+      }
+    }).finally(() => {
+      if (alive) setExtraLoading(false);
+    });
+    return () => { alive = false; };
+  }, [plans[0]?.id, plans[0]?.updatedAt, learner.id, refreshTick]);
 
   const plan = plans[0] || null;
   const steps = plan?.steps || [];
@@ -124,50 +231,57 @@ export default function ChildLearningPlan({ learner, grade = '', term = '', onGo
     () => steps.find((step) => step.status === 'active') || null,
     [steps],
   );
-  const currentStep = activeStep || steps.find((step) => step.status === 'pending') || null;
+  const nextStep = useMemo(
+    () => steps.find((step) => step.status === 'pending') || null,
+    [steps],
+  );
+  const currentStep = activeStep || nextStep;
   const currentWeek = currentStep?.week || 1;
   const weeksList = useMemo(
     () => [...new Set(steps.map((step) => Number(step.week) || 1))],
     [steps],
   );
+  const doneSteps = steps.filter((step) => step.status === 'done').length;
+  const draftTask = activeStep?.tasks?.find((task) => task.status === 'draft') || null;
+  const assignedTask = activeStep?.tasks?.find((task) => task.status === 'assigned') || null;
+  const practiceTarget = Number(activeStep?.practiceTarget) || 0;
+  const practiceCap = practiceTarget > 0 ? practiceTarget * 2 : 0;
+  const practiceRemaining = activeStep ? Math.max(0, practiceCap - (Number(activeStep.practiceGenerated) || 0)) : 0;
+  const countOptions = countOptionsFor(practiceRemaining);
+  const effectiveCount = countOptions.some((option) => option.value === practiceCount)
+    ? practiceCount
+    : (countOptions[countOptions.length - 1]?.value || '5');
   const visibleWeeks = showAllWeeks || plan?.status === 'done'
     ? weeksList
     : weeksList.filter((week) => week === currentWeek);
-  const doneSteps = steps.filter((step) => step.status === 'done').length;
-
-  useEffect(() => {
-    setShowAllWeeks(false);
-  }, [plan?.id]);
-
-  useEffect(() => {
-    if (!plan?.id) {
-      setCollab(null);
-      setReport(null);
-      return;
-    }
-    let alive = true;
-    setExtraLoading(true);
-    Promise.all([
-      api.agentPlanCollaboration(plan.id),
-      api.agentPlanDailyReport(learner.id),
-    ]).then(([collaboration, daily]) => {
-      if (!alive) return;
-      setCollab(collaboration);
-      setReport(daily);
-    }).catch((e) => {
-      if (alive) toast(e.message);
-    }).finally(() => {
-      if (alive) setExtraLoading(false);
-    });
-    return () => { alive = false; };
-  }, [plan?.id, plan?.updatedAt, learner.id, toast]);
+  const flowStage = !plan
+    ? 0
+    : plan.status === 'draft'
+      ? 0
+      : plan.status === 'done'
+        ? FLOW_STEPS.length
+        : draftTask
+          ? 2
+          : assignedTask
+            ? 3
+            : 1;
+  const planTone = PLAN_STATUS[plan?.status] || PLAN_STATUS.draft;
+  const semesterLabel = `${grade || plan?.grade || ''}${term || plan?.term || ''}`;
+  const planSource = plan?.sourceDirectiveGoal
+    ? `教育专家目标：${plan.sourceDirectiveGoal}`
+    : '学习画像中的薄弱点';
+  const todayAnswered = Number(report?.practice?.answered) || 0;
+  const todayAccuracy = todayAnswered ? Math.round((Number(report.practice.accuracy) || 0) * 100) : null;
+  const previewTask = preview?.task || null;
+  const previewTaskTone = previewTask ? (TASK_STATUS[previewTask.status] || TASK_STATUS.assigned) : null;
 
   async function run(fn, message) {
     setBusy(true);
     try {
       await fn();
       if (message) toast(message);
-      await load();
+      await load({ silent: true });
+      setRefreshTick((value) => value + 1);
     } catch (e) {
       toast(e.message);
     } finally {
@@ -180,12 +294,12 @@ export default function ChildLearningPlan({ learner, grade = '', term = '', onGo
       () => api.agentPlanGenerate(learner.id, {
         subject, weeks: Number(weeks) || 1, grade, term,
       }),
-      '已生成学习计划草案，请检查后批准',
+      '已生成计划草案，检查后批准启动',
     );
   }
 
   function approve() {
-    return run(() => api.agentPlanApprove(plan.id), '计划已启动，第 1 个学习环节开始执行');
+    return run(() => api.agentPlanApprove(plan.id), '计划已启动，当前环节开始');
   }
 
   function pause() {
@@ -197,7 +311,7 @@ export default function ChildLearningPlan({ learner, grade = '', term = '', onGo
   }
 
   function refreshProgress() {
-    return run(() => api.agentPlanSync(plan.id), '进度已刷新');
+    return run(() => api.agentPlanSync(plan.id), '进度已同步');
   }
 
   function activate(step) {
@@ -208,7 +322,9 @@ export default function ChildLearningPlan({ learner, grade = '', term = '', onGo
     const next = plan.autonomyLevel === 'scheduled' ? 'guided' : 'scheduled';
     return run(
       () => api.agentPlanSetAutonomy(plan.id, next),
-      next === 'scheduled' ? '已开启自动排练习' : '已关闭自动排练习',
+      next === 'scheduled'
+        ? '已开启自动排练习，自动生成的题目会直接进入孩子练习'
+        : '已关闭自动排练习，恢复逐批确认',
     );
   }
 
@@ -228,14 +344,15 @@ export default function ChildLearningPlan({ learner, grade = '', term = '', onGo
     }
   }
 
-  async function makePractice(step) {
+  async function makePractice(step, count = effectiveCount) {
     setBusy(true);
     try {
       const out = await api.agentPlanPractice(plan.id, step.id, {
-        count: Number(practiceCount) || 5,
+        count: Number(count) || 5,
       });
       toast(`已生成 ${out.task.targetCount} 道题，请先预览再发给孩子`);
-      await load();
+      await load({ silent: true });
+      setRefreshTick((value) => value + 1);
       await openTaskPreview(out.task);
     } catch (e) {
       toast(e.message);
@@ -249,9 +366,10 @@ export default function ChildLearningPlan({ learner, grade = '', term = '', onGo
     setTaskBusy(true);
     try {
       await api.agentPlanApproveTask(plan.id, preview.task.id);
-      toast('题目已发给孩儿，进入孩子端「练习」');
+      toast('题目已发给孩子，进入「每日练习」');
       setPreview(null);
-      await load();
+      await load({ silent: true });
+      setRefreshTick((value) => value + 1);
     } catch (e) {
       toast(e.message);
     } finally {
@@ -266,7 +384,8 @@ export default function ChildLearningPlan({ learner, grade = '', term = '', onGo
       await api.agentPlanDiscardTask(plan.id, preview.task.id);
       toast('这批练习已放弃');
       setPreview(null);
-      await load();
+      await load({ silent: true });
+      setRefreshTick((value) => value + 1);
     } catch (e) {
       toast(e.message);
     } finally {
@@ -281,7 +400,8 @@ export default function ChildLearningPlan({ learner, grade = '', term = '', onGo
       await api.agentPlanDelete(discard.id);
       toast('计划草案已放弃');
       setDiscard(null);
-      await load();
+      await load({ silent: true });
+      setRefreshTick((value) => value + 1);
     } catch (e) {
       toast(e.message);
     } finally {
@@ -289,339 +409,580 @@ export default function ChildLearningPlan({ learner, grade = '', term = '', onGo
     }
   }
 
-  const planTone = PLAN_STATUS[plan?.status] || PLAN_STATUS.draft;
-  const currentTask = currentStep?.tasks?.find((task) => task.status === 'draft')
-    || currentStep?.tasks?.find((task) => task.status === 'assigned')
-    || null;
-  const semesterLabel = `${grade || plan?.grade || ''}${term || plan?.term || ''}`;
+  function renderSetup() {
+    const weekOption = WEEK_OPTIONS.find((option) => option.value === weeks) || WEEK_OPTIONS[0];
+    return (
+      <section className="card lp-setup">
+        <div className="lp-setup-copy">
+          <h3>{semesterLabel}还没有{subject}学习计划</h3>
+          <p>AI 会按学习画像里的薄弱点，把 {subject} 排成每周 3 个环节的练习。</p>
+          <ol className="lp-setup-steps">
+            {SETUP_STEPS.map((item, index) => (
+              <li className="lp-setup-step" key={item.title}>
+                <span className="lp-setup-step-no">{index + 1}</span>
+                <div>
+                  <b>{item.title}</b>
+                  <span>{item.body}</span>
+                </div>
+              </li>
+            ))}
+          </ol>
+          <p className="hint">生成的是草案，批准后才启动；每批题目先给你预览，确认后孩子才会看到。</p>
+          {onGo ? (
+            <div className="lp-setup-links">
+              <span className="muted">学期计划定目标；这里安排每周练习；备课件准备讲解。</span>
+              <button type="button" className="linklike" onClick={() => onGo('semester')}>去学期计划</button>
+              <button type="button" className="linklike" onClick={() => onGo('planning')}>去备课</button>
+            </div>
+          ) : null}
+        </div>
+        <aside className="lp-setup-side">
+          <span className="lp-setup-label">计划跨度</span>
+          <div className="chips" role="group" aria-label="计划跨度">
+            {WEEK_OPTIONS.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                className={weeks === option.value ? 'on' : ''}
+                aria-pressed={weeks === option.value}
+                disabled={busy}
+                onClick={() => setWeeks(option.value)}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+          <div className="lp-setup-summary">共 <b>{weekOption.steps}</b> 个环节</div>
+          <button className="btn pri" type="button" onClick={generate} disabled={busy}>
+            <IconSparkles size={15} />{busy ? '生成中…' : '生成计划草案'}
+          </button>
+          <p className="lp-setup-note">批准前不会给孩子出题。</p>
+        </aside>
+      </section>
+    );
+  }
 
-  function renderStepActions(step) {
-    if (plan.status !== 'active') return null;
-    if (step.status === 'pending' && !activeStep) {
+  function renderPrimaryAction() {
+    if (plan.status === 'draft') {
       return (
-        <button className="btn ghost mini" onClick={() => activate(step)} disabled={busy}>
-          <IconPlay size={12} />设为当前
-        </button>
+        <div className="lp-action">
+          <div className="lp-action-copy">
+            <b>检查后批准启动</b>
+            <span>批准后第 1 个环节开始；题目仍要你确认，孩子才会看到。</span>
+          </div>
+          <button className="btn pri" type="button" onClick={approve} disabled={busy}>
+            <IconCheckCircle size={15} />批准并启动
+          </button>
+          <button className="btn ghost danger" type="button" onClick={() => setDiscard(plan)} disabled={busy}>
+            <IconTrash size={15} />放弃草案
+          </button>
+        </div>
       );
     }
-    if (step.status !== 'active') return null;
-    if (currentTask?.status === 'draft') return null;
+    if (plan.status === 'paused') {
+      return (
+        <div className="lp-action">
+          <div className="lp-action-copy">
+            <b>继续后从当前环节接着走</b>
+            <span>已生成的练习会保留，孩子仍可完成已发的题目。</span>
+          </div>
+          <button className="btn pri" type="button" onClick={resume} disabled={busy}>
+            <IconPlay size={15} />继续计划
+          </button>
+        </div>
+      );
+    }
+    if (plan.status === 'done') {
+      return (
+        <div className="lp-action">
+          <div className="lp-action-copy">
+            <b>生成下一轮计划</b>
+            <span>按最新的薄弱点重新排；生成的是草案，批准后才启动。</span>
+          </div>
+          <div className="chips lp-inline-weeks" role="group" aria-label="下一轮计划跨度">
+            {WEEK_OPTIONS.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                className={weeks === option.value ? 'on' : ''}
+                aria-pressed={weeks === option.value}
+                disabled={busy}
+                onClick={() => setWeeks(option.value)}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+          <button className="btn pri" type="button" onClick={generate} disabled={busy}>
+            <IconSparkles size={15} />{busy ? '生成中…' : '生成草案'}
+          </button>
+        </div>
+      );
+    }
+    if (!activeStep) {
+      return (
+        <div className="lp-action">
+          <div className="lp-action-copy">
+            <b>没有进行中的环节</b>
+            <span>{nextStep ? `可以从「${nextStep.title}」开始。` : '先同步一下进度，看看是否还有未完成的练习。'}</span>
+          </div>
+          {nextStep ? (
+            <button className="btn pri" type="button" onClick={() => activate(nextStep)} disabled={busy}>
+              <IconPlay size={15} />开始这个环节
+            </button>
+          ) : null}
+          <button className={`btn ${nextStep ? 'ghost' : 'pri'}`} type="button" onClick={refreshProgress} disabled={busy}>
+            <IconRefresh size={15} />同步进度
+          </button>
+        </div>
+      );
+    }
+    if (draftTask) {
+      return (
+        <div className="lp-action">
+          <div className="lp-action-copy">
+            <b>有 {draftTask.targetCount} 道题等你确认</b>
+            <span>孩子还看不到。确认后进入「每日练习」，也可以在预览里放弃这批。</span>
+          </div>
+          <button className="btn pri" type="button" onClick={() => openTaskPreview(draftTask)} disabled={busy}>
+            <IconEye size={15} />预览并确认
+          </button>
+        </div>
+      );
+    }
+    if (assignedTask) {
+      return (
+        <div className="lp-action">
+          <div className="lp-action-copy">
+            <b>已发给孩子，等孩子完成</b>
+            <span>已完成 {assignedTask.completedCount}/{assignedTask.targetCount} 题。整批完成后，这个环节自动结束。</span>
+          </div>
+          <button className="btn ghost" type="button" onClick={() => openTaskPreview(assignedTask)} disabled={busy}>
+            <IconEye size={15} />查看已发题目
+          </button>
+        </div>
+      );
+    }
     return (
-      <div className="row" style={{ padding: 0, gap: 8, flexWrap: 'wrap' }}>
-        <label className="f" style={{ margin: 0, width: 120 }}>
-          <span>本次题量</span>
-          <Select
-            value={practiceCount}
-            onChange={setPracticeCount}
-            options={[3, 5, 8, 10].map((value) => ({ value: String(value), label: `${value} 题` }))}
-            ariaLabel="本次题量"
-          />
-        </label>
-        <button className="btn pri mini" onClick={() => makePractice(step)} disabled={busy}>
-          <IconFlask size={13} />生成练习
-        </button>
+      <div className="lp-action">
+        <div className="lp-action-copy">
+          <b>{practiceRemaining > 0 ? '生成这一环节的练习' : '本环节练习量已用完'}</b>
+          <span>
+            {practiceRemaining > 0
+              ? `本环节还可生成 ${practiceRemaining} 题；生成后先给你预览，确认后才发给孩子。`
+              : '等孩子完成已发的题目，或同步进度后进入下一个环节。'}
+          </span>
+        </div>
+        {practiceRemaining > 0 ? (
+          <>
+            <label className="lp-count">
+              <span>题量</span>
+              <Select
+                value={effectiveCount}
+                onChange={setPracticeCount}
+                options={countOptions}
+                ariaLabel="本次题量"
+              />
+            </label>
+            <button className="btn pri" type="button" onClick={() => makePractice(activeStep)} disabled={busy}>
+              <IconFlask size={15} />{busy ? '生成中…' : '生成练习'}
+            </button>
+          </>
+        ) : (
+          <button className="btn ghost" type="button" onClick={refreshProgress} disabled={busy}>
+            <IconRefresh size={15} />同步进度
+          </button>
+        )}
       </div>
     );
   }
 
-  return (
-    <>
-      <PageHead icon={IconTarget} title="学习计划" desc="按学期和学科拆成每周 3 个学习环节；家长确认题目后，孩子才会在「练习」里看到。">
-        {plan?.status === 'active' ? (
-          <button className="btn ghost mini" onClick={refreshProgress} disabled={busy}>
-            <IconRefresh size={13} />刷新进度
-          </button>
-        ) : null}
-      </PageHead>
-
-      <div className="chips" role="group" aria-label="学习计划学科" style={{ marginBottom: 10 }}>
-        {subjectOptions.map((item) => (
-          <button
-            key={item.value}
-            type="button"
-            className={subject === item.value ? 'on' : ''}
-            aria-pressed={subject === item.value}
-            disabled={busy}
-            onClick={() => setSubject(item.value)}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
-
-      <p className="hint" style={{ margin: '0 0 12px' }}>
-        学习计划负责长期拆解和每日练习；作业是需要提交、批改的任务，不会自动变成作业。
-        {onGo ? (
-          <>
-            {' '}
-            <button type="button" className="linklike" onClick={() => onGo('homework')}>去作业页</button>
-          </>
-        ) : null}
-      </p>
-
-      {!plan || plan.status === 'done' ? (
-        <div className="teacher-toolbar" style={{ marginBottom: 12 }}>
-          <span className="muted">新计划跨度</span>
-          <Select value={weeks} onChange={setWeeks} options={WEEK_OPTIONS} ariaLabel="计划跨度" />
-          <span className="spacer" />
-          {!plan ? (
-            <button className="btn pri mini" onClick={generate} disabled={busy || loading}>
-              <IconSparkles size={13} />{busy ? '生成中…' : '生成学习计划'}
-            </button>
-          ) : null}
+  function renderFocusBody() {
+    if (plan.status === 'draft') {
+      return (
+        <>
+          <h3>{readableGoal(plan.goal)}</h3>
+          <FlowSteps stage={0} />
+          <p className="lp-focus-desc">先看一遍下面的每周安排，确认没问题再批准。</p>
+          {renderPrimaryAction()}
+        </>
+      );
+    }
+    if (plan.status === 'done') {
+      return (
+        <>
+          <h3>本轮计划已完成</h3>
+          <FlowSteps stage={FLOW_STEPS.length} done />
+          <p className="lp-focus-desc">
+            共完成 {steps.length} 个环节{plan.completedAt ? `，最后一个环节在 ${fmtDate(plan.completedAt)} 完成` : ''}。
+          </p>
+          {renderPrimaryAction()}
+        </>
+      );
+    }
+    if (!currentStep) {
+      return (
+        <>
+          <h3>没有进行中的环节</h3>
+          <p className="lp-focus-desc">先同步一下进度，或重新生成一份计划。</p>
+          {renderPrimaryAction()}
+        </>
+      );
+    }
+    const isPaused = plan.status === 'paused';
+    return (
+      <>
+        <div className="lp-step-label">{isPaused ? '暂停在' : '当前环节'} · 第 {currentStep.week} 周</div>
+        <h3>{currentStep.title}</h3>
+        <FlowSteps
+          stage={flowStage}
+          skipConfirm={Boolean(assignedTask && assignedTask.source === 'scheduler')}
+        />
+        {renderPrimaryAction()}
+        <div className="lp-focus-details">
+          <p className="lp-step-action">{currentStep.action}</p>
+          <p className="lp-focus-criteria">完成标准：{currentStep.successCriteria}</p>
+          <StepProgress step={currentStep} task={draftTask || assignedTask} />
         </div>
-      ) : null}
+        {plan.autonomyLevel === 'scheduled' ? (
+          <p className="lp-auto-note">
+            <IconRefresh size={12} />自动排练习已开启：系统会在额度内自动出题，自动生成的批次不经过预览，直接进入孩子的练习。
+          </p>
+        ) : null}
+      </>
+    );
+  }
 
-      {loading ? <Loading /> : null}
+  function renderSide() {
+    if (plan.status === 'draft') {
+      return (
+        <>
+          <span className="lp-side-title">计划结构</span>
+          <div className="lp-side-row"><span>跨度</span><b>{plan.weeks} 周</b></div>
+          <div className="lp-side-row"><span>环节</span><b>{steps.length} 个</b></div>
+          <div className="lp-side-row"><span>每环节</span><b>3 到 5 题</b></div>
+          <div className="lp-side-row"><span>学科老师</span><b>{plan.teacherName || '暂无'}</b></div>
+          <p className="lp-side-source" title={planSource}>依据：{planSource}</p>
+        </>
+      );
+    }
+    if (plan.status === 'done') {
+      return (
+        <>
+          <span className="lp-side-title">结果</span>
+          <div className="lp-side-row"><span>完成环节</span><b>{doneSteps}/{steps.length}</b></div>
+          <div className="lp-side-row"><span>完成时间</span><b>{fmtDate(plan.completedAt)}</b></div>
+          <div className="lp-side-row"><span>本周答题（全科）</span><b>{report ? `${report.week.answered} 题` : '暂无'}</b></div>
+        </>
+      );
+    }
+    return (
+      <>
+        <span className="lp-side-title">进度</span>
+        <div className="lp-side-row"><span>环节</span><b>{doneSteps}/{steps.length}</b></div>
+        <div className="meter lp-side-meter">
+          <i style={{ width: `${steps.length ? Math.max(2, Math.round((doneSteps / steps.length) * 100)) : 2}%` }} />
+        </div>
+          <div className="lp-side-row"><span>今日答题（全科）</span><b>{report ? `${todayAnswered} 题` : '暂无'}</b></div>
+          <div className="lp-side-row"><span>今日正确率（全科）</span><b>{todayAccuracy == null ? '暂无' : `${todayAccuracy}%`}</b></div>
+        {plan.status === 'active' ? (
+          <button className="btn ghost mini lp-side-btn" type="button" onClick={pause} disabled={busy}>
+            <IconStop size={13} />暂停计划
+          </button>
+        ) : null}
+      </>
+    );
+  }
 
-      {!loading && !plan ? (
-        <div className="card lp-empty">
-          <div className="lp-empty-copy">
-            <b>{semesterLabel || ''}{subject}还没有学习计划</b>
-            <p>生成后会先得到一份草案：每周 3 个学习环节，分别是找回起点、变式练习、迁移复盘。家长批准前不会启动，也不会给孩子出题。</p>
-            <p className="muted">每个环节都有一小组练习；题目生成后会先给家长预览，确认后才进入孩子端「练习」。</p>
+  function renderTaskHistory(step) {
+    const tasks = step.tasks || [];
+    return (
+      <details className="lp-history">
+        <summary>练习记录 · {tasks.length} 批</summary>
+        <div className="lp-history-body">
+          {tasks.map((task) => {
+            const taskTone = TASK_STATUS[task.status] || TASK_STATUS.assigned;
+            return (
+              <div className="lp-task-row" key={task.id}>
+                <span className={`pill ${taskTone.tone}`}>{taskTone.label}</span>
+                <span className="lp-task-meta">
+                  {task.source === 'scheduler' ? '自动生成，' : ''}{task.targetCount} 题，已完成 {task.completedCount} 题（{fmt(task.createdAt)}）
+                </span>
+                <button className="btn ghost mini" type="button" onClick={() => openTaskPreview(task)} disabled={busy}>
+                  <IconEye size={12} />查看题目
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </details>
+    );
+  }
+
+  function renderStep(step) {
+    const tone = STEP_STATUS[step.status] || STEP_STATUS.pending;
+    const isActive = step.status === 'active';
+    const isDone = step.status === 'done';
+    const isReview = plan.status === 'draft';
+    const stepTasks = step.tasks || [];
+    const canAddPractice = plan.status === 'active' && isActive && !draftTask && practiceRemaining >= 3 && Boolean(assignedTask);
+    return (
+      <article className={`card lp-step${isActive ? ' is-active' : ''}${isDone ? ' is-done' : ''}`} key={step.id}>
+        <div className="lp-step-head">
+          <span className={`lp-step-no${isActive ? ' active' : ''}${isDone ? ' done' : ''}`}>
+            {isDone ? <IconCheck size={13} strokeWidth={2.6} /> : step.seq}
+          </span>
+          <div className="lp-step-title">
+            <b>{step.title}</b>
+            <span>重点：{step.focusSkill || '暂无'}</span>
           </div>
-          <button className="btn pri" onClick={generate} disabled={busy || loading}>
-            <IconSparkles size={15} />生成学习计划
-          </button>
+          <span className={`pill ${tone.tone}`}>{tone.label}</span>
         </div>
-      ) : null}
-
-      {plan ? (
-        <div className={`card lp-hero lp-${plan.status}`}>
-          <div className="lp-hero-main">
-            <div className="lp-eyebrow">
-              <span className={`pill ${planTone.tone}`}>{planTone.label}</span>
-              <span>{semesterLabel} · {plan.subject} · {plan.planType === 'long' ? `${plan.weeks} 周长计划` : '单周计划'}</span>
-            </div>
-            <h3>{readableGoal(plan.goal)}</h3>
-
-            {plan.status === 'draft' ? (
-              <div className="lp-focus">
-                <span className="lp-focus-label">下一步</span>
-                <b>检查计划，批准后开始</b>
-                <p>批准后第 1 个学习环节会变成当前环节。之后每生成一批题，都会先给你预览。</p>
-              </div>
-            ) : null}
-
-            {plan.status === 'active' && currentStep ? (
-              <div className="lp-focus">
-                <span className="lp-focus-label">现在要做 · 第 {currentStep.week || 1} 周</span>
-                <b>{currentStep.title}</b>
-                <p>{currentStep.action}</p>
-                <div className="row" style={{ padding: 0, gap: 8, flexWrap: 'wrap' }}>
-                  {currentTask ? (
-                    <button className="btn pri mini" onClick={() => openTaskPreview(currentTask)} disabled={busy}>
-                      <IconEye size={13} />
-                      {currentTask.status === 'draft' ? '预览并确认题目' : '查看已发题目'}
-                    </button>
-                  ) : null}
-                  {renderStepActions(currentStep)}
-                  {currentTask?.status === 'draft' ? (
-                    <span className="pill warn">题目待确认，孩子还看不到</span>
-                  ) : null}
-                </div>
-              </div>
-            ) : null}
-
-            {plan.status === 'paused' ? (
-              <div className="lp-focus">
-                <span className="lp-focus-label">已暂停</span>
-                <b>{currentStep ? `停在：${currentStep.title}` : '计划已暂停'}</b>
-                <p>继续后可以接着当前环节；已生成的练习仍会保留。</p>
-                <button className="btn pri mini" onClick={resume} disabled={busy}>
-                  <IconPlay size={13} />继续计划
+        {isActive || isReview ? (
+          <div className="lp-step-body">
+            <p className="lp-step-action">{step.action}</p>
+            <p className="lp-step-criteria">完成标准：{step.successCriteria}</p>
+            {isReview ? (
+              <span className="lp-step-target">本环节 {step.practiceTarget} 题</span>
+            ) : (
+              <StepProgress step={step} task={isActive ? (draftTask || assignedTask) : null} />
+            )}
+            {stepTasks.length ? renderTaskHistory(step) : null}
+            {canAddPractice ? (
+              <div className="lp-more-practice">
+                <span>还想多练一批？</span>
+                <Select
+                  value={effectiveCount}
+                  onChange={setPracticeCount}
+                  options={countOptions}
+                  ariaLabel="再生成题量"
+                />
+                <button className="btn ghost mini" type="button" onClick={() => makePractice(step, Number(effectiveCount))} disabled={busy}>
+                  再生成
                 </button>
               </div>
             ) : null}
-
-            {plan.status === 'done' ? (
-              <div className="lp-focus">
-                <span className="lp-focus-label">本轮完成</span>
-                <b>所有学习环节都已完成</b>
-                <p>掌握度和错因已经回流到学习画像，可以生成下一轮计划。</p>
-              </div>
-            ) : null}
           </div>
+        ) : (
+          <>
+            <div className="lp-step-compact">
+              <StepProgress step={step} compact />
+            </div>
+            {stepTasks.length ? renderTaskHistory(step) : null}
+          </>
+        )}
+      </article>
+    );
+  }
 
-          <div className="lp-hero-side">
-            <div className="lp-side-row">
-              <span className="muted">计划进度</span>
-              <b>{doneSteps}/{steps.length} 个环节</b>
-            </div>
-            <div className="meter"><i style={{ width: `${steps.length ? Math.max(2, (doneSteps / steps.length) * 100) : 2}%` }} /></div>
-            <div className="lp-side-row">
-              <span className="muted">当前周</span>
-              <b>第 {currentWeek} / {plan.weeks || 1} 周</b>
-            </div>
-            <div className="lp-side-row">
-              <span className="muted">自动排练习</span>
-              <b>{plan.autonomyLevel === 'scheduled' ? '已开启' : '未开启'}</b>
-            </div>
-            <div className="lp-side-actions">
-              {plan.status === 'draft' ? (
-                <>
-                  <button className="btn pri mini" onClick={approve} disabled={busy}>
-                    <IconCheckCircle size={13} />批准并启动
-                  </button>
-                  <button className="btn ghost mini" onClick={() => setDiscard(plan)} disabled={busy}>
-                    <IconTrash size={13} />放弃草案
-                  </button>
-                </>
-              ) : null}
-              {plan.status === 'active' ? (
-                <>
-                  <button className="btn ghost mini" onClick={pause} disabled={busy}>
-                    <IconStop size={13} />暂停计划
-                  </button>
-                  <button className="btn ghost mini" onClick={toggleAutonomy} disabled={busy}>
-                    {plan.autonomyLevel === 'scheduled' ? '关闭自动排练习' : '开启自动排练习'}
-                  </button>
-                </>
-              ) : null}
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      {report ? (
-        <div className="overview-strip lp-report" style={{ marginBottom: 12 }}>
-          <Stat label="今日答题" value={`${report.practice.answered} 题`}
-            sub={`正确率 ${Math.round((report.practice.accuracy || 0) * 100)}%`} />
-          <Stat label="今日练习任务" value={`${report.tasks.completed}/${report.tasks.total}`}
-            sub={`${report.tasks.completedQuestions}/${report.tasks.questions} 题完成`} />
-          <Stat label="自动排练习" value={`${report.auto.batches} 批`}
-            sub={`${report.auto.questions} 题`} />
-          <Stat label="本周累计" value={`${report.week.answered} 题`}
-            sub={`完成环节 ${report.week.stepsCompleted} 个`} />
-        </div>
-      ) : null}
-
-      {plan && steps.length ? (
+  function renderRoadmap() {
+    if (!steps.length) return null;
+    const hint = plan.status === 'draft'
+      ? '批准前可以先看一遍每周安排'
+      : plan.status === 'done'
+        ? '本轮所有环节都已完成'
+        : '按顺序完成；当前环节完成后自动进入下一个';
+    return (
+      <>
         <div className="lp-roadmap-head">
           <div>
             <b>学习路线</b>
-            <span className="muted">按顺序完成；当前环节完成后才会进入下一个</span>
+            <span className="muted">{hint}</span>
           </div>
-          <div className="row" style={{ padding: 0 }}>
-            {plan.autonomyLevel === 'scheduled' ? (
-              <button className="btn ghost mini" onClick={runSchedulerNow} disabled={busy}>
-                <IconRefresh size={12} />立即检查自动排练习
+          <div className="lp-roadmap-actions">
+            {plan.status === 'active' ? (
+              <button className="btn ghost mini" type="button" onClick={refreshProgress} disabled={busy}>
+                <IconRefresh size={12} />同步进度
               </button>
             ) : null}
-            {weeksList.length > 1 ? (
-              <button className="btn ghost mini" onClick={() => setShowAllWeeks((value) => !value)}>
+            {plan.status !== 'done' && weeksList.length > 1 ? (
+              <button className="btn ghost mini" type="button" onClick={() => setShowAllWeeks((value) => !value)}>
                 {showAllWeeks ? '只看当前周' : `展开全部 ${weeksList.length} 周`}
               </button>
             ) : null}
           </div>
         </div>
-      ) : null}
+        {visibleWeeks.map((week) => {
+          const weekSteps = steps.filter((step) => (Number(step.week) || 1) === week);
+          const weekDone = weekSteps.filter((step) => step.status === 'done').length;
+          return (
+            <div className="lp-week" key={week}>
+              <div className="lp-week-head">
+                <b>第 {week} 周</b>
+                <span>{weekSteps.length} 个环节</span>
+                <span className="spacer" />
+                <span className="muted">{weekDone}/{weekSteps.length} 完成</span>
+              </div>
+              {weekSteps.map((step) => renderStep(step))}
+            </div>
+          );
+        })}
+      </>
+    );
+  }
 
-      {plan && steps.length ? visibleWeeks.map((week) => (
-        <div className="lp-week" key={week}>
-          <div className="lp-week-head">
-            <b>第 {week} 周</b>
-            <span className="muted">{steps.filter((step) => (step.week || 1) === week).length} 个学习环节</span>
+  function renderAutoSettings() {
+    if (!plan || !['active', 'paused'].includes(plan.status)) return null;
+    const scheduled = plan.autonomyLevel === 'scheduled';
+    return (
+      <section className="card lp-settings">
+        <div className="lp-settings-head">
+          <div>
+            <h3>自动排练习</h3>
+            <p className="hint">开启后，系统按额度自动出题，直接进入孩子的「每日练习」，不再逐批等你确认。</p>
           </div>
-          {steps.filter((step) => (step.week || 1) === week).map((step) => {
-            const stepTone = STEP_STATUS[step.status] || STEP_STATUS.pending;
-            const isActive = step.status === 'active';
-            return (
-              <div className={`card lp-step${isActive ? ' is-active' : ''}${step.status === 'done' ? ' is-done' : ''}`} key={step.id}>
-                <div className="lp-step-head">
-                  <span className="pill pen">{step.seq}</span>
-                  <div className="lp-step-title">
-                    <b>{step.title}</b>
-                    <span className="muted">重点：{step.focusSkill || '—'}</span>
-                  </div>
-                  <span className={`pill ${stepTone.tone}`}>{stepTone.label}</span>
+          <button
+            className={`btn mini ${scheduled ? 'ghost' : 'pri'}`}
+            type="button"
+            onClick={toggleAutonomy}
+            disabled={busy}
+          >
+            {scheduled ? '关闭自动排练习' : '开启自动排练习'}
+          </button>
+        </div>
+        <div className="lp-settings-meta">
+          <span>孩子每天最多 2 批，共 12 题</span>
+          <span>孩子每周最多 10 批，共 60 题</span>
+          {report?.auto ? <span>孩子本周已自动生成 {report.auto.batches} 批，共 {report.auto.questions} 题</span> : null}
+        </div>
+        <div className="lp-settings-foot">
+          <span className={`pill ${scheduled ? 'ok' : ''}`}>{scheduled ? '已开启' : '未开启'}</span>
+          {scheduled ? (
+            plan.status === 'active' ? (
+              <>
+                <button className="linklike" type="button" onClick={runSchedulerNow} disabled={busy}>立即检查一次</button>
+                <span className="muted">系统每 30 分钟自动检查</span>
+              </>
+            ) : (
+              <span className="muted">计划继续后才会自动出题</span>
+            )
+          ) : (
+            <span className="muted">关闭时，练习由你在当前环节手动生成，并逐批预览确认。</span>
+          )}
+        </div>
+      </section>
+    );
+  }
+
+  function renderCollab() {
+    if (!collab?.messages?.length) return null;
+    return (
+      <section className="card lp-collab">
+        <button
+          type="button"
+          className="lp-collab-toggle"
+          onClick={() => setShowCollab((value) => !value)}
+          aria-expanded={showCollab}
+        >
+          <span className="lp-collab-copy">
+            <b>协作记录</b>
+            <span>规划师、学科老师、教研员对这个计划的讨论</span>
+          </span>
+          <span className="pill">{collab.messages.length} 条</span>
+          <IconChevronDown size={16} className={`lp-chevron${showCollab ? ' open' : ''}`} />
+        </button>
+        {showCollab ? (
+          <div className="lp-collab-body">
+            <div className="lp-collab-defs">
+              <span>规划师 {collab.definitions?.planner?.name || '暂无'}</span>
+              <span>学科老师 {collab.definitions?.teacher?.name || '暂无'}</span>
+              <span>教研员 {collab.definitions?.reviewer?.name || '暂无'}</span>
+              <span className={`pill ${collab.review?.ok ? 'ok' : 'warn'}`}>
+                {collab.review?.ok ? '教研检查通过' : '教研有提醒'}
+              </span>
+            </div>
+            {collab.messages.map((message) => (
+              <div className="lp-collab-row" key={message.id}>
+                <div className="lp-collab-meta">
+                  <span className={`pill ${ROLE_TONES[message.role] || ''}`}>
+                    {ROLE_LABELS[message.role] || message.role}
+                  </span>
+                  <span className="muted">{fmt(message.createdAt)}</span>
                 </div>
-                {isActive ? (
-                  <>
-                    <p className="lp-step-action">{step.action}</p>
-                    <p className="muted" style={{ margin: '0 0 10px', fontSize: '.7rem' }}>
-                      完成标准：{step.successCriteria}
-                    </p>
-                    <ProgressBar value={step.practiceCompleted} target={step.practiceTarget} />
-                    <div style={{ marginTop: 10 }}>
-                      {renderStepActions(step)}
-                    </div>
-                  </>
-                ) : (
-                  <div className="lp-step-progress">
-                    <ProgressBar value={step.practiceCompleted} target={step.practiceTarget} />
-                  </div>
-                )}
-
-                {step.tasks?.length ? (
-                  <div className="lp-task-list">
-                    {step.tasks.map((task) => {
-                      const taskTone = TASK_STATUS[task.status] || TASK_STATUS.assigned;
-                      return (
-                        <div className="lp-task-row" key={task.id}>
-                          <span className={`pill ${taskTone.tone}`}>{taskTone.label}</span>
-                          <span className="grow muted" style={{ fontSize: '.68rem' }}>
-                            {task.targetCount} 题 · 已做 {task.completedCount} 题 · {fmt(task.createdAt)}
-                          </span>
-                          <button className="btn ghost mini" onClick={() => openTaskPreview(task)} disabled={busy}>
-                            <IconEye size={12} />查看题目
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : null}
+                <p>{message.content}</p>
               </div>
-            );
-          })}
-        </div>
-      )) : null}
-
-      {collab ? (
-        <div className="card" style={{ marginTop: 12 }}>
-          <div className="card-head" style={{ alignItems: 'flex-start', marginBottom: 8 }}>
-            <div>
-              <h3>多 Agent 协作</h3>
-              <div className="muted" style={{ fontSize: '.68rem', marginTop: 3 }}>
-                规划师 {collab.definitions?.planner?.name || '—'}
-                {' · '}学科老师 {collab.definitions?.teacher?.name || '—'}
-                {' · '}教研员 {collab.definitions?.reviewer?.name || '—'}
-              </div>
-            </div>
-            <span className={`pill ${collab.review?.ok ? 'ok' : 'warn'}`}>
-              {collab.review?.ok ? '教研检查通过' : '教研有提醒'}
-            </span>
+            ))}
+            {extraLoading ? <p className="hint">协作记录刷新中…</p> : null}
           </div>
-          {collab.messages?.map((message) => (
-            <div key={message.id} className="lp-collab-row">
-              <div className="row" style={{ padding: 0, marginBottom: 3 }}>
-                <span className={`pill ${ROLE_TONES[message.role] || ''}`}>
-                  {ROLE_LABELS[message.role] || message.role}
-                </span>
-                <span className="muted" style={{ fontSize: '.64rem' }}>{fmt(message.createdAt)}</span>
-              </div>
-              <div style={{ fontSize: '.78rem', lineHeight: 1.7 }}>{message.content}</div>
-            </div>
-          ))}
-          {extraLoading ? <p className="hint">协作记录刷新中…</p> : null}
+        ) : null}
+      </section>
+    );
+  }
+
+  return (
+    <>
+      <div className="lp-pagehead">
+        <span className="lp-pagehead-icon"><IconTarget size={19} /></span>
+        <div className="lp-pagehead-copy">
+          <div className="lp-pagehead-title">
+            <h2>学习计划</h2>
+            <button className="btn ghost mini" type="button" onClick={() => setHelpOpen(true)}>
+              <IconInfo size={14} />怎么用
+            </button>
+          </div>
+          <p>把薄弱点排成每周 3 个环节；题目默认逐批确认后进入孩子的「每日练习」。</p>
         </div>
+      </div>
+
+      <div className="lp-toolbar">
+        <span className="lp-toolbar-label">学科</span>
+        <div className="chips" role="group" aria-label="学习计划学科">
+          {subjectOptions.map((item) => (
+            <button
+              key={item.value}
+              type="button"
+              className={subject === item.value ? 'on' : ''}
+              aria-pressed={subject === item.value}
+              disabled={busy || loading}
+              onClick={() => setSubject(item.value)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {loading ? <Loading text="正在读取学习计划…" /> : null}
+      {!loading && loadError ? <ErrBox error={loadError} onRetry={() => load()} /> : null}
+      {!loading && !loadError && !plan ? renderSetup() : null}
+      {!loading && !loadError && plan ? (
+        <>
+          <section className={`card lp-focus-card lp-${plan.status}`}>
+            <div className="lp-focus-main">
+              <div className="lp-focus-head">
+                <span className={`pill ${planTone.tone}`}>{planTone.label}</span>
+                <span className="lp-focus-meta">
+                  {semesterLabel} · {plan.subject} · {plan.weeks} 周，{steps.length} 个环节
+                </span>
+              </div>
+              {plan.status !== 'draft' ? (
+                <p className="lp-plan-goal" title={readableGoal(plan.goal)}>{readableGoal(plan.goal)}</p>
+              ) : null}
+              {renderFocusBody()}
+            </div>
+            <aside className="lp-focus-side">{renderSide()}</aside>
+          </section>
+          {renderRoadmap()}
+          {renderAutoSettings()}
+          {renderCollab()}
+        </>
       ) : null}
 
       {preview ? (
         <Modal
-          title={preview.task?.status === 'draft' ? '预览题目，确认后发给孩子' : '练习题目'}
+          title={previewTask?.status === 'draft' ? '确认这批练习' : '练习题目'}
           onClose={() => { if (!taskBusy) setPreview(null); }}
           wide
+          headerExtra={previewTask ? <span className={`pill ${previewTaskTone.tone}`}>{previewTaskTone.label}</span> : null}
           footer={(
             <div className="modal-actions">
-              <button className="btn ghost mini" onClick={() => setPreview(null)} disabled={taskBusy}>关闭</button>
-              {preview.task?.status === 'draft' ? (
+              <button className="btn ghost mini" type="button" onClick={() => setPreview(null)} disabled={taskBusy}>关闭</button>
+              {previewTask?.status === 'draft' ? (
                 <>
-                  <button className="btn ghost mini" onClick={discardTask} disabled={taskBusy}>
+                  <button className="btn ghost danger mini" type="button" onClick={discardTask} disabled={taskBusy}>
                     {taskBusy ? '处理中…' : '放弃这批'}
                   </button>
-                  <button className="btn pri mini" onClick={approveTask} disabled={taskBusy || preview.loading}>
+                  <button className="btn pri mini" type="button" onClick={approveTask} disabled={taskBusy || preview.loading}>
                     {taskBusy ? '处理中…' : '确认发给孩子'}
                   </button>
                 </>
@@ -629,18 +990,36 @@ export default function ChildLearningPlan({ learner, grade = '', term = '', onGo
             </div>
           )}
         >
+          {previewTask ? (
+            <div className="lp-preview-note">
+              <b>
+                {previewTask.status === 'draft'
+                  ? `这 ${previewTask.targetCount} 道题还没发给孩子`
+                  : previewTask.status === 'completed'
+                    ? '这批练习已完成'
+                    : `已发给孩子，完成 ${previewTask.completedCount}/${previewTask.targetCount} 题`}
+              </b>
+              <p>
+                {previewTask.status === 'draft'
+                  ? '确认后进入孩子的「每日练习」。下面可以看到正确答案和解析。'
+                  : previewTask.source === 'scheduler'
+                    ? '这批题由自动排练习生成，没有经过逐批确认。'
+                    : '孩子完成后，这个环节的进度会自动更新。'}
+              </p>
+            </div>
+          ) : null}
           {preview.loading ? <Loading text="正在读取题目…" /> : null}
           {preview.error ? <p className="hint">{preview.error}</p> : null}
           {!preview.loading && !preview.error && !preview.questions?.length ? (
             <p className="hint">这批题目还没有内容。</p>
           ) : null}
-          {preview.questions?.map((question, index) => (
+          {(preview.questions || []).map((question, index) => (
             <div className="lp-question" key={question.id}>
               <div className="lp-question-head">
                 <b>{index + 1}. {question.stem}</b>
                 <span className="muted">{question.tag || question.subject}</span>
               </div>
-              {question.options.map((option, optionIndex) => (
+              {(question.options || []).map((option, optionIndex) => (
                 <div
                   key={optionIndex}
                   className={`opt lp-option${optionIndex === question.answerIdx ? ' ok' : ''}`}
@@ -658,10 +1037,36 @@ export default function ChildLearningPlan({ learner, grade = '', term = '', onGo
         </Modal>
       ) : null}
 
+      {helpOpen ? (
+        <Modal
+          title="学习计划怎么用"
+          onClose={() => setHelpOpen(false)}
+          footer={(
+            <div className="modal-actions">
+              <button className="btn pri mini" type="button" onClick={() => setHelpOpen(false)}>知道了</button>
+            </div>
+          )}
+        >
+          <div className="lp-help">
+            {HELP_STEPS.map((item, index) => (
+              <div className="lp-help-item" key={item.title}>
+                <span className="lp-help-no">{index + 1}</span>
+                <div>
+                  <b>{item.title}</b>
+                  <p>{item.body}</p>
+                </div>
+              </div>
+            ))}
+            <p className="hint">开启「自动排练习」后，系统会按额度自动出题并直接发给孩子，不再逐批等你确认。</p>
+            <p className="hint">学习计划只安排「每日练习」，不会自动变成作业；需要提交和批改的任务请到「作业」页单独布置。</p>
+          </div>
+        </Modal>
+      ) : null}
+
       {discard ? (
         <ConfirmDialog
           title="放弃计划草案"
-          message={`确定放弃「${readableGoal(discard.goal)}」？草案里的学习环节会一并删除。`}
+          message={`确定放弃「${readableGoal(discard.goal)}」？草案里的环节会一并删除。`}
           confirmText="放弃"
           danger
           busy={busy}

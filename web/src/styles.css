@@ -7058,6 +7058,8 @@ table.lmx.preschool-lmx { min-width: 1050px; }
 .lp-flow-item.done .lp-flow-label { color: var(--ok); }
 .lp-flow-item.current .lp-flow-dot { border-color: var(--pen); background: var(--pen); color: var(--on-pen); }
 .lp-flow-item.current .lp-flow-label { color: var(--pen-deep); font-weight: 700; }
+.lp-flow-item.skipped .lp-flow-dot { border-style: dashed; background: var(--card); color: var(--ink3); }
+.lp-flow-item.skipped .lp-flow-label { color: var(--ink3); }
 
 /* 主操作区 */
 .lp-action {
