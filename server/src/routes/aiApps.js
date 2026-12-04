@@ -81,13 +81,50 @@ function serveVersion(req, res, versionRow, rest = '', opts = {}) {
   const files = filesOfVersion(versionRow);
   const target = String(rest || '').replace(/^\/+/, '') || 'index.html';
   const file = findFile(files, target.endsWith('/') ? `${target}index.html` : target);
-  if (file && opts.injectFooter && /\.html?$/i.test(file.path)) {
+  if (file && /\.html?$/i.test(file.path) && (opts.picker || opts.injectFooter)) {
     let html = String(file.content || '');
-    if (opts.app?.ai_enabled !== 0) {
+    if (opts.picker) {
+      const picker = `<script data-easy-tutor-picker="1">(function(){
+var on=false,last=null;
+function sel(el){
+  if(!el||el===document.body||el===document.documentElement)return 'body';
+  if(el.id)return '#'+el.id;
+  var parts=[];var cur=el;
+  while(cur&&cur.nodeType===1&&cur!==document.body&&parts.length<6){
+    var name=cur.tagName.toLowerCase();
+    var parent=cur.parentElement;
+    if(parent){var same=[].filter.call(parent.children,function(c){return c.tagName===cur.tagName;});
+      if(same.length>1)name+=':nth-of-type('+(same.indexOf(cur)+1)+')';}
+    parts.unshift(name);cur=parent;
+  }
+  return parts.join(' > ');
+}
+function clear(){if(last){last.style.outline=last.__etOutline||'';last.style.outlineOffset=last.__etOffset||'';last=null;}}
+window.addEventListener('message',function(e){
+  if(!e.data||e.data.type!=='__et_pick_mode')return;
+  on=!!e.data.enabled;document.documentElement.style.cursor=on?'crosshair':'';
+  if(!on)clear();
+});
+document.addEventListener('mouseover',function(e){
+  if(!on)return;var el=e.target;if(!el||el===document.documentElement)return;
+  clear();last=el;el.__etOutline=el.style.outline;el.__etOffset=el.style.outlineOffset;
+  el.style.outline='2px solid #2c5f8a';el.style.outlineOffset='2px';
+},true);
+document.addEventListener('mouseout',function(e){if(on&&e.target===last)clear();},true);
+document.addEventListener('click',function(e){
+  if(!on)return;e.preventDefault();e.stopPropagation();
+  var el=e.target;var info={selector:sel(el),tag:(el.tagName||'').toLowerCase(),text:String(el.innerText||el.textContent||'').trim().slice(0,120),html:String(el.outerHTML||'').slice(0,300)};
+  try{window.parent.postMessage({type:'__et_picked',element:info},'*');}catch(err){}
+  on=false;clear();document.documentElement.style.cursor='';
+},true);
+})();</script>`;
+      html = html.replace(/<\/body>/i, `${picker}</body>`);
+    }
+    if (opts.injectFooter && opts.app?.ai_enabled !== 0) {
       const bridge = `<script data-easy-tutor-ai="1">(function(){var p=location.pathname.split("/");var i=p.indexOf("host");var base=(i>=0?p.slice(0,i+2).join("/"):location.pathname.replace(/[^/]*$/,""))+"/";async function chat(payload){var r=await fetch(base+"ai/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload||{})});var d=await r.json().catch(function(){return{};});if(!r.ok)throw new Error(d.message||d.error||"AI 请求失败");return d;}window.EasyTutorAI={chat:chat};window.aiChat=chat;})();</script>`;
       html = html.replace(/<\/body>/i, `${bridge}</body>`);
     }
-    if (opts.app?.ai_notice !== 0) {
+    if (opts.injectFooter && opts.app?.ai_notice !== 0) {
       const footer = '<footer data-ai-notice="1" style="padding:14px 16px;text-align:center;color:#66727e;font:12px/1.6 system-ui,-apple-system,\'PingFang SC\',sans-serif;border-top:1px solid rgba(128,128,128,.18);background:rgba(128,128,128,.04)">本应用由 AI 生成</footer>';
       html = html.replace(/<\/body>/i, `${footer}</body>`);
     }
@@ -987,7 +1024,7 @@ r.get('/:id/preview/:versionId/:token', (req, res) => {
   if (!app) return res.status(404).json({ error: 'not_found' });
   const version = db.prepare('SELECT * FROM ai_app_versions WHERE id=? AND app_id=?').get(req.params.versionId, app.id);
   if (!version) return res.status(404).json({ error: 'not_found' });
-  serveVersion(req, res, version, 'index.html');
+  serveVersion(req, res, version, 'index.html', { picker: true });
 });
 
 r.get('/:id/preview/:versionId/:token/*', (req, res) => {
@@ -997,7 +1034,7 @@ r.get('/:id/preview/:versionId/:token/*', (req, res) => {
   if (!app) return res.status(404).json({ error: 'not_found' });
   const version = db.prepare('SELECT * FROM ai_app_versions WHERE id=? AND app_id=?').get(req.params.versionId, app.id);
   if (!version) return res.status(404).json({ error: 'not_found' });
-  serveVersion(req, res, version, req.params[0] || '');
+  serveVersion(req, res, version, req.params[0] || '', { picker: true });
 });
 
 /* 托管页内 AI 能力：页面里的 EasyTutorAI.chat 打到这里，由应用自己的模型配置转发。 */

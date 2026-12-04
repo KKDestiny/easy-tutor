@@ -7,7 +7,7 @@ import {
 import {
   IconClock, IconCode, IconCopy, IconDatabase, IconDownload, IconEye,
   IconEyeOff, IconGrip, IconImage, IconKey, IconLink, IconLock, IconModel,
-  IconPlus, IconRefresh, IconRocket, IconSettings, IconSparkles, IconTrash,
+  IconPlus, IconRefresh, IconRocket, IconSettings, IconSparkles, IconTarget, IconTrash,
   IconUpload, IconUsage,
 } from '../../icons.jsx';
 import AIAppComposer from '../../components/AIAppComposer.jsx';
@@ -138,6 +138,9 @@ export default function AppWorkbench({ onManageSkills = null }) {
   const [versions, setVersions] = useState([]);
   const [previewVersionId, setPreviewVersionId] = useState('');
   const [previewTab, setPreviewTab] = useState('preview');
+  const [pickingElement, setPickingElement] = useState(false);
+  const [pickedElements, setPickedElements] = useState([]);
+  const previewFrameRef = useRef(null);
   const [liveByApp, setLiveByApp] = useState({});
   const [pendingByApp, setPendingByApp] = useState({});
   const streamAbortRef = useRef(new Map());
@@ -412,6 +415,39 @@ export default function AppWorkbench({ onManageSkills = null }) {
   const stopGeneration = () => {
     if (app?.id) streamAbortRef.current.get(app.id)?.abort();
   };
+
+  useEffect(() => {
+    const onMessage = (event) => {
+      if (event.data?.type !== '__et_picked' || !event.data.element) return;
+      const element = event.data.element;
+      setPickingElement(false);
+      setPickedElements((list) => {
+        if (list.some((item) => item.selector === element.selector)) return list;
+        return [...list, { ...element, id: `el-${Date.now()}` }].slice(0, 8);
+      });
+      toast('已引用页面元素');
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [toast]);
+
+  useEffect(() => {
+    setPickedElements([]);
+    setPickingElement(false);
+  }, [selId, previewVersionId]);
+
+  const toggleElementPicker = () => {
+    setPickingElement((cur) => {
+      const next = !cur;
+      previewFrameRef.current?.contentWindow?.postMessage({ type: '__et_pick_mode', enabled: next }, '*');
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    if (!pickingElement) return;
+    previewFrameRef.current?.contentWindow?.postMessage({ type: '__et_pick_mode', enabled: true }, '*');
+  }, [pickingElement, previewVersionId, previewTab]);
 
   async function loadEarlierMessages() {
     if (!app || loadingEarlier || !hasMoreMessages || !messages.length) return;
@@ -1103,6 +1139,9 @@ export default function AppWorkbench({ onManageSkills = null }) {
                 busy={busy}
                 onSend={send}
                 onStop={stopGeneration}
+                elements={pickedElements}
+                onRemoveElement={(id) => setPickedElements((list) => list.filter((item) => item.id !== id))}
+                onClearElements={() => setPickedElements([])}
                 onUpdateApp={updateAppConfig}
                 onManageModels={() => setModelSettingsOpen(true)}
                 skills={chatSkills}
@@ -1130,6 +1169,13 @@ export default function AppWorkbench({ onManageSkills = null }) {
               </button>
             ))}
             <span className="apps-preview-spacer" />
+            {previewTab === 'preview' && selectedVersion ? (
+              <button type="button" className={`btn ghost mini${pickingElement ? ' on' : ''}`}
+                title="在预览里点击元素，引用到对话"
+                onClick={toggleElementPicker}>
+                <IconTarget size={13} />{pickingElement ? '选元素中' : '选元素'}
+              </button>
+            ) : null}
             {app ? (
               <>
                 <button className="btn ghost mini" title="版本管理" onClick={() => setVersionOpen(true)}>
@@ -1173,10 +1219,16 @@ export default function AppWorkbench({ onManageSkills = null }) {
             selectedVersion ? (
               <iframe
                 key={selectedVersion.id}
+                ref={previewFrameRef}
                 className="ai-preview-frame"
                 title={`${app.name} 预览`}
                 sandbox="allow-scripts allow-forms allow-modals allow-popups"
                 src={api.aiAppPreviewUrl(app.id, selectedVersion.id)}
+                onLoad={() => {
+                  if (pickingElement) {
+                    previewFrameRef.current?.contentWindow?.postMessage({ type: '__et_pick_mode', enabled: true }, '*');
+                  }
+                }}
               />
             ) : (
               <div className="ai-pane-empty">

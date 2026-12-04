@@ -388,6 +388,15 @@ body.apps-resizing iframe { pointer-events: none; }
   background: var(--paper-2); color: var(--ink2); font-size: .64rem; cursor: pointer;
 }
 .apps-share-qrstyle.on { border-color: var(--pen); background: var(--pen-tint); color: var(--pen-deep); }
+.ai-composer-elements { display: flex; flex-wrap: wrap; gap: 5px; padding: 8px 10px 0; }
+.ai-element-chip {
+  display: inline-flex; align-items: center; gap: 5px; max-width: 100%;
+  padding: 3px 7px; border: 1px solid var(--rule); border-radius: 6px;
+  background: var(--paper-2); color: var(--ink2); font-size: .62rem;
+}
+.ai-element-chip code { color: var(--pen-deep); font-family: var(--mono); font-size: .6rem; }
+.ai-element-chip small { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink3); }
+.ai-element-chip button { border: 0; background: none; padding: 0 1px; color: var(--ink3); cursor: pointer; }
 .apps-share-url {
   margin: 10px 0 0; padding: 6px 8px; border-radius: 6px; background: var(--paper-2);
   color: var(--ink2); font-family: var(--mono); font-size: .62rem; word-break: break-all;

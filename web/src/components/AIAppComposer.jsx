@@ -98,6 +98,7 @@ function ContextRing({ context, open, onClick }) {
  */
 export default function AIAppComposer({
   app = null, models = null, messages = [], versions = [], busy = false, onSend, onStop = null, onUpdateApp, onManageModels,
+  elements = [], onRemoveElement = null, onClearElements = null,
   conversationKey = '',
   placeholder = '描述要构建或调整的功能',
   busyPlaceholder = '正在生成，可继续输入排队发送',
@@ -161,7 +162,7 @@ export default function AIAppComposer({
     [app, models, messages, versions],
   );
   const thinking = THINKING_LEVELS.find((item) => item.value === (app?.thinkingLevel || 'medium')) || THINKING_LEVELS[3];
-  const canSend = Boolean(text.trim() || attachments.length || selectedSkills.length) && !uploading;
+  const canSend = Boolean(text.trim() || attachments.length || selectedSkills.length || elements.length) && !uploading;
   const providerName = info.provider?.name || '';
   const modelLabel = info.modelId || '未配置模型';
 
@@ -282,7 +283,10 @@ export default function AIAppComposer({
     const skillNote = selectedSkills.length
       ? `使用技能：${selectedSkills.map((skill) => skill.name).join('、')}`
       : '';
-    let body = [skillNote, text.trim()].filter(Boolean).join('\n');
+    const elementNote = elements.length
+      ? `引用的页面元素：\n${elements.map((el) => `- ${el.selector}${el.text ? `（${el.text}）` : ''}`).join('\n')}`
+      : '';
+    let body = [skillNote, elementNote, text.trim()].filter(Boolean).join('\n');
     if (!attachments.length) return body;
     const blocks = attachments.map((file) => (
       `--- 附件：${file.name} ---\n${file.content}`
@@ -317,10 +321,12 @@ export default function AIAppComposer({
       text,
       attachments: [...attachments],
       selectedSkills: [...selectedSkills],
+      elements: [...elements],
     };
     setText('');
     setAttachments([]);
     setSelectedSkills([]);
+    onClearElements?.();
     setPlusOpen(false);
     setPlusPanel('root');
     clearDraft();
@@ -360,6 +366,19 @@ export default function AIAppComposer({
             <button type="button" className="ai-draft-btn discard" onClick={discardDraft}>丢弃</button>
             <button type="button" className="ai-draft-btn restore" onClick={restoreDraft}>恢复</button>
           </span>
+        </div>
+      ) : null}
+
+      {elements.length ? (
+        <div className="ai-composer-elements">
+          {elements.map((el) => (
+            <span className="ai-element-chip" key={el.id || el.selector} title={el.selector}>
+              <code>{el.selector}</code>
+              {el.text ? <small>{el.text}</small> : null}
+              <button type="button" aria-label={`移除元素 ${el.selector}`}
+                onClick={() => onRemoveElement?.(el.id)}>×</button>
+            </span>
+          ))}
         </div>
       ) : null}
 
