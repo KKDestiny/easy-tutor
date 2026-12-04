@@ -797,6 +797,9 @@ export function ShareDialog({ app, url, passwords = [], onClose }) {
   const canvasRef = useRef(null);
   const [copied, setCopied] = useState(false);
   const [pwd, setPwd] = useState(passwords[0]?.value || '');
+  const [showDomain, setShowDomain] = useState(true);
+  const [showIntro, setShowIntro] = useState(true);
+  const [qrStyle, setQrStyle] = useState('classic');
   const finalUrl = pwd ? `${url}${url.includes('?') ? '&' : '?'}pwd=${encodeURIComponent(pwd)}` : url;
 
   useEffect(() => {
@@ -859,8 +862,10 @@ export function ShareDialog({ app, url, passwords = [], onClose }) {
 
       ctx.fillStyle = '#5f6c79';
       ctx.font = '13px "PingFang SC", "Noto Sans SC", sans-serif';
-      const desc = String(app?.description || '扫码打开应用').slice(0, 42);
-      ctx.fillText(desc, SHARE_W / 2, 140);
+      if (showIntro) {
+        const desc = String(app?.description || '扫码打开应用').slice(0, 42);
+        ctx.fillText(desc, SHARE_W / 2, 140);
+      }
 
       const qrSize = 300;
       const qrX = (SHARE_W - qrSize) / 2;
@@ -871,23 +876,42 @@ export function ShareDialog({ app, url, passwords = [], onClose }) {
       ctx.fillStyle = '#18222d';
       for (let row = 0; row < count; row += 1) {
         for (let col = 0; col < count; col += 1) {
-          if (qr.isDark(row, col)) {
-            ctx.fillRect(qrX + col * cell, qrY + row * cell, Math.ceil(cell), Math.ceil(cell));
+          if (!qr.isDark(row, col)) continue;
+          const x = qrX + col * cell;
+          const y = qrY + row * cell;
+          if (qrStyle === 'dot') {
+            ctx.beginPath();
+            ctx.arc(x + cell / 2, y + cell / 2, Math.max(1, cell * 0.42), 0, Math.PI * 2);
+            ctx.fill();
+          } else if (qrStyle === 'rounded') {
+            const r = cell * 0.28;
+            ctx.beginPath();
+            ctx.moveTo(x + r, y);
+            ctx.arcTo(x + cell, y, x + cell, y + cell, r);
+            ctx.arcTo(x + cell, y + cell, x, y + cell, r);
+            ctx.arcTo(x, y + cell, x, y, r);
+            ctx.arcTo(x, y, x + cell, y, r);
+            ctx.closePath();
+            ctx.fill();
+          } else {
+            ctx.fillRect(x, y, Math.ceil(cell), Math.ceil(cell));
           }
         }
       }
 
-      ctx.fillStyle = '#5f6c79';
-      ctx.font = '12px "SF Mono", Menlo, monospace';
-      const link = app?.slug ? `/apps/${app.slug}` : '扫码打开应用';
-      ctx.fillText(link, SHARE_W / 2, qrY + qrSize + 52);
+      if (showDomain) {
+        ctx.fillStyle = '#5f6c79';
+        ctx.font = '12px "SF Mono", Menlo, monospace';
+        const link = app?.slug ? `/apps/${app.slug}` : '扫码打开应用';
+        ctx.fillText(link, SHARE_W / 2, qrY + qrSize + 52);
+      }
       ctx.fillStyle = '#66727e';
       ctx.font = '11px "PingFang SC", "Noto Sans SC", sans-serif';
       ctx.fillText('扫码打开 · 由易生花生成', SHARE_W / 2, cardY + cardH - 28);
     })();
 
     return () => { cancelled = true; };
-  }, [app, finalUrl]);
+  }, [app, finalUrl, showDomain, showIntro, qrStyle]);
 
   const download = () => {
     const canvas = canvasRef.current;
@@ -926,6 +950,22 @@ export function ShareDialog({ app, url, passwords = [], onClose }) {
           />
         </label>
       ) : null}
+      <div className="apps-share-options">
+        <label className="apps-share-check">
+          <input type="checkbox" checked={showDomain} onChange={(e) => setShowDomain(e.target.checked)} />
+          显示域名
+        </label>
+        <label className="apps-share-check">
+          <input type="checkbox" checked={showIntro} onChange={(e) => setShowIntro(e.target.checked)} />
+          显示简介
+        </label>
+        <span className="apps-share-qrstyles">
+          {[['classic', '经典'], ['dot', '圆点'], ['rounded', '圆角']].map(([id, label]) => (
+            <button type="button" key={id} className={`apps-share-qrstyle${qrStyle === id ? ' on' : ''}`}
+              onClick={() => setQrStyle(id)}>{label}</button>
+          ))}
+        </span>
+      </div>
       <canvas ref={canvasRef} className="apps-share-canvas" />
       <p className="apps-share-url">{finalUrl}</p>
     </Modal>

@@ -376,6 +376,18 @@ body.apps-resizing iframe { pointer-events: none; }
 .apps-usage-bars em { color: var(--ink3); font-size: .52rem; font-style: normal; }
 
 .apps-share-canvas { display: block; width: min(100%, 300px); height: auto; margin: 0 auto; border: 1px solid var(--rule); border-radius: 12px; }
+.apps-share-options {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin: 8px 0 12px; color: var(--ink2); font-size: .7rem;
+}
+.apps-share-check { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+.apps-share-check input { margin: 0; }
+.apps-share-qrstyles { display: inline-flex; gap: 4px; margin-left: auto; }
+.apps-share-qrstyle {
+  padding: 3px 8px; border: 1px solid var(--rule); border-radius: 6px;
+  background: var(--paper-2); color: var(--ink2); font-size: .64rem; cursor: pointer;
+}
+.apps-share-qrstyle.on { border-color: var(--pen); background: var(--pen-tint); color: var(--pen-deep); }
 .apps-share-url {
   margin: 10px 0 0; padding: 6px 8px; border-radius: 6px; background: var(--paper-2);
   color: var(--ink2); font-family: var(--mono); font-size: .62rem; word-break: break-all;
