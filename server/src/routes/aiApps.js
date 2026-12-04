@@ -85,7 +85,17 @@ function serveVersion(req, res, versionRow, rest = '', opts = {}) {
     let html = String(file.content || '');
     if (opts.picker) {
       const picker = `<script data-easy-tutor-picker="1">(function(){
-var on=false,last=null;
+var on=/(?:^|[?&])pick=1(?:&|$)/.test(location.search),last=null;
+function hint(show){
+  var id='et-pick-hint';var el=document.getElementById(id);
+  if(!show){if(el)el.remove();return;}
+  if(el)return;
+  el=document.createElement('div');el.id=id;el.textContent='点击要引用的元素';
+  el.style.cssText='position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:2147483647;padding:7px 14px;border-radius:999px;background:#2c5f8a;color:#fff;font:13px/1.4 system-ui,-apple-system,"PingFang SC",sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.25);pointer-events:none';
+  document.body.appendChild(el);
+}
+if(on){document.documentElement.style.cursor='crosshair';document.addEventListener('DOMContentLoaded',function(){hint(true);});}
+try{window.parent.postMessage({type:'__et_picker_ready'},'*');}catch(err){}
 function sel(el){
   if(!el||el===document.body||el===document.documentElement)return 'body';
   if(el.id)return '#'+el.id;
@@ -102,7 +112,7 @@ function sel(el){
 function clear(){if(last){last.style.outline=last.__etOutline||'';last.style.outlineOffset=last.__etOffset||'';last=null;}}
 window.addEventListener('message',function(e){
   if(!e.data||e.data.type!=='__et_pick_mode')return;
-  on=!!e.data.enabled;document.documentElement.style.cursor=on?'crosshair':'';
+  on=!!e.data.enabled;document.documentElement.style.cursor=on?'crosshair':'';hint(on);
   if(!on)clear();
 });
 document.addEventListener('mouseover',function(e){
@@ -115,7 +125,7 @@ document.addEventListener('click',function(e){
   if(!on)return;e.preventDefault();e.stopPropagation();
   var el=e.target;var info={selector:sel(el),tag:(el.tagName||'').toLowerCase(),text:String(el.innerText||el.textContent||'').trim().slice(0,120),html:String(el.outerHTML||'').slice(0,300)};
   try{window.parent.postMessage({type:'__et_picked',element:info},'*');}catch(err){}
-  on=false;clear();document.documentElement.style.cursor='';
+  on=false;clear();document.documentElement.style.cursor='';hint(false);
 },true);
 })();</script>`;
       html = html.replace(/<\/body>/i, `${picker}</body>`);

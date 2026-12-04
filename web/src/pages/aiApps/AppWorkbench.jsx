@@ -141,6 +141,7 @@ export default function AppWorkbench({ onManageSkills = null }) {
   const [pickingElement, setPickingElement] = useState(false);
   const [pickedElements, setPickedElements] = useState([]);
   const previewFrameRef = useRef(null);
+  const pickingRef = useRef(false);
   const [liveByApp, setLiveByApp] = useState({});
   const [pendingByApp, setPendingByApp] = useState({});
   const streamAbortRef = useRef(new Map());
@@ -417,9 +418,17 @@ export default function AppWorkbench({ onManageSkills = null }) {
   };
 
   useEffect(() => {
+    const postMode = (enabled) => {
+      try { previewFrameRef.current?.contentWindow?.postMessage({ type: '__et_pick_mode', enabled }, '*'); } catch { /* 忽略 */ }
+    };
     const onMessage = (event) => {
+      if (event.data?.type === '__et_picker_ready') {
+        if (pickingRef.current) postMode(true);
+        return;
+      }
       if (event.data?.type !== '__et_picked' || !event.data.element) return;
       const element = event.data.element;
+      pickingRef.current = false;
       setPickingElement(false);
       setPickedElements((list) => {
         if (list.some((item) => item.selector === element.selector)) return list;
@@ -433,20 +442,30 @@ export default function AppWorkbench({ onManageSkills = null }) {
 
   useEffect(() => {
     setPickedElements([]);
+    pickingRef.current = false;
     setPickingElement(false);
   }, [selId, previewVersionId]);
 
+  const postPickMode = (enabled) => {
+    try { previewFrameRef.current?.contentWindow?.postMessage({ type: '__et_pick_mode', enabled }, '*'); } catch { /* 忽略 */ }
+  };
+
   const toggleElementPicker = () => {
-    setPickingElement((cur) => {
-      const next = !cur;
-      previewFrameRef.current?.contentWindow?.postMessage({ type: '__et_pick_mode', enabled: next }, '*');
-      return next;
-    });
+    if (previewTab !== 'preview') return;
+    const next = !pickingRef.current;
+    pickingRef.current = next;
+    setPickingElement(next);
+    postPickMode(next);
+    requestAnimationFrame(() => { if (pickingRef.current === next) postPickMode(next); });
+    setTimeout(() => { if (pickingRef.current === next) postPickMode(next); }, 250);
+    if (next) toast('在右侧预览里点击要引用的元素');
   };
 
   useEffect(() => {
-    if (!pickingElement) return;
-    previewFrameRef.current?.contentWindow?.postMessage({ type: '__et_pick_mode', enabled: true }, '*');
+    if (!pickingElement) return undefined;
+    postPickMode(true);
+    const timer = setTimeout(() => postPickMode(true), 400);
+    return () => clearTimeout(timer);
   }, [pickingElement, previewVersionId, previewTab]);
 
   async function loadEarlierMessages() {
@@ -1218,12 +1237,12 @@ export default function AppWorkbench({ onManageSkills = null }) {
           {app && previewTab === 'preview' ? (
             selectedVersion ? (
               <iframe
-                key={selectedVersion.id}
+                key={`${selectedVersion.id}-${pickingElement ? 'pick' : 'view'}`}
                 ref={previewFrameRef}
                 className="ai-preview-frame"
                 title={`${app.name} 预览`}
                 sandbox="allow-scripts allow-forms allow-modals allow-popups"
-                src={api.aiAppPreviewUrl(app.id, selectedVersion.id)}
+                src={`${api.aiAppPreviewUrl(app.id, selectedVersion.id)}${pickingElement ? '?pick=1' : ''}`}
                 onLoad={() => {
                   if (pickingElement) {
                     previewFrameRef.current?.contentWindow?.postMessage({ type: '__et_pick_mode', enabled: true }, '*');
