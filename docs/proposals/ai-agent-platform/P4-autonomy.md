@@ -293,7 +293,7 @@ POST   /api/agent-platform/scheduler/run               # 手动触发自动排�
 - 家长确认/放弃练习任务
 - 自动出题写入协作线程、协作线程租户隔离
 
-`scripts/agent-platform-smoke.mjs` 扩展到 **147 项**，新增 HTTP 端到端闭环：
+`scripts/agent-platform-smoke.mjs` 扩展到 **159 项**，新增 HTTP 端到端闭环：
 
 - 计划草案/列表/重复生成拦截
 - 批准、暂停、继续
@@ -348,8 +348,12 @@ POST   /api/agent-platform/scheduler/run               # 手动触发自动排�
 ### 教育专家 Skill 管理
 
 - 教育专家不再使用硬编码的 `PARTNER_PERSONAS`，而是落在 `agent_definitions(type='expert')`。
-- 每个专家有独立 Definition、版本和 Skill 提示词。
+- 每个专家有独立 Definition、版本、头像和 Skill 提示词。
+- AI 老师/专家默认按学科或角色映射到本地 AI 生成人像；管理页支持上传并裁剪方形头像。
 - 支持新建、编辑、导入 SKILL.md；导入支持 YAML frontmatter / 一级标题。
+- 后台「管理 → AI 教育专家」统一管理 Skill；卡片直接显示已分配孩子，并可在卡片上分配/取消。
+- 孩子页「AI 教育专家」内提供授权勾选和「管理 / 授权」入口。
+- 孩子页「AI 教育专家」只显示已授权专家。
 - 专家对话线程继续使用 `partner_threads`，`persona_key` 指向专家 Definition。
 - 专家的 Skill 修改生成新版本，不覆盖旧对话。
 

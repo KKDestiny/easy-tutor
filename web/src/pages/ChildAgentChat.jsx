@@ -1,7 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
-import { Loading, Select, useToast } from '../components.jsx';
-import { IconPlus, IconRefresh, IconSend, IconSparkles, IconTeacher } from '../icons.jsx';
+import { Loading, useToast } from '../components.jsx';
+import AIAvatar from '../components/AIAvatar.jsx';
+import AIAppComposer from '../components/AIAppComposer.jsx';
+import ChatMessages from '../components/ChatMessages.jsx';
+import { stageLabel } from '../aiStages.js';
+import { IconPlus, IconRefresh, IconSettings, IconSparkles, IconTeacher } from '../icons.jsx';
 
 function fmtTime(value) {
   if (!value) return '';
@@ -13,17 +17,16 @@ function fmtTime(value) {
     : date.toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
 }
 
-export default function ChildAgentChat({ learner }) {
+export default function ChildAgentChat({ learner, onManageTeachers = null }) {
   const toast = useToast();
-  const subjects = (learner.subjects || [])
-    .filter((item) => item.on !== false)
-    .map((item) => item.label || item.key)
-    .filter(Boolean);
-  const [subject, setSubject] = useState(subjects[0] || '');
+  const [teachers, setTeachers] = useState([]);
+  const [selectedTeacherId, setSelectedTeacherId] = useState('');
+  const [teacherLoading, setTeacherLoading] = useState(true);
   const [threads, setThreads] = useState([]);
   const [activeId, setActiveId] = useState('');
   const [thread, setThread] = useState(null);
-  const [text, setText] = useState('');
+  const [models, setModels] = useState(null);
+  const [chatSkills, setChatSkills] = useState([]);
   const [loading, setLoading] = useState(true);
   const [threadLoading, setThreadLoading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -46,7 +49,68 @@ export default function ChildAgentChat({ learner }) {
 
   useEffect(() => { loadThreads(); }, [loadThreads]);
 
-  const visibleThreads = threads.filter((item) => !subject || item.subject === subject);
+  useEffect(() => {
+    let alive = true;
+    api.models().then((out) => { if (alive) setModels(out); }).catch(() => { if (alive) setModels(null); });
+    return () => { alive = false; };
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    setTeacherLoading(true);
+    Promise.all([
+      api.learnerAiTeachers(learner.id),
+      api.agentPlatformDefinitions({ status: 'active' }),
+    ]).then(([assignment, definitions]) => {
+      if (!alive) return;
+      const chatSkillItems = definitions?.items || [];
+      setChatSkills(chatSkillItems);
+      const defBySource = new Map(chatSkillItems.map((item) => [item.sourceTeacherId, item]));
+      const list = [];
+      for (const group of assignment?.subjects || []) {
+        for (const teacher of group.teachers || []) {
+          if (list.some((item) => item.id === teacher.id)) continue;
+          list.push({
+            ...teacher,
+            subject: teacher.subject || group.subject,
+            definitionId: defBySource.get(teacher.id)?.id || '',
+          });
+        }
+      }
+      setTeachers(list);
+      setSelectedTeacherId((current) => (
+        list.some((item) => item.id === current) ? current : (list[0]?.id || '')
+      ));
+    }).catch((e) => {
+      if (alive) toast(e.message);
+    }).finally(() => {
+      if (alive) setTeacherLoading(false);
+    });
+    return () => { alive = false; };
+  }, [learner.id, toast]);
+
+  const selectedTeacher = teachers.find((item) => item.id === selectedTeacherId) || null;
+  const visibleThreads = threads.filter((item) => {
+    if (!selectedTeacher) return false;
+    if (item.definitionId && selectedTeacher.definitionId) {
+      return item.definitionId === selectedTeacher.definitionId;
+    }
+    return item.subject === selectedTeacher.subject;
+  });
+
+  useEffect(() => {
+    if (!activeId) return;
+    if (!visibleThreads.some((item) => item.id === activeId)) {
+      setActiveId('');
+      setThread(null);
+    }
+  }, [visibleThreads, activeId]);
+
+  function selectTeacher(id) {
+    setSelectedTeacherId(id);
+    setActiveId('');
+    setThread(null);
+  }
 
   const openThread = useCallback(async (id) => {
     if (!id) { setActiveId(''); setThread(null); return; }
@@ -75,11 +139,14 @@ export default function ChildAgentChat({ learner }) {
   }, [thread?.messages?.length]);
 
   async function createThread() {
-    if (!subject) { toast('请先选择学科'); return; }
+    if (!selectedTeacher) { toast('请先选择一个 AI 老师'); return; }
     setBusy(true);
     try {
       const created = await api.agentPlatformCreateThread({
-        learnerId: learner.id, subject, title: `${subject} · 老师协作`,
+        learnerId: learner.id,
+        subject: selectedTeacher.subject,
+        definitionId: selectedTeacher.definitionId,
+        title: `${selectedTeacher.name} · 老师协作`,
       });
       setThread(created);
       setActiveId(created.id);
@@ -92,17 +159,37 @@ export default function ChildAgentChat({ learner }) {
     }
   }
 
-  async function send() {
-    const value = text.trim();
-    if (!value || !thread || busy) return;
-    setBusy(true);
+  async function updateThreadModel(patch = {}) {
+    if (!thread?.id) return null;
     try {
-      const out = await api.agentPlatformSend(thread.id, value);
-      setThread(out.thread);
-      setText('');
-      await loadThreads();
+      const updated = await api.agentPlatformUpdateThread(thread.id, {
+        providerId: patch.providerId || '',
+        modelId: patch.model || '',
+      });
+      setThread(updated);
+      return updated;
     } catch (e) {
       toast(e.message);
+      return null;
+    }
+  }
+
+  async function send(value, meta = {}) {
+    const content = String(value || '').trim();
+    if (!content || !thread || busy) return false;
+    setBusy(true);
+    try {
+      const out = await api.agentPlatformSend(thread.id, content, {
+        providerId: thread.providerId || '',
+        modelId: thread.modelId || '',
+        skillIds: meta.skillIds || [],
+      });
+      setThread(out.thread);
+      await loadThreads();
+      return true;
+    } catch (e) {
+      toast(e.message);
+      return false;
     } finally {
       setBusy(false);
     }
@@ -141,8 +228,6 @@ export default function ChildAgentChat({ learner }) {
     }
   }
 
-  const subjectOptions = (subjects.length ? subjects : ['数学']).map((item) => ({ value: item, label: item }));
-
   return (
     <>
       <div className="child-msg-context">
@@ -150,62 +235,103 @@ export default function ChildAgentChat({ learner }) {
         <span>你在这里和 AI 老师讨论怎么教、检查老师是否执行教学方针；孩子在孩子端有自己的学习对话，不共用这里的消息。</span>
       </div>
       <div className="child-msg-layout">
-        <section className="card child-msg-list-pane">
-        <div className="child-msg-list-head">
-          <div>
-            <h3>老师协作</h3>
-            <p className="muted">家长视角 · {visibleThreads.length} 个对话 · 定义版本固定</p>
-          </div>
-          <button type="button" className="iconbtn" title="刷新" aria-label="刷新对话"
-            onClick={loadThreads} disabled={loading}>
-            <IconRefresh size={15} />
-          </button>
-        </div>
-        <div className="child-msg-list-scroll">
-          <div className="row" style={{ paddingTop: 0, marginBottom: 10 }}>
-            <Select className="grow" value={subject} onChange={(value) => { setSubject(value); setActiveId(''); setThread(null); }}
-              options={subjectOptions} ariaLabel="选择学科" />
-            <button type="button" className="btn pri mini" onClick={createThread} disabled={busy}>
-              <IconPlus size={14} />新建
-            </button>
-          </div>
-          {loading && !threads.length ? <Loading text="正在读取老师对话…" /> : null}
-          {!loading && !visibleThreads.length ? (
-            <div className="child-msg-empty">
-              <span className="empty-icon"><IconTeacher size={22} /></span>
-              <b>还没有老师协作对话</b>
-              <p className="muted">这是家长和 AI 老师的协作台：讨论怎么教、检查老师是否执行教学方针。孩子端的学习对话不在这里。</p>
-              <button type="button" className="btn pri mini" onClick={createThread} disabled={busy}>
-                <IconPlus size={14} />新建协作对话
-              </button>
+        <section className="card child-msg-teacher-pane">
+          <div className="child-msg-list-head">
+            <div>
+              <h3>AI 老师</h3>
+              <p className="muted">{teachers.length} 位可用</p>
             </div>
-          ) : null}
-          {visibleThreads.length ? (
-            <div className="msg-list child-msg-list">
-              {visibleThreads.map((item) => (
-                <button type="button" key={item.id}
-                  className={`msg-card${item.id === activeId ? ' selected' : ''}`}
-                  onClick={() => openThread(item.id)}>
-                  <span className="msg-card-dot" aria-hidden="true" />
-                  <span className="msg-card-main">
-                    <span className="msg-card-top">
-                      <span className="pill">{item.subject}</span>
-                      <b>{item.title}</b>
-                      <span className="spacer" />
-                      <span className="msg-time">{fmtTime(item.lastMessageAt || item.updatedAt)}</span>
-                    </span>
-                    <span className="msg-card-meta">
-                      <span>{item.definitionName || 'AI 老师'}</span>
-                      <span>·</span>
-                      <span>定义 v{item.definitionVersion}</span>
-                    </span>
+            {onManageTeachers ? (
+              <button type="button" className="btn ghost mini" onClick={onManageTeachers}>
+                <IconSettings size={13} />管理授权
+              </button>
+            ) : null}
+          </div>
+          <div className="child-msg-list-scroll">
+            <div className="collab-teacher-list">
+              {teachers.map((teacher) => (
+                <button type="button" key={teacher.id}
+                  className={`collab-teacher${teacher.id === selectedTeacherId ? ' on' : ''}`}
+                  onClick={() => selectTeacher(teacher.id)}>
+                  <AIAvatar name={teacher.name} subject={teacher.subject} stage={teacher.stage}
+                    avatar={teacher.avatar} size="sm" />
+                  <span className="collab-teacher-copy">
+                    <b>{teacher.name}</b>
+                    <small>{teacher.subject} · {stageLabel(teacher.stage)}</small>
                   </span>
                 </button>
               ))}
+              {teacherLoading && !teachers.length ? <Loading text="正在读取 AI 老师…" /> : null}
+              {!teacherLoading && !teachers.length ? (
+                <div className="collab-teacher-empty">
+                  <span>还没有授权 AI 老师</span>
+                  {onManageTeachers ? (
+                    <button type="button" className="btn ghost mini" onClick={onManageTeachers}>去管理授权</button>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
-          ) : null}
-        </div>
-      </section>
+          </div>
+        </section>
+
+        <section className="card child-msg-thread-pane">
+          <div className="child-msg-list-head">
+            <div>
+              <h3>对话</h3>
+              <p className="muted">
+                {selectedTeacher ? `${selectedTeacher.name} · ${selectedTeacher.subject}` : '先选择一位 AI 老师'}
+                {' · '}{visibleThreads.length} 个
+              </p>
+            </div>
+            <div className="row" style={{ padding: 0, gap: 4, flex: 'none' }}>
+              <button type="button" className="btn ghost mini" onClick={createThread}
+                disabled={busy || !selectedTeacher}>
+                <IconPlus size={13} />新建
+              </button>
+              <button type="button" className="iconbtn" title="刷新" aria-label="刷新对话"
+                onClick={loadThreads} disabled={loading}>
+                <IconRefresh size={15} />
+              </button>
+            </div>
+          </div>
+          <div className="child-msg-list-scroll">
+            {loading && !threads.length ? <Loading text="正在读取老师对话…" /> : null}
+            {!loading && selectedTeacher && !visibleThreads.length ? (
+              <div className="child-msg-empty">
+                <span className="empty-icon"><IconTeacher size={22} /></span>
+                <b>还没有老师协作对话</b>
+                <p className="muted">这是家长和 AI 老师的协作台：讨论怎么教、检查老师是否执行教学方针。孩子端的学习对话不在这里。</p>
+                <button type="button" className="btn pri mini" onClick={createThread} disabled={busy}>
+                  <IconPlus size={14} />新建协作对话
+                </button>
+              </div>
+            ) : null}
+            {visibleThreads.length ? (
+              <div className="msg-list child-msg-list">
+                {visibleThreads.map((item) => (
+                  <button type="button" key={item.id}
+                    className={`msg-card${item.id === activeId ? ' selected' : ''}`}
+                    onClick={() => openThread(item.id)}>
+                    <span className="msg-card-dot" aria-hidden="true" />
+                    <span className="msg-card-main">
+                      <span className="msg-card-top">
+                        <span className="pill">{item.subject}</span>
+                        <b>{item.title}</b>
+                        <span className="spacer" />
+                        <span className="msg-time">{fmtTime(item.lastMessageAt || item.updatedAt)}</span>
+                      </span>
+                      <span className="msg-card-meta">
+                        <span>{item.definitionName || 'AI 老师'}</span>
+                        <span>·</span>
+                        <span>定义 v{item.definitionVersion}</span>
+                      </span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        </section>
 
       <section className="card child-msg-reader">
         {threadLoading && !thread ? <div className="child-msg-placeholder"><Loading text="正在打开对话…" /></div> : null}
@@ -241,46 +367,48 @@ export default function ChildAgentChat({ learner }) {
                 </span>
               </div>
             ) : null}
-            <div ref={scrollRef} style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '12px 0' }}>
-              {thread.messages.length ? thread.messages.map((message) => (
-                <div key={message.id} style={{ marginBottom: 10, textAlign: message.role === 'user' ? 'right' : 'left' }}>
-                  <span className={`pill ${message.role === 'user' ? '' : 'pen'}`}>{message.role === 'user' ? '孩子' : '老师'}</span>
-                  <div style={{
-                    display: 'inline-block', maxWidth: '84%', marginTop: 4, padding: '9px 11px',
-                    borderRadius: 10, border: '1px solid var(--rule)',
-                    background: message.role === 'user' ? 'var(--pen-tint)' : 'var(--card-2)',
-                    color: 'var(--ink)', whiteSpace: 'pre-wrap', lineHeight: 1.75,
-                    fontSize: '.84rem', textAlign: 'left', wordBreak: 'break-word',
-                  }}>
-                    {message.content}
-                  </div>
-                  {message.citations?.length ? (
-                    <div style={{ marginTop: 4, fontSize: '.66rem', color: 'var(--ink3)' }}>
-                      {message.citations.slice(0, 3).map((cite, index) => (
-                        <span key={`${message.id}-${index}`} style={{ marginLeft: 6 }}>
-                          {cite.page || cite.ref || cite.sourceTitle || '引用'}
-                        </span>
-                      ))}
-                    </div>
-                  ) : null}
-                </div>
-              )) : (
+            <ChatMessages
+              listRef={scrollRef}
+              messages={thread.messages}
+              busy={busy}
+              typingText="老师正在整理思路…"
+              roleLabels={{ user: '家长', assistant: '老师' }}
+              empty={(
                 <div className="child-msg-placeholder" style={{ minHeight: 180 }}>
                   <span className="empty-icon"><IconTeacher size={22} /></span>
                   <b>先说说你卡在哪里</b>
                   <p className="muted">老师会先听你的思路，再决定给什么提示。</p>
                 </div>
               )}
-            </div>
-            <div className="row" style={{ marginTop: 8 }}>
-              <input className="i" value={text} onChange={(e) => setText(e.target.value)}
-                placeholder={`问${thread.definition?.name || '老师'}：你卡在哪一步？`}
-                style={{ flex: 1 }}
-                onKeyDown={(e) => { if (e.key === 'Enter') send(); }} />
-              <button type="button" className="btn pri mini" onClick={send} disabled={busy || !text.trim()}>
-                <IconSend size={14} />{busy ? '思考中…' : '发送'}
-              </button>
-            </div>
+              renderExtra={(message) => (
+                message.citations?.length ? (
+                  <div className="ai-msg-cites">
+                    {message.citations.slice(0, 3).map((cite, index) => (
+                      <span key={`${message.id}-${index}`}>
+                        {cite.page || cite.ref || cite.sourceTitle || '引用'}
+                      </span>
+                    ))}
+                  </div>
+                ) : null
+              )}
+            />
+            <AIAppComposer
+              app={{ id: thread.id, providerId: thread.providerId, model: thread.modelId }}
+              models={models}
+              messages={thread.messages}
+              busy={busy}
+              onSend={send}
+              onUpdateApp={updateThreadModel}
+              conversationKey={`et:agent-thread-draft:${thread.id}`}
+              placeholder={`问${thread.definition?.name || '老师'}：你卡在哪一步？`}
+              busyPlaceholder="老师正在思考，完成后再继续"
+              showThinking={false}
+              showModelManage={false}
+              contextFileLabel="对话附件"
+              skills={chatSkills}
+              excludeSkillIds={thread.definition?.id ? [thread.definition.id] : []}
+              onManageSkills={onManageTeachers}
+            />
             <p className="hint" style={{ marginTop: 8 }}>
               这个对话会保存；下次打开可以继续。新对话不会清空孩子的长期记忆。
             </p>

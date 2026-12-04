@@ -14,6 +14,7 @@ import {
 import { ReadAloudButton, htmlToText, readAloud, stopReading } from '../readAloud.jsx';
 import KidSemester from './KidSemester.jsx';
 import MistakeBookCenter from './MistakeBookCenter.jsx';
+import { thumbUrl } from './aiApps/format.js';
 import {
   USAGE_CATEGORIES, fmtLimit, fmtSeconds, usageBlocked, usageCategory,
   useActiveUsage, useLearnerUsage, usePageVisible, useReadingActivity,
@@ -1457,8 +1458,12 @@ export default function Kid() {
           {aiApps.length ? (
             <div className="kid-app-grid">
               {aiApps.map((a) => (
-                <button key={a.id} className="kid-app-card" onClick={() => window.open(api.aiAppHostUrl(a.id), '_blank', 'noopener')}>
-                  <span className="kid-app-ic"><IconSparkles size={20} /></span>
+                <button key={a.id} className="kid-app-card" onClick={() => window.open(api.aiAppHostUrl(a.slug || a.id), '_blank', 'noopener')}>
+                  {thumbUrl(a) ? (
+                    <img className="kid-app-cover" src={thumbUrl(a)} alt="" loading="lazy" />
+                  ) : (
+                    <span className="kid-app-ic"><IconSparkles size={20} /></span>
+                  )}
                   <span className="kid-app-copy">
                     <b>{a.name}</b>
                     <span>{a.description || '家长为你准备的小应用'}</span>

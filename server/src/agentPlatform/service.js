@@ -6,6 +6,7 @@
  */
 import { db, getSchoolDb, logEvent, nowIso, uid } from '../db.js';
 import { chat, modelStatus } from '../llm.js';
+import { normalizeSkillIds, resolveChatSkills, skillPromptBlock } from '../chatSkills.js';
 import { learnerContext } from '../learner/memory.js';
 import { kbRetrieve } from '../kb/index.js';
 import { createRun, finishRun } from '../agent/runs.js';
@@ -81,6 +82,7 @@ function definitionView(row) {
     description: row.description,
     expertise: parseJson(row.expertise, {}),
     source: row.source,
+    sourceTeacherId: row.source_teacher_id || '',
     status: row.status,
     currentVersion: Number(row.current_version) || 1,
     createdAt: row.created_at,
@@ -356,6 +358,8 @@ export function getThread({ tenantId = DEFAULT_TENANT_ID, threadId } = {}) {
     subject: row.subject,
     title: row.title,
     status: row.status,
+    providerId: row.provider_id || '',
+    modelId: row.model_id || '',
     definitionVersion: Number(row.definition_version) || 1,
     definition: snapshot || definitionView(definition),
     memoryNamespace: row.memory_namespace,
@@ -374,7 +378,7 @@ export function listThreads({ tenantId = DEFAULT_TENANT_ID, learnerId = '', stat
   if (learnerId) { clauses.push('t.learner_id=?'); params.push(learnerId); }
   if (status) { clauses.push('t.status=?'); params.push(status); }
   return db.prepare(
-    `SELECT t.*, d.name AS definition_name, d.subject AS definition_subject
+    `SELECT t.*, d.name AS definition_name, d.subject AS definition_subject, i.definition_id
        FROM agent_threads t
        JOIN agent_instances i ON i.id=t.agent_instance_id
        JOIN agent_definitions d ON d.id=i.definition_id
@@ -386,8 +390,11 @@ export function listThreads({ tenantId = DEFAULT_TENANT_ID, learnerId = '', stat
     learnerId: row.learner_id,
     agentInstanceId: row.agent_instance_id,
     subject: row.subject,
+    definitionId: row.definition_id,
     title: row.title,
     status: row.status,
+    providerId: row.provider_id || '',
+    modelId: row.model_id || '',
     definitionName: row.definition_name,
     definitionVersion: Number(row.definition_version) || 1,
     lastMessageAt: row.last_message_at,
@@ -416,6 +423,23 @@ export function createThread({
     payload: { threadId: id, subject, definitionId: definition.id, tenantId },
   });
   return getThread({ tenantId, threadId: id });
+}
+
+/** 单条对话的模型覆盖；空字符串表示跟随全局默认。 */
+export function updateThreadModel({
+  tenantId = DEFAULT_TENANT_ID, threadId, providerId = '', modelId = '',
+} = {}) {
+  const row = threadRow({ tenantId, threadId });
+  if (!row) throw fail('thread_not_found', '对话不存在');
+  db.prepare('UPDATE agent_threads SET provider_id=?, model_id=? WHERE id=? AND tenant_id=?')
+    .run(clip(providerId, 64), clip(modelId, 200), row.id, tenantId);
+  logEvent({
+    learnerId: row.learner_id,
+    actor: 'parent',
+    type: 'agent.thread.model',
+    payload: { threadId: row.id, providerId: clip(providerId, 64), modelId: clip(modelId, 200) },
+  });
+  return getThread({ tenantId, threadId: row.id });
 }
 
 /* ---------------- Prompt / Reply ---------------- */
@@ -478,7 +502,7 @@ function fallbackReply({ directive, memory, audience = 'parent' }) {
 }
 
 async function sendThreadMessageUnlocked({
-  tenantId = DEFAULT_TENANT_ID, threadId, content, actor = 'parent',
+  tenantId = DEFAULT_TENANT_ID, threadId, content, actor = 'parent', providerId = '', modelId = '', skillIds = [],
 }) {
   const text = clip(content, 4000);
   if (!text) throw fail('content_required', '请输入内容');
@@ -502,13 +526,21 @@ async function sendThreadMessageUnlocked({
     }, { usedIn: 'agent_platform', limit: 5, budgetChars: 2200 });
   } catch { kb = null; }
 
+  const selectedProviderId = clip(providerId || thread.providerId || '', 64);
+  const selectedModelId = clip(modelId || thread.modelId || '', 200);
+  const appliedSkills = resolveChatSkills({ tenantId, skillIds: normalizeSkillIds(skillIds) });
+  const appliedSkillBlock = skillPromptBlock(appliedSkills);
   const snapshot = thread.definition || {};
   const audience = actor === 'learner' ? 'learner' : 'parent';
   const history = thread.messages.slice(-12).map((m) => (
     `${m.role === 'user' ? (audience === 'learner' ? '孩子' : '家长') : '老师'}：${clip(m.content, 500)}`
   )).join('\n');
   const summary = thread.summaries[0]?.summary || '';
-  const system = buildSystemPrompt(snapshot, thread.directive, audience);
+  const system = [
+    buildSystemPrompt(snapshot, thread.directive, audience),
+    appliedSkillBlock ? `【本轮附加技能】
+${appliedSkillBlock}` : '',
+  ].filter(Boolean).join('\n\n');
   const user = buildUserPrompt({ learner, memory, summary, history, kb, content: text, audience });
 
   const run = createRun({
@@ -536,6 +568,8 @@ async function sendThreadMessageUnlocked({
         user,
         temperature: 0.4,
         timeoutMs: 90000,
+        providerId: selectedProviderId,
+        modelId: selectedModelId,
         trace: {
           feature: 'agent_platform',
           learnerId: learner.id,
@@ -566,7 +600,13 @@ async function sendThreadMessageUnlocked({
   ).run(
     assistantMessageId, threadId, 'assistant', clip(reply, 8000),
     JSON.stringify(kb?.citations || []),
-    JSON.stringify({ generatedBy, degraded }), run.id, nowIso(),
+    JSON.stringify({
+      generatedBy,
+      degraded,
+      providerId: selectedProviderId,
+      modelId: selectedModelId,
+      skillIds: appliedSkills.map((skill) => skill.id),
+    }), run.id, nowIso(),
   );
   db.prepare('UPDATE agent_threads SET last_message_at=?, updated_at=? WHERE id=?')
     .run(nowIso(), nowIso(), threadId);

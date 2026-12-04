@@ -107,7 +107,7 @@ async function remoteImageCover(url, referer = '') {
     const res = await fetch(target, {
       redirect: 'follow',
       headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; YiQiXue/1.0)',
+        'User-Agent': 'Mozilla/5.0 (compatible; YiShengHua/1.0)',
         ...(referer ? { Referer: referer } : {}),
       },
       signal: AbortSignal.timeout(15000),
@@ -138,7 +138,7 @@ async function pageCover(url) {
   try {
     const res = await fetch(url, {
       redirect: 'follow',
-      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; YiQiXue/1.0)' },
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; YiShengHua/1.0)' },
       signal: AbortSignal.timeout(12000),
     });
     if (!res.ok) return '';

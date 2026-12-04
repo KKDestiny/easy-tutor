@@ -2,7 +2,7 @@
   "schema_version": 1,
   "diagram_type": "workflow",
   "meta": {
-    "title": "易启学 AI 数据流 3：作业闭环与三个断点",
+    "title": "易生花 AI 数据流 3：作业闭环与三个断点",
     "locale": "zh-CN",
     "output": "03-homework-loop.html",
     "quality_profile": "showcase",

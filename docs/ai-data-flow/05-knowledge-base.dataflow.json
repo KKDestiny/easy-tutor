@@ -2,7 +2,7 @@
   "schema_version": 1,
   "diagram_type": "dataflow",
   "meta": {
-    "title": "易启学 AI 数据流 5：知识库（内容 → 索引 → 检索 → AI）",
+    "title": "易生花 AI 数据流 5：知识库（内容 → 索引 → 检索 → AI）",
     "locale": "zh-CN",
     "output": "05-knowledge-base.html",
     "quality_profile": "showcase",

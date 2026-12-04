@@ -34,6 +34,7 @@ export function availableTeachers(learner, subject, conn = activeDb) {
     profession: row.profession || '',
     description: row.description || '',
     source: row.source,
+    avatar: row.avatar || '',
     enabled: Boolean(row.enabled),
     stageMatch: row.stage === stage,
     allStages: row.stage === 'all',
@@ -60,6 +61,7 @@ function rowsFor(learnerId, subject, conn = activeDb) {
     profession: row.profession || '',
     description: row.description || '',
     source: row.source,
+    avatar: row.avatar || '',
     enabled: Boolean(row.enabled),
     assignSource: row.assign_source,
     systemPrompt: row.system_prompt || '',
@@ -275,6 +277,72 @@ export function applyStageSwitch(learner, action = 'switch', conn = activeDb) {
     }
   }
   return listLearnerAiTeachers(learner, conn);
+}
+
+
+/** 从老师卡片直接调整这个老师分配给哪些孩子。 */
+export function setTeacherLearners({
+  teacherId, learnerIds = [], tenantId = 'default', conn = activeDb,
+} = {}) {
+  const teacher = conn.prepare('SELECT * FROM ai_teacher_skills WHERE id=? AND enabled=1')
+    .get(String(teacherId || ''));
+  if (!teacher) throw fail('teacher_not_found', 'AI 老师不存在或未启用');
+  const selected = new Set((Array.isArray(learnerIds) ? learnerIds : []).map(String).filter(Boolean));
+  const learners = conn.prepare('SELECT * FROM learners WHERE tenant_id=? ORDER BY sort, created_at')
+    .all(tenantId);
+  const byId = new Map(learners.map((learner) => [learner.id, learner]));
+  for (const id of selected) {
+    if (!byId.has(id)) throw fail('learner_not_found', '孩子不存在');
+  }
+  const now = nowIso();
+  conn.exec('BEGIN');
+  try {
+    for (const learner of learners) {
+      const subjectEnabled = learnerEnabledSubjects(learner).includes(teacher.subject);
+      const current = rowsFor(learner.id, teacher.subject, conn);
+      const has = current.some((row) => row.id === teacher.id);
+      const shouldHave = selected.has(learner.id);
+      if (shouldHave && !subjectEnabled) {
+        throw fail('subject_not_enabled', `${learner.name} 没有开启「${teacher.subject}」`);
+      }
+      if (shouldHave && !has) {
+        conn.prepare(
+          `INSERT INTO learner_ai_teachers(learner_id,subject,teacher_id,source,sort,created_at)
+           VALUES(?,?,?,?,?,?)
+           ON CONFLICT(learner_id,subject,teacher_id) DO UPDATE SET source=excluded.source`,
+        ).run(learner.id, teacher.subject, teacher.id, 'manual', current.length, now);
+      }
+      if (!shouldHave && has) {
+        if (current.length <= 1) {
+          throw fail('teacher_required', `${learner.name} 的「${teacher.subject}」至少保留一位 AI 老师`);
+        }
+        conn.prepare(
+          'DELETE FROM learner_ai_teachers WHERE learner_id=? AND subject=? AND teacher_id=?',
+        ).run(learner.id, teacher.subject, teacher.id);
+      }
+    }
+    conn.exec('COMMIT');
+  } catch (e) {
+    try { conn.exec('ROLLBACK'); } catch { /* ignore */ }
+    throw e;
+  }
+  const assignedLearners = conn.prepare(
+    `SELECT a.learner_id AS id,l.name,l.grade,l.term,l.edition,l.disabled,l.initial,l.avatar,a.subject
+       FROM learner_ai_teachers a JOIN learners l ON l.id=a.learner_id
+      WHERE a.teacher_id=? AND l.tenant_id=?
+      ORDER BY l.sort, l.created_at`,
+  ).all(teacher.id, tenantId);
+  const merged = [];
+  for (const row of assignedLearners) {
+    const hit = merged.find((item) => item.id === row.id);
+    if (hit) hit.subjects.push(row.subject);
+    else merged.push({
+      id: row.id, name: row.name, grade: row.grade, term: row.term || '',
+      edition: row.edition || '', disabled: Boolean(row.disabled),
+      initial: row.initial || '', avatar: row.avatar || '', subjects: [row.subject],
+    });
+  }
+  return { teacherId: teacher.id, assignedLearners: merged };
 }
 
 export function backfillLearnerAiTeachers(conn = activeDb) {

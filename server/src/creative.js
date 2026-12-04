@@ -87,7 +87,7 @@ export function normalizeCreativeProject(raw, topic, meta = {}) {
 }
 
 export function buildCreativePrompt({ topic, subject, grade } = {}) {
-  const system = `你是「易启学」的微课导演。只输出严格 JSON，不要 Markdown。
+  const system = `你是「易生花」的微课导演。只输出严格 JSON，不要 Markdown。
 把一个知识点拆成 3-6 个 10-30 秒的分镜，面向小学孩子；不要直接给作业答案，要留出让孩子思考的停顿。`;
   const user = [
     `主题：${topic}`,

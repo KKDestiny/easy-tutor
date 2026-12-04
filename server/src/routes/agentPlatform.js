@@ -3,7 +3,7 @@ import { auth, requireMode, requireParent } from '../auth.js';
 import {
   approveDirective, buildTeacherReview, createDirective, createThread, draftDirective, ensureInstance, getLearnerQuota, getThread,
   listDefinitions, listDirectives, listInstances, listThreads, revokeDirective,
-  sendThreadMessage, summarizeThread, syncDefinitionsFromTeachers, tenantOf,
+  sendThreadMessage, summarizeThread, syncDefinitionsFromTeachers, tenantOf, updateThreadModel,
 } from '../agentPlatform/service.js';
 import { listMemoryEvents, proposeThreadMemory } from '../agentPlatform/memory.js';
 import { getCanaryConfig, saveCanaryConfig } from '../agent/canary.js';
@@ -131,6 +131,17 @@ r.get('/threads/:id', (req, res) => {
   } catch (e) { fail(res, e); }
 });
 
+r.patch('/threads/:id', (req, res) => {
+  try {
+    res.json(updateThreadModel({
+      tenantId: tenantOf(req),
+      threadId: req.params.id,
+      providerId: req.body?.providerId,
+      modelId: req.body?.modelId,
+    }));
+  } catch (e) { fail(res, e); }
+});
+
 r.post('/threads/:id/messages', async (req, res) => {
   try {
     const out = await sendThreadMessage({
@@ -138,6 +149,9 @@ r.post('/threads/:id/messages', async (req, res) => {
       threadId: req.params.id,
       content: req.body?.content,
       actor: actorOf(req),
+      providerId: req.body?.providerId,
+      modelId: req.body?.modelId,
+      skillIds: req.body?.skillIds,
     });
     res.status(201).json(out);
   } catch (e) { fail(res, e); }

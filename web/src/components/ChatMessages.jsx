@@ -1,0 +1,76 @@
+import React, { useState } from 'react';
+
+function CopyButton({ text }) {
+  const [copied, setCopied] = useState(false);
+
+  async function copy() {
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(String(text));
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1200);
+    } catch {
+      /* 剪贴板不可用时静默 */
+    }
+  }
+
+  return (
+    <button type="button" className="ai-msg-copy" onClick={copy} title="复制正文">
+      {copied ? '已复制' : '复制'}
+    </button>
+  );
+}
+
+/**
+ * 共享对话消息列表：AI 应用、AI 老师和教育专家使用同一套气泡、角色和复制交互。
+ * 业务差异通过 roleLabels / empty / renderExtra 注入，不重复写消息结构。
+ */
+export default function ChatMessages({
+  messages = [], roleLabels = {}, busy = false, typingText = '正在思考…',
+  empty = null, listRef = null, className = '', renderExtra = null, streamingText = '',
+  streamingTools = [],
+}) {
+  const labelOf = (role) => (
+    roleLabels[role] || (role === 'user' ? '管理员' : '助手')
+  );
+  const liveText = String(streamingText || '');
+
+  return (
+    <div className={`ai-messages${className ? ` ${className}` : ''}`} ref={listRef} aria-live="polite">
+      {!messages.length && !busy ? empty : null}
+      {messages.map((message) => (
+        <div key={message.id} className={`ai-msg ${message.role === 'user' ? 'user' : 'assistant'}`}>
+          <div className="ai-msg-head">
+            <div className="ai-msg-role">{labelOf(message.role)}</div>
+            <CopyButton text={message.content} />
+          </div>
+          <div className="ai-msg-body">{message.content}</div>
+          {renderExtra ? renderExtra(message) : null}
+        </div>
+      ))}
+      {busy ? (
+        <div className="ai-msg assistant">
+          <div className="ai-msg-head">
+            <div className="ai-msg-role">{labelOf('assistant')}</div>
+          </div>
+          {liveText ? (
+            <div className="ai-msg-body ai-msg-streaming">{liveText}<span className="ai-caret" aria-hidden="true" /></div>
+          ) : (
+            <div className="ai-msg-body ai-typing">{typingText}</div>
+          )}
+          {streamingTools.length ? (
+            <div className="ai-stream-tools">
+              {streamingTools.map((tool) => (
+                <span key={tool.id || `${tool.label}-${tool.target}`} className={`ai-stream-tool ${tool.status || 'start'}`}>
+                  <i aria-hidden="true">{tool.status === 'error' ? '✕' : tool.status === 'ok' ? '✓' : '…'}</i>
+                  <b>{tool.label}</b>
+                  {tool.target ? <code>{tool.target}</code> : null}
+                </span>
+              ))}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}

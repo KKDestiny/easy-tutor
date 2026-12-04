@@ -12,7 +12,7 @@ import {
   addDays, assignmentView, createAssignment, evaluateHomeworkSubmission, extractHomeworkText,
   homeworkTutorContext, listAssignments, localDayKey, mondayOf, normalizeDate, parseHomeworkFileWithAI, parseHomeworkQuestions, submissionVisionInput, tesseractAvailable,
 } from '../homework.js';
-import { pickAuthorizedTeacher } from '../learnerAiTeachers.js';
+import { ensureLearnerAiTeachers, pickAuthorizedTeacher, setTeacherLearners } from '../learnerAiTeachers.js';
 
 const r = Router();
 r.use(auth);
@@ -39,6 +39,7 @@ function teacherView(row) {
     expertise: (() => { try { return JSON.parse(row.expertise || '{}'); } catch { return {}; } })(),
     source: row.source,
     builtinKey: row.builtin_key || '', version: row.version || '', enabled: Boolean(row.enabled),
+    avatar: row.avatar || '',
     createdAt: row.created_at, updatedAt: row.updated_at,
   };
 }
@@ -47,7 +48,18 @@ function publicTeacher(row) {
   return {
     id: row.id, subject: row.subject, stage: row.stage || 'all', name: row.name, profession: row.profession || '',
     description: row.description || '', source: row.source, enabled: Boolean(row.enabled),
+    avatar: row.avatar || '',
   };
+}
+
+function normalizeAvatar(value, fallback = '') {
+  if (value == null) return { value: fallback };
+  const avatar = String(value);
+  if (!avatar) return { value: '' };
+  if (!/^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(avatar) || avatar.length > 2_400_000) {
+    return { value: fallback, error: '头像格式不正确或文件过大' };
+  }
+  return { value: avatar };
 }
 
 function parseSkillMarkdown(text, fallbackName = '导入的 AI 老师') {
@@ -693,7 +705,32 @@ r.get('/homework/:id/evaluations/:evaluationId/files/:index/file', familyOnly, r
 /* ---------- AI 老师 Skill 管理 ---------- */
 r.get('/ai-teachers', familyOnly, requireParent, (req, res) => {
   const rows = db.prepare("SELECT * FROM ai_teacher_skills ORDER BY subject, CASE stage WHEN 'pre_k' THEN 0 WHEN 'primary_low' THEN 1 WHEN 'primary_high' THEN 2 WHEN 'junior' THEN 3 WHEN 'senior' THEN 4 ELSE 5 END, source, created_at").all();
-  res.json({ teachers: rows.map(teacherView) });
+  const learners = db.prepare('SELECT * FROM learners WHERE tenant_id=?').all(req.tenantId || 'default');
+  for (const learner of learners) ensureLearnerAiTeachers(learner);
+  const assignmentRows = db.prepare(
+    `SELECT a.teacher_id,a.learner_id,a.subject,l.name,l.grade,l.term,l.edition,l.disabled,l.avatar,l.initial
+       FROM learner_ai_teachers a
+       JOIN learners l ON l.id=a.learner_id
+      WHERE l.tenant_id=?
+      ORDER BY l.sort, l.created_at`,
+  ).all(req.tenantId || 'default');
+  const byTeacher = {};
+  for (const row of assignmentRows) {
+    const list = byTeacher[row.teacher_id] || (byTeacher[row.teacher_id] = []);
+    const existing = list.find((item) => item.id === row.learner_id);
+    if (existing) existing.subjects.push(row.subject);
+    else list.push({
+      id: row.learner_id, name: row.name, grade: row.grade, term: row.term || '',
+      edition: row.edition || '', disabled: Boolean(row.disabled),
+      initial: row.initial || '', avatar: row.avatar || '', subjects: [row.subject],
+    });
+  }
+  res.json({
+    teachers: rows.map((row) => ({
+      ...teacherView(row),
+      assignedLearners: byTeacher[row.id] || [],
+    })),
+  });
 });
 
 r.post('/ai-teachers', familyOnly, requireParent, (req, res) => {
@@ -701,14 +738,16 @@ r.post('/ai-teachers', familyOnly, requireParent, (req, res) => {
   const stage = normalizeStage(req.body?.stage);
   const name = String(req.body?.name || '').trim().slice(0, 80);
   const prompt = String(req.body?.systemPrompt || '').trim().slice(0, 30000);
+  const avatar = normalizeAvatar(req.body?.avatar, '');
+  if (avatar.error) return res.status(400).json({ error: 'bad_avatar', message: avatar.error });
   if (!name || !prompt) return res.status(400).json({ error: 'bad_request', message: '名称和提示词不能为空' });
   const id = uid('ait_');
   const now = nowIso();
   db.prepare(
-    `INSERT INTO ai_teacher_skills(id,subject,stage,name,profession,description,system_prompt,source,builtin_key,version,enabled,created_at,updated_at)
-     VALUES(?,?,?,?,?,?,?,'custom','','1.0',1,?,?)`,
+    `INSERT INTO ai_teacher_skills(id,subject,stage,name,profession,description,system_prompt,source,builtin_key,version,enabled,avatar,created_at,updated_at)
+     VALUES(?,?,?,?,?,?,?,'custom','','1.0',1,?,?,?)`,
   ).run(id, subject, stage, name, String(req.body?.profession || '').slice(0, 60),
-    String(req.body?.description || '').slice(0, 300), prompt, now, now);
+    String(req.body?.description || '').slice(0, 300), prompt, avatar.value, now, now);
   logEvent({ actor: 'parent', type: 'ai_teacher.create', payload: { teacherId: id, subject, stage, name } });
   res.status(201).json(teacherView(db.prepare('SELECT * FROM ai_teacher_skills WHERE id=?').get(id)));
 });
@@ -720,6 +759,8 @@ r.patch('/ai-teachers/:id', familyOnly, requireParent, (req, res) => {
   const stage = req.body?.stage == null ? (row.stage || 'all') : normalizeStage(req.body.stage);
   const name = req.body?.name == null ? row.name : String(req.body.name).trim().slice(0, 80);
   const prompt = req.body?.systemPrompt == null ? row.system_prompt : String(req.body.systemPrompt).trim().slice(0, 30000);
+  const avatar = normalizeAvatar(req.body?.avatar, row.avatar || '');
+  if (avatar.error) return res.status(400).json({ error: 'bad_avatar', message: avatar.error });
   if (!name || !prompt) return res.status(400).json({ error: 'bad_request', message: '名称和提示词不能为空' });
   const enabled = req.body?.enabled == null ? row.enabled : (req.body.enabled ? 1 : 0);
   // 学科或学段改了，原有专业档案不再匹配，必须清空，避免“数学老师挂着语文教研档案”。
@@ -727,15 +768,28 @@ r.patch('/ai-teachers/:id', familyOnly, requireParent, (req, res) => {
     ? '{}' : (row.expertise || '{}');
   db.prepare(
     `UPDATE ai_teacher_skills SET subject=?,stage=?,name=?,profession=?,description=?,system_prompt=?,
-       expertise=?,enabled=?,updated_at=? WHERE id=?`,
+       expertise=?,enabled=?,avatar=?,updated_at=? WHERE id=?`,
   ).run(
     subject || '其他', stage, name,
     req.body?.profession == null ? row.profession : String(req.body.profession).slice(0, 60),
     req.body?.description == null ? row.description : String(req.body.description).slice(0, 300),
-    prompt, expertise, enabled, nowIso(), row.id,
+    prompt, expertise, enabled, avatar.value, nowIso(), row.id,
   );
   logEvent({ actor: 'parent', type: 'ai_teacher.update', payload: { teacherId: row.id, subject, stage, name, enabled: Boolean(enabled) } });
   res.json(teacherView(db.prepare('SELECT * FROM ai_teacher_skills WHERE id=?').get(row.id)));
+});
+
+r.put('/ai-teachers/:id/learners', familyOnly, requireParent, (req, res) => {
+  try {
+    res.json(setTeacherLearners({
+      teacherId: req.params.id,
+      learnerIds: Array.isArray(req.body?.learnerIds) ? req.body.learnerIds : [],
+      tenantId: req.tenantId || 'default',
+    }));
+  } catch (e) {
+    const status = e.code === 'teacher_not_found' || e.code === 'learner_not_found' ? 404 : 400;
+    res.status(status).json({ error: e.code || 'assign_failed', message: e.message });
+  }
 });
 
 r.post('/ai-teachers/:id/clone', familyOnly, requireParent, (req, res) => {
@@ -744,9 +798,9 @@ r.post('/ai-teachers/:id/clone', familyOnly, requireParent, (req, res) => {
   const id = uid('ait_');
   const now = nowIso();
   db.prepare(
-    `INSERT INTO ai_teacher_skills(id,subject,stage,name,profession,description,system_prompt,expertise,source,builtin_key,version,enabled,created_at,updated_at)
-     VALUES(?,?,?,?,?,?,?,?,'custom','','1.0',1,?,?)`,
-  ).run(id, row.subject, row.stage || 'all', `${row.name}（副本）`.slice(0, 80), row.profession, row.description, row.system_prompt, row.expertise || '{}', now, now);
+    `INSERT INTO ai_teacher_skills(id,subject,stage,name,profession,description,system_prompt,expertise,source,builtin_key,version,enabled,avatar,created_at,updated_at)
+     VALUES(?,?,?,?,?,?,?,?,'custom','','1.0',1,?,?,?)`,
+  ).run(id, row.subject, row.stage || 'all', `${row.name}（副本）`.slice(0, 80), row.profession, row.description, row.system_prompt, row.expertise || '{}', row.avatar || '', now, now);
   logEvent({ actor: 'parent', type: 'ai_teacher.clone', payload: { from: row.id, teacherId: id } });
   res.status(201).json(teacherView(db.prepare('SELECT * FROM ai_teacher_skills WHERE id=?').get(id)));
 });

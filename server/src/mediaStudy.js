@@ -54,7 +54,7 @@ export function normalizeMediaPlan(raw, item = {}) {
 
 export function buildMediaStudyPrompt({ learner, item } = {}) {
   const kind = item?.kind === 'music' ? '音频' : '视频';
-  const system = `你是「易启学」的学习设计老师。只输出严格 JSON，不要 Markdown。
+  const system = `你是「易生花」的学习设计老师。只输出严格 JSON，不要 Markdown。
 为一个${kind}设计 3 个观看/收听任务和 1 个反思问题。任务要具体、可暂停完成，不要泛泛写“认真看”。`;
   const user = [
     `孩子：${learner?.name || ''}（${learner?.grade || ''}${learner?.term || ''}学期）`,

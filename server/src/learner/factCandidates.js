@@ -94,7 +94,7 @@ export function buildFactCandidatePrompt({ learner, context, existingFacts = [] 
     `- ${item.createdAt || ''}｜${item.type || '学习'}｜${item.skill || '未标知识点'}｜${item.outcome === 'correct' ? '答对' : item.outcome === 'wrong' ? '答错' : (item.outcome || '已记录')}｜${item.errorType ? (ERROR_LABELS[item.errorType] || item.errorType) : '无错因'}`
   ));
   const facts = (existingFacts || []).map((fact) => `- ${fact.value}`).filter(Boolean);
-  const system = `你是「易启学」的学习记忆整理助手，负责从孩子的学习记录中整理可供家长确认的“记忆事实”。
+  const system = `你是「易生花」的学习记忆整理助手，负责从孩子的学习记录中整理可供家长确认的“记忆事实”。
 只输出严格 JSON，不要 Markdown，不要解释。
 规则：
 - 只能依据提供的学习记录，不得编造性格、疾病、家庭情况或没有证据的结论。

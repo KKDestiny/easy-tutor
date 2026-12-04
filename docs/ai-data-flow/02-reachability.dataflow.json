@@ -2,7 +2,7 @@
   "schema_version": 1,
   "diagram_type": "dataflow",
   "meta": {
-    "title": "易启学 AI 数据流 2：全量输入与 AI 可达性",
+    "title": "易生花 AI 数据流 2：全量输入与 AI 可达性",
     "locale": "zh-CN",
     "output": "02-reachability.html",
     "quality_profile": "showcase",

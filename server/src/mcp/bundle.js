@@ -75,7 +75,7 @@ export function buildMcpBundle({ client, endpoint, token = '' }) {
   const toolNames = tools.map((tool) => tool.name);
   const hasImport = toolNames.includes('textbook_import_preview') && toolNames.includes('textbook_import_commit');
 
-  const readme = `# 易启学 MCP 配置包
+  const readme = `# 易生花 MCP 配置包
 
 - 客户端：${client.name || client.id}
 - 连接地址：${endpoint}
@@ -147,12 +147,12 @@ ${tools.length ? tools.map((tool) => `- ${tool.name}：${tool.description}`).joi
 
   const skill = `---
 name: easy-tutor-mcp
-description: 通过易启学 MCP Server 查询教材库、读取教材目录与页文本${hasImport ? '，并预览、导入或替换教材' : ''}。
+description: 通过易生花 MCP Server 查询教材库、读取教材目录与页文本${hasImport ? '，并预览、导入或替换教材' : ''}。
 ---
 
-# 易启学 MCP Skill
+# 易生花 MCP Skill
 
-易启学（EasyTutor）是本机部署的学习内容与教学管理系统。这个 Skill 通过 MCP 工具访问教材库。
+易生花（EasyTutor）是本机部署的学习内容与教学管理系统。这个 Skill 通过 MCP 工具访问教材库。
 
 ## 连接
 
@@ -170,7 +170,7 @@ ${skillRules.map((rule, index) => `${index + 1}. ${rule}`).join('\n')}
 
 ${toolDocs.length ? toolDocs.map((doc) => doc.markdown).join('\n') : '当前 Token 没有可用工具。请联系管理员在「系统设置 → MCP Server」调整授权范围。'}
 `;
-  const reference = `# 易启学 MCP 工具参考
+  const reference = `# 易生花 MCP 工具参考
 
 连接地址：<code>${endpoint}</code>
 

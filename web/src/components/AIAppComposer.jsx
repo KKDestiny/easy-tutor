@@ -1,6 +1,9 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useToast } from '../components.jsx';
-import { IconArrowUp, IconPlus } from '../icons.jsx';
+import { stageLabel } from '../aiStages.js';
+import {
+  IconArrowUp, IconChevronLeft, IconPlus, IconSettings, IconSparkles, IconStop, IconUpload,
+} from '../icons.jsx';
 
 export const THINKING_LEVELS = [
   { value: 'off', label: '关' },
@@ -24,18 +27,21 @@ function modelState(app, models) {
   const explicit = providers.find((p) => p.id === app?.providerId) || null;
   const globalProvider = providers.find((p) => p.id === models?.currentId) || providers[0] || null;
   const provider = explicit || globalProvider;
-  const modelId = app?.model
+  const requestedModel = app?.model
     || provider?.currentModel
     || provider?.models?.[0]?.id
     || models?.active?.model
     || '';
-  const modelConf = provider?.models?.find((m) => m.id === modelId) || null;
+  const modelConf = provider?.models?.find((m) => m.id === requestedModel) || null;
+  const modelId = modelConf
+    ? requestedModel
+    : (provider?.currentModel || provider?.models?.[0]?.id || models?.active?.model || '');
   return {
     providers,
     provider,
     modelId,
     modelConf,
-    global: !app?.providerId && !app?.model,
+    global: !explicit,
     globalLabel: models?.active
       ? `${models.active.providerName || ''}${models.active.model ? ` / ${models.active.model}` : ''}`
       : '',
@@ -88,20 +94,36 @@ function ContextRing({ context, open, onClick }) {
 
 /**
  * AI 应用对话输入区：输入在上，底部操作条包含附件、上下文、模型、思考档和发送。
- * 交互结构对齐个人网站的 Apps ChatComposer，按易启学的模型与应用级配置适配。
+ * 交互结构对齐个人网站的 Apps ChatComposer，按易生花的模型与应用级配置适配。
  */
 export default function AIAppComposer({
-  app, models, messages = [], versions = [], busy = false, onSend, onUpdateApp,
+  app = null, models = null, messages = [], versions = [], busy = false, onSend, onStop = null, onUpdateApp, onManageModels,
+  conversationKey = '',
+  placeholder = '描述要构建或调整的功能',
+  busyPlaceholder = '正在生成，完成后再继续',
+  inputAriaLabel = '',
+  showAttachments = true,
+  showContext = true,
+  showModel = true,
+  showThinking = true,
+  showModelManage = true,
+  contextFileLabel = '应用文件',
+  skills = [],
+  excludeSkillIds = [],
+  onManageSkills = null,
 }) {
   const toast = useToast();
   const [text, setText] = useState('');
   const [attachments, setAttachments] = useState([]);
+  const [selectedSkills, setSelectedSkills] = useState([]);
+  const [plusOpen, setPlusOpen] = useState(false);
+  const [plusPanel, setPlusPanel] = useState('root');
   const [menu, setMenu] = useState(null);
   const [draftOffer, setDraftOffer] = useState(null);
   const [uploading, setUploading] = useState(false);
   const fileRef = useRef(null);
   const textareaRef = useRef(null);
-  const draftKey = app?.id ? `et:ai-app-draft:${app.id}` : '';
+  const draftKey = conversationKey || (app?.id ? `et:ai-app-draft:${app.id}` : '');
   const draftKeyRef = useRef(draftKey);
   const lastDraftKeyRef = useRef(null);
   const textRef = useRef(text);
@@ -109,13 +131,37 @@ export default function AIAppComposer({
   draftKeyRef.current = draftKey;
   textRef.current = text;
 
+  const availableSkills = useMemo(() => {
+    const excluded = new Set(Array.isArray(excludeSkillIds) ? excludeSkillIds : []);
+    return (Array.isArray(skills) ? skills : []).filter((skill) => skill?.id && !excluded.has(skill.id));
+  }, [skills, excludeSkillIds]);
+  const skillGroups = useMemo(() => {
+    const labels = {
+      tutor: 'AI 老师',
+      expert: '教育专家',
+      planner: '规划师',
+      reviewer: '教研员',
+    };
+    const order = ['tutor', 'expert', 'planner', 'reviewer'];
+    const groups = new Map();
+    for (const skill of availableSkills) {
+      const key = skill.type || 'other';
+      if (!groups.has(key)) groups.set(key, { key, label: labels[key] || '其他技能', items: [] });
+      groups.get(key).items.push(skill);
+    }
+    return [...groups.values()].sort((a, b) => {
+      const ai = order.indexOf(a.key);
+      const bi = order.indexOf(b.key);
+      return (ai < 0 ? 99 : ai) - (bi < 0 ? 99 : bi);
+    });
+  }, [availableSkills]);
   const info = useMemo(() => modelState(app, models), [app, models]);
   const context = useMemo(
     () => contextEstimate(app, models, messages, versions),
     [app, models, messages, versions],
   );
   const thinking = THINKING_LEVELS.find((item) => item.value === (app?.thinkingLevel || 'medium')) || THINKING_LEVELS[3];
-  const canSend = Boolean(text.trim() || attachments.length) && !busy && !uploading;
+  const canSend = Boolean(text.trim() || attachments.length || selectedSkills.length) && !busy && !uploading;
   const providerName = info.provider?.name || '';
   const modelLabel = info.modelId || '未配置模型';
 
@@ -137,6 +183,9 @@ export default function AIAppComposer({
     }
     setText('');
     setAttachments([]);
+    setSelectedSkills([]);
+    setPlusOpen(false);
+    setPlusPanel('root');
     setDraftOffer(null);
     if (draftKey) {
       try {
@@ -175,6 +224,13 @@ export default function AIAppComposer({
     document.addEventListener('click', close);
     return () => document.removeEventListener('click', close);
   }, [menu]);
+
+  useEffect(() => {
+    if (!plusOpen) return undefined;
+    const close = () => { setPlusOpen(false); setPlusPanel('root'); };
+    document.addEventListener('click', close);
+    return () => document.removeEventListener('click', close);
+  }, [plusOpen]);
 
   function clearDraft() {
     try { if (draftKey) localStorage.removeItem(draftKey); } catch { /* ignore */ }
@@ -223,12 +279,28 @@ export default function AIAppComposer({
   }
 
   function composeMessage() {
-    const body = text.trim();
+    const skillNote = selectedSkills.length
+      ? `使用技能：${selectedSkills.map((skill) => skill.name).join('、')}`
+      : '';
+    let body = [skillNote, text.trim()].filter(Boolean).join('\n');
     if (!attachments.length) return body;
     const blocks = attachments.map((file) => (
       `--- 附件：${file.name} ---\n${file.content}`
     ));
     return `${body || '请参考以下附件。'}\n\n${blocks.join('\n\n')}`.trim();
+  }
+
+  function toggleSkill(skill) {
+    setSelectedSkills((current) => {
+      if (current.some((item) => item.id === skill.id)) {
+        return current.filter((item) => item.id !== skill.id);
+      }
+      if (current.length >= 3) {
+        toast('最多同时选择 3 个技能');
+        return current;
+      }
+      return [...current, skill];
+    });
   }
 
   async function submit() {
@@ -239,12 +311,31 @@ export default function AIAppComposer({
       toast(`消息约 ${value.length} 字，超过 ${MAX_MESSAGE_CHARS} 字上限，请精简附件或内容`);
       return;
     }
-    const ok = await onSend?.(value);
-    if (ok) {
-      setText('');
-      setAttachments([]);
-      clearDraft();
-      setMenu(null);
+    /* 发送即清空：用户按下发送后输入框立刻回到空白，等待结果时不再挂着旧内容。
+       发送失败再把草稿还回去。 */
+    const draft = {
+      text,
+      attachments: [...attachments],
+      selectedSkills: [...selectedSkills],
+    };
+    setText('');
+    setAttachments([]);
+    setSelectedSkills([]);
+    setPlusOpen(false);
+    setPlusPanel('root');
+    clearDraft();
+    setMenu(null);
+    let ok = false;
+    try {
+      ok = await onSend?.(value, { skillIds: draft.selectedSkills.map((skill) => skill.id) });
+    } catch {
+      ok = false;
+    }
+    if (!ok) {
+      setText(draft.text);
+      setAttachments(draft.attachments);
+      setSelectedSkills(draft.selectedSkills);
+      toast('发送失败，内容已保留');
     }
   }
 
@@ -286,6 +377,18 @@ export default function AIAppComposer({
         </div>
       ) : null}
 
+      {selectedSkills.length ? (
+        <div className="ai-composer-skills">
+          {selectedSkills.map((skill) => (
+            <span className="ai-skill-chip" key={skill.id} title={skill.description || skill.name}>
+              <IconSparkles size={12} />{skill.name}
+              <button type="button" aria-label={`移除技能 ${skill.name}`}
+                onClick={() => setSelectedSkills((list) => list.filter((item) => item.id !== skill.id))}>×</button>
+            </span>
+          ))}
+        </div>
+      ) : null}
+
       {menu ? <div className="ai-composer-backdrop" aria-hidden="true" /> : null}
 
       <textarea
@@ -293,8 +396,8 @@ export default function AIAppComposer({
         className="ai-composer-input"
         value={text}
         rows={2}
-        placeholder={busy ? '正在生成，完成后再继续' : '描述要构建或调整的功能'}
-        aria-label="描述要构建或调整的功能"
+        placeholder={busy ? busyPlaceholder : placeholder}
+        aria-label={inputAriaLabel || placeholder}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === 'Enter' && !event.shiftKey) {
@@ -305,98 +408,203 @@ export default function AIAppComposer({
       />
 
       <div className="ai-composer-bar">
-        <input ref={fileRef} type="file" multiple hidden
-          accept=".txt,.md,.markdown,.json,.js,.mjs,.cjs,.jsx,.ts,.tsx,.css,.html,.htm,.csv,.log,.yaml,.yml,.xml,.svg,text/*"
-          onChange={(event) => {
-            addFiles(event.target.files);
-            event.target.value = '';
-          }} />
-        <button type="button" className="ai-composer-plus" title="添加文本/代码附件"
-          aria-label="添加文本/代码附件" disabled={busy || uploading}
-          onClick={(event) => { event.stopPropagation(); fileRef.current?.click(); }}>
-          <IconPlus size={15} />
-        </button>
-        <span className="ai-composer-spacer" />
-
-        <span className="ai-composer-anchor">
-          <ContextRing context={context} open={menu === 'context'}
-            onClick={(event) => { event.stopPropagation(); setMenu((cur) => (cur === 'context' ? null : 'context')); }} />
-          {menu === 'context' ? (
-            <div className="ai-context-pop" onClick={(event) => event.stopPropagation()}>
-              <div className="ai-context-head">
-                <b>上下文估算</b>
-                <span>{context.hasData ? `${fmtNum(context.tokens)} / ${fmtNum(context.contextWindow)}` : '还没有数据'}</span>
-              </div>
-              <div className="ai-context-meter"><i style={{ width: `${context.hasData ? context.percent : 0}%` }} /></div>
-              {context.hasData ? (
-                <div className="ai-context-rows">
-                  <div><span>最近对话</span><em>{fmtNum(context.conversation)}</em></div>
-                  <div><span>应用文件</span><em>{fmtNum(context.files)}</em></div>
-                  <div><span>系统提示</span><em>{fmtNum(context.system)}</em></div>
+        {showAttachments ? (
+          <>
+            <input ref={fileRef} type="file" multiple hidden
+              accept=".txt,.md,.markdown,.json,.js,.mjs,.cjs,.jsx,.ts,.tsx,.css,.html,.htm,.csv,.log,.yaml,.yml,.xml,.svg,text/*"
+              onChange={(event) => {
+                addFiles(event.target.files);
+                event.target.value = '';
+              }} />
+            <span className="ai-composer-anchor ai-composer-plus-wrap" onClick={(event) => event.stopPropagation()}>
+              <button type="button" className="ai-composer-plus" title="添加文件或技能"
+                aria-label="添加文件或技能" aria-haspopup="menu" aria-expanded={plusOpen}
+                disabled={busy || uploading}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setPlusOpen((open) => !open);
+                  setPlusPanel('root');
+                }}>
+                <IconPlus size={15} />
+              </button>
+              {plusOpen ? (
+                <div className="ai-plus-menu" role="menu" onClick={(event) => event.stopPropagation()}>
+                  {plusPanel === 'root' ? (
+                    <>
+                      <button type="button" className="ai-plus-item" role="menuitem"
+                        onClick={() => { setPlusOpen(false); fileRef.current?.click(); }}>
+                        <IconUpload size={15} />
+                        <span>添加文件</span>
+                        <small>文本 / 代码</small>
+                      </button>
+                      <button type="button" className="ai-plus-item" role="menuitem"
+                        onClick={() => setPlusPanel('skills')}>
+                        <IconSparkles size={15} />
+                        <span>技能</span>
+                        <small>{availableSkills.length}</small>
+                      </button>
+                      {onManageSkills ? (
+                        <>
+                          <span className="ai-plus-divider" />
+                          <button type="button" className="ai-plus-item" role="menuitem"
+                            onClick={() => { setPlusOpen(false); setPlusPanel('root'); onManageSkills(); }}>
+                            <IconSettings size={15} />
+                            <span>管理技能</span>
+                          </button>
+                        </>
+                      ) : null}
+                    </>
+                  ) : (
+                    <>
+                      <div className="ai-plus-head">
+                        <button type="button" className="ai-plus-back" aria-label="返回"
+                          onClick={() => setPlusPanel('root')}>
+                          <IconChevronLeft size={14} />
+                        </button>
+                        <b>选择技能</b>
+                        <span>{selectedSkills.length} 已选</span>
+                      </div>
+                      <div className="ai-plus-scroll">
+                        {skillGroups.map((group) => (
+                          <div className="ai-plus-group" key={group.key}>
+                            <div className="ai-plus-group-title">
+                              {group.label}<span>{group.items.length}</span>
+                            </div>
+                            {group.items.map((skill) => {
+                              const selected = selectedSkills.some((item) => item.id === skill.id);
+                              return (
+                                <button type="button" key={skill.id}
+                                  className={`ai-plus-skill${selected ? ' on' : ''}`}
+                                  onClick={() => {
+                                    toggleSkill(skill);
+                                    setPlusOpen(false);
+                                    setPlusPanel('root');
+                                  }}>
+                                  <span className="ai-plus-skill-main">
+                                    <b>{skill.name}</b>
+                                    <small>{[skill.subject, skill.stage && skill.stage !== 'all' ? stageLabel(skill.stage) : ''].filter(Boolean).join(' · ') || skill.description || '技能'}</small>
+                                  </span>
+                                  <span className="ai-plus-skill-mark">{selected ? '已选' : '＋'}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        ))}
+                        {!availableSkills.length ? <p className="ai-plus-empty">暂无可选技能</p> : null}
+                      </div>
+                      {onManageSkills ? (
+                        <button type="button" className="ai-plus-manage"
+                          onClick={() => { setPlusOpen(false); setPlusPanel('root'); onManageSkills(); }}>
+                          <IconSettings size={14} />管理技能
+                        </button>
+                      ) : null}
+                    </>
+                  )}
                 </div>
               ) : null}
-              <p>按最近 14 条消息、当前版本文件和系统提示估算；实际用量以模型返回为准。</p>
-            </div>
-          ) : null}
-        </span>
+            </span>
+          </>
+        ) : null}
+        <span className="ai-composer-spacer" />
 
-        <span className="ai-composer-anchor">
-          <button type="button" className="ai-composer-model" disabled={busy}
-            title={providerName ? `${providerName} / ${modelLabel}` : modelLabel}
-            onClick={(event) => { event.stopPropagation(); setMenu((cur) => (cur === 'model' ? null : 'model')); }}>
-            {info.global ? <i>默认</i> : null}
-            {providerName ? <><i>{providerName}</i><span className="ai-model-sep">/</span></> : null}
-            <b>{modelLabel}</b>
-            <span className="ai-picker-caret">▾</span>
-          </button>
-          {menu === 'model' ? (
-            <div className="ai-composer-menu ai-composer-menu-model" onClick={(event) => event.stopPropagation()}>
-              <button type="button" className={info.global ? 'on' : ''} onClick={() => pickModel('', '')}>
-                <span>跟随全局默认</span><small>{info.globalLabel || '未配置'}</small>
-              </button>
-              {info.providers.map((provider) => (
-                <div className="ai-composer-menu-group" key={provider.id}>
-                  <div className="ai-composer-menu-title">{provider.name}</div>
-                  {(provider.models || []).map((model) => {
-                    const active = !info.global && app?.providerId === provider.id && info.modelId === model.id;
-                    return (
-                      <button type="button" key={`${provider.id}:${model.id}`}
-                        className={active ? 'on' : ''} onClick={() => pickModel(provider.id, model.id)}>
-                        <span>{model.id}</span>
-                        {active ? <small>当前</small> : null}
-                      </button>
-                    );
-                  })}
+        {showContext ? (
+          <span className="ai-composer-anchor">
+            <ContextRing context={context} open={menu === 'context'}
+              onClick={(event) => { event.stopPropagation(); setMenu((cur) => (cur === 'context' ? null : 'context')); }} />
+            {menu === 'context' ? (
+              <div className="ai-context-pop" onClick={(event) => event.stopPropagation()}>
+                <div className="ai-context-head">
+                  <b>上下文估算</b>
+                  <span>{context.hasData ? `${fmtNum(context.tokens)} / ${fmtNum(context.contextWindow)}` : '还没有数据'}</span>
                 </div>
-              ))}
-              {!info.providers.length ? <p className="ai-composer-menu-empty">还没有可用模型，请先在「大模型设置」中配置。</p> : null}
-            </div>
-          ) : null}
-        </span>
+                <div className="ai-context-meter"><i style={{ width: `${context.hasData ? context.percent : 0}%` }} /></div>
+                {context.hasData ? (
+                  <div className="ai-context-rows">
+                    <div><span>最近对话</span><em>{fmtNum(context.conversation)}</em></div>
+                    {context.files ? <div><span>{contextFileLabel}</span><em>{fmtNum(context.files)}</em></div> : null}
+                    <div><span>系统提示</span><em>{fmtNum(context.system)}</em></div>
+                  </div>
+                ) : null}
+                <p>按最近 14 条消息、当前版本文件和系统提示估算；实际用量以模型返回为准。</p>
+              </div>
+            ) : null}
+          </span>
+        ) : null}
 
-        <span className="ai-composer-anchor">
-          <button type="button" className="ai-composer-think" disabled={busy}
-            title={`思考档：${thinking.label}（只影响当前应用）`}
-            onClick={(event) => { event.stopPropagation(); setMenu((cur) => (cur === 'thinking' ? null : 'thinking')); }}>
-            {thinking.label}<span className="ai-picker-caret">▾</span>
-          </button>
-          {menu === 'thinking' ? (
-            <div className="ai-composer-menu ai-composer-menu-think" onClick={(event) => event.stopPropagation()}>
-              {THINKING_LEVELS.map((item) => (
-                <button type="button" key={item.value}
-                  className={thinking.value === item.value ? 'on' : ''} onClick={() => pickThinking(item.value)}>
-                  <span>{item.label}</span>
-                  {thinking.value === item.value ? <small>当前</small> : null}
-                </button>
-              ))}
-            </div>
-          ) : null}
-        </span>
+        {showModel ? (
+          <span className="ai-composer-anchor">
+            <button type="button" className="ai-composer-model" disabled={busy}
+              title={providerName ? `${providerName} / ${modelLabel}` : modelLabel}
+              onClick={(event) => { event.stopPropagation(); setMenu((cur) => (cur === 'model' ? null : 'model')); }}>
+              {info.global ? <i>默认</i> : null}
+              {providerName ? <><i>{providerName}</i><span className="ai-model-sep">/</span></> : null}
+              <b>{modelLabel}</b>
+              <span className="ai-picker-caret">▾</span>
+            </button>
+            {menu === 'model' ? (
+              <div className="ai-composer-menu ai-composer-menu-model" onClick={(event) => event.stopPropagation()}>
+                <div className="ai-composer-menu-scroll">
+                  <button type="button" className={`ai-composer-global${info.global ? ' on' : ''}`} onClick={() => pickModel('', '')}>
+                    <span className="ai-composer-global-label">跟随全局默认</span>
+                    <small>{info.globalLabel || '未配置'}</small>
+                  </button>
+                  {info.providers.map((provider) => (
+                    <div className="ai-composer-menu-group" key={provider.id}>
+                      <div className="ai-composer-menu-title">{provider.name}</div>
+                      {(provider.models || []).map((model) => {
+                        const active = !info.global && app?.providerId === provider.id && info.modelId === model.id;
+                        return (
+                          <button type="button" key={`${provider.id}:${model.id}`}
+                            className={active ? 'on' : ''} onClick={() => pickModel(provider.id, model.id)}>
+                            <span>{model.id}</span>
+                            {active ? <small>当前</small> : null}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ))}
+                  {!info.providers.length ? <p className="ai-composer-menu-empty">还没有可用模型，请先在「大模型设置」中配置。</p> : null}
+                </div>
+                {showModelManage ? (
+                  <div className="ai-composer-menu-footer">
+                    <button type="button" className="ai-composer-manage" onClick={() => { setMenu(null); onManageModels?.(); }}>
+                      <IconSettings size={13} />管理模型
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+          </span>
+        ) : null}
 
-        <button type="button" className="ai-composer-send" disabled={!canSend}
-          title={busy ? '正在生成' : '发送（Enter）'} aria-label={busy ? '正在生成' : '发送'}
-          onClick={submit}>
-          {busy ? <span className="ai-composer-spin" aria-hidden="true" /> : <IconArrowUp size={15} strokeWidth={2.4} />}
+        {showThinking ? (
+          <span className="ai-composer-anchor">
+            <button type="button" className="ai-composer-think" disabled={busy}
+              title={`思考档：${thinking.label}（只影响当前应用）`}
+              onClick={(event) => { event.stopPropagation(); setMenu((cur) => (cur === 'thinking' ? null : 'thinking')); }}>
+              {thinking.label}<span className="ai-picker-caret">▾</span>
+            </button>
+            {menu === 'thinking' ? (
+              <div className="ai-composer-menu ai-composer-menu-think" onClick={(event) => event.stopPropagation()}>
+                {THINKING_LEVELS.map((item) => (
+                  <button type="button" key={item.value}
+                    className={thinking.value === item.value ? 'on' : ''} onClick={() => pickThinking(item.value)}>
+                    <span>{item.label}</span>
+                    {thinking.value === item.value ? <small>当前</small> : null}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </span>
+        ) : null}
+
+        <button type="button" className="ai-composer-send" disabled={busy ? !onStop : !canSend}
+          title={busy ? (onStop ? '停止生成' : '正在生成') : '发送（Enter）'}
+          aria-label={busy ? (onStop ? '停止生成' : '正在生成') : '发送'}
+          onClick={busy ? onStop : submit}>
+          {busy
+            ? (onStop ? <IconStop size={14} /> : <span className="ai-composer-spin" aria-hidden="true" />)
+            : <IconArrowUp size={15} strokeWidth={2.4} />}
         </button>
       </div>
     </div>

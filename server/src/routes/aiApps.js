@@ -1,12 +1,16 @@
 import crypto from 'node:crypto';
-import { Router } from 'express';
-import { db, getSchoolDb, logEvent, nowIso, uid } from '../db.js';
+import fs from 'node:fs';
+import path from 'node:path';
+import express, { Router } from 'express';
+import { db, getSchoolDb, logEvent, nowIso, paths, uid } from '../db.js';
 import { auth, requireParent, resolveSession } from '../auth.js';
 import { chat, modelStatus } from '../llm.js';
 import { createRun, finishRun } from '../agent/runs.js';
 import { runAppAgent } from '../appAgent/engine.js';
+import { normalizeSkillIds, resolveChatSkills, skillPromptBlock } from '../chatSkills.js';
+import { tenantOf } from '../tenant.js';
 import {
-  AI_APP_MIME, appSummaryRow, filesOfVersion, findFile,
+  AI_APP_MIME, appSummaryRow, filesOfVersion, findAiApp, findFile,
   safeFilePath, uniqueSlug, versionsFor,
 } from '../aiApps.js';
 
@@ -69,12 +73,177 @@ function fileResponse(res, file) {
   res.send(file.content);
 }
 
-function serveVersion(req, res, versionRow, rest = '') {
+function serveVersion(req, res, versionRow, rest = '', opts = {}) {
   const files = filesOfVersion(versionRow);
   const target = String(rest || '').replace(/^\/+/, '') || 'index.html';
   const file = findFile(files, target.endsWith('/') ? `${target}index.html` : target);
+  if (file && opts.injectFooter && /\.html?$/i.test(file.path)) {
+    let html = String(file.content || '');
+    if (opts.app?.ai_enabled !== 0) {
+      const bridge = `<script data-easy-tutor-ai="1">(function(){var p=location.pathname.split("/");var i=p.indexOf("host");var base=(i>=0?p.slice(0,i+2).join("/"):location.pathname.replace(/[^/]*$/,""))+"/";async function chat(payload){var r=await fetch(base+"ai/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload||{})});var d=await r.json().catch(function(){return{};});if(!r.ok)throw new Error(d.message||d.error||"AI 请求失败");return d;}window.EasyTutorAI={chat:chat};window.aiChat=chat;})();</script>`;
+      html = html.replace(/<\/body>/i, `${bridge}</body>`);
+    }
+    if (opts.app?.ai_notice !== 0) {
+      const footer = '<footer data-ai-notice="1" style="padding:14px 16px;text-align:center;color:#66727e;font:12px/1.6 system-ui,-apple-system,\'PingFang SC\',sans-serif;border-top:1px solid rgba(128,128,128,.18);background:rgba(128,128,128,.04)">本应用由 AI 生成</footer>';
+      html = html.replace(/<\/body>/i, `${footer}</body>`);
+    }
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    return res.send(html);
+  }
   return fileResponse(res, file);
 }
+
+function accessPasswords(app) {
+  try {
+    const rows = JSON.parse(app?.access_passwords || '[]');
+    return Array.isArray(rows) ? rows : [];
+  } catch {
+    return [];
+  }
+}
+
+function passwordValid(app, input) {
+  if (!app?.access_locked) return true;
+  const now = Date.now();
+  return accessPasswords(app).some((p) => (
+    p?.value && String(p.value) === String(input || '')
+    && (!p.expiresAt || new Date(p.expiresAt).getTime() > now)
+  ));
+}
+
+function cookieOf(req, name) {
+  const raw = String(req.headers?.cookie || '');
+  for (const part of raw.split(';')) {
+    const [key, ...rest] = part.trim().split('=');
+    if (key === name) {
+      try { return decodeURIComponent(rest.join('=')); } catch { return rest.join('='); }
+    }
+  }
+  return '';
+}
+
+function appAccessInput(req, app) {
+  return String(req.query?.pwd || '') || cookieOf(req, `et_app_${app.id}`);
+}
+
+function grantAppAccess(res, app, pwd) {
+  if (!pwd) return;
+  res.setHeader(
+    'Set-Cookie',
+    `et_app_${app.id}=${encodeURIComponent(String(pwd))}; Path=/api/ai-apps/; HttpOnly; SameSite=Lax; Max-Age=86400`,
+  );
+}
+
+/** 加锁应用的访问页：直接给一个输密码表单，提交后带 ?pwd= 重新请求。 */
+function sendPasswordPage(req, res, error = '') {
+  const action = String(req.originalUrl || req.url || '').split('?')[0];
+  res.status(401).setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>需要访问密码</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f3f5f7;color:#18222d;font:15px/1.7 system-ui,-apple-system,"PingFang SC",sans-serif}.card{width:min(360px,88vw);padding:26px;border:1px solid #dce3e9;border-radius:14px;background:#fff;box-shadow:0 20px 50px -30px rgba(0,0,0,.4)}h1{margin:0 0 6px;font-size:18px}p{margin:0 0 16px;color:#5f6c79;font-size:13px}input{box-sizing:border-box;width:100%;height:40px;padding:0 12px;border:1px solid #dce3e9;border-radius:8px;font:inherit}button{margin-top:12px;width:100%;height:40px;border:0;border-radius:8px;background:#2c5f8a;color:#fff;font:inherit;font-weight:600;cursor:pointer}.err{margin:10px 0 0;color:#b1463a;font-size:12px}</style>
+<div class="card"><h1>这个应用需要访问密码</h1><p>请输入管理员提供的密码后继续。</p><form method="get" action="${action.replace(/"/g, '&quot;')}"><input name="pwd" type="password" autofocus autocomplete="current-password" placeholder="访问密码"><button type="submit">进入应用</button></form>${error ? `<p class="err">${error}</p>` : ''}</div>`);
+}
+
+/* ---------------- 封面 / Logo / 分享背景 ---------------- */
+const IMAGE_KINDS = {
+  cover: { column: 'cover_file', label: '封面' },
+  logo: { column: 'logo_file', label: 'Logo' },
+  share: { column: 'share_file', label: '分享背景' },
+};
+const IMAGE_TYPES = {
+  'image/png': '.png',
+  'image/jpeg': '.jpg',
+  'image/webp': '.webp',
+  'image/gif': '.gif',
+};
+
+function assetDir(appId) {
+  const dir = path.join(paths.AI_APPS_DIR, String(appId));
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+function removeAssetFile(appId, filename) {
+  const name = path.basename(String(filename || ''));
+  if (!name || name !== filename) return;
+  try { fs.unlinkSync(path.join(assetDir(appId), name)); } catch { /* 不存在的旧文件忽略 */ }
+}
+
+/** 图片头校验：只接受真实图片字节，不信任浏览器声明的 Content-Type。 */
+function sniffImage(buf) {
+  if (!buf || buf.length < 12) return '';
+  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return 'image/png';
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+  if (buf.slice(0, 4).toString('ascii') === 'GIF8') return 'image/gif';
+  if (buf.slice(0, 4).toString('ascii') === 'RIFF' && buf.slice(8, 12).toString('ascii') === 'WEBP') return 'image/webp';
+  return '';
+}
+
+function imageMimeOf(filename) {
+  const ext = path.extname(String(filename || '')).toLowerCase();
+  return Object.entries(IMAGE_TYPES).find(([, suffix]) => suffix === ext)?.[0] || 'application/octet-stream';
+}
+
+r.post(
+  '/:id/cover',
+  auth,
+  requireParent,
+  express.raw({ type: () => true, limit: '3mb' }),
+  (req, res) => {
+    const app = findAiApp(req.params.id);
+    if (!app) return res.status(404).json({ error: 'not_found', message: '应用不存在' });
+    const kindKey = String(req.query.kind || req.body?.kind || 'cover');
+    const meta = IMAGE_KINDS[kindKey];
+    if (!meta) return res.status(400).json({ error: 'bad_request', message: '不支持的图片类型' });
+    const buf = Buffer.isBuffer(req.body) ? req.body : null;
+    if (!buf || !buf.length) return res.status(400).json({ error: 'bad_request', message: '请选择图片文件' });
+    if (buf.length > 2 * 1024 * 1024) {
+      return res.status(400).json({ error: 'bad_request', message: '图片请控制在 2MB 以内' });
+    }
+    const mime = sniffImage(buf);
+    if (!mime) return res.status(400).json({ error: 'bad_request', message: '只支持 png / jpg / webp / gif 图片' });
+    const ext = IMAGE_TYPES[mime];
+    const dir = assetDir(app.id);
+    const filename = `${kindKey}-${Date.now()}-${crypto.randomBytes(3).toString('hex')}${ext}`;
+    fs.writeFileSync(path.join(dir, filename), buf);
+    removeAssetFile(app.id, app[meta.column]);
+    db.prepare(`UPDATE ai_apps SET ${meta.column}=?, updated_at=? WHERE id=?`)
+      .run(filename, nowIso(), app.id);
+    logEvent({ actor: 'parent', type: 'ai_app.cover', payload: { appId: app.id, kind: kindKey, bytes: buf.length } });
+    res.json(appSummaryRow(db.prepare('SELECT * FROM ai_apps WHERE id=?').get(app.id)));
+  },
+);
+
+r.delete('/:id/cover', auth, requireParent, (req, res) => {
+  const app = findAiApp(req.params.id);
+  if (!app) return res.status(404).json({ error: 'not_found' });
+  const meta = IMAGE_KINDS[String(req.query.kind || 'cover')];
+  if (!meta) return res.status(400).json({ error: 'bad_request', message: '不支持的图片类型' });
+  removeAssetFile(app.id, app[meta.column]);
+  db.prepare(`UPDATE ai_apps SET ${meta.column}='', updated_at=? WHERE id=?`).run(nowIso(), app.id);
+  res.json(appSummaryRow(db.prepare('SELECT * FROM ai_apps WHERE id=?').get(app.id)));
+});
+
+/** 图片走路径里的 token（<img> 带不了 Authorization），与预览/孩子端托管同一套会话解析。 */
+r.get('/:id/asset/:kind/:token', (req, res) => {
+  const session = sessionFromPath(req.params.token);
+  if (!session) return res.status(401).json({ error: 'unauthorized' });
+  const app = findAiApp(req.params.id);
+  if (!app) return res.status(404).json({ error: 'not_found' });
+  if (session.role === 'learner' && (!app.learner_visible || app.status !== 'online' || app.access_locked)) {
+    return res.status(403).json({ error: 'forbidden' });
+  }
+  const meta = IMAGE_KINDS[String(req.params.kind || '')];
+  if (!meta) return res.status(404).json({ error: 'not_found' });
+  const filename = app[meta.column] || '';
+  if (!filename) return res.status(404).json({ error: 'not_found' });
+  const full = path.join(paths.AI_APPS_DIR, app.id, path.basename(filename));
+  if (!fs.existsSync(full)) return res.status(404).json({ error: 'not_found' });
+  res.setHeader('Content-Type', imageMimeOf(filename));
+  res.setHeader('Cache-Control', 'private, max-age=300');
+  res.sendFile(full);
+});
 
 /* ---------------- 后台：分组 ---------------- */
 r.get('/', auth, requireParent, (req, res) => {
@@ -142,7 +311,7 @@ r.post('/', auth, requireParent, (req, res) => {
 });
 
 r.patch('/:id', auth, requireParent, (req, res) => {
-  const cur = db.prepare('SELECT * FROM ai_apps WHERE id=?').get(req.params.id);
+  const cur = findAiApp(req.params.id);
   if (!cur) return res.status(404).json({ error: 'not_found', message: '应用不存在' });
   const name = req.body?.name != null ? String(req.body.name).trim().slice(0, 60) : cur.name;
   if (!name) return res.status(400).json({ error: 'bad_request', message: '应用名称不能为空' });
@@ -164,26 +333,154 @@ r.patch('/:id', auth, requireParent, (req, res) => {
   res.json(appSummaryRow(db.prepare('SELECT * FROM ai_apps WHERE id=?').get(cur.id)));
 });
 
-r.delete('/:id', auth, requireParent, (req, res) => {
-  const cur = db.prepare('SELECT * FROM ai_apps WHERE id=?').get(req.params.id);
+/* ---------------- 后台：单字段管理（创建时间 / 地址 / 会话） ---------------- */
+r.put('/:id/started-at', auth, requireParent, (req, res) => {
+  const cur = findAiApp(req.params.id);
+  if (!cur) return res.status(404).json({ error: 'not_found', message: '应用不存在' });
+  let startedAt = '';
+  if (req.body?.startedAt) {
+    const d = new Date(String(req.body.startedAt));
+    if (Number.isNaN(d.getTime())) {
+      return res.status(400).json({ error: 'bad_request', message: '创建时间格式不正确' });
+    }
+    startedAt = d.toISOString();
+  }
+  db.prepare('UPDATE ai_apps SET started_at=?, updated_at=? WHERE id=?').run(startedAt, nowIso(), cur.id);
+  res.json(appSummaryRow(db.prepare('SELECT * FROM ai_apps WHERE id=?').get(cur.id)));
+});
+
+r.put('/:id/slug', auth, requireParent, (req, res) => {
+  const cur = findAiApp(req.params.id);
+  if (!cur) return res.status(404).json({ error: 'not_found', message: '应用不存在' });
+  const raw = String(req.body?.slug || '').trim().toLowerCase();
+  if (raw && !/^[a-z0-9][a-z0-9-]{1,40}$/.test(raw)) {
+    return res.status(400).json({ error: 'bad_request', message: '地址只能用 2-41 位小写字母、数字、连字符，且以字母或数字开头' });
+  }
+  const slug = uniqueSlug(raw || cur.slug, cur.id);
+  db.prepare('UPDATE ai_apps SET slug=?, updated_at=? WHERE id=?').run(slug, nowIso(), cur.id);
+  res.json(appSummaryRow(db.prepare('SELECT * FROM ai_apps WHERE id=?').get(cur.id)));
+});
+
+/** 加锁 / 解锁：加锁时没有密码会自动生成一个 6 位密码返回给前端展示。 */
+r.put('/:id/access', auth, requireParent, (req, res) => {
+  const cur = findAiApp(req.params.id);
+  if (!cur) return res.status(404).json({ error: 'not_found', message: '应用不存在' });
+  const locked = req.body?.locked ? 1 : 0;
+  let passwords = accessPasswords(cur);
+  let generatedPassword = '';
+  if (locked && !passwords.length) {
+    generatedPassword = crypto.randomBytes(3).toString('hex');
+    passwords = [{ id: uid('pwd_'), value: generatedPassword, label: '自动生成', expiresAt: null }];
+  }
+  db.prepare('UPDATE ai_apps SET access_locked=?, access_passwords=?, updated_at=? WHERE id=?')
+    .run(locked, JSON.stringify(passwords), nowIso(), cur.id);
+  res.json({
+    app: appSummaryRow(db.prepare('SELECT * FROM ai_apps WHERE id=?').get(cur.id)),
+    generatedPassword,
+  });
+});
+
+/** 整批保存访问密码（管理密码弹窗）。 */
+r.put('/:id/passwords', auth, requireParent, (req, res) => {
+  const cur = findAiApp(req.params.id);
+  if (!cur) return res.status(404).json({ error: 'not_found', message: '应用不存在' });
+  const rows = Array.isArray(req.body?.passwords) ? req.body.passwords.slice(0, 30) : [];
+  const passwords = rows.map((p) => ({
+    id: String(p?.id || uid('pwd_')).slice(0, 40),
+    value: String(p?.value || '').trim().slice(0, 80),
+    label: String(p?.label || '').trim().slice(0, 40),
+    expiresAt: p?.expiresAt ? String(p.expiresAt) : null,
+  })).filter((p) => p.value);
+  db.prepare('UPDATE ai_apps SET access_passwords=?, updated_at=? WHERE id=?')
+    .run(JSON.stringify(passwords), nowIso(), cur.id);
+  res.json(appSummaryRow(db.prepare('SELECT * FROM ai_apps WHERE id=?').get(cur.id)));
+});
+
+r.put('/:id/ai-notice', auth, requireParent, (req, res) => {
+  const cur = findAiApp(req.params.id);
+  if (!cur) return res.status(404).json({ error: 'not_found', message: '应用不存在' });
+  const enabled = req.body?.enabled !== false ? 1 : 0;
+  db.prepare('UPDATE ai_apps SET ai_notice=?, updated_at=? WHERE id=?').run(enabled, nowIso(), cur.id);
+  res.json(appSummaryRow(db.prepare('SELECT * FROM ai_apps WHERE id=?').get(cur.id)));
+});
+
+/** 应用内 AI 能力开关：关掉后托管页里的 ai/chat 返回 404。 */
+r.put('/:id/ai', auth, requireParent, (req, res) => {
+  const cur = findAiApp(req.params.id);
+  if (!cur) return res.status(404).json({ error: 'not_found', message: '应用不存在' });
+  const enabled = req.body?.enabled !== false ? 1 : 0;
+  db.prepare('UPDATE ai_apps SET ai_enabled=?, updated_at=? WHERE id=?').run(enabled, nowIso(), cur.id);
+  res.json(appSummaryRow(db.prepare('SELECT * FROM ai_apps WHERE id=?').get(cur.id)));
+});
+
+/** 开启新会话：旧对话保留在库里，但不再参与上下文与页面展示。 */
+r.post('/:id/new-session', auth, requireParent, (req, res) => {
+  const cur = findAiApp(req.params.id);
+  if (!cur) return res.status(404).json({ error: 'not_found', message: '应用不存在' });
+  const sessionId = uid('sess_');
+  db.prepare('UPDATE ai_apps SET session_id=?, updated_at=? WHERE id=?').run(sessionId, nowIso(), cur.id);
+  res.json(appSummaryRow(db.prepare('SELECT * FROM ai_apps WHERE id=?').get(cur.id)));
+});
+
+r.get('/:id/conversation-stats', auth, requireParent, (req, res) => {
+  const cur = findAiApp(req.params.id);
   if (!cur) return res.status(404).json({ error: 'not_found' });
+  const row = db.prepare(
+    `SELECT COUNT(*) AS c, COALESCE(SUM(LENGTH(content)),0) AS bytes,
+            MIN(created_at) AS first_at, MAX(created_at) AS last_at
+       FROM ai_app_messages WHERE app_id=?`,
+  ).get(cur.id);
+  res.json({
+    messages: { count: Number(row?.c) || 0, bytes: Number(row?.bytes) || 0 },
+    attachments: { count: 0, bytes: 0 },
+    firstAt: row?.first_at || null,
+    lastAt: row?.last_at || null,
+    sessionId: cur.session_id || '',
+  });
+});
+
+r.delete('/:id/messages', auth, requireParent, (req, res) => {
+  const cur = findAiApp(req.params.id);
+  if (!cur) return res.status(404).json({ error: 'not_found' });
+  const beforeRaw = String(req.query.before || '').trim();
+  let info;
+  if (beforeRaw) {
+    const d = new Date(beforeRaw);
+    if (Number.isNaN(d.getTime())) {
+      return res.status(400).json({ error: 'bad_request', message: '日期格式不正确' });
+    }
+    info = db.prepare('DELETE FROM ai_app_messages WHERE app_id=? AND created_at<?').run(cur.id, d.toISOString());
+  } else {
+    info = db.prepare('DELETE FROM ai_app_messages WHERE app_id=?').run(cur.id);
+  }
+  logEvent({ actor: 'parent', type: 'ai_app.messages.clear', payload: { appId: cur.id, deleted: Number(info.changes) || 0 } });
+  res.json({ ok: true, deleted: Number(info.changes) || 0 });
+});
+
+r.delete('/:id', auth, requireParent, (req, res) => {
+  const cur = findAiApp(req.params.id);
+  if (!cur) return res.status(404).json({ error: 'not_found' });
+  // 封面/Logo/分享图跟着应用一起清掉
+  for (const meta of Object.values(IMAGE_KINDS)) removeAssetFile(cur.id, cur[meta.column]);
+  try { fs.rmSync(path.join(paths.AI_APPS_DIR, cur.id), { recursive: true, force: true }); } catch { /* 忽略 */ }
   db.prepare('DELETE FROM ai_apps WHERE id=?').run(cur.id);
   logEvent({ actor: 'parent', type: 'ai_app.delete', payload: { appId: cur.id, name: cur.name } });
   res.json({ ok: true });
 });
 
 r.get('/:id', auth, requireParent, (req, res) => {
-  const row = db.prepare('SELECT * FROM ai_apps WHERE id=?').get(req.params.id);
+  const row = findAiApp(req.params.id);
   if (!row) return res.status(404).json({ error: 'not_found' });
   res.json({ app: appSummaryRow(row), versions: versionsFor(row.id) });
 });
 
 r.get('/:id/messages', auth, requireParent, (req, res) => {
-  const row = db.prepare('SELECT * FROM ai_apps WHERE id=?').get(req.params.id);
+  const row = findAiApp(req.params.id);
   if (!row) return res.status(404).json({ error: 'not_found' });
+  const sessionId = row.session_id || '';
   const messages = db.prepare(
-    'SELECT * FROM ai_app_messages WHERE app_id=? ORDER BY created_at ASC LIMIT 200',
-  ).all(row.id).map((m) => ({
+    'SELECT * FROM ai_app_messages WHERE app_id=? AND session_id=? ORDER BY created_at ASC LIMIT 200',
+  ).all(row.id, sessionId).map((m) => ({
     id: m.id,
     role: m.role,
     content: m.content,
@@ -193,28 +490,39 @@ r.get('/:id/messages', auth, requireParent, (req, res) => {
     })(),
     createdAt: m.created_at,
   }));
-  res.json({ messages });
+  res.json({ messages, sessionId });
 });
 
 /* ---------------- 后台：生成对话 ---------------- */
-r.post('/:id/chat', auth, requireParent, async (req, res, next) => {
-  const app = db.prepare('SELECT * FROM ai_apps WHERE id=?').get(req.params.id);
-  if (!app) return res.status(404).json({ error: 'not_found', message: '应用不存在' });
-  const message = String(req.body?.message || '').trim().slice(0, 20000);
-  if (!message) return res.status(400).json({ error: 'bad_request', message: '请输入应用需求' });
+/**
+ * 跑一轮应用对话。JSON 接口与 SSE 接口共用这套逻辑：
+ * onDelta 收到模型增量文本，onTool 收到工具开始/结束，onReset 用来清掉失败前已吐出的半截内容。
+ */
+async function runAppChatRound({
+  app, message, skillIds = [], tenantId = '', onDelta = null, onTool = null, onReset = null,
+}) {
+  const appliedSkills = resolveChatSkills({
+    tenantId,
+    skillIds: normalizeSkillIds(skillIds),
+  });
+  const appliedSkillBlock = skillPromptBlock(appliedSkills);
 
   const userId = uid('am_');
   const now = nowIso();
-  db.prepare('INSERT INTO ai_app_messages(id,app_id,role,content,version_id,created_at) VALUES(?,?,?,?,?,?)')
-    .run(userId, app.id, 'user', message, '', now);
+  const sessionId = app.session_id || '';
+  db.prepare('INSERT INTO ai_app_messages(id,app_id,role,content,version_id,tools,session_id,created_at) VALUES(?,?,?,?,?,?,?,?)')
+    .run(userId, app.id, 'user', message, '', '[]', sessionId, now);
 
   const history = db.prepare(
-    'SELECT role,content FROM ai_app_messages WHERE app_id=? AND role IN (\'user\',\'assistant\') ORDER BY created_at DESC LIMIT 14',
-  ).all(app.id).reverse();
+    'SELECT role,content FROM ai_app_messages WHERE app_id=? AND session_id=? AND role IN (\'user\',\'assistant\') ORDER BY created_at DESC LIMIT 14',
+  ).all(app.id, sessionId).reverse();
   const prev = latestVersion(app.id);
   const prevFiles = filesOfVersion(prev);
   const fileText = prevFiles.map((f) => `--- ${f.path} ---\n${f.content}`).join('\n\n').slice(0, 100000);
   const transcript = history.map((m) => `${m.role === 'user' ? '管理员' : '助手'}：${m.content}`).join('\n');
+  const aiAbility = app.ai_enabled === 0
+    ? 'AI 能力已关闭：不要生成任何 EasyTutorAI / ai/chat 调用，也不要在界面上放 AI 对话或生成入口。'
+    : 'AI 能力已开启：应用内需要 AI 对话或生成时，调用 window.EasyTutorAI.chat({ messages:[{role:"user",content:"…"}], system:"可选的角色说明" })，返回 { text }。只在真正需要时调用，不要伪造调用结果。';
   const system = `你是一个面向家庭学习场景的前端应用生成器。根据管理员需求，创建或修改一个可直接在浏览器运行的小应用。
 只输出一个 JSON 对象，不要 Markdown 代码围栏，不要输出 JSON 之外的文字。
 JSON 格式：{"reply":"给管理员看的简短说明","files":[{"path":"index.html","content":"完整 HTML"}]}
@@ -226,10 +534,14 @@ JSON 格式：{"reply":"给管理员看的简短说明","files":[{"path":"index.
 - 界面使用中文，适合孩子使用；不要使用 emoji，图标用简单 SVG 或 CSS。
 - 适配手机、平板和电脑；同时支持浅色和深色系统主题。
 - 若用户只是提问或讨论，不改文件，files 返回空数组。
-- 回复要具体、简洁。`;
+- 回复要具体、简洁。
+- ${aiAbility}${appliedSkillBlock ? `
+
+【本轮附加技能】
+${appliedSkillBlock}` : ''}`;
   const user = `应用名称：${app.name}\n应用简介：${app.description || '（暂无）'}\n\n当前文件：\n${fileText || '（还没有文件）'}\n\n最近对话：\n${transcript || '（无）'}\n\n本次需求：\n${message}`;
 
-  // 第一优先：PI Agent（工具 + 自检 + 多轮修改）。失败再回退单次调用。
+  // 第一优先：PI Agent（工具 + 自检 + 多轮修改，可流出 token）。失败再回退单次调用。
   let piOut = null;
   let piRun = null;
   try {
@@ -248,6 +560,10 @@ JSON 格式：{"reply":"给管理员看的简短说明","files":[{"path":"index.
       previousFiles: prevFiles,
       runId: piRun.id,
       thinkingLevel: app.thinking_level || 'medium',
+      extraSystem: [appliedSkillBlock ? `【本轮附加技能】
+${appliedSkillBlock}` : '', aiAbility].filter(Boolean).join('\n\n'),
+      onDelta,
+      onTool,
     });
     finishRun(piRun.id, {
       status: 'done',
@@ -256,74 +572,164 @@ JSON 格式：{"reply":"给管理员看的简短说明","files":[{"path":"index.
   } catch (e) {
     if (piRun) finishRun(piRun.id, { status: 'failed', error: e.message || 'PI 生成失败' });
     console.warn(`[ai-apps] PI 生成失败，回退单次调用: ${e.message}`);
+    try { onReset?.(); } catch { /* SSE 断流忽略 */ }
   }
 
-  try {
-    let out;
-    if (piOut) {
-      out = { reply: piOut.reply, files: piOut.files, tools: piOut.tools || [] };
-    } else {
-      const text = await chat({
-        system,
-        user,
-        temperature: 0.25,
-        timeoutMs: 180000,
-        providerId: app.provider_id,
-        modelId: app.model,
-        trace: {
-          feature: 'app',
-          scope: 'app',
-          refId: app.id,
-          refTitle: app.name,
-          meta: { appId: app.id, providerId: app.provider_id || '', model: app.model || '' },
-        },
-      });
-      if (!text) throw new Error('当前没有可用的大模型，请先在「大模型设置」中完成配置');
-      out = { ...parseGeneration(text), tools: [] };
-    }
-    let version = null;
-    if (out.files.length) {
-      const hash = hashFiles(out.files);
-      const prevHash = prev ? hashFiles(prevFiles) : '';
-      if (hash !== prevHash) {
-        const versionNo = Number(prev?.version_no || 0) + 1;
-        const versionId = uid('av_');
-        const model = app.model || modelStatus().model || '';
-        db.prepare(
-          `INSERT INTO ai_app_versions(id,app_id,version_no,files,reply,model,created_at)
-           VALUES(?,?,?,?,?,?,?)`,
-        ).run(versionId, app.id, versionNo, JSON.stringify(out.files), out.reply, model, nowIso());
-        version = { id: versionId, versionNo, fileCount: out.files.length, reply: out.reply, model };
-      }
-    }
-    const assistantId = uid('am_');
-    const tools = Array.isArray(out.tools) ? out.tools : [];
-    db.prepare('INSERT INTO ai_app_messages(id,app_id,role,content,version_id,tools,created_at) VALUES(?,?,?,?,?,?,?)')
-      .run(assistantId, app.id, 'assistant', out.reply, version?.id || '', JSON.stringify(tools), nowIso());
-    db.prepare('UPDATE ai_apps SET updated_at=? WHERE id=?').run(nowIso(), app.id);
-    res.json({
-      reply: out.reply,
-      version,
-      message: {
-        id: assistantId, role: 'assistant', content: out.reply, versionId: version?.id || '', tools, createdAt: nowIso(),
+  let out;
+  if (piOut) {
+    out = { reply: piOut.reply, files: piOut.files, tools: piOut.tools || [] };
+  } else {
+    const text = await chat({
+      system,
+      user,
+      temperature: 0.25,
+      timeoutMs: 180000,
+      providerId: app.provider_id,
+      modelId: app.model,
+      trace: {
+        feature: 'app',
+        scope: 'app',
+        refId: app.id,
+        refTitle: app.name,
+        meta: { appId: app.id, providerId: app.provider_id || '', model: app.model || '' },
       },
-      app: appSummaryRow(db.prepare('SELECT * FROM ai_apps WHERE id=?').get(app.id)),
     });
+    if (!text) throw new Error('当前没有可用的大模型，请先在「大模型设置」中完成配置');
+    out = { ...parseGeneration(text), tools: [] };
+    try { onDelta?.(out.reply, out.reply); } catch { /* SSE 断流忽略 */ }
+  }
+
+  let version = null;
+  if (out.files.length) {
+    const hash = hashFiles(out.files);
+    const prevHash = prev ? hashFiles(prevFiles) : '';
+    if (hash !== prevHash) {
+      const versionNo = Number(prev?.version_no || 0) + 1;
+      const versionId = uid('av_');
+      const model = app.model || modelStatus().model || '';
+      db.prepare(
+        `INSERT INTO ai_app_versions(id,app_id,version_no,files,reply,model,created_at)
+         VALUES(?,?,?,?,?,?,?)`,
+      ).run(versionId, app.id, versionNo, JSON.stringify(out.files), out.reply, model, nowIso());
+      version = { id: versionId, versionNo, fileCount: out.files.length, reply: out.reply, model };
+    }
+  }
+  const assistantId = uid('am_');
+  const tools = Array.isArray(out.tools) ? out.tools : [];
+  const createdAt = nowIso();
+  db.prepare('INSERT INTO ai_app_messages(id,app_id,role,content,version_id,tools,session_id,created_at) VALUES(?,?,?,?,?,?,?,?)')
+    .run(assistantId, app.id, 'assistant', out.reply, version?.id || '', JSON.stringify(tools), sessionId, createdAt);
+  db.prepare('UPDATE ai_apps SET updated_at=? WHERE id=?').run(nowIso(), app.id);
+  return {
+    reply: out.reply,
+    version,
+    message: {
+      id: assistantId, role: 'assistant', content: out.reply, versionId: version?.id || '', tools, createdAt,
+    },
+    app: appSummaryRow(db.prepare('SELECT * FROM ai_apps WHERE id=?').get(app.id)),
+  };
+}
+
+r.post('/:id/chat', auth, requireParent, async (req, res, next) => {
+  const app = findAiApp(req.params.id);
+  if (!app) return res.status(404).json({ error: 'not_found', message: '应用不存在' });
+  const message = String(req.body?.message || '').trim().slice(0, 20000);
+  if (!message) return res.status(400).json({ error: 'bad_request', message: '请输入应用需求' });
+  try {
+    const out = await runAppChatRound({
+      app,
+      message,
+      skillIds: req.body?.skillIds,
+      tenantId: tenantOf(req),
+    });
+    res.json(out);
   } catch (e) {
     e.status = e.status || 502;
     next(e);
   }
 });
 
+/** SSE：模型每吐一段就发一条 delta，最后发 version/done；前端据此逐字渲染。 */
+r.post('/:id/chat/stream', auth, requireParent, async (req, res) => {
+  const app = findAiApp(req.params.id);
+  if (!app) return res.status(404).json({ error: 'not_found', message: '应用不存在' });
+  const message = String(req.body?.message || '').trim().slice(0, 20000);
+  if (!message) return res.status(400).json({ error: 'bad_request', message: '请输入应用需求' });
+
+  res.status(200);
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  res.flushHeaders?.();
+  let closed = false;
+  /* 注意听 res 的 close，不能听 req：POST 的请求体读完后 req 也会 close，
+     那会让整个 SSE 通道误判为断开、所有事件被静默丢掉。 */
+  res.on('close', () => { closed = true; });
+  const send = (event, data) => {
+    if (closed) return;
+    res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  };
+  const ping = setInterval(() => send('ping', { at: Date.now() }), 15000);
+
+  try {
+    const out = await runAppChatRound({
+      app,
+      message,
+      skillIds: req.body?.skillIds,
+      tenantId: tenantOf(req),
+      onDelta: (text, full) => send('delta', { text, full }),
+      onTool: (tool) => send('tool', tool),
+      onReset: () => send('delta', { reset: true }),
+    });
+    send('done', out);
+  } catch (e) {
+    send('error', { message: e.message || '生成失败' });
+  } finally {
+    clearInterval(ping);
+    if (!closed) res.end();
+  }
+});
+
 /* ---------------- 后台：版本 / 部署 / 预览 ---------------- */
 r.get('/:id/versions', auth, requireParent, (req, res) => {
-  const app = db.prepare('SELECT * FROM ai_apps WHERE id=?').get(req.params.id);
+  const app = findAiApp(req.params.id);
   if (!app) return res.status(404).json({ error: 'not_found' });
   res.json({ versions: versionsFor(app.id), deployedId: app.current_version_id || null });
 });
 
+/** 以最新版本为起点复制一份，作为新的回滚点（当前生成逻辑仍写最新版本）。 */
+r.post('/:id/versions', auth, requireParent, (req, res) => {
+  const app = findAiApp(req.params.id);
+  if (!app) return res.status(404).json({ error: 'not_found' });
+  const latest = latestVersion(app.id);
+  if (!latest) return res.status(400).json({ error: 'bad_request', message: '还没有可复制的版本' });
+  const versionNo = Number(latest.version_no) + 1;
+  const versionId = uid('av_');
+  db.prepare(
+    `INSERT INTO ai_app_versions(id,app_id,version_no,files,reply,model,created_at)
+     VALUES(?,?,?,?,?,?,?)`,
+  ).run(versionId, app.id, versionNo, latest.files, `复制自 v${latest.version_no}`, latest.model || '', nowIso());
+  db.prepare('UPDATE ai_apps SET updated_at=? WHERE id=?').run(nowIso(), app.id);
+  res.status(201).json({ versions: versionsFor(app.id), versionId });
+});
+
+r.delete('/:id/versions/:versionId', auth, requireParent, (req, res) => {
+  const app = findAiApp(req.params.id);
+  if (!app) return res.status(404).json({ error: 'not_found' });
+  const version = db.prepare('SELECT * FROM ai_app_versions WHERE id=? AND app_id=?')
+    .get(req.params.versionId, app.id);
+  if (!version) return res.status(404).json({ error: 'not_found', message: '版本不存在' });
+  if (version.id === app.current_version_id) {
+    return res.status(400).json({ error: 'bad_request', message: '线上正在用的版本不能删除' });
+  }
+  db.prepare('DELETE FROM ai_app_versions WHERE id=?').run(version.id);
+  db.prepare('UPDATE ai_apps SET updated_at=? WHERE id=?').run(nowIso(), app.id);
+  res.json({ versions: versionsFor(app.id) });
+});
+
 r.post('/:id/deploy', auth, requireParent, (req, res) => {
-  const app = db.prepare('SELECT * FROM ai_apps WHERE id=?').get(req.params.id);
+  const app = findAiApp(req.params.id);
   if (!app) return res.status(404).json({ error: 'not_found' });
   const versionId = String(req.body?.versionId || app.current_version_id || '');
   let version = versionId
@@ -337,14 +743,14 @@ r.post('/:id/deploy', auth, requireParent, (req, res) => {
 });
 
 r.post('/:id/offline', auth, requireParent, (req, res) => {
-  const app = db.prepare('SELECT * FROM ai_apps WHERE id=?').get(req.params.id);
+  const app = findAiApp(req.params.id);
   if (!app) return res.status(404).json({ error: 'not_found' });
   db.prepare('UPDATE ai_apps SET status=?, updated_at=? WHERE id=?').run('offline', nowIso(), app.id);
   res.json(appSummaryRow(db.prepare('SELECT * FROM ai_apps WHERE id=?').get(app.id)));
 });
 
 r.get('/:id/file', auth, requireParent, (req, res) => {
-  const app = db.prepare('SELECT * FROM ai_apps WHERE id=?').get(req.params.id);
+  const app = findAiApp(req.params.id);
   if (!app) return res.status(404).json({ error: 'not_found' });
   const version = req.query.versionId
     ? db.prepare('SELECT * FROM ai_app_versions WHERE id=? AND app_id=?').get(String(req.query.versionId), app.id)
@@ -355,6 +761,183 @@ r.get('/:id/file', auth, requireParent, (req, res) => {
   res.json({ path: file.path, content: file.content, versionNo: version.version_no });
 });
 
+/* ---------------- 迁移：导出 / 导入 ---------------- */
+function appBundleOf(app, { withData = false } = {}) {
+  const rows = db.prepare('SELECT * FROM ai_app_versions WHERE app_id=? ORDER BY version_no').all(app.id);
+  const versionNoById = new Map(rows.map((v) => [v.id, Number(v.version_no)]));
+  const versions = rows.map((v) => ({
+    versionNo: Number(v.version_no),
+    files: filesOfVersion(v),
+    reply: v.reply || '',
+    model: v.model || '',
+    createdAt: v.created_at,
+  }));
+  const messages = withData
+    ? db.prepare('SELECT * FROM ai_app_messages WHERE app_id=? ORDER BY created_at').all(app.id).map((m) => {
+        let tools = [];
+        try { tools = JSON.parse(m.tools || '[]'); } catch { tools = []; }
+        return {
+          role: m.role,
+          content: m.content,
+          versionNo: versionNoById.get(m.version_id) || null,
+          tools,
+          createdAt: m.created_at,
+        };
+      })
+    : [];
+  return {
+    kind: withData ? 'easy-tutor-ai-app-data' : 'easy-tutor-ai-app',
+    version: 1,
+    exportedAt: nowIso(),
+    app: {
+      name: app.name,
+      slug: app.slug,
+      description: app.description || '',
+      status: app.status,
+      learnerVisible: Boolean(app.learner_visible),
+      providerId: app.provider_id || '',
+      model: app.model || '',
+      thinkingLevel: app.thinking_level || 'medium',
+      currentVersionNo: versionNoById.get(app.current_version_id) || null,
+      startedAt: app.started_at || null,
+      aiEnabled: app.ai_enabled !== 0,
+      aiNotice: app.ai_notice !== 0,
+    },
+    versions,
+    messages,
+  };
+}
+
+r.get('/:id/export', auth, requireParent, (req, res) => {
+  const app = findAiApp(req.params.id);
+  if (!app) return res.status(404).json({ error: 'not_found' });
+  const withData = ['1', 'true', 'yes'].includes(String(req.query.data || '').toLowerCase());
+  const bundle = appBundleOf(app, { withData });
+  const safeName = String(app.name || 'ai-app').replace(/[\\/:*?"<>|\n\r]+/g, '-').slice(0, 40);
+  res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(safeName)}.json"`);
+  res.json(bundle);
+});
+
+r.post('/:id/import-data', auth, requireParent, (req, res) => {
+  const app = findAiApp(req.params.id);
+  if (!app) return res.status(404).json({ error: 'not_found' });
+  const bundle = req.body?.bundle && typeof req.body.bundle === 'object' ? req.body.bundle : req.body;
+  const messages = Array.isArray(bundle?.messages) ? bundle.messages : [];
+  if (!messages.length) {
+    return res.status(400).json({ error: 'bad_request', message: '导入文件里没有对话数据' });
+  }
+  const versions = db.prepare('SELECT id,version_no FROM ai_app_versions WHERE app_id=?').all(app.id);
+  const idByNo = new Map(versions.map((v) => [Number(v.version_no), v.id]));
+  const sessionId = app.session_id || '';
+  db.prepare('DELETE FROM ai_app_messages WHERE app_id=?').run(app.id);
+  let imported = 0;
+  for (const m of messages.slice(0, 5000)) {
+    const role = m?.role === 'assistant' ? 'assistant' : m?.role === 'user' ? 'user' : '';
+    const content = String(m?.content || '').slice(0, 100000);
+    if (!role || !content) continue;
+    db.prepare('INSERT INTO ai_app_messages(id,app_id,role,content,version_id,tools,session_id,created_at) VALUES(?,?,?,?,?,?,?,?)')
+      .run(
+        uid('am_'),
+        app.id,
+        role,
+        content,
+        m?.versionNo ? (idByNo.get(Number(m.versionNo)) || '') : '',
+        JSON.stringify(Array.isArray(m?.tools) ? m.tools : []),
+        sessionId,
+        m?.createdAt ? String(m.createdAt) : nowIso(),
+      );
+    imported += 1;
+  }
+  db.prepare('UPDATE ai_apps SET updated_at=? WHERE id=?').run(nowIso(), app.id);
+  res.json({ ok: true, imported });
+});
+
+/** 从应用包恢复为一个新应用（左栏「+ 新应用 → 导入 AI 应用包」）。 */
+r.post('/import', auth, requireParent, (req, res) => {
+  const bundle = req.body?.bundle && typeof req.body.bundle === 'object' ? req.body.bundle : req.body;
+  const meta = bundle?.app && typeof bundle.app === 'object' ? bundle.app : {};
+  const name = String(meta.name || bundle?.name || '').trim().slice(0, 60);
+  if (!name) return res.status(400).json({ error: 'bad_request', message: '应用包缺少应用名称' });
+  const id = uid('app_');
+  const slug = uniqueSlug(String(meta.slug || ''));
+  const now = nowIso();
+  db.prepare(
+    `INSERT INTO ai_apps(id,group_id,name,slug,description,status,learner_visible,provider_id,model,thinking_level,current_version_id,cover_file,logo_file,share_file,started_at,session_id,ai_enabled,ai_notice,created_at,updated_at)
+     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+  ).run(
+    id,
+    null,
+    name,
+    slug,
+    String(meta.description || '').trim().slice(0, 300),
+    'draft',
+    meta.learnerVisible === false ? 0 : 1,
+    String(meta.providerId || '').slice(0, 64),
+    String(meta.model || '').slice(0, 160),
+    thinkingOf(meta.thinkingLevel, 'medium'),
+    '',
+    '',
+    '',
+    '',
+    meta.startedAt ? String(meta.startedAt) : '',
+    '',
+    meta.aiEnabled === false ? 0 : 1,
+    meta.aiNotice === false ? 0 : 1,
+    now,
+    now,
+  );
+
+  const versionRows = Array.isArray(bundle?.versions) ? bundle.versions : [];
+  const idByNo = new Map();
+  let versionNo = 0;
+  for (const raw of versionRows.slice(0, 100)) {
+    const files = cleanFiles(raw?.files);
+    if (!files.length) continue;
+    versionNo += 1;
+    const versionId = uid('av_');
+    idByNo.set(Number(raw?.versionNo) || versionNo, versionId);
+    db.prepare(
+      `INSERT INTO ai_app_versions(id,app_id,version_no,files,reply,model,created_at)
+       VALUES(?,?,?,?,?,?,?)`,
+    ).run(
+      versionId,
+      id,
+      versionNo,
+      JSON.stringify(files),
+      String(raw?.reply || '').slice(0, 2000),
+      String(raw?.model || '').slice(0, 160),
+      raw?.createdAt ? String(raw.createdAt) : now,
+    );
+  }
+  const currentVersionNo = Number(meta.currentVersionNo);
+  if (currentVersionNo && idByNo.has(currentVersionNo)) {
+    const currentId = idByNo.get(currentVersionNo);
+    db.prepare('UPDATE ai_apps SET current_version_id=?, status=? WHERE id=?')
+      .run(currentId, meta.status === 'online' ? 'online' : 'offline', id);
+  }
+
+  const messages = Array.isArray(bundle?.messages) ? bundle.messages : [];
+  for (const m of messages.slice(0, 5000)) {
+    const role = m?.role === 'assistant' ? 'assistant' : m?.role === 'user' ? 'user' : '';
+    const content = String(m?.content || '').slice(0, 100000);
+    if (!role || !content) continue;
+    db.prepare('INSERT INTO ai_app_messages(id,app_id,role,content,version_id,tools,session_id,created_at) VALUES(?,?,?,?,?,?,?,?)')
+      .run(
+        uid('am_'),
+        id,
+        role,
+        content,
+        m?.versionNo ? (idByNo.get(Number(m.versionNo)) || '') : '',
+        JSON.stringify(Array.isArray(m?.tools) ? m.tools : []),
+        '',
+        m?.createdAt ? String(m.createdAt) : now,
+      );
+  }
+
+  logEvent({ actor: 'parent', type: 'ai_app.import', payload: { appId: id, name, versions: versionNo } });
+  res.status(201).json(appSummaryRow(db.prepare('SELECT * FROM ai_apps WHERE id=?').get(id)));
+});
+
 /* ---------------- 预览 / 孩子端托管（token 在路径里，供 iframe 与新标签页使用） ---------------- */
 function sessionFromPath(token) {
   return resolveSession(String(token || ''));
@@ -363,7 +946,7 @@ function sessionFromPath(token) {
 r.get('/:id/preview/:versionId/:token', (req, res) => {
   const session = sessionFromPath(req.params.token);
   if (!session || session.role !== 'parent') return res.status(401).json({ error: 'unauthorized' });
-  const app = db.prepare('SELECT * FROM ai_apps WHERE id=?').get(req.params.id);
+  const app = findAiApp(req.params.id);
   if (!app) return res.status(404).json({ error: 'not_found' });
   const version = db.prepare('SELECT * FROM ai_app_versions WHERE id=? AND app_id=?').get(req.params.versionId, app.id);
   if (!version) return res.status(404).json({ error: 'not_found' });
@@ -373,41 +956,100 @@ r.get('/:id/preview/:versionId/:token', (req, res) => {
 r.get('/:id/preview/:versionId/:token/*', (req, res) => {
   const session = sessionFromPath(req.params.token);
   if (!session || session.role !== 'parent') return res.status(401).json({ error: 'unauthorized' });
-  const app = db.prepare('SELECT * FROM ai_apps WHERE id=?').get(req.params.id);
+  const app = findAiApp(req.params.id);
   if (!app) return res.status(404).json({ error: 'not_found' });
   const version = db.prepare('SELECT * FROM ai_app_versions WHERE id=? AND app_id=?').get(req.params.versionId, app.id);
   if (!version) return res.status(404).json({ error: 'not_found' });
   serveVersion(req, res, version, req.params[0] || '');
 });
 
+/* 托管页内 AI 能力：页面里的 EasyTutorAI.chat 打到这里，由应用自己的模型配置转发。 */
+r.post('/:id/host/:token/ai/chat', async (req, res, next) => {
+  const session = sessionFromPath(req.params.token);
+  if (!session) return res.status(401).json({ error: 'unauthorized' });
+  const app = findAiApp(req.params.id);
+  if (!app) return res.status(404).json({ error: 'not_found' });
+  if (session.role === 'learner' && (!app.learner_visible || app.status !== 'online' || app.access_locked)) {
+    return res.status(403).json({ error: 'forbidden', message: '这个应用还没有开放' });
+  }
+  if (!passwordValid(app, appAccessInput(req, app))) {
+    return res.status(401).json({ error: 'password_required', message: '需要访问密码' });
+  }
+  if (app.ai_enabled === 0) return res.status(404).json({ error: 'not_found', message: '这个应用没有开启 AI 能力' });
+
+  const messages = (Array.isArray(req.body?.messages) ? req.body.messages : []).slice(-40).map((m) => ({
+    role: m?.role === 'assistant' ? 'assistant' : 'user',
+    content: String(m?.content || '').slice(0, 8000),
+  })).filter((m) => m.content.trim());
+  const prompt = String(req.body?.prompt || '').slice(0, 8000);
+  const transcript = messages.length
+    ? messages.map((m) => `${m.role === 'assistant' ? '助手' : '用户'}：${m.content}`).join('\n\n')
+    : (prompt ? `用户：${prompt}` : '');
+  if (!transcript) return res.status(400).json({ error: 'bad_request', message: 'messages 不能为空' });
+  const system = String(req.body?.system || '').slice(0, 8000)
+    || '你是易生花托管的 AI 应用内助手。结合应用场景，用简洁、友好的中文回答。';
+
+  try {
+    const text = await chat({
+      system,
+      user: transcript,
+      temperature: Number.isFinite(Number(req.body?.temperature)) ? Number(req.body.temperature) : 0.5,
+      timeoutMs: 120000,
+      providerId: app.provider_id || '',
+      modelId: app.model || '',
+      trace: {
+        feature: 'app',
+        scope: 'app',
+        refId: app.id,
+        refTitle: app.name,
+        meta: { appId: app.id, source: 'hosted-app', providerId: app.provider_id || '', model: app.model || '' },
+      },
+    });
+    if (!text) throw Object.assign(new Error('当前没有可用的大模型'), { status: 503 });
+    res.json({ text });
+  } catch (e) {
+    next(e);
+  }
+});
+
 r.get('/:id/host/:token', (req, res) => {
   const session = sessionFromPath(req.params.token);
   if (!session) return res.status(401).json({ error: 'unauthorized' });
-  const app = db.prepare('SELECT * FROM ai_apps WHERE id=?').get(req.params.id);
+  const app = findAiApp(req.params.id);
   if (!app) return res.status(404).json({ error: 'not_found' });
-  if (session.role === 'learner' && (!app.learner_visible || app.status !== 'online')) {
+  if (session.role === 'learner' && (!app.learner_visible || app.status !== 'online' || app.access_locked)) {
     return res.status(403).send('这个应用还没有开放');
   }
+  const access = appAccessInput(req, app);
+  if (!passwordValid(app, access)) {
+    return sendPasswordPage(req, res, req.query?.pwd ? '密码不正确，请重试。' : '');
+  }
+  grantAppAccess(res, app, access);
   const version = app.current_version_id
     ? db.prepare('SELECT * FROM ai_app_versions WHERE id=? AND app_id=?').get(app.current_version_id, app.id)
     : null;
   if (!version) return res.status(404).send('应用还没有部署');
-  serveVersion(req, res, version, 'index.html');
+  serveVersion(req, res, version, 'index.html', { app, injectFooter: true });
 });
 
 r.get('/:id/host/:token/*', (req, res) => {
   const session = sessionFromPath(req.params.token);
   if (!session) return res.status(401).json({ error: 'unauthorized' });
-  const app = db.prepare('SELECT * FROM ai_apps WHERE id=?').get(req.params.id);
+  const app = findAiApp(req.params.id);
   if (!app) return res.status(404).json({ error: 'not_found' });
-  if (session.role === 'learner' && (!app.learner_visible || app.status !== 'online')) {
+  if (session.role === 'learner' && (!app.learner_visible || app.status !== 'online' || app.access_locked)) {
     return res.status(403).send('这个应用还没有开放');
   }
+  const access = appAccessInput(req, app);
+  if (!passwordValid(app, access)) {
+    return sendPasswordPage(req, res, req.query?.pwd ? '密码不正确，请重试。' : '');
+  }
+  grantAppAccess(res, app, access);
   const version = app.current_version_id
     ? db.prepare('SELECT * FROM ai_app_versions WHERE id=? AND app_id=?').get(app.current_version_id, app.id)
     : null;
   if (!version) return res.status(404).send('应用还没有部署');
-  serveVersion(req, res, version, req.params[0] || '');
+  serveVersion(req, res, version, req.params[0] || '', { app, injectFooter: true });
 });
 
 export default r;

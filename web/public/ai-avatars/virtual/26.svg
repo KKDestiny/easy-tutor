@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" role="img" aria-label="学习规划师 AI 老师">
+  <defs>
+    <radialGradient id="skin" cx="38%" cy="28%" r="82%">
+      <stop offset="0" stop-color="#FFF4EB"/>
+      <stop offset=".56" stop-color="#FCE7D8"/>
+      <stop offset="1" stop-color="#EBC0A7"/>
+    </radialGradient>
+    <linearGradient id="hair" x1="0" y1="0" x2=".7" y2="1">
+      <stop offset="0" stop-color="#4F4142"/>
+      <stop offset=".35" stop-color="#251F20"/>
+      <stop offset="1" stop-color="#0F0D0E"/>
+    </linearGradient>
+    <radialGradient id="bg" cx="34%" cy="20%" r="90%">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset=".58" stop-color="#F3F8FF"/>
+      <stop offset="1" stop-color="#E7F1FF"/>
+    </radialGradient>
+    <linearGradient id="outfit" x1="0" y1="0" x2=".8" y2="1">
+      <stop offset="0" stop-color="#3577d9"/>
+      <stop offset="1" stop-color="#2152af"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="8" stdDeviation="9" flood-color="#2152af" flood-opacity=".2"/>
+    </filter>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="9"/>
+    </filter>
+  </defs>
+  <rect width="320" height="320" fill="url(#bg)"/>
+  <circle cx="56" cy="55" r="44" fill="#3577d9" opacity=".08"/>
+  <circle cx="274" cy="86" r="60" fill="#FFD166" opacity=".12"/>
+  <circle cx="270" cy="270" r="42" fill="#3577d9" opacity=".08"/>
+  <ellipse cx="160" cy="308" rx="92" ry="17" fill="#2152af" opacity=".12" filter="url(#soft)"/>
+
+    <path d="M76 154 C72 65 112 34 160 34 C208 34 248 65 244 154 L226 154 C230 94 202 64 160 64 C118 64 90 94 94 154 Z" fill="url(#hair)"/>
+  <rect x="143" y="210" width="34" height="54" rx="16" fill="#EBC0A7"/><ellipse cx="160" cy="315" rx="102" ry="72" fill="url(#outfit)" filter="url(#shadow)"/>
+      <path d="M112 252 L160 292 L208 252 L222 272 L160 320 L98 272 Z" fill="#2152af" opacity=".96"/>
+      <path d="M120 250 L160 286 L200 250 L210 266 L160 306 L110 266 Z" fill="#FFFDF8" opacity=".97"/>
+      <path d="M160 286 L152 300 L160 308 L168 300 Z" fill="#FFD166"/>
+      <path d="M116 254 L158 292 M204 254 L162 292" stroke="#FFFFFF" stroke-width="3" opacity=".28"/>
+
+    <ellipse cx="87.62" cy="156" rx="11" ry="17" fill="#EBC0A7"/>
+    <ellipse cx="232.38" cy="156" rx="11" ry="17" fill="#EBC0A7"/>
+    <path d="M89.62 132.95
+    C89.62 67.7 128.329 59 160 59
+    C191.671 59 230.38 67.7 230.38 132.95
+    C230.38 208.64 228.9724 228.64999999999998 160 228.64999999999998
+    C91.0276 228.64999999999998 89.62 208.64 89.62 132.95 Z" fill="url(#skin)"/>
+    <ellipse cx="136" cy="104" rx="30" ry="17" fill="#fff" opacity=".22"/>
+    <path d="M109.5 148 Q126 136.3 142.5 148 Q126 157.1 109.5 148 Z" fill="#FFFDF8"/>
+    <circle cx="126" cy="149" r="8.8" fill="#3B2C27"/>
+    <circle cx="122" cy="145" r="3.168" fill="#fff"/>
+    <circle cx="129" cy="153" r="1.6" fill="#fff" opacity=".8"/>
+
+    <path d="M177.5 148 Q194 136.3 210.5 148 Q194 157.1 177.5 148 Z" fill="#FFFDF8"/>
+    <circle cx="194" cy="149" r="8.8" fill="#3B2C27"/>
+    <circle cx="190" cy="145" r="3.168" fill="#fff"/>
+    <circle cx="197" cy="153" r="1.6" fill="#fff" opacity=".8"/>
+
+    <path d="M109 129 Q126 126 143 129" fill="none" stroke="#0F0D0E" stroke-width="3.5" stroke-linecap="round"/>
+    <path d="M177 129 Q194 126 211 129" fill="none" stroke="#0F0D0E" stroke-width="3.5" stroke-linecap="round"/>
+    <path d="M160 163 V170 Q157 173 160 174" fill="none" stroke="#EBC0A7" stroke-width="2.2" stroke-linecap="round"/>
+       <ellipse cx="160" cy="174" rx="3.2" ry="2.2" fill="#EBC0A7" opacity=".7"/>
+    <path d="M150 188 Q160 193 170 188" fill="none" stroke="#B65C61" stroke-width="2.6" stroke-linecap="round"/>
+    <circle cx="104" cy="178" r="14" fill="#FFD166" opacity="0.1"/>
+    <circle cx="216" cy="178" r="14" fill="#FFD166" opacity="0.1"/>
+
+
+
+  <path d="M90 127 C95 69 124 46 160 46 C198 46 227 71 230 127 C218 108 204 94 190 90 C176 94 160 102 146 112 C132 104 118 106 106 115 C99 119 94 123 90 127 Z" fill="url(#hair)"/>
+      <path d="M104 111 Q128 96 150 98" fill="none" stroke="#4F4142" stroke-width="4" opacity=".34" stroke-linecap="round"/>
+
+      <g fill="none" stroke="#2152af" stroke-width="3.2" opacity=".92">
+        <rect x="102" y="132" width="52" height="36" rx="16"/>
+        <rect x="166" y="132" width="52" height="36" rx="16"/>
+        <path d="M154 148 H166"/>
+        <path d="M102 145 L88 139 M218 145 L232 139"/>
+      </g>
+  <rect x="149" y="270" width="22" height="24" rx="4" fill="none" stroke="#fff" stroke-width="2.4"/><rect x="155" y="267" width="10" height="5" rx="2" fill="#fff"/><path d="M154 278 H166 M154 284 H162" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+</svg>

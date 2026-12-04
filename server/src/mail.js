@@ -32,7 +32,7 @@ function normalizeConfig(raw = {}) {
     secure: asBool(raw.secure, port === 465),
     user: String(raw.user || '').trim().slice(0, 200),
     pass: String(raw.pass || '').slice(0, 300),
-    fromName: String(raw.fromName || '易启学').replace(/[\r\n\"]/g, ' ').trim().slice(0, 60) || '易启学',
+    fromName: String(raw.fromName || '易生花').replace(/[\r\n\"]/g, ' ').trim().slice(0, 60) || '易生花',
     fromEmail: String(raw.fromEmail || '').trim().slice(0, 200),
     toEmail: String(raw.toEmail || '').trim().slice(0, 500),
   };
@@ -214,7 +214,7 @@ export async function notifyUsageExhausted({ learner, category, categoryInfo, da
     learnerId: learner.id,
     category: 'usage_exhausted',
     senderRole: 'system',
-    senderName: '易启学',
+    senderName: '易生花',
     recipientRole: 'parent',
     title: `${learner.name || '孩子'}的${label}时间已用完`,
     body,

@@ -21,7 +21,7 @@ import { fmtInt, shortTokens } from '../usageFormat.js';
 import {
   IconArrowRight, IconArrowUpRight, IconAudit, IconBookMarked, IconCalendar, IconCheck, IconCheckCircle, IconChevronDown, IconClock,
   IconChevronRight, IconDashboard, IconDatabase, IconEye, IconEyeOff, IconHome, IconKey, IconLibrary, IconLogout, IconMail, IconMessages, IconModel, IconServer, IconShield,
-  IconCopy, IconDownload, IconFlask, IconGrip, IconHomework, IconMonitor, IconMusic, IconPlus, IconRefresh, IconReport, IconSchool, IconSettings, IconSparkles, IconTarget, IconTeacher, IconTrash, IconUpload, IconUsage, IconUsers, IconVideo, SubjectIcon,
+  IconCopy, IconDownload, IconFlask, IconGrip, IconHomework, IconInfo, IconMonitor, IconMusic, IconPlus, IconRefresh, IconReport, IconSchool, IconSettings, IconSparkles, IconTarget, IconTeacher, IconTrash, IconUpload, IconUsage, IconUsers, IconVideo, SubjectIcon,
 } from '../icons.jsx';
 import ModelSettings from './ModelSettings.jsx';
 import Usage from './Usage.jsx';
@@ -50,9 +50,11 @@ import SchoolOverview from './SchoolOverview.jsx';
 import AgentRuns from './AgentRuns.jsx';
 import AgentQuality from './AgentQuality.jsx';
 import KnowledgeBase from './KnowledgeBase.jsx';
+import About from './About.jsx';
 import VisualLab from './VisualLab.jsx';
 import DeepResearch from './DeepResearch.jsx';
 import Partners from './Partners.jsx';
+import Experts from './Experts.jsx';
 import CreativeStudio from './CreativeStudio.jsx';
 import ChildUsage from './ChildUsage.jsx';
 import ChildWorkspace from './ChildWorkspace.jsx';
@@ -69,10 +71,15 @@ const CONTENT_SECTIONS = [
   { key: 'aiapps', label: 'AI 应用', icon: IconSparkles, group: '内容' },
 ];
 
-// 家庭模式的「辅导」放在教材管理下面；知识库移到管理组最后，避免学校模式也出现家庭专属入口。
+// 家庭模式下这几项属于教研向的素材与工具，归到「AI教研」分组，不再留在「内容」里。
+// 专项训练与实验室留在「内容」分组。
+const AI_TEACHING_CONTENT_KEYS = ['aiapps'];
+
+// 家庭模式的「辅导」放在教材管理下面；知识库与教研类目由 AI_TEACHING_SECTIONS 承接，
+// 避免学校模式也出现家庭专属入口。
 const FAMILY_CONTENT_SECTIONS = [
   CONTENT_SECTIONS.find((item) => item.key === 'content'),
-  ...CONTENT_SECTIONS.filter((item) => !['content', 'kb'].includes(item.key)),
+  ...CONTENT_SECTIONS.filter((item) => !['content', 'kb', ...AI_TEACHING_CONTENT_KEYS].includes(item.key)),
 ];
 const KB_SECTION = CONTENT_SECTIONS.find((item) => item.key === 'kb');
 const AI_SECTIONS = [
@@ -84,6 +91,17 @@ const SCHOOL_AI_SECTIONS = AI_SECTIONS.map((item) => ({ ...item, group: '系统'
 const SYSTEM_SECTIONS = [
   { key: 'audit', label: '审计日志', icon: IconAudit, group: '系统' },
   { key: 'system', label: '系统设置', icon: IconSettings, group: '系统' },
+];
+// 「关于」在两种模式下都排在系统分组最后，紧跟在系统设置后面。
+const ABOUT_SECTION = { key: 'about', label: '关于', icon: IconInfo, group: '系统' };
+// AI 教研：AI 老师与教育专家，加上专项训练、实验室、AI 应用与知识库这些教研素材与工具。
+const AI_TEACHING_SECTIONS = [
+  { key: 'aiteachers', label: 'AI 老师', icon: IconTeacher, group: 'AI教研' },
+  { key: 'experts', label: 'AI 教育专家', icon: IconUsers, group: 'AI教研' },
+  ...CONTENT_SECTIONS
+    .filter((item) => AI_TEACHING_CONTENT_KEYS.includes(item.key))
+    .map((item) => ({ ...item, group: 'AI教研' })),
+  { ...KB_SECTION, group: 'AI教研' },
 ];
 
 // 这些入口的功能都已并入孩子工作台；保留 section 键供旧链接与内部跳转解析，
@@ -112,14 +130,14 @@ const MODES = {
       { key: 'child', label: '孩子工作台', icon: IconUsers, group: '__hidden' },
       ...FAMILY_CONTENT_SECTIONS,
       ...TEACHING_SECTIONS,
-      { key: 'aiteachers', label: 'AI 老师', icon: IconTeacher, group: '管理' },
-      { key: 'agentquality', label: 'Agent 质量', icon: IconShield, group: '管理' },
+      ...AI_TEACHING_SECTIONS,
       { key: 'messages', label: '站内信', icon: IconMail, group: '管理' },
-      { ...KB_SECTION, group: '管理' },
       ...AI_SECTIONS,
+      { key: 'agentquality', label: 'Agent 质量', icon: IconShield, group: '管理' },
       ...SYSTEM_SECTIONS,
+      ABOUT_SECTION,
     ],
-    groups: ['内容', '管理', '系统'],
+    groups: ['内容', 'AI教研', '管理', '系统'],
   },
   school: {
     key: 'school',
@@ -140,6 +158,7 @@ const MODES = {
       ...SYSTEM_SECTIONS.filter((item) => item.key !== 'system'),
       ...SCHOOL_AI_SECTIONS,
       SYSTEM_SECTIONS.find((item) => item.key === 'system'),
+      ABOUT_SECTION,
     ],
     groups: ['教学管理', '内容', '系统'],
   },
@@ -246,10 +265,13 @@ export default function Parent() {
       setLearners(list);
       setGroups(groupData?.groups || []);
       const remembered = readUiState(`parent:${mode}:learner`, '');
+      const deepChild = new URLSearchParams(window.location.search).get('child');
       setLid((cur) => (
-        list.some((l) => l.id === cur)
-          ? cur
-          : (list.some((l) => l.id === remembered) ? remembered : (list[0]?.id || null))
+        list.some((l) => l.id === deepChild)
+          ? deepChild
+          : (list.some((l) => l.id === cur)
+            ? cur
+            : (list.some((l) => l.id === remembered) ? remembered : (list[0]?.id || null)))
       ));
     } catch (e) {
       if (e.status === 401) { auth.clear(); nav('/parent/login', { replace: true }); return; }
@@ -289,6 +311,14 @@ export default function Parent() {
   // 模式确定后恢复该模式最后一次打开的页面；无效页面回到该模式概览。
   useEffect(() => {
     if (!modeLoaded || navRestored) return;
+    const params = new URLSearchParams(window.location.search);
+    const deepChild = params.get('child');
+    if (deepChild) {
+      setLid(deepChild);
+      setSection('child');
+      setNavRestored(true);
+      return;
+    }
     const sections = MODES[mode].sections.flatMap((s) => [s, ...(s.children || [])]);
     const saved = readUiState(`parent:${mode}:section`, '');
     setSection(sections.some((s) => s.key === saved) ? saved : MODES[mode].homeKey);
@@ -412,6 +442,8 @@ export default function Parent() {
   const learner = learners.find((l) => l.id === lid);
   const currentMode = MODES[mode];
   const sections = currentMode.sections;
+  const deepLinkedChild = new URLSearchParams(window.location.search).get('child');
+  const focusedChild = Boolean(deepLinkedChild) && section === 'child';
   const active = sections.find((s) => s.key === section)
     || sections.flatMap((s) => s.children || []).find((c) => c.key === section)
     || sections[0];
@@ -503,11 +535,11 @@ export default function Parent() {
   }
 
   return (
-    <div className="admin" data-mode={mode} data-section={section}>
+    <div className={`admin${focusedChild ? ' focused-child' : ''}`} data-mode={mode} data-section={section}>
       <aside className="pside">
         <div className="side-brand">
           <BrandLockup size={34} sub={currentMode.brandSub} />
-          <a className="side-home" href="/" title="返回易启学首页" aria-label="返回首页">
+          <a className="side-home" href="/" title="返回易生花首页" aria-label="返回首页">
             <IconHome size={15} />
             <span>首页</span>
           </a>
@@ -523,7 +555,7 @@ export default function Parent() {
                 <span className="side-group-label">{group}</span>
                 {sections.filter((s) => s.group === group).map(renderSideButton)}
               </div>
-              {group === '内容' && mode === 'family' ? (
+              {group === 'AI教研' && mode === 'family' ? (
                 <div className="side-group">
                   <div className="side-group-head">
                     <span className="side-group-label">孩子</span>
@@ -552,7 +584,7 @@ export default function Parent() {
 
       </aside>
 
-      <div className="admin-main">
+      <div className={`admin-main${section === 'aiapps' ? ' ai-apps-main' : ''}`}>
         <header className="admin-top">
           <div className="crumb">
             <span>{currentMode.modeLabel}</span>
@@ -600,7 +632,7 @@ export default function Parent() {
           </button>
         </header>
 
-        <main className={`admin-content${mode === 'family' && section === 'child' ? ' child-page-content' : ''}`}>
+        <main className={`admin-content${mode === 'family' && section === 'child' ? ' child-page-content' : ''}${section === 'aiapps' ? ' ai-apps-content' : ''}`}>
           {error ? <ErrBox error={error} onRetry={loadLearners} /> : null}
 
           {mode === 'family' && section === 'child' && (
@@ -652,12 +684,13 @@ export default function Parent() {
           {section === 'music' && <MediaLibrary kind="music" mode={mode} />}
           {section === 'video' && <MediaLibrary kind="video" mode={mode} />}
           {section === 'specials' && <Specials />}
-          {section === 'aiapps' && <AIApps />}
+          {section === 'aiapps' && <AIApps onManageSkills={() => setSection('aiteachers')} />}
           {mode === 'family' && section === 'homework' && (
             <Homework key={learner?.id || 'none'} learner={learner} learners={learners} lid={lid} setLid={setLid} />
           )}
           {mode === 'family' && section === 'messages' && <Messages learners={learners} />}
           {mode === 'family' && section === 'aiteachers' && <AiTeachers />}
+          {mode === 'family' && section === 'experts' && <Experts />}
           {section === 'kb' && <KnowledgeBase />}
           {section === 'visuals' && <VisualLab />}
           {mode === 'family' && section === 'qa' && learner && <QA key={learner.id} learner={learner} learners={learners} groups={groups} lid={lid} setLid={setLid} />}
@@ -671,6 +704,7 @@ export default function Parent() {
           {section === 'agentruns' && <AgentRuns />}
           {section === 'agentquality' && <AgentQuality />}
           {section === 'audit' && <Audit />}
+          {section === 'about' && <About mode={mode} />}
           {mode === 'school' && section === 'school' && <SchoolSettings onSchoolChanged={loadLearners} />}
           {section === 'system' && <SystemSettings mode={mode} onSwitchMode={switchMode} otherLabel={otherLabel} initialSection={settingsSection}
             onSectionChange={setSettingsSection}

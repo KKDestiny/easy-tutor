@@ -104,6 +104,21 @@ try {
   const unreadAtStart = await jsonFetch('/messages/unread', { token });
   ok(unreadAtStart.res.ok && Number.isFinite(Number(unreadAtStart.data.unread)),
     '站内信未读数接口可读取');
+  const aiTeachers = await jsonFetch('/ai-teachers', { token });
+  ok(aiTeachers.res.ok && aiTeachers.data.teachers.some((item) => item.assignedLearners?.length >= 1),
+    'AI 老师卡片带已分配孩子');
+  const assignedTeacher = aiTeachers.data.teachers.find((item) => item.assignedLearners?.length >= 1);
+  const teacherLearnerIds = (assignedTeacher?.assignedLearners || []).map((item) => item.id);
+  const teacherAssignSave = await jsonFetch(`/ai-teachers/${assignedTeacher.id}/learners`, {
+    method: 'PUT', token, body: { learnerIds: teacherLearnerIds },
+  });
+  ok(teacherAssignSave.res.ok && teacherAssignSave.data.assignedLearners?.length === teacherLearnerIds.length,
+    '老师卡片可直接保存孩子分配');
+  const avatarData = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII=';
+  const teacherAvatar = await jsonFetch(`/ai-teachers/${assignedTeacher.id}`, {
+    method: 'PATCH', token, body: { avatar: avatarData },
+  });
+  ok(teacherAvatar.res.ok && teacherAvatar.data.avatar === avatarData, 'AI 老师可上传头像');
 
   const defs = await jsonFetch('/agent-platform/definitions?subject=数学&type=tutor', { token });
   ok(defs.res.ok, '读取 Agent Definition', defs.text.slice(0, 200));
@@ -127,14 +142,25 @@ try {
   const threadId = thread.data.id;
   ok(thread.data.definitionVersion === instance.data.instance.definitionVersion, '线程固定 Definition 版本');
   ok(thread.data.messages.length === 0, '新线程没有消息');
+  const threadModel = await jsonFetch(`/agent-platform/threads/${threadId}`, {
+    method: 'PATCH', token, body: { providerId: 'provider_test', modelId: 'model_test' },
+  });
+  ok(threadModel.res.ok && threadModel.data.providerId === 'provider_test'
+    && threadModel.data.modelId === 'model_test', '老师对话可覆盖模型');
+  const threadModelClear = await jsonFetch(`/agent-platform/threads/${threadId}`, {
+    method: 'PATCH', token, body: { providerId: '', modelId: '' },
+  });
+  ok(threadModelClear.res.ok && threadModelClear.data.providerId === ''
+    && threadModelClear.data.modelId === '', '老师对话可恢复跟随全局模型');
 
   const first = await jsonFetch(`/agent-platform/threads/${threadId}/messages`, {
-    method: 'POST', token, body: { content: '应用题总是漏条件，我该怎么办？' },
+    method: 'POST', token, body: { content: '应用题总是漏条件，我该怎么办？', skillIds: [def.id] },
   });
   ok(first.res.ok, '发送第一轮消息', first.text.slice(0, 240));
   ok(first.data.thread.messages.length === 2, '第一轮落库两条消息');
   ok(first.data.thread.messages[0].role === 'user', '第一条是孩子消息');
   ok(first.data.thread.messages[1].role === 'assistant', '第二条是老师回复');
+  ok((first.data.thread.messages[1].meta?.skillIds || []).includes(def.id), '消息记录本轮附加技能');
   ok(first.data.degraded === true, '无模型时降级为模板回复');
   ok(first.data.reply.content.includes('我先给判断'), '家长协作模板回复先给教学判断');
 
@@ -250,9 +276,11 @@ try {
     body: {
       name: '测试学习教练', description: '测试用专家',
       systemPrompt: '你是家长的学习教练，只给成人建议。',
+      avatar: avatarData,
     },
   });
-  ok(customExpert.res.ok && customExpert.data.key, '可新建教育专家 Agent');
+  ok(customExpert.res.ok && customExpert.data.key && customExpert.data.avatar === avatarData,
+    '可新建带头像的教育专家 Agent');
   const updatedExpert = await jsonFetch(`/partners/personas/${customExpert.data.key}`, {
     method: 'PATCH', token,
     body: { description: '更新后的专家简介' },
@@ -265,20 +293,65 @@ try {
     },
   });
   ok(importedExpert.res.ok && importedExpert.data.name === '导入的教研员', '可导入 SKILL.md 作为专家 Agent');
+  const customAssign = await jsonFetch(`/partners/experts/${customExpert.data.key}/learners`, {
+    method: 'PUT', token, body: { learnerIds: [learnerId] },
+  });
+  ok(customAssign.res.ok, '新专家可直接分配给孩子');
   const customExpertThread = await jsonFetch('/partners/threads', {
     method: 'POST', token,
     body: { personaKey: customExpert.data.key, learnerId, title: '自定义专家协作' },
   });
   ok(customExpertThread.res.ok && customExpertThread.data.personaKey === customExpert.data.key,
     '可用自定义专家 Agent 新建协作线程');
+  const expertAssignments = await jsonFetch(`/partners/learners/${learnerId}/experts`, { token });
+  ok(expertAssignments.res.ok && expertAssignments.data.items.length >= 3, '可读取孩子的专家授权');
+  ok(expertAssignments.data.items.some((item) => item.assigned), '孩子默认有可用专家');
+  const plannerExpert = personas.data.items.find((item) => item.builtinKey === 'planner')
+    || personas.data.items[0];
+  const savedAssignments = await jsonFetch(`/partners/learners/${learnerId}/experts`, {
+    method: 'PUT', token, body: { expertIds: [plannerExpert.key] },
+  });
+  ok(savedAssignments.res.ok, '可保存孩子的专家授权');
+  const childPersonas = await jsonFetch(`/partners/personas?learnerId=${learnerId}`, { token });
+  ok(childPersonas.data.items.length === 1 && childPersonas.data.items[0].key === plannerExpert.key,
+    '孩子页只显示已授权专家');
+  const adminPersonas = await jsonFetch('/partners/personas', { token });
+  const adminPlanner = adminPersonas.data.items.find((item) => item.key === plannerExpert.key);
+  ok(adminPlanner.assignedLearners?.some((item) => item.id === learnerId),
+    '专家卡片带已分配孩子');
+  const expertAssignCard = await jsonFetch(`/partners/experts/${plannerExpert.key}/learners`, {
+    method: 'PUT', token, body: { learnerIds: [learnerId] },
+  });
+  ok(expertAssignCard.res.ok && expertAssignCard.data.assignedLearners?.length === 1,
+    '专家卡片可直接保存孩子分配');
+  const expertUnassignCard = await jsonFetch(`/partners/experts/${plannerExpert.key}/learners`, {
+    method: 'PUT', token, body: { learnerIds: [] },
+  });
+  ok(expertUnassignCard.res.ok && expertUnassignCard.data.assignedLearners?.length === 0,
+    '专家卡片可直接取消孩子分配');
+  const expertRestoreCard = await jsonFetch(`/partners/experts/${plannerExpert.key}/learners`, {
+    method: 'PUT', token, body: { learnerIds: [learnerId] },
+  });
+  ok(expertRestoreCard.res.ok && expertRestoreCard.data.assignedLearners?.length === 1,
+    '专家卡片可重新分配孩子');
   const expertThread = await jsonFetch('/partners/threads', {
     method: 'POST', token,
     body: { personaKey: 'planner', learnerId, title: '数学下滑' },
   });
   ok(expertThread.res.ok, '创建专家对话', expertThread.text.slice(0, 200));
+  const expertThreadModel = await jsonFetch(`/partners/threads/${expertThread.data.id}`, {
+    method: 'PATCH', token, body: { providerId: 'provider_test', modelId: 'model_test' },
+  });
+  ok(expertThreadModel.res.ok && expertThreadModel.data.providerId === 'provider_test'
+    && expertThreadModel.data.modelId === 'model_test', '专家对话可覆盖模型');
+  const expertThreadModelClear = await jsonFetch(`/partners/threads/${expertThread.data.id}`, {
+    method: 'PATCH', token, body: { providerId: '', modelId: '' },
+  });
+  ok(expertThreadModelClear.res.ok && expertThreadModelClear.data.providerId === ''
+    && expertThreadModelClear.data.modelId === '', '专家对话可恢复跟随全局模型');
   const expertTurn = await jsonFetch(`/partners/threads/${expertThread.data.id}/messages`, {
     method: 'POST', token,
-    body: { content: '孩子三年级数学应用题总漏条件，这一周怎么安排？' },
+    body: { content: '孩子三年级数学应用题总漏条件，这一周怎么安排？', skillIds: [plannerExpert.key] },
   });
   ok(expertTurn.res.ok, '专家给出建议', expertTurn.text.slice(0, 200));
   const draft = await jsonFetch('/agent-platform/directives/draft', {

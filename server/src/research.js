@@ -64,7 +64,7 @@ export function collectResearchEvidence(query, filters = {}) {
 
 export function buildResearchPrompt({ query, evidence, learner } = {}) {
   const facts = (learner?.memory?.facts || []).map((fact) => fact.value).filter(Boolean);
-  const system = `你是「易启学」的研究助理，为家长/教师整理一份可核验的教学研究简报。
+  const system = `你是「易生花」的研究助理，为家长/教师整理一份可核验的教学研究简报。
 规则：
 - 只基于给定教材/课标材料，不补充没有出处的结论；找不到证据就明确写“材料中没有找到”。
 - 报告要有摘要、关键结论、教材依据、教学建议、待验证问题五部分。

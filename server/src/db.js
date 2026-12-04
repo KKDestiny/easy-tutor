@@ -797,6 +797,8 @@ CREATE TABLE IF NOT EXISTS partner_threads (
   learner_id  TEXT NOT NULL DEFAULT '',
   persona_key TEXT NOT NULL DEFAULT 'planner',
   title       TEXT NOT NULL DEFAULT '',
+  provider_id TEXT NOT NULL DEFAULT '',
+  model_id    TEXT NOT NULL DEFAULT '',
   created_at  TEXT NOT NULL,
   updated_at  TEXT NOT NULL
 );
@@ -1342,6 +1344,16 @@ try {
 } catch { /* 旧库无 stage/stages 列时忽略 */ }
 ensureColumn('semester_plan_goals', 'guide_area', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('ai_apps', 'thinking_level', "TEXT NOT NULL DEFAULT 'medium'");
+ensureColumn('ai_apps', 'cover_file', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('ai_apps', 'logo_file', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('ai_apps', 'share_file', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('ai_apps', 'started_at', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('ai_apps', 'session_id', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('ai_apps', 'access_locked', 'INTEGER NOT NULL DEFAULT 0');
+ensureColumn('ai_apps', 'access_passwords', "TEXT NOT NULL DEFAULT '[]'");
+ensureColumn('ai_apps', 'ai_notice', 'INTEGER NOT NULL DEFAULT 1');
+ensureColumn('ai_apps', 'ai_enabled', 'INTEGER NOT NULL DEFAULT 1');
+ensureColumn('ai_app_messages', 'session_id', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('learners', 'edition', "TEXT NOT NULL DEFAULT '人教版'");
 ensureColumn('learners', 'sort', 'INTEGER NOT NULL DEFAULT 0');
 ensureColumn('learners', 'term', "TEXT NOT NULL DEFAULT '上'");
@@ -1359,6 +1371,10 @@ ensureColumn('agent_runs', 'agent_instance_id', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('agent_runs', 'thread_id', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('agent_runs', 'definition_version', 'INTEGER NOT NULL DEFAULT 0');
 ensureColumn('agent_threads', 'subject', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('agent_threads', 'provider_id', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('agent_threads', 'model_id', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('partner_threads', 'provider_id', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('partner_threads', 'model_id', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('pair_codes', 'kind', "TEXT NOT NULL DEFAULT 'learner'");
 // 配对码改为长期有效：清掉旧的临时码，并保证每个学习者/角色只有一条长期码。
 db.exec(`
@@ -1373,6 +1389,7 @@ ensureColumn('media_jobs', 'playlist_all', 'INTEGER NOT NULL DEFAULT 0');
 ensureColumn('media_jobs', 'playlist_indices', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('ai_teacher_skills', 'stage', "TEXT NOT NULL DEFAULT 'all'");
 ensureColumn('ai_teacher_skills', 'expertise', "TEXT NOT NULL DEFAULT '{}'");
+ensureColumn('ai_teacher_skills', 'avatar', "TEXT NOT NULL DEFAULT ''");
 // AI 应用生成的工具痕迹（时间线）：老库补列，默认空数组
 ensureColumn('ai_app_messages', 'tools', "TEXT NOT NULL DEFAULT '[]'");
 db.exec('CREATE INDEX IF NOT EXISTS idx_ai_teacher_stage ON ai_teacher_skills(subject, stage, enabled);');
@@ -1784,4 +1801,5 @@ export const paths = {
   RESEARCH_DIR: path.join(DATA_DIR, 'research'),
   MEDIA_DIR: path.join(DATA_DIR, 'media'),
   HOMEWORK_DIR: path.join(DATA_DIR, 'homework'),
+  AI_APPS_DIR: path.join(DATA_DIR, 'ai-apps'),
 };

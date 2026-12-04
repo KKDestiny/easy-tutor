@@ -1,6 +1,7 @@
 import { db, nowIso, uid } from './db.js';
 import { chat, modelStatus } from './llm.js';
 import { learnerContext } from './learner/memory.js';
+import { normalizeSkillIds, resolveChatSkills, skillPromptBlock } from './chatSkills.js';
 
 export const PARTNER_PERSONAS = [
   {
@@ -111,6 +112,7 @@ function personaView(row) {
     systemPrompt: row.system_prompt,
     source: row.source || 'custom',
     version: Number(row.current_version) || 1,
+    avatar: row.avatar || '',
   };
 }
 
@@ -139,6 +141,8 @@ function mapThread(row, messages = []) {
     personaKey: persona?.key || row.persona_key,
     personaName: persona?.name || '',
     title: row.title,
+    providerId: row.provider_id || '',
+    modelId: row.model_id || '',
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     messages,
@@ -155,30 +159,187 @@ function mapMessage(row) {
   };
 }
 
-export function listPersonas() {
+export function ensureLearnerExpertAssignments({ tenantId = 'default', learnerId } = {}) {
+  const learner = db.prepare('SELECT id FROM learners WHERE id=? AND tenant_id=?')
+    .get(String(learnerId || ''), tenantId);
+  if (!learner) throw fail('learner_not_found', '孩子不存在');
+  const count = db.prepare('SELECT COUNT(*) AS c FROM learner_experts WHERE learner_id=?')
+    .get(learner.id);
+  if (Number(count?.c) > 0) return;
+  const experts = db.prepare(
+    "SELECT id FROM agent_definitions WHERE tenant_id=? AND type='expert' AND status='active' ORDER BY created_at",
+  ).all(tenantId);
+  const now = nowIso();
+  const insert = db.prepare(
+    `INSERT OR IGNORE INTO learner_experts(
+       id,tenant_id,learner_id,expert_id,enabled,sort,created_at,updated_at
+     ) VALUES(?,?,?,?,1,?,?,?)`,
+  );
+  experts.forEach((expert, index) => {
+    insert.run(uid('lex_'), tenantId, learner.id, expert.id, index, now, now);
+  });
+}
+
+export function listLearnerExperts({ tenantId = 'default', learnerId } = {}) {
   ensureExpertDefinitions();
+  ensureLearnerExpertAssignments({ tenantId, learnerId });
+  const rows = db.prepare(
+    "SELECT * FROM agent_definitions WHERE tenant_id=? AND type='expert' AND status='active' ORDER BY created_at, rowid",
+  ).all(tenantId);
+  const assigned = new Map(db.prepare(
+    'SELECT expert_id, enabled FROM learner_experts WHERE learner_id=?',
+  ).all(String(learnerId || '')).map((row) => [row.expert_id, Boolean(row.enabled)]));
+  return rows.map((row) => ({ ...personaView(row), assigned: assigned.get(row.id) === true }));
+}
+
+export function saveLearnerExpertAssignments({
+  tenantId = 'default', learnerId, expertIds = [],
+} = {}) {
+  ensureExpertDefinitions();
+  ensureLearnerExpertAssignments({ tenantId, learnerId });
+  const selected = new Set((Array.isArray(expertIds) ? expertIds : []).map(String));
+  const experts = db.prepare(
+    "SELECT id FROM agent_definitions WHERE tenant_id=? AND type='expert' AND status='active'",
+  ).all(tenantId);
+  const now = nowIso();
+  const upsert = db.prepare(
+    `INSERT INTO learner_experts(id,tenant_id,learner_id,expert_id,enabled,sort,created_at,updated_at)
+     VALUES(?,?,?,?,?,?,?,?)
+     ON CONFLICT(learner_id,expert_id) DO UPDATE SET enabled=excluded.enabled, updated_at=excluded.updated_at`,
+  );
+  db.exec('BEGIN');
+  try {
+    experts.forEach((expert, index) => {
+      upsert.run(
+        uid('lex_'), tenantId, String(learnerId || ''), expert.id,
+        selected.has(expert.id) ? 1 : 0, index, now, now,
+      );
+    });
+    db.exec('COMMIT');
+  } catch (e) {
+    try { db.exec('ROLLBACK'); } catch { /* ignore */ }
+    throw e;
+  }
+  return listLearnerExperts({ tenantId, learnerId });
+}
+
+/** 从专家卡片直接调整这个专家分配给哪些孩子。 */
+export function setExpertLearnerAssignments({
+  tenantId = 'default', expertId, learnerIds = [],
+} = {}) {
+  const expert = db.prepare(
+    "SELECT * FROM agent_definitions WHERE id=? AND tenant_id=? AND type='expert'",
+  ).get(String(expertId || ''), tenantId);
+  if (!expert) throw fail('expert_not_found', '专家 Skill 不存在');
+  const selected = new Set((Array.isArray(learnerIds) ? learnerIds : []).map(String).filter(Boolean));
+  const learners = db.prepare(
+    'SELECT * FROM learners WHERE tenant_id=? ORDER BY sort, created_at',
+  ).all(tenantId);
+  const byId = new Map(learners.map((learner) => [learner.id, learner]));
+  for (const id of selected) {
+    if (!byId.has(id)) throw fail('learner_not_found', '孩子不存在');
+  }
+  const now = nowIso();
+  db.exec('BEGIN');
+  try {
+    for (const learner of learners) {
+      ensureLearnerExpertAssignments({ tenantId, learnerId: learner.id });
+      db.prepare(
+        `INSERT INTO learner_experts(id,tenant_id,learner_id,expert_id,enabled,sort,created_at,updated_at)
+         VALUES(?,?,?,?,?,0,?,?)
+         ON CONFLICT(learner_id,expert_id) DO UPDATE SET enabled=excluded.enabled, updated_at=excluded.updated_at`,
+      ).run(
+        uid('lex_'), tenantId, learner.id, expert.id,
+        selected.has(learner.id) ? 1 : 0, now, now,
+      );
+    }
+    db.exec('COMMIT');
+  } catch (e) {
+    try { db.exec('ROLLBACK'); } catch { /* ignore */ }
+    throw e;
+  }
+  const assignedLearners = db.prepare(
+    `SELECT l.id,l.name,l.grade,l.term,l.edition,l.disabled,l.initial,l.avatar FROM learner_experts le
+       JOIN learners l ON l.id=le.learner_id
+      WHERE le.tenant_id=? AND le.expert_id=? AND le.enabled=1
+      ORDER BY l.sort, l.created_at`,
+  ).all(tenantId, expert.id).map((row) => ({
+    id: row.id, name: row.name, grade: row.grade, term: row.term || '',
+    edition: row.edition || '', disabled: Boolean(row.disabled),
+    initial: row.initial || '', avatar: row.avatar || '',
+  }));
+  return { expertId: expert.id, assignedLearners };
+}
+
+export function listPersonas({ tenantId = 'default', learnerId = '' } = {}) {
+  ensureExpertDefinitions();
+  if (!learnerId) {
+    const rows = db.prepare(
+      "SELECT * FROM agent_definitions WHERE tenant_id=? AND type='expert' AND status='active' ORDER BY created_at, rowid",
+    ).all(tenantId);
+    const allLearners = db.prepare('SELECT id FROM learners WHERE tenant_id=?').all(tenantId);
+    for (const learner of allLearners) {
+      ensureLearnerExpertAssignments({ tenantId, learnerId: learner.id });
+    }
+    const assignments = db.prepare(
+      `SELECT le.expert_id,l.id,l.name,l.grade,l.term,l.edition,l.disabled,l.initial,l.avatar
+         FROM learner_experts le
+         JOIN learners l ON l.id=le.learner_id
+        WHERE le.tenant_id=? AND le.enabled=1
+        ORDER BY l.name`,
+    ).all(tenantId);
+    const byExpert = {};
+    for (const row of assignments) {
+      (byExpert[row.expert_id] || (byExpert[row.expert_id] = []))
+        .push({
+          id: row.id, name: row.name, grade: row.grade, term: row.term || '',
+          edition: row.edition || '', disabled: Boolean(row.disabled),
+          initial: row.initial || '', avatar: row.avatar || '',
+        });
+    }
+    return rows.map((row) => ({
+      ...personaView(row),
+      assignedLearners: byExpert[row.id] || [],
+    }));
+  }
+  ensureLearnerExpertAssignments({ tenantId, learnerId });
   return db.prepare(
-    "SELECT * FROM agent_definitions WHERE type='expert' AND status='active' ORDER BY created_at, rowid",
-  ).all().map(personaView);
+    `SELECT d.* FROM agent_definitions d
+       JOIN learner_experts le ON le.expert_id=d.id AND le.learner_id=?
+      WHERE d.tenant_id=? AND d.type='expert' AND d.status='active' AND le.enabled=1
+      ORDER BY le.sort, d.created_at`,
+  ).all(String(learnerId), tenantId).map(personaView);
+}
+
+function normalizeExpertAvatar(value, fallback = '') {
+  if (value == null) return { value: fallback };
+  const avatar = String(value);
+  if (!avatar) return { value: '' };
+  if (!/^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(avatar) || avatar.length > 2_400_000) {
+    return { value: fallback, error: '头像格式不正确或文件过大' };
+  }
+  return { value: avatar };
 }
 
 export function createExpertDefinition({
-  name, description = '', systemPrompt, source = 'custom',
+  name, description = '', systemPrompt, source = 'custom', avatar = '',
 } = {}) {
   const title = clean(name, 80);
   const prompt = clean(systemPrompt, 30000);
+  const picture = normalizeExpertAvatar(avatar, '');
+  if (picture.error) throw fail('bad_avatar', picture.error);
   if (!title || !prompt) throw fail('bad_expert', '名称和 Skill 内容不能为空');
   const id = uid('ad_');
   const now = nowIso();
   db.prepare(
     `INSERT INTO agent_definitions(
        id,tenant_id,type,subject,stage,name,profession,description,system_prompt,expertise,
-       tool_policy,output_policy,source,source_teacher_id,source_updated_at,current_version,status,
+       tool_policy,output_policy,source,source_teacher_id,source_updated_at,current_version,status,avatar,
        created_at,updated_at
-     ) VALUES(?,?,'expert','','all',?,?,?,?,?, '{}', '{}', ?, '', ?, 1, 'active', ?,?)`,
+     ) VALUES(?,?,'expert','','all',?,?,?,?,?, '{}', '{}', ?, '', ?, 1, 'active', ?,?,?)`,
   ).run(
     id, 'default', title, '教育专家', clean(description, 300), prompt, '{}',
-    clean(source, 20) || 'custom', now, now, now,
+    clean(source, 20) || 'custom', now, picture.value, now, now,
   );
   const row = db.prepare('SELECT * FROM agent_definitions WHERE id=?').get(id);
   saveExpertVersion(row);
@@ -193,12 +354,14 @@ export function updateExpertDefinition(id, patch = {}) {
   const name = patch.name == null ? row.name : clean(patch.name, 80);
   const description = patch.description == null ? row.description : clean(patch.description, 300);
   const prompt = patch.systemPrompt == null ? row.system_prompt : clean(patch.systemPrompt, 30000);
+  const picture = normalizeExpertAvatar(patch.avatar, row.avatar || '');
+  if (picture.error) throw fail('bad_avatar', picture.error);
   if (!name || !prompt) throw fail('bad_expert', '名称和 Skill 内容不能为空');
   const nextVersion = (Number(row.current_version) || 1) + 1;
   db.prepare(
-    `UPDATE agent_definitions SET name=?,description=?,system_prompt=?,current_version=?,
+    `UPDATE agent_definitions SET name=?,description=?,system_prompt=?,avatar=?,current_version=?,
        updated_at=? WHERE id=?`,
-  ).run(name, description, prompt, nextVersion, nowIso(), row.id);
+  ).run(name, description, prompt, picture.value, nextVersion, nowIso(), row.id);
   const updated = db.prepare('SELECT * FROM agent_definitions WHERE id=?').get(row.id);
   saveExpertVersion(updated);
   return personaView(updated);
@@ -249,6 +412,13 @@ export function createThread({
   if (!persona) throw fail('invalid_persona', '没有这个专家角色');
   const learner = learnerId ? db.prepare('SELECT * FROM learners WHERE id=?').get(learnerId) : null;
   if (learnerId && !learner) throw fail('learner_not_found', '孩子不存在');
+  if (learner) {
+    ensureLearnerExpertAssignments({ tenantId: learner.tenant_id || 'default', learnerId: learner.id });
+    const assignment = db.prepare(
+      'SELECT enabled FROM learner_experts WHERE learner_id=? AND expert_id=?',
+    ).get(learner.id, persona.key);
+    if (!assignment?.enabled) throw fail('expert_not_authorized', '这个专家还没有授权给该孩子');
+  }
   const now = nowIso();
   const id = uid('pt_');
   const resolvedTitle = clean(title, 160) || `${persona.name}${learner ? ` · ${learner.name}` : ''}`;
@@ -257,6 +427,14 @@ export function createThread({
      VALUES(?,?,?,?,?,?,?,?)`,
   ).run(id, clean(ownerRole, 20) || 'parent', clean(ownerName, 80), learner?.id || '', persona.key, resolvedTitle, now, now);
   return getThread(id);
+}
+
+export function updateThreadModel({ threadId, providerId = '', modelId = '' } = {}) {
+  const row = db.prepare('SELECT * FROM partner_threads WHERE id=?').get(String(threadId || ''));
+  if (!row) throw fail('thread_not_found', '对话不存在');
+  db.prepare('UPDATE partner_threads SET provider_id=?, model_id=? WHERE id=?')
+    .run(clean(providerId, 64), clean(modelId, 200), row.id);
+  return getThread(row.id);
 }
 
 export function listThreads({ ownerRole = 'parent', learnerId = '', limit = 100 } = {}) {
@@ -319,12 +497,18 @@ function fallbackReply({ persona, learner, memory, content } = {}) {
   return `先做三件事：1）今天只选一个最薄弱的点：${weak[0] || '先观察孩子卡在哪一步'}；2）让孩子用自己的话讲一遍，不急着纠正；3）明天用一道同类题复测。连续 3 天再调整计划。`;
 }
 
-export async function sendPartnerMessage({ threadId, content, ownerRole = 'parent' } = {}) {
+export async function sendPartnerMessage({
+  threadId, content, ownerRole = 'parent', providerId = '', modelId = '', skillIds = [], tenantId = 'default',
+} = {}) {
   const thread = getThread(threadId);
   if (!thread) throw fail('thread_not_found', '对话不存在');
   if (thread.ownerRole !== ownerRole) throw fail('forbidden', '无权访问这个对话');
   const text = clean(content, 4000);
   if (!text) throw fail('content_required', '请输入内容');
+  const selectedProviderId = clean(providerId || thread.providerId || '', 64);
+  const selectedModelId = clean(modelId || thread.modelId || '', 200);
+  const appliedSkills = resolveChatSkills({ tenantId, skillIds: normalizeSkillIds(skillIds) });
+  const appliedSkillBlock = skillPromptBlock(appliedSkills);
   const persona = personaOf(thread.personaKey);
   const learner = thread.learnerId
     ? db.prepare('SELECT * FROM learners WHERE id=?').get(thread.learnerId)
@@ -344,10 +528,16 @@ export async function sendPartnerMessage({ threadId, content, ownerRole = 'paren
     try {
       const prompt = buildPartnerPrompt({ persona, learner, memory, messages: thread.messages, content: text });
       reply = await chat({
-        system: prompt.system,
+        system: [
+          prompt.system,
+          appliedSkillBlock ? `【本轮附加技能】
+${appliedSkillBlock}` : '',
+        ].filter(Boolean).join('\n\n'),
         user: prompt.user,
         temperature: 0.4,
         timeoutMs: 90000,
+        providerId: selectedProviderId,
+        modelId: selectedModelId,
         trace: {
           feature: 'partner',
           learnerId: learner?.id || null,

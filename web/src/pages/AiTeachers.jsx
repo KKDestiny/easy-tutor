@@ -1,6 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { useUiState } from '../uiState.js';
+import LearnerAssignModal from '../components/LearnerAssignModal.jsx';
+import AssignedLearnerChip from '../components/AssignedLearnerChip.jsx';
+import AIAvatar from '../components/AIAvatar.jsx';
+import AvatarCrop from '../components/AvatarCrop.jsx';
 import { AI_TEACHER_STAGES, stageLabel, stageLabelOfGrade } from '../aiStages.js';
 import {
   Checkbox, ConfirmDialog, ErrBox, Loading, Modal, PageHead, Select, useToast,
@@ -34,6 +38,8 @@ export default function AiTeachers({ initialLearnerId = '', onManageAll = null }
   const [assignmentDraft, setAssignmentDraft] = useState({});
   const [assignmentBusy, setAssignmentBusy] = useState(false);
   const [manageOpen, setManageOpen] = useState(false);
+  const [assignTarget, setAssignTarget] = useState(null);
+  const [assignBusy, setAssignBusy] = useState(false);
   const manageRef = useRef(null);
 
   useEffect(() => {
@@ -120,6 +126,20 @@ export default function AiTeachers({ initialLearnerId = '', onManageAll = null }
     }
   }
 
+  async function applyTeacherLearners(teacher, learnerIds) {
+    setAssignBusy(true);
+    try {
+      await api.aiTeacherAssignLearners(teacher.id, learnerIds);
+      toast('AI 老师的孩子分配已更新');
+      setAssignTarget(null);
+      await load();
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      setAssignBusy(false);
+    }
+  }
+
   const subjects = useMemo(() => [...new Set((teachers || []).map((t) => t.subject).filter(Boolean))], [teachers]);
   const shown = (teachers || []).filter((t) => (!subject || t.subject === subject)
     && (!stageFilter || (t.stage || 'all') === stageFilter));
@@ -163,6 +183,8 @@ export default function AiTeachers({ initialLearnerId = '', onManageAll = null }
     finally { setBusy(false); }
   }
 
+  const builtinCount = (teachers || []).filter((teacher) => teacher.source === 'builtin').length || 33;
+
   return (
     <>
       <PageHead
@@ -170,7 +192,7 @@ export default function AiTeachers({ initialLearnerId = '', onManageAll = null }
         title="AI 老师"
         desc={embedded
           ? '为当前孩子设置每个学科可用的 AI 老师；导入 Skill、新建老师或查看全部老师，请从右上角「管理」进入。'
-          : '25 位内置老师各有独立姓名与专业教研档案：知识领域、学科方法、常见错误和回答自检。系统按孩子年级自动匹配学段，并优先结合家庭已导入的教材页面。'}
+          : `${builtinCount} 位内置老师覆盖学前到高中各学段学科，各有独立姓名与专业教研档案：知识领域、学科方法、常见错误和回答自检。系统按孩子年级自动匹配学段，并优先结合家庭已导入的教材页面。`}
       >
         {embedded ? (
           <div className="ai-teacher-manage" ref={manageRef}>
@@ -204,24 +226,16 @@ export default function AiTeachers({ initialLearnerId = '', onManageAll = null }
         )}
       </PageHead>
 
+      {embedded ? (
       <div className="card" style={{ marginTop: 0 }}>
         <div className="card-head">
           <div>
-            <h3>{embedded ? '当前孩子的 AI 老师' : '按孩子授权 AI 老师'}</h3>
+            <h3>当前孩子的 AI 老师</h3>
             <p className="muted" style={{ margin: '2px 0 0' }}>每个学科至少保留 1 位，可多选；孩子提问时只会在已授权老师中匹配。</p>
           </div>
           {assignmentData ? <span className="pill pen">{assignmentStageLabel}</span> : null}
         </div>
         <div className="teacher-toolbar" style={{ marginBottom: 8 }}>
-          {!embedded ? (
-            <Select
-              value={learnerId}
-              onChange={setLearnerId}
-              options={learners.map((learner) => ({ value: learner.id, label: `${learner.name} · ${learner.grade}` }))}
-              ariaLabel="选择孩子"
-              className="ug-select"
-            />
-          ) : null}
           <button type="button" className="btn ghost mini" onClick={loadAssignments} disabled={assignmentBusy || !learnerId}>刷新</button>
           <button type="button" className="btn pri mini" onClick={saveAssignments} disabled={assignmentBusy || !assignmentData}>保存授权</button>
         </div>
@@ -237,6 +251,8 @@ export default function AiTeachers({ initialLearnerId = '', onManageAll = null }
                 {!item.available.length ? <p className="muted">这个学科还没有启用的 AI 老师，请先新建或启用。</p> : null}
                 {item.available.map((teacher) => (
                   <div className="ai-teacher-pick-row" key={teacher.id}>
+                    <AIAvatar name={teacher.name} subject={teacher.subject} stage={teacher.stage}
+                      avatar={teacherById.get(teacher.id)?.avatar} size="xs" />
                     <Checkbox
                       className="ai-teacher-pick"
                       checked={(assignmentDraft[item.subject] || []).includes(teacher.id)}
@@ -261,19 +277,12 @@ export default function AiTeachers({ initialLearnerId = '', onManageAll = null }
               </div>
             ))}
           </div>
-        ) : (!embedded && !learners.length ? <p className="muted">还没有孩子，先创建孩子后会自动分配老师。</p> : null)}
+        ) : null}
       </div>
+      ) : null}
 
       {!embedded ? (
         <>
-          <div className="homework-toolbar">
-            <div className="chips">
-              <button className={!subject ? 'on' : ''} onClick={() => setSubject('')}>全部学科</button>
-              {subjects.map((s) => <button key={s} className={subject === s ? 'on' : ''} onClick={() => setSubject(s)}>{s}</button>)}
-            </div>
-            <span className="spacer" />
-            <span className="muted">{shown.length} / {(teachers || []).length} 个教师 Skill</span>
-          </div>
           <div className="ai-stage-filter">
             <span className="qa-filter-label">学段</span>
             <div className="chips">
@@ -283,6 +292,14 @@ export default function AiTeachers({ initialLearnerId = '', onManageAll = null }
                   onClick={() => setStageFilter(item.key)}>{item.label}</button>
               ))}
             </div>
+          </div>
+          <div className="ai-stage-filter">
+            <span className="qa-filter-label">学科</span>
+            <div className="chips">
+              <button className={!subject ? 'on' : ''} onClick={() => setSubject('')}>全部学科</button>
+              {subjects.map((s) => <button key={s} className={subject === s ? 'on' : ''} onClick={() => setSubject(s)}>{s}</button>)}
+            </div>
+            <span className="muted">{shown.length} / {(teachers || []).length} 个教师 Skill</span>
           </div>
 
           {error ? <ErrBox error={error} onRetry={load} /> : null}
@@ -300,7 +317,7 @@ export default function AiTeachers({ initialLearnerId = '', onManageAll = null }
             {shown.map((t) => (
               <article className={`card ai-teacher-card${t.enabled ? '' : ' disabled'}`} key={t.id}>
                 <div className="ai-teacher-head">
-                  <span className="ai-teacher-avatar">{Array.from(t.name || '师')[0]}</span>
+                  <AIAvatar name={t.name} subject={t.subject} stage={t.stage} avatar={t.avatar} />
                   <div className="grow">
                     <div className="ai-teacher-title">
                       <b>{t.name}</b>
@@ -322,6 +339,22 @@ export default function AiTeachers({ initialLearnerId = '', onManageAll = null }
                 ) : (
                   <div className="ai-teacher-prompt-preview">{t.systemPrompt.slice(0, 180)}{t.systemPrompt.length > 180 ? '…' : ''}</div>
                 )}
+                <div className="ai-teacher-assigned-row">
+                  <span className="ai-teacher-assigned-label">已分配孩子</span>
+                  <span className="ai-teacher-assigned-list">
+                    {t.assignedLearners?.length ? (
+                      <>
+                        {t.assignedLearners.slice(0, 5).map((learner) => (
+                          <AssignedLearnerChip learner={learner} key={learner.id} />
+                        ))}
+                        {t.assignedLearners.length > 5 ? <span className="muted">+{t.assignedLearners.length - 5}</span> : null}
+                      </>
+                    ) : <span className="muted" style={{ fontSize: '.68rem' }}>还没有分配</span>}
+                  </span>
+                  <button type="button" className="btn ghost mini" onClick={() => setAssignTarget(t)} disabled={assignBusy}>
+                    管理分配
+                  </button>
+                </div>
                 <div className="ai-teacher-actions">
                   <button type="button" className="btn ghost mini" onClick={() => setExpertiseTarget(t)}><IconBookOpen size={13} />专业档案</button>
                   <button type="button" className="btn ghost mini" onClick={() => setEditTarget(t)}><IconPencil size={13} />编辑</button>
@@ -367,6 +400,18 @@ export default function AiTeachers({ initialLearnerId = '', onManageAll = null }
           confirmText="删除" danger busy={busy}
           onCancel={() => setDeleteTarget(null)} onConfirm={remove} />
       ) : null}
+
+      {assignTarget ? (
+        <LearnerAssignModal
+          title={`分配「${assignTarget.name}」`}
+          learners={learners}
+          selectedIds={(assignTarget.assignedLearners || []).map((item) => item.id)}
+          note={`这个老师教「${assignTarget.subject}」。取消某孩子最后一位同科老师时会被拒绝。`}
+          busy={assignBusy}
+          onClose={() => { if (!assignBusy) setAssignTarget(null); }}
+          onSave={(learnerIds) => applyTeacherLearners(assignTarget, learnerIds)}
+        />
+      ) : null}
     </>
   );
 }
@@ -383,7 +428,7 @@ export function TeacherExpertiseModal({ teacher, onClose, onEdit }) {
     <Modal title={`${teacher.name} · 专业档案`} onClose={onClose} wide
       footer={<div className="modal-actions">{onEdit ? <button type="button" className="btn ghost mini" onClick={onEdit}><IconPencil size={13} />编辑</button> : null}<button type="button" className="btn pri mini" onClick={onClose}>关闭</button></div>}>
       <div className="expertise-head">
-        <span className="ai-teacher-avatar">{Array.from(teacher.name || '师')[0]}</span>
+        <AIAvatar name={teacher.name} subject={teacher.subject} stage={teacher.stage} avatar={teacher.avatar} />
         <div className="grow">
           <div className="pill-row">
             <span className="pill pen">{teacher.subject}</span>
@@ -428,6 +473,8 @@ export function TeacherEditModal({ target, defaultStage = 'all', onClose, onDone
   const [profession, setProfession] = useState(target?.profession || '');
   const [description, setDescription] = useState(target?.description || '');
   const [prompt, setPrompt] = useState(target?.systemPrompt || '');
+  const [avatar, setAvatar] = useState(target?.avatar || '');
+  const [cropOpen, setCropOpen] = useState(false);
   const [enabled, setEnabled] = useState(target ? target.enabled : true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -438,7 +485,7 @@ export function TeacherEditModal({ target, defaultStage = 'all', onClose, onDone
     try {
       const body = {
         subject, stage, name: name.trim(), profession: profession.trim(), description: description.trim(),
-        systemPrompt: prompt, enabled,
+        systemPrompt: prompt, enabled, avatar,
       };
       if (target) await api.patchAiTeacher(target.id, body);
       else await api.createAiTeacher(body);
@@ -454,6 +501,22 @@ export function TeacherEditModal({ target, defaultStage = 'all', onClose, onDone
         <button type="button" className="btn ghost mini" onClick={onClose}>取消</button>
         <button type="button" className="btn pri mini" onClick={submit} disabled={busy}>{busy ? '保存中…' : '保存'}</button>
       </div>}>
+      <div className="ai-avatar-edit">
+        <AIAvatar name={name || 'AI 老师'} subject={subject} stage={stage} avatar={avatar} />
+        <div className="grow">
+          <div className="row" style={{ padding: 0, gap: 6 }}>
+            <button type="button" className="btn ghost mini" onClick={() => setCropOpen(true)}>
+              <IconUpload size={13} />{avatar ? '更换头像' : '上传头像'}
+            </button>
+            {avatar ? (
+              <button type="button" className="btn ghost danger mini" onClick={() => setAvatar('')}>
+                <IconTrash size={13} />恢复默认图标
+              </button>
+            ) : null}
+          </div>
+          <p className="hint" style={{ margin: '5px 0 0' }}>不上传时使用学科默认图标；上传图会裁剪为方形头像。</p>
+        </div>
+      </div>
       <div className="form-grid two">
         <label className="f"><span>学科</span>
           <Select value={subject} onChange={setSubject} ariaLabel="学科" disabled={target?.source === 'builtin'}
@@ -485,6 +548,12 @@ export function TeacherEditModal({ target, defaultStage = 'all', onClose, onDone
       </label>
       <p className="hint">内置老师的学科与学段由专业档案固定；需要跨学科改造请先克隆。辅导时会优先选择与孩子年级匹配的学段；「全学段」作为没有专属老师时的通用后备。提示词会与孩子的「AI 辅导偏好」、近期学习进度、作业完成情况一起提供给模型。</p>
       {error ? <div className="err" role="alert">{error}</div> : null}
+      {cropOpen ? (
+        <AvatarCrop
+          onClose={() => setCropOpen(false)}
+          onCropped={(value) => { setAvatar(value); setCropOpen(false); }}
+        />
+      ) : null}
     </Modal>
   );
 }

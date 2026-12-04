@@ -10,6 +10,25 @@ export function applyTheme(theme) {
   localStorage.setItem('et-theme', theme);
 }
 
+/**
+ * 跟随 <html data-theme> 的当前主题。
+ * ThemeToggle 自己持有状态，画布类组件（登录场景背景）拿不到它，
+ * 所以这里直接观察 html 上的属性变化，切换主题时能同步重绘。
+ */
+export function useDocTheme() {
+  const [theme, setTheme] = useState(
+    () => document.documentElement.getAttribute('data-theme') || localStorage.getItem('et-theme') || 'light',
+  );
+  useEffect(() => {
+    const read = () => setTheme(document.documentElement.getAttribute('data-theme') || 'light');
+    read();
+    const observer = new MutationObserver(read);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    return () => observer.disconnect();
+  }, []);
+  return theme;
+}
+
 export function ThemeToggle() {
   const [theme, setTheme] = useState(localStorage.getItem('et-theme') || 'light');
   useEffect(() => { applyTheme(theme); }, [theme]);

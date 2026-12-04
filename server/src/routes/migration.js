@@ -23,7 +23,7 @@ const upload = multer({
   fileFilter: (req, file, cb) => {
     const name = String(file.originalname || '').toLowerCase();
     if (name.endsWith('.tar.gz') || name.endsWith('.tgz')) return cb(null, true);
-    return cb(Object.assign(new Error('请选择 .tar.gz 格式的易启学备份'), { status: 400 }));
+    return cb(Object.assign(new Error('请选择 .tar.gz 格式的易生花备份'), { status: 400 }));
   },
 });
 

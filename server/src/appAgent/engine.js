@@ -9,7 +9,7 @@ import {
 
 const queues = new Map();
 
-const SYSTEM_PROMPT = `你是「易启学」的 AI 应用生成引擎。把站长的自然语言需求变成可直接托管的静态网页小应用。
+const SYSTEM_PROMPT = `你是「易生花」的 AI 应用生成引擎。把站长的自然语言需求变成可直接托管的静态网页小应用。
 
 硬约束：
 - 入口必须是 index.html；只用原生 HTML/CSS/JS，不依赖 npm、构建工具或后端接口。
@@ -111,6 +111,9 @@ export async function runAppAgent({
   previousFiles = [],
   runId = '',
   thinkingLevel = '',
+  extraSystem = '',
+  onDelta = null,
+  onTool = null,
 } = {}) {
   if (!app?.id) throw new Error('app_required');
   const text = String(message || '').trim();
@@ -148,7 +151,7 @@ export async function runAppAgent({
         noPromptTemplates: true,
         noThemes: true,
         noContextFiles: true,
-        systemPrompt: SYSTEM_PROMPT,
+        systemPrompt: extraSystem ? `${SYSTEM_PROMPT}\n\n${extraSystem}` : SYSTEM_PROMPT,
       });
       await loader.reload();
 
@@ -181,6 +184,7 @@ export async function runAppAgent({
               snippet: toolSnippet(tool, event.args),
             });
             toolStartTimes.set(id, Date.now());
+            try { onTool?.({ id, tool, target: toolTarget(event.args), status: 'start' }); } catch { /* SSE 断流忽略 */ }
             break;
           }
           case 'tool_execution_end': {
@@ -193,13 +197,25 @@ export async function runAppAgent({
                 status: event.isError ? 'error' : 'ok',
                 ms: Date.now() - startedAt,
               };
+              try {
+                onTool?.({
+                  id,
+                  tool: tools[index].tool,
+                  target: tools[index].target,
+                  status: tools[index].status,
+                  ms: tools[index].ms,
+                });
+              } catch { /* SSE 断流忽略 */ }
             }
             toolStartTimes.delete(id);
             break;
           }
           case 'message_update': {
             const inner = event.assistantMessageEvent;
-            if (inner?.type === 'text_delta' && inner.delta) answer += inner.delta;
+            if (inner?.type === 'text_delta' && inner.delta) {
+              answer += inner.delta;
+              try { onDelta?.(inner.delta, answer); } catch { /* SSE 断流忽略 */ }
+            }
             break;
           }
           case 'message_end': {

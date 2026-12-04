@@ -16,7 +16,7 @@ const SOURCE_LABELS = {
   ai: 'AI 整理',
   rules: '学习记录',
   llm: 'AI 整理',
-  agent_thread: '老师对话',
+  agent_thread: '老师协作',
 };
 
 function domainLabel(domain) {
@@ -386,7 +386,7 @@ export default function LearnerMemory({ learnerId, learner, onSaved } = {}) {
       {clearOpen ? (
         <ConfirmDialog
           title="清空学习记忆"
-          message="会删除记忆事实、技能掌握度、学习证据、学习事件与老师对话摘要。默认保留老师对话原文；勾选后连对话记录一起删除。此操作不可恢复。"
+          message="会删除记忆事实、技能掌握度、学习证据、学习事件与老师协作摘要。默认保留老师协作原文；勾选后连对话记录一起删除。此操作不可恢复。"
           confirmText="清空记忆"
           danger
           busy={clearBusy}
@@ -400,7 +400,7 @@ export default function LearnerMemory({ learnerId, learner, onSaved } = {}) {
           <label className="row" style={{ alignItems: 'center', gap: 8, paddingTop: 8 }}>
             <input type="checkbox" checked={clearTranscripts}
               onChange={(e) => setClearTranscripts(e.target.checked)} />
-            <span className="muted">同时删除老师对话原文（不可恢复）</span>
+            <span className="muted">同时删除老师协作原文（不可恢复）</span>
           </label>
         </ConfirmDialog>
       ) : null}

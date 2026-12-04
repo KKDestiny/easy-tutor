@@ -361,6 +361,7 @@ export const api = {
   homeworkEvaluationFileUrl: (homeworkId, evaluationId, index) => `/api/homework/${homeworkId}/evaluations/${evaluationId}/files/${index}/file?token=${encodeURIComponent(auth.token)}`,
 
   aiTeachers: () => request('/ai-teachers'),
+  aiTeacherAssignLearners: (id, learnerIds) => request(`/ai-teachers/${id}/learners`, { method: 'PUT', body: { learnerIds } }),
   createAiTeacher: (body) => request('/ai-teachers', { method: 'POST', body }),
   patchAiTeacher: (id, body) => request(`/ai-teachers/${id}`, { method: 'PATCH', body }),
   cloneAiTeacher: (id) => request(`/ai-teachers/${id}/clone`, { method: 'POST', body: {} }),
@@ -404,18 +405,113 @@ export const api = {
   deleteAiApp: (id) => request(`/ai-apps/${id}`, { method: 'DELETE' }),
   aiAppDetail: (id) => request(`/ai-apps/${id}`),
   aiAppMessages: (id) => request(`/ai-apps/${id}/messages`),
-  aiAppChat: (id, message) => request(`/ai-apps/${id}/chat`, { method: 'POST', body: { message } }),
+  aiAppChat: (id, message, options = {}) => request(`/ai-apps/${id}/chat`, { method: 'POST', body: { message, ...options } }),
+  /** SSE 流式生成：逐段回调 delta，最后回调 done；返回 done 数据。 */
+  aiAppChatStream: async (id, message, options = {}, handlers = {}) => {
+    const { signal, ...rest } = options;
+    const res = await fetch(`/api/ai-apps/${id}/chat/stream`, {
+      method: 'POST',
+      headers: {
+        ...(auth.token ? { Authorization: `Bearer ${auth.token}` } : {}),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ message, ...rest }),
+      signal,
+    });
+    if (!res.ok || !res.body) {
+      const data = await res.json().catch(() => null);
+      const err = new Error(data?.message || data?.error || `HTTP ${res.status}`);
+      err.status = res.status;
+      throw err;
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let doneData = null;
+    let streamError = null;
+    const dispatch = (block) => {
+      let event = 'message';
+      const dataLines = [];
+      for (const line of block.split('\n')) {
+        if (line.startsWith('event:')) event = line.slice(6).trim();
+        else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim());
+      }
+      if (!dataLines.length) return;
+      let data = null;
+      try { data = JSON.parse(dataLines.join('\n')); } catch { return; }
+      if (event === 'delta') handlers.delta?.(data);
+      else if (event === 'tool') handlers.tool?.(data);
+      else if (event === 'done') doneData = data;
+      else if (event === 'error') streamError = new Error(data?.message || '生成失败');
+    };
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
+      let index = buffer.indexOf('\n\n');
+      while (index >= 0) {
+        const block = buffer.slice(0, index);
+        buffer = buffer.slice(index + 2);
+        dispatch(block);
+        index = buffer.indexOf('\n\n');
+      }
+    }
+    if (buffer.trim()) dispatch(buffer);
+    if (streamError) throw streamError;
+    return doneData;
+  },
   aiAppVersions: (id) => request(`/ai-apps/${id}/versions`),
+  createAiAppVersion: (id) => request(`/ai-apps/${id}/versions`, { method: 'POST', body: {} }),
+  deleteAiAppVersion: (id, versionId) => request(`/ai-apps/${id}/versions/${versionId}`, { method: 'DELETE' }),
   deployAiApp: (id, versionId) => request(`/ai-apps/${id}/deploy`, { method: 'POST', body: { versionId } }),
   offlineAiApp: (id) => request(`/ai-apps/${id}/offline`, { method: 'POST', body: {} }),
   aiAppFile: (id, versionId, path) => request(`/ai-apps/${id}/file?${new URLSearchParams({ versionId: versionId || '', path: path || 'index.html' })}`),
+  updateAiAppStartedAt: (id, startedAt) => request(`/ai-apps/${id}/started-at`, { method: 'PUT', body: { startedAt } }),
+  updateAiAppSlug: (id, slug) => request(`/ai-apps/${id}/slug`, { method: 'PUT', body: { slug } }),
+  updateAiAppAccess: (id, locked) => request(`/ai-apps/${id}/access`, { method: 'PUT', body: { locked } }),
+  updateAiAppPasswords: (id, passwords) => request(`/ai-apps/${id}/passwords`, { method: 'PUT', body: { passwords } }),
+  updateAiAppNotice: (id, enabled) => request(`/ai-apps/${id}/ai-notice`, { method: 'PUT', body: { enabled } }),
+  updateAiAppAi: (id, enabled) => request(`/ai-apps/${id}/ai`, { method: 'PUT', body: { enabled } }),
+  newAiAppSession: (id) => request(`/ai-apps/${id}/new-session`, { method: 'POST', body: {} }),
+  aiAppConversationStats: (id) => request(`/ai-apps/${id}/conversation-stats`),
+  clearAiAppMessages: (id, before = '') => request(`/ai-apps/${id}/messages${before ? `?before=${encodeURIComponent(before)}` : ''}`, { method: 'DELETE' }),
+  exportAiApp: (id, withData = false) => request(`/ai-apps/${id}/export${withData ? '?data=1' : ''}`),
+  importAiAppData: (id, bundle) => request(`/ai-apps/${id}/import-data`, { method: 'POST', body: bundle }),
+  importAiApp: (bundle) => request('/ai-apps/import', { method: 'POST', body: bundle }),
+  /** 封面/Logo/分享背景：直接发原始文件字节，避免 base64 撑爆 2MB JSON 限制 */
+  uploadAiAppCover: async (id, kind, file) => {
+    const res = await fetch(`/api/ai-apps/${id}/cover?kind=${encodeURIComponent(kind)}`, {
+      method: 'POST',
+      headers: {
+        ...(auth.token ? { Authorization: `Bearer ${auth.token}` } : {}),
+        'Content-Type': file.type || 'application/octet-stream',
+      },
+      body: file,
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      const err = new Error(data?.message || data?.error || `HTTP ${res.status}`);
+      err.status = res.status;
+      throw err;
+    }
+    return data;
+  },
+  deleteAiAppCover: (id, kind) => request(`/ai-apps/${id}/cover?kind=${encodeURIComponent(kind)}`, { method: 'DELETE' }),
+  aiAppAssetUrl: (id, kind) => `/api/ai-apps/${id}/asset/${kind}/${encodeURIComponent(auth.token)}`,
   createAiAppGroup: (name) => request('/ai-apps/groups', { method: 'POST', body: { name } }),
   patchAiAppGroup: (id, name) => request(`/ai-apps/groups/${id}`, { method: 'PATCH', body: { name } }),
   deleteAiAppGroup: (id) => request(`/ai-apps/groups/${id}`, { method: 'DELETE' }),
   reorderAiAppGroups: (ids) => request('/ai-apps/groups/order', { method: 'PUT', body: { ids } }),
   learnerAiApps: (id) => request(`/learners/${id}/ai-apps`),
   aiAppPreviewUrl: (id, versionId) => `/api/ai-apps/${id}/preview/${versionId}/${encodeURIComponent(auth.token)}/`,
-  aiAppHostUrl: (id) => `/api/ai-apps/${id}/host/${encodeURIComponent(auth.token)}/`,
+  aiAppHostUrl: (idOrSlug) => `/api/ai-apps/${encodeURIComponent(idOrSlug)}/host/${encodeURIComponent(auth.token)}/`,
+  usageEntity: (params) => {
+    const qs = new URLSearchParams();
+    for (const [key, value] of Object.entries(params || {})) {
+      if (value !== undefined && value !== null && value !== '') qs.set(key, String(value));
+    }
+    return request(`/usage/entity?${qs.toString()}`);
+  },
 
   agentHealth: () => request('/agent/health'),
   agentRuns: (params = {}) => {
@@ -443,7 +539,8 @@ export const api = {
   },
   agentPlatformCreateThread: (body) => request('/agent-platform/threads', { method: 'POST', body }),
   agentPlatformThread: (id) => request(`/agent-platform/threads/${id}`),
-  agentPlatformSend: (id, content) => request(`/agent-platform/threads/${id}/messages`, { method: 'POST', body: { content } }),
+  agentPlatformUpdateThread: (id, body) => request(`/agent-platform/threads/${id}`, { method: 'PATCH', body }),
+  agentPlatformSend: (id, content, options = {}) => request(`/agent-platform/threads/${id}/messages`, { method: 'POST', body: { content, ...options } }),
   agentPlatformSummarize: (id) => request(`/agent-platform/threads/${id}/summarize`, { method: 'POST', body: {} }),
   agentPlatformQuota: (learnerId) => request(`/agent-platform/quotas/${encodeURIComponent(learnerId)}`),
   agentPlatformReview: (learnerId, subject = '') => request(`/agent-platform/learners/${encodeURIComponent(learnerId)}/review${subject ? `?subject=${encodeURIComponent(subject)}` : ''}`),
@@ -509,11 +606,20 @@ export const api = {
   creativeGet: (id) => request(`/creative/projects/${id}`),
   creativeArt: (id, index) => request(`/creative/projects/${id}/scenes/${index}/art`, { method: 'POST', body: {} }),
   creativeDelete: (id) => request(`/creative/projects/${id}`, { method: 'DELETE' }),
-  partnerPersonas: () => request('/partners/personas'),
+  partnerPersonas: (params = {}) => {
+    const qs = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) if (value) qs.set(key, value);
+    return request(`/partners/personas${qs.toString() ? `?${qs}` : ''}`);
+  },
+  learnerExperts: (learnerId) => request(`/partners/learners/${encodeURIComponent(learnerId)}/experts`),
+  saveLearnerExperts: (learnerId, expertIds) => request(`/partners/learners/${encodeURIComponent(learnerId)}/experts`, {
+    method: 'PUT', body: { expertIds },
+  }),
   partnerCreatePersona: (body) => request('/partners/personas', { method: 'POST', body }),
   partnerImportPersona: (body) => request('/partners/personas/import', { method: 'POST', body }),
   partnerUpdatePersona: (id, body) => request(`/partners/personas/${id}`, { method: 'PATCH', body }),
   partnerDeletePersona: (id) => request(`/partners/personas/${id}`, { method: 'DELETE' }),
+  partnerAssignExpertLearners: (id, learnerIds) => request(`/partners/experts/${id}/learners`, { method: 'PUT', body: { learnerIds } }),
   partnerThreads: (params = {}) => {
     const qs = new URLSearchParams();
     for (const [key, value] of Object.entries(params)) if (value) qs.set(key, value);
@@ -521,7 +627,8 @@ export const api = {
   },
   partnerThread: (id) => request(`/partners/threads/${id}`),
   partnerCreateThread: (body) => request('/partners/threads', { method: 'POST', body }),
-  partnerSend: (id, content) => request(`/partners/threads/${id}/messages`, { method: 'POST', body: { content } }),
+  partnerUpdateThread: (id, body) => request(`/partners/threads/${id}`, { method: 'PATCH', body }),
+  partnerSend: (id, content, options = {}) => request(`/partners/threads/${id}/messages`, { method: 'POST', body: { content, ...options } }),
   partnerDeleteThread: (id) => request(`/partners/threads/${id}`, { method: 'DELETE' }),
   kbOverview: () => request('/kb/overview'),
   kbRebuild: () => request('/kb/rebuild', { method: 'POST', body: {} }),

@@ -2,8 +2,10 @@ import { Router } from 'express';
 import { auth, requireParent } from '../auth.js';
 import {
   createExpertDefinition, createThread, deleteExpertDefinition, deleteThread, getThread,
-  listPersonas, listThreads, parseExpertSkill, sendPartnerMessage, updateExpertDefinition,
+  listLearnerExperts, listPersonas, listThreads, parseExpertSkill, saveLearnerExpertAssignments,
+  sendPartnerMessage, setExpertLearnerAssignments, updateExpertDefinition, updateThreadModel,
 } from '../partners.js';
+import { tenantOf } from '../tenant.js';
 
 const r = Router();
 r.use(auth, requireParent);
@@ -19,7 +21,35 @@ function errorStatus(code) {
 }
 
 r.get('/personas', (req, res) => {
-  res.json({ items: listPersonas() });
+  res.json({
+    items: listPersonas({
+      tenantId: tenantOf(req),
+      learnerId: String(req.query.learnerId || ''),
+    }),
+  });
+});
+
+r.get('/learners/:id/experts', (req, res) => {
+  try {
+    res.json({
+      learnerId: req.params.id,
+      items: listLearnerExperts({ tenantId: tenantOf(req), learnerId: req.params.id }),
+    });
+  } catch (e) {
+    res.status(errorStatus(e.code)).json({ error: e.code || 'expert_list_failed', message: e.message });
+  }
+});
+
+r.put('/learners/:id/experts', (req, res) => {
+  try {
+    res.json(saveLearnerExpertAssignments({
+      tenantId: tenantOf(req),
+      learnerId: req.params.id,
+      expertIds: Array.isArray(req.body?.expertIds) ? req.body.expertIds : [],
+    }));
+  } catch (e) {
+    res.status(errorStatus(e.code)).json({ error: e.code || 'expert_assign_failed', message: e.message });
+  }
 });
 
 r.post('/personas', (req, res) => {
@@ -28,6 +58,7 @@ r.post('/personas', (req, res) => {
       name: req.body?.name,
       description: req.body?.description,
       systemPrompt: req.body?.systemPrompt || req.body?.prompt,
+      avatar: req.body?.avatar,
     }));
   } catch (e) {
     res.status(errorStatus(e.code)).json({ error: e.code || 'expert_create_failed', message: e.message });
@@ -45,9 +76,22 @@ r.post('/personas/import', (req, res) => {
       description: req.body?.description || parsed.description,
       systemPrompt: parsed.prompt,
       source: 'imported',
+      avatar: req.body?.avatar,
     }));
   } catch (e) {
     res.status(errorStatus(e.code)).json({ error: e.code || 'expert_import_failed', message: e.message });
+  }
+});
+
+r.put('/experts/:id/learners', (req, res) => {
+  try {
+    res.json(setExpertLearnerAssignments({
+      tenantId: tenantOf(req),
+      expertId: req.params.id,
+      learnerIds: Array.isArray(req.body?.learnerIds) ? req.body.learnerIds : [],
+    }));
+  } catch (e) {
+    res.status(errorStatus(e.code)).json({ error: e.code || 'expert_assign_failed', message: e.message });
   }
 });
 
@@ -97,12 +141,30 @@ r.get('/threads/:id', (req, res) => {
   res.json(out);
 });
 
+r.patch('/threads/:id', (req, res) => {
+  const thread = getThread(req.params.id);
+  if (!thread || thread.ownerRole !== 'parent') return res.status(404).json({ error: 'not_found' });
+  try {
+    res.json(updateThreadModel({
+      threadId: thread.id,
+      providerId: req.body?.providerId,
+      modelId: req.body?.modelId,
+    }));
+  } catch (e) {
+    res.status(errorStatus(e.code)).json({ error: e.code || 'update_failed', message: e.message });
+  }
+});
+
 r.post('/threads/:id/messages', async (req, res) => {
   try {
     const out = await sendPartnerMessage({
       threadId: req.params.id,
       content: req.body?.content,
       ownerRole: 'parent',
+      providerId: req.body?.providerId,
+      modelId: req.body?.modelId,
+      skillIds: req.body?.skillIds,
+      tenantId: tenantOf(req),
     });
     res.status(201).json(out);
   } catch (e) {

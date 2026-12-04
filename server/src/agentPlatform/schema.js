@@ -68,6 +68,8 @@ CREATE TABLE IF NOT EXISTS agent_threads (
   definition_version  INTEGER NOT NULL DEFAULT 1,
   title               TEXT NOT NULL DEFAULT '',
   status              TEXT NOT NULL DEFAULT 'open',
+  provider_id         TEXT NOT NULL DEFAULT '',
+  model_id            TEXT NOT NULL DEFAULT '',
   last_message_at     TEXT NOT NULL DEFAULT '',
   created_at          TEXT NOT NULL,
   updated_at          TEXT NOT NULL
@@ -336,6 +338,20 @@ CREATE TABLE IF NOT EXISTS agent_collab_messages (
 CREATE INDEX IF NOT EXISTS idx_agent_collab_msg
   ON agent_collab_messages(thread_id, created_at);
 
+CREATE TABLE IF NOT EXISTS learner_experts (
+  id         TEXT PRIMARY KEY,
+  tenant_id  TEXT NOT NULL DEFAULT 'default',
+  learner_id TEXT NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+  expert_id  TEXT NOT NULL REFERENCES agent_definitions(id) ON DELETE CASCADE,
+  enabled    INTEGER NOT NULL DEFAULT 1,
+  sort       INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE(learner_id, expert_id)
+);
+CREATE INDEX IF NOT EXISTS idx_learner_expert_scope
+  ON learner_experts(tenant_id, learner_id, enabled);
+
 CREATE TABLE IF NOT EXISTS ai_activity (
   id          TEXT PRIMARY KEY,
   tenant_id   TEXT NOT NULL DEFAULT 'default',
@@ -362,7 +378,8 @@ export function ensureAgentPlatformSchema(conn) {
   ensureColumn('agent_plans', 'weeks', 'INTEGER NOT NULL DEFAULT 1');
   ensureColumn('agent_plans', 'grade', "TEXT NOT NULL DEFAULT ''");
   ensureColumn('agent_plans', 'term', "TEXT NOT NULL DEFAULT ''");
-  ensureColumn('agent_plan_steps', 'week', 'INTEGER NOT NULL DEFAULT 1');
+  ensureColumn('agent_definitions', 'avatar', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('agent_plan_steps', 'week', 'INTEGER NOT NULL DEFAULT 1');
   ensureColumn('questions', 'plan_task_id', "TEXT NOT NULL DEFAULT ''");
   // 旧计划没有学期字段：按孩子当前学期补齐，避免切换学期时到处出现。
   try {

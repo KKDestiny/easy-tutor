@@ -109,7 +109,7 @@ function isMediaContentType(type = '') {
 
 /** HEAD 探测；部分站点不支持 HEAD 时用 Range GET 兜底。 */
 async function probeDirect(url) {
-  const headers = { 'User-Agent': 'Mozilla/5.0 (compatible; YiQiXue/1.0)' };
+  const headers = { 'User-Agent': 'Mozilla/5.0 (compatible; YiShengHua/1.0)' };
   for (const method of ['HEAD', 'GET']) {
     try {
       const res = await fetch(url, {
@@ -133,7 +133,7 @@ async function probeDirect(url) {
 async function downloadDirect(job, url, fileBase, conn) {
   const res = await fetch(url, {
     redirect: 'follow',
-    headers: { 'User-Agent': 'Mozilla/5.0 (compatible; YiQiXue/1.0)' },
+    headers: { 'User-Agent': 'Mozilla/5.0 (compatible; YiShengHua/1.0)' },
     signal: AbortSignal.timeout(30 * 60 * 1000),
   });
   if (!res.ok || !res.body) throw new Error(`下载失败 HTTP ${res.status}`);

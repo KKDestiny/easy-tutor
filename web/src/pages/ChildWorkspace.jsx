@@ -1,13 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api.js';
-import { LearnerAvatar, PageHead, Select, useToast } from '../components.jsx';
+import { LearnerAvatar, Modal, PageHead, Select, useToast } from '../components.jsx';
+import AvatarCrop from '../components/AvatarCrop.jsx';
+import AIAvatar from '../components/AIAvatar.jsx';
 import { stageLabelOfGrade } from '../aiStages.js';
 import { useUiState } from '../uiState.js';
 import { isAiRunning, useAiActivity } from '../aiActivity.js';
 import { SEMESTER_GRADES, SEMESTER_TERMS } from '../semester.js';
 import {
-  IconAudit, IconBookOpen, IconCalendar, IconChevronLeft, IconChevronRight, IconClock, IconDashboard, IconEye, IconEyeOff,
-  IconHomework, IconMail, IconMessages, IconNotebook, IconPencil, IconReport, IconSparkles, IconTarget, IconTeacher, IconUsers,
+  IconArrowUpRight, IconAudit, IconBookOpen, IconCalendar, IconChevronLeft, IconChevronRight, IconClock, IconDashboard, IconEye,
+  IconHomework, IconMail, IconMessages, IconNotebook, IconPencil, IconReport, IconSparkles, IconTarget, IconTeacher, IconTrash, IconUpload, IconUsers,
 } from '../icons.jsx';
 import { USAGE_CATEGORIES, fmtSeconds, usageCategory, useLearnerUsage } from '../screenTime.js';
 import ChildPlanning from './ChildPlanning.jsx';
@@ -17,7 +19,7 @@ import ChildUsage from './ChildUsage.jsx';
 import ChildProfile from './ChildProfile.jsx';
 import ChildMessages from './ChildMessages.jsx';
 import ChildAudit from './ChildAudit.jsx';
-import ChildAgentChat from './ChildAgentChat.jsx';
+import ChildTeachers from './ChildTeachers.jsx';
 import ChildLearningPlan from './ChildLearningPlan.jsx';
 import LearnerMemory from './LearnerMemory.jsx';
 import Homework from './Homework.jsx';
@@ -25,7 +27,7 @@ import LearningReport from './LearningReport.jsx';
 import DeepResearch from './DeepResearch.jsx';
 import CreativeStudio from './CreativeStudio.jsx';
 import AiTeachers, { TeacherEditModal, TeacherExpertiseModal } from './AiTeachers.jsx';
-import Partners from './Partners.jsx';
+import ChildExperts from './ChildExperts.jsx';
 
 const NAV_GROUPS = [
   {
@@ -53,7 +55,6 @@ const NAV_GROUPS = [
     label: 'AI 协作',
     items: [
       { key: 'teachers', label: 'AI 老师', icon: IconTeacher },
-      { key: 'agentchat', label: '老师协作', icon: IconMessages },
       { key: 'expert', label: 'AI 教育专家', icon: IconUsers },
     ],
   },
@@ -94,14 +95,39 @@ function teacherCardData(teacher) {
   };
 }
 
-function ChildHero({ learner, teachers, pairCode, onGo, onHomework, onTeacher }) {
+function openChildWorkspace(learnerId) {
+  if (!learnerId) return;
+  window.open(`/parent?child=${encodeURIComponent(learnerId)}&section=child`, '_blank', 'noopener,noreferrer');
+}
+
+function ChildHero({ learner, teachers, pairCode, onGo, onHomework, onTeacher, onAvatarSaved }) {
   const toast = useToast();
-  const [pairVisible, setPairVisible] = useState(false);
+  const [pairOpen, setPairOpen] = useState(false);
+  const [avatar, setAvatar] = useState(learner.avatar || '');
+  const [avatarOpen, setAvatarOpen] = useState(false);
+  const [cropOpen, setCropOpen] = useState(false);
+  const [avatarBusy, setAvatarBusy] = useState(false);
   const shownTeachers = teachers.slice(0, 5);
   const pairReady = Boolean(pairCode) && !learner.disabled;
-  const pairText = learner.disabled
-    ? '账号已禁用'
-    : (pairReady && pairVisible ? `${pairCode.slice(0, 3)} ${pairCode.slice(3)}` : '******');
+  const pairText = learner.disabled ? '账号已禁用' : (pairReady ? '••••••' : '不可用');
+
+  useEffect(() => { setAvatar(learner.avatar || ''); }, [learner.avatar]);
+
+  async function saveAvatar(next) {
+    setAvatarBusy(true);
+    try {
+      setAvatar(next);
+      await api.patchLearner(learner.id, { avatar: next });
+      await onAvatarSaved?.();
+      setCropOpen(false);
+      setAvatarOpen(false);
+      toast(next ? '头像已更新' : '已恢复为姓名首字头像');
+    } catch (e) {
+      toast(e.message || '头像保存失败');
+    } finally {
+      setAvatarBusy(false);
+    }
+  }
 
   async function copyPair() {
     if (!pairReady) return;
@@ -128,10 +154,21 @@ function ChildHero({ learner, teachers, pairCode, onGo, onHomework, onTeacher })
   return (
     <section className="child-hero">
       <div className="child-hero-main">
-        <LearnerAvatar learner={learner} className="xl child-hero-avatar" />
+        <button type="button" className="child-hero-avatar-btn" title="点击更新头像"
+          aria-label="更新孩子头像" onClick={() => setAvatarOpen(true)}>
+          <LearnerAvatar learner={{ ...learner, avatar }} className="xl child-hero-avatar" />
+          <span className="child-hero-avatar-hint">更换</span>
+        </button>
         <div className="child-hero-copy">
           <div className="child-hero-eyebrow">孩子工作台 · 所有学习事务从这里开始</div>
-          <h1>{learner.name}</h1>
+          <div className="child-hero-title-row">
+            <h1>{learner.name}</h1>
+            <button type="button" className="btn ghost mini child-hero-open"
+              title="在新标签页打开当前孩子页" aria-label="在新标签页打开当前孩子页"
+              onClick={() => openChildWorkspace(learner.id)}>
+              <IconArrowUpRight size={13} />新标签页
+            </button>
+          </div>
           <div className="child-hero-meta">
             <span>{learner.grade}</span>
             <span className="child-hero-dot" />
@@ -150,7 +187,7 @@ function ChildHero({ learner, teachers, pairCode, onGo, onHomework, onTeacher })
             {shownTeachers.map((teacher) => (
               <button type="button" className="child-hero-teacher" key={`${teacher.id}-${teacher.subject}`}
                 onClick={() => onTeacher?.(teacher)} title={`查看 ${teacher.name} 的老师卡片`}>
-                <span className="avatar child-hero-teacher-avatar">{teacher.name?.slice(0, 1) || '师'}</span>
+                <AIAvatar name={teacher.name} subject={teacher.subject} stage={teacher.stage} avatar={teacher.avatar} size="xs" />
                 {teacher.name} · {teacher.subject}
               </button>
             ))}
@@ -163,19 +200,78 @@ function ChildHero({ learner, teachers, pairCode, onGo, onHomework, onTeacher })
         <button className="btn pri" type="button" onClick={() => onGo('planning')}><IconNotebook size={15} />去备课</button>
         <button className="btn" type="button" onClick={onHomework}><IconHomework size={15} />布置作业</button>
         <div className="child-hero-pair">
-          <button type="button" className="child-hero-pair-copy" onClick={copyPair} disabled={!pairReady}
-            title={pairReady ? '点击复制配对码' : '配对码不可用'}>
+          <button type="button" className="child-hero-pair-copy" onClick={() => setPairOpen(true)}
+            title="查看孩子配对码">
             <span className="child-hero-pair-label">配对码</span>
             <span className="child-hero-pair-code">{pairText}</span>
           </button>
           <button type="button" className="child-hero-eye" disabled={!pairReady}
-            aria-label={pairVisible ? '隐藏配对码' : '显示配对码'}
-            title={pairVisible ? '隐藏配对码' : '显示配对码'}
-            onClick={() => setPairVisible((visible) => !visible)}>
-            {pairVisible ? <IconEyeOff size={15} /> : <IconEye size={15} />}
+            aria-label="查看配对码" title="查看配对码"
+            onClick={() => setPairOpen(true)}>
+            <IconEye size={15} />
           </button>
         </div>
       </div>
+
+      {pairOpen ? (
+        <Modal title="孩子配对码" onClose={() => setPairOpen(false)}>
+          <div className="pair-code-card">
+            <div className="pair-code-profile">
+              <LearnerAvatar learner={learner} className="lg" />
+              <div className="pair-code-profile-copy">
+                <b>{learner.name}</b>
+                <span>{[learner.grade, learner.term ? `${learner.term}学期` : '', learner.edition].filter(Boolean).join(' · ')}</span>
+              </div>
+            </div>
+            <div className="pair-code-main">
+              <span className="pair-code-label">配对码</span>
+              {pairReady ? (
+                <b className="pair-code-value">{pairCode.slice(0, 3)} {pairCode.slice(3)}</b>
+              ) : (
+                <b className="pair-code-value disabled">{learner.disabled ? '账号已禁用' : '暂不可用'}</b>
+              )}
+              <span className="pair-code-hint">在孩子端登录页输入这组配对码</span>
+            </div>
+            <div className="pair-code-actions">
+              <button type="button" className="btn pri mini" onClick={copyPair} disabled={!pairReady}>
+                复制配对码
+              </button>
+            </div>
+          </div>
+        </Modal>
+      ) : null}
+
+      {avatarOpen ? (
+        <Modal title="更新孩子头像" onClose={() => { if (!avatarBusy) setAvatarOpen(false); }}>
+          <div className="child-avatar-modal">
+            <LearnerAvatar learner={{ ...learner, avatar }} className="xl" />
+            <div className="grow">
+              <div className="row" style={{ padding: 0, gap: 6 }}>
+                <button type="button" className="btn pri mini" disabled={avatarBusy}
+                  onClick={() => setCropOpen(true)}>
+                  <IconUpload size={14} />{avatar ? '更换头像' : '上传头像'}
+                </button>
+                {avatar ? (
+                  <button type="button" className="btn ghost danger mini" disabled={avatarBusy}
+                    onClick={() => saveAvatar('')}>
+                    <IconTrash size={14} />移除头像
+                  </button>
+                ) : null}
+              </div>
+              <p className="hint" style={{ margin: '8px 0 0' }}>
+                不上传时显示孩子姓名首字。上传后会在孩子工作台、孩子端和老师卡片中更新。
+              </p>
+            </div>
+          </div>
+        </Modal>
+      ) : null}
+
+      {cropOpen ? (
+        <AvatarCrop
+          onClose={() => setCropOpen(false)}
+          onCropped={(value) => saveAvatar(value)}
+        />
+      ) : null}
     </section>
   );
 }
@@ -269,6 +365,7 @@ export default function ChildWorkspace({ learner, learners, lid, setLid, onReloa
   return (
     <div className={`child-workspace-page${tab === 'audit' ? ' audit-mode' : ''}`}>
       <ChildHero learner={learner} teachers={teachers} pairCode={pairCode} onGo={setTab} onHomework={openHomeworkCreate}
+        onAvatarSaved={onReload}
         onTeacher={(teacher) => setTeacherDetail(teacherCardData(teacher))} />
       <div className="child-workspace">
         <aside className="child-subnav" aria-label="孩子工作台导航">
@@ -362,9 +459,10 @@ export default function ChildWorkspace({ learner, learners, lid, setLid, onReloa
           {tab === 'qa' ? <ChildQA learner={learner} grade={semesterGrade} term={semesterTerm} /> : null}
           {tab === 'research' ? <DeepResearch initialLearnerId={learner.id} /> : null}
           {tab === 'creative' ? <CreativeStudio initialLearnerId={learner.id} /> : null}
-          {tab === 'teachers' ? <AiTeachers initialLearnerId={learner.id} onManageAll={() => onOpenSection?.('aiteachers')} /> : null}
-          {tab === 'agentchat' ? <ChildAgentChat learner={learner} /> : null}
-          {tab === 'expert' ? <Partners initialLearnerId={learner.id} /> : null}
+          {tab === 'teachers' ? (
+            <ChildTeachers learner={learner} onManageAll={() => onOpenSection?.('aiteachers')} />
+          ) : null}
+          {tab === 'expert' ? <ChildExperts learner={learner} /> : null}
           {tab === 'memory' ? <LearnerMemory learnerId={learner.id} learner={learner} onSaved={onReload} /> : null}
           {tab === 'messages' ? <ChildMessages learner={learner} /> : null}
           {tab === 'usage' ? (

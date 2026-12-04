@@ -12,7 +12,11 @@ import {
 } from '../icons.jsx';
 import { stageLabel } from '../aiStages.js';
 
-/** 10 套孩子端配色。低年级只解锁童趣风格，初中起全部 10 种可选。 */
+/**
+ * 10 套孩子端配色。低年级只解锁童趣风格，初中起全部 10 种可选。
+ * stages 必须与服务端 server/src/routes/learn.js 的 KID_STYLE_STAGES 一致，
+ * 否则会出现「这里没有锁、保存时却被拒」的情况。
+ */
 export const KID_STYLES = [
   {
     id: 'sunny', name: '阳光橙', desc: '暖暖的橙，圆润活泼',

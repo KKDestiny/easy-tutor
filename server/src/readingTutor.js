@@ -34,7 +34,7 @@ function historyText(history = []) {
 export function buildReadingPrompt({ learner, book, chapter, question, history, memory } = {}) {
   const facts = (memory?.facts || []).map((fact) => fact.value).filter(Boolean);
   const weak = (memory?.weakSkills || []).map((skill) => skill.skill).filter(Boolean);
-  const system = `你是「易启学」的阅读陪伴老师，正在和孩子共读一本课外书。
+  const system = `你是「易生花」的阅读陪伴老师，正在和孩子共读一本课外书。
 规则：
 - 只基于当前章节回答；孩子问到书里没有的内容，就说明“这一章没有写到”，不要编。
 - 先接住孩子的感受或疑问，再用一个问题把思考推进一步；不要直接替孩子总结整章。

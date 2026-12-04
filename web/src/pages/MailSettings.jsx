@@ -10,7 +10,7 @@ const EMPTY = {
   secure: true,
   user: '',
   pass: '',
-  fromName: '易启学',
+  fromName: '易生花',
   fromEmail: '',
   toEmail: '',
 };
@@ -32,7 +32,7 @@ export default function MailSettings() {
       secure: Boolean(out.secure),
       user: out.user || '',
       pass: '',
-      fromName: out.fromName || '易启学',
+      fromName: out.fromName || '易生花',
       fromEmail: out.fromEmail || '',
       toEmail: out.toEmail || '',
     });
@@ -155,7 +155,7 @@ export default function MailSettings() {
             onChange={(e) => set('pass', e.target.value)} />
         </label>
         <label className="f"><span>发件人名称</span>
-          <input className="i" value={form.fromName} placeholder="易启学"
+          <input className="i" value={form.fromName} placeholder="易生花"
             onChange={(e) => set('fromName', e.target.value)} />
         </label>
         <label className="f"><span>发件邮箱</span>

@@ -8,7 +8,7 @@ import { nowIso } from '../../db.js';
  */
 const connectionTest = {
   name: 'connection_test',
-  description: '验证 MCP 客户端与易启学之间的连接。无需参数；返回 ok:true 即表示 MCP 链路已连通，同时返回服务端版本、客户端名称、授权范围和时间。',
+  description: '验证 MCP 客户端与易生花之间的连接。无需参数；返回 ok:true 即表示 MCP 链路已连通，同时返回服务端版本、客户端名称、授权范围和时间。',
   inputSchema: {
     type: 'object',
     properties: {},
@@ -23,7 +23,7 @@ const connectionTest = {
     return {
       ok: true,
       server: 'easy-tutor',
-      product: '易启学 EasyTutor',
+      product: '易生花 EasyTutor',
       version: '0.1.0',
       protocolVersion: '2025-06-18',
       client: {

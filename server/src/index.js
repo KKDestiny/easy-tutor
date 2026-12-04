@@ -1,6 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import express from 'express';
+
+// 版本号只在「关于」页展示，直接取服务端 package.json，避免两处手写不同步。
+const { version: APP_VERSION } = createRequire(import.meta.url)('../package.json');
 
 import { paths, withEachDb } from './db.js';
 import { recordHost } from './network.js';
@@ -100,6 +104,7 @@ app.use((req, res, next) => {
 app.get('/api/health', (req, res) => {
   res.json({
     ok: true,
+    version: APP_VERSION,
     node: process.version,
     db: paths.DB_PATH,
     model: modelStatus(),

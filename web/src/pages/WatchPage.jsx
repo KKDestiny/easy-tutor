@@ -41,7 +41,7 @@ export default function WatchPage() {
       .then((out) => {
         if (!alive) return;
         setData(out);
-        document.title = `${out.item?.title || '影音'} · 易启学`;
+        document.title = `${out.item?.title || '影音'} · 易生花`;
       })
       .catch((e) => { if (alive) setError(e.message || '无法打开这个内容'); })
       .finally(() => { if (alive) setLoading(false); });

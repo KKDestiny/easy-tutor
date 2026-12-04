@@ -40,7 +40,7 @@ const MODE_META = {
     fineprint: '不用装 App。平板、电脑、手机，浏览器打开就能用。',
     idea: {
       title: '不是又一个聊天框',
-      desc: '通用 AI 什么都能答，但它不知道孩子今天学到第几课。我不太放心把孩子的学习交给这样的聊天框，于是做了易启学。',
+      desc: '通用 AI 什么都能答，但它不知道孩子今天学到第几课。我不太放心把孩子的学习交给这样的聊天框，于是做了易生花。',
       points: [
         { icon: IconToc, title: '跟课本走', desc: '先找教材目录和第几页，再讲解。引用不到，就直说找不到，不编。' },
         { icon: IconShield, title: '留在家里', desc: '教材、作业、问答和报告都在自己电脑上。只有调用模型时才出网（用哪家模型由你定）。' },
@@ -176,7 +176,7 @@ const DEPLOY_STEPS = [
 
 const GENERAL_IDEA = {
   title: '不是又一个聊天框',
-  desc: '通用 AI 什么都能答，但它不知道孩子今天学到第几课。我不太放心把学习交给这样的聊天框，于是做了易启学。',
+  desc: '通用 AI 什么都能答，但它不知道孩子今天学到第几课。我不太放心把学习交给这样的聊天框，于是做了易生花。',
   points: [
     { icon: IconToc, title: '跟课本走', desc: '先找教材目录和第几页，再讲解。引用不到，就直说找不到，不编。' },
     { icon: IconShield, title: '留在自己电脑上', desc: '教材、练习、问答和报告都在自己电脑上。只有调用模型时才出网（用哪家模型由你定）。' },
@@ -547,7 +547,7 @@ function AiVisual() {
           <div className="hl-ai-node"><span className="hl-ai-ic"><IconImage size={15} /></span><span><b>视觉模型</b><small>拍照 / 扫描 PDF</small></span></div>
           <div className="hl-ai-node"><span className="hl-ai-ic"><IconUsage size={15} /></span><span><b>AI 用量</b><small>调用与耗时</small></span></div>
         </div>
-        <div className="hl-ai-core"><BrandIcon size={40} /><b>易启学</b><small>AI 调度</small></div>
+        <div className="hl-ai-core"><BrandIcon size={40} /><b>易生花</b><small>AI 调度</small></div>
         <div className="hl-ai-side">
           <div className="hl-ai-node"><span className="hl-ai-ic"><IconKey size={15} /></span><span><b>MCP 工具</b><small>地址 + AppId</small></span></div>
           <div className="hl-ai-node"><span className="hl-ai-ic"><IconSparkles size={15} /></span><span><b>AI 应用</b><small>按角色开放</small></span></div>
@@ -696,7 +696,7 @@ export default function Home({ mode }) {
     <div className="hl-page">
       <header className="hl-nav">
         <div className="hl-wrap hl-nav-inner">
-          <Link className="hl-brand" to="/" aria-label="易启学首页">
+          <Link className="hl-brand" to="/" aria-label="易生花首页">
             <BrandLockup tone={theme === 'dark' ? 'ink' : 'paper'} size={34} showEnglish />
           </Link>
           <nav className="hl-links" aria-label="首页导航">
@@ -756,7 +756,7 @@ export default function Home({ mode }) {
                 </ul>
               </div>
               <div className="hl-compare-col hl-compare-col--on">
-                <span className="hl-compare-label">易启学</span>
+                <span className="hl-compare-label">易生花</span>
                 <ul>
                   <li>先定位教材第几页，再讲解</li>
                   <li>每个答案带引用，能回到课本</li>
@@ -821,7 +821,7 @@ export default function Home({ mode }) {
               no="05"
               kicker="AI 与 MCP"
               title="模型可换，工具可接，用量可见"
-              desc="易启学不绑定一家模型。多供应商、多模型可切换；拍照或扫描的内容交给视觉模型；MCP 把外部工具接进来。所有调用都记入 AI 用量和审计日志。"
+              desc="易生花不绑定一家模型。多供应商、多模型可切换；拍照或扫描的内容交给视觉模型；MCP 把外部工具接进来。所有调用都记入 AI 用量和审计日志。"
             />
             <div className="hl-split">
               <div className="hl-ai-points">
@@ -882,7 +882,7 @@ export default function Home({ mode }) {
 
       <footer className="hl-foot">
         <div className="hl-wrap hl-foot-inner">
-          <span className="hl-foot-copy">© {year} 易启学 EasyTutor</span>
+          <span className="hl-foot-copy">© {year} 易生花 EasyTutor</span>
           <div className="hl-foot-meta">
             <span className="hl-foot-motto">
               <span className="hl-foot-heart" aria-hidden="true">♥</span>用心做好产品

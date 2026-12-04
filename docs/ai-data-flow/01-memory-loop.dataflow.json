@@ -2,7 +2,7 @@
   "schema_version": 1,
   "diagram_type": "dataflow",
   "meta": {
-    "title": "易启学 AI 数据流 1：练习—记忆闭环",
+    "title": "易生花 AI 数据流 1：练习—记忆闭环",
     "locale": "zh-CN",
     "output": "01-memory-loop.html",
     "quality_profile": "showcase",

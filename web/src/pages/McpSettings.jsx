@@ -461,7 +461,7 @@ function TokenRevealModal({ reveal, endpoint, onClose, onCopy, onDownload, downl
     },
   }, null, 2);
 
-  const prompt = `你正在接入「易启学 EasyTutor」的 MCP Server，请实际完成配置和连通性测试，不要只给建议。
+  const prompt = `你正在接入「易生花 EasyTutor」的 MCP Server，请实际完成配置和连通性测试，不要只给建议。
 
 连接信息：
 - 名称：easy-tutor

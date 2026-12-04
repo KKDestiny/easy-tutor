@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" role="img" aria-label="数学低年级 AI 老师">
+  <defs>
+    <radialGradient id="skin" cx="38%" cy="28%" r="82%">
+      <stop offset="0" stop-color="#FFF4EB"/>
+      <stop offset=".56" stop-color="#FCE7D8"/>
+      <stop offset="1" stop-color="#EBC0A7"/>
+    </radialGradient>
+    <linearGradient id="hair" x1="0" y1="0" x2=".7" y2="1">
+      <stop offset="0" stop-color="#4F4142"/>
+      <stop offset=".35" stop-color="#251F20"/>
+      <stop offset="1" stop-color="#0F0D0E"/>
+    </linearGradient>
+    <radialGradient id="bg" cx="34%" cy="20%" r="90%">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset=".58" stop-color="#F3F8FF"/>
+      <stop offset="1" stop-color="#E7F1FF"/>
+    </radialGradient>
+    <linearGradient id="outfit" x1="0" y1="0" x2=".8" y2="1">
+      <stop offset="0" stop-color="#4d8dff"/>
+      <stop offset="1" stop-color="#2c5fc4"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="8" stdDeviation="9" flood-color="#2c5fc4" flood-opacity=".2"/>
+    </filter>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="9"/>
+    </filter>
+  </defs>
+  <rect width="320" height="320" fill="url(#bg)"/>
+  <circle cx="56" cy="55" r="44" fill="#4d8dff" opacity=".08"/>
+  <circle cx="274" cy="86" r="60" fill="#FFD166" opacity=".12"/>
+  <circle cx="270" cy="270" r="42" fill="#4d8dff" opacity=".08"/>
+  <ellipse cx="160" cy="308" rx="92" ry="17" fill="#2c5fc4" opacity=".12" filter="url(#soft)"/>
+
+    <path d="M76 154 C72 65 112 34 160 34 C208 34 248 65 244 154 L226 154 C230 94 202 64 160 64 C118 64 90 94 94 154 Z" fill="url(#hair)"/>
+  <rect x="143" y="208" width="34" height="54" rx="16" fill="#EBC0A7"/><ellipse cx="160" cy="315" rx="95" ry="67" fill="url(#outfit)" filter="url(#shadow)"/>
+      <path d="M112 268 Q160 292 208 268 L198 246 Q160 264 122 246 Z" fill="#FFFDF8" opacity=".96"/>
+      <path d="M124 250 Q160 270 196 250" fill="none" stroke="#FFD166" stroke-width="4" opacity=".8"/>
+      <circle cx="160" cy="282" r="5" fill="#FFD166"/>
+
+    <ellipse cx="80.48" cy="156" rx="11" ry="17" fill="#EBC0A7"/>
+    <ellipse cx="239.51999999999998" cy="156" rx="11" ry="17" fill="#EBC0A7"/>
+    <path d="M82.48 133.55
+    C82.48 71.3 125.116 63 160 63
+    C194.88400000000001 63 237.51999999999998 71.3 237.51999999999998 133.55
+    C237.51999999999998 192.48000000000002 222.016 229 160 229
+    C97.98400000000001 229 82.48 192.48000000000002 82.48 133.55 Z" fill="url(#skin)"/>
+    <ellipse cx="136" cy="104" rx="30" ry="17" fill="#fff" opacity=".22"/>
+    <ellipse cx="131" cy="148" rx="20" ry="11" fill="#FFFDF8"/>
+      <circle cx="131" cy="149" r="11" fill="#3B2C27"/>
+      <circle cx="127" cy="145" r="3.96" fill="#fff"/>
+      <circle cx="134" cy="153" r="1.7" fill="#fff" opacity=".8"/>
+    <ellipse cx="189" cy="148" rx="20" ry="11" fill="#FFFDF8"/>
+      <circle cx="189" cy="149" r="11" fill="#3B2C27"/>
+      <circle cx="185" cy="145" r="3.96" fill="#fff"/>
+      <circle cx="192" cy="153" r="1.7" fill="#fff" opacity=".8"/>
+    <path d="M115 129 Q131 122 147 129" fill="none" stroke="#0F0D0E" stroke-width="3.2" stroke-linecap="round" opacity=".85"/>
+    <path d="M173 129 Q189 122 205 129" fill="none" stroke="#0F0D0E" stroke-width="3.2" stroke-linecap="round" opacity=".85"/>
+    <path d="M158 170 Q160 172 162 170" fill="none" stroke="#EBC0A7" stroke-width="2.2" stroke-linecap="round" opacity=".75"/>
+    <path d="M143 188 Q160 203 177 188" fill="none" stroke="#B65C61" stroke-width="3.4" stroke-linecap="round"/>
+      <path d="M148 189 Q160 197 172 189" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".7"/>
+    <circle cx="104" cy="178" r="14" fill="#FFD166" opacity="0.32"/>
+    <circle cx="216" cy="178" r="14" fill="#FFD166" opacity="0.32"/>
+    <path d="M137 189 q-4 -3 -7 0" fill="none" stroke="#EBC0A7" stroke-width="2" stroke-linecap="round" opacity=".6"/><path d="M183 189 q4 -3 7 0" fill="none" stroke="#EBC0A7" stroke-width="2" stroke-linecap="round" opacity=".6"/>
+
+
+  <path d="M91 126 C96 71 125 47 160 47 C198 47 225 72 230 126 C213 107 196 93 176 90 C158 108 136 112 114 101 C105 107 97 116 91 126 Z" fill="url(#hair)"/>
+    <path d="M103 108 Q127 94 150 96" fill="none" stroke="#4F4142" stroke-width="4" opacity=".32" stroke-linecap="round"/>
+
+      <g transform="translate(219 75) rotate(14)">
+        <path d="M0 -14 L5 -4 L16 -3 L7 4 L10 15 L0 9 L-10 15 L-7 4 L-16 -3 L-5 -4 Z" fill="#FFD166"/>
+      </g>
+  <rect x="151" y="276" width="18" height="6" rx="3" fill="#fff" opacity=".9"/><rect x="157" y="270" width="6" height="18" rx="3" fill="#fff" opacity=".9"/>
+</svg>

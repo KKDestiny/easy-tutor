@@ -30,7 +30,7 @@ export function messageView(row) {
 }
 
 export function addMessage({
-  learnerId, category = 'system', senderRole = 'system', senderName = '易启学',
+  learnerId, category = 'system', senderRole = 'system', senderName = '易生花',
   recipientRole = 'parent', title, body = '', meta = {}, tenantId = 'default',
 }) {
   const id = uid('msg_');

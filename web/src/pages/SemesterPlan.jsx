@@ -9,6 +9,24 @@ import {
 
 const SUBJECT_ORDER = ['健康', '语言', '社会', '科学探究', '艺术', '语文', '数学', '英语', '科学', '道德与法治', '习惯', '其他'];
 
+function ChoiceChips({ options, value, onChange, compact = false, ariaLabel = '' }) {
+  return (
+    <div className={`chips semester-domain-chips${compact ? ' compact' : ''}`} role="group" aria-label={ariaLabel || undefined}>
+      {options.map((option) => (
+        <button type="button" key={option} className={value === option ? 'on' : ''}
+          aria-pressed={value === option} onClick={() => onChange(option)}>{option}</button>
+      ))}
+    </div>
+  );
+}
+
+function DomainChips({ value, onChange, compact = false }) {
+  return (
+    <ChoiceChips compact={compact} value={value} onChange={onChange} ariaLabel="领域"
+      options={PRESCHOOL_GUIDE_DOMAINS.map((domain) => domain.key)} />
+  );
+}
+
 function GoalRow({ goal, busy, onToggle, onDelete }) {
   return (
     <div className="row" style={{ alignItems: 'flex-start', opacity: busy ? 0.6 : 1 }}>
@@ -34,12 +52,11 @@ function DraftRow({ draft, index, stage, onChange, onRemove }) {
       <div className="plan-ai-fields">
         {stage ? (
           <>
-            <label><span>领域</span>
-              <Select value={domain.key} onChange={(v) => onChange({ subject: v, guideArea: '' })}
-                options={PRESCHOOL_GUIDE_DOMAINS.map((item) => ({ value: item.key, label: item.key }))}
-                ariaLabel="领域" />
-            </label>
-            <label><span>方面</span>
+            <div className="plan-ai-domain">
+              <span>领域</span>
+              <DomainChips compact value={domain.key} onChange={(v) => onChange({ subject: v, guideArea: '' })} />
+            </div>
+            <label className="full"><span>《指南》方面</span>
               <Select value={draft.guideArea || ''} onChange={(v) => onChange({ guideArea: v })}
                 options={[{ value: '', label: '未指定' }, ...domain.areas.map((area) => ({ value: area.key, label: area.key }))]}
                 ariaLabel="方面" />
@@ -261,12 +278,7 @@ export default function SemesterPlan({ learner, grade = '', term = '' }) {
   return (
     <>
       <PageHead icon={IconTarget} title="学期计划"
-        desc={`正在查看 ${planGrade}${planTerm}学期${stage ? ` · 当前${stage.key}（${stage.age}），按《指南》五领域分类` : ''}。目标会持续保留；勾选目标即可评估达成情况。`}>
-        <button className="btn ghost mini" onClick={openAi} disabled={busy}>
-          <IconSparkles size={14} />{isPreschool ? 'AI 按指南制定' : 'AI 帮我制定'}
-        </button>
-        <button className="btn pri mini" onClick={() => openAdd()} disabled={busy}><IconPlus size={14} />添加目标</button>
-      </PageHead>
+        desc={`正在查看 ${planGrade}${planTerm}学期${stage ? ` · 当前${stage.key}（${stage.age}），按《指南》五领域分类` : ''}。目标会持续保留；勾选目标即可评估达成情况。`} />
 
       {isPreschool ? (
         <section className="preschool-docs plan-guide-banner">
@@ -282,9 +294,15 @@ export default function SemesterPlan({ learner, grade = '', term = '' }) {
       ) : null}
 
       <section className="card">
-        <div className="card-head">
+        <div className="card-head semester-plan-card-head">
           <div><h3>{plan.title}</h3><p className="muted">{plan.grade} · {plan.term}学期 · 目标会保留到本学期结束</p></div>
-          <span className="pill">{plan.stats.percent}% 达成率</span>
+          <div className="semester-plan-actions">
+            <button className="btn ghost mini" onClick={openAi} disabled={busy}>
+              <IconSparkles size={14} />{isPreschool ? 'AI 按指南制定' : 'AI 帮我制定'}
+            </button>
+            <button className="btn pri mini" onClick={() => openAdd()} disabled={busy}><IconPlus size={14} />添加目标</button>
+            <span className="pill">{plan.stats.percent}% 达成率</span>
+          </div>
         </div>
         <div className="row" style={{ gap: 22, flexWrap: 'wrap' }}>
           <span><b style={{ fontSize: '1.15rem' }}>{plan.stats.total}</b> <span className="muted">目标</span></span>
@@ -334,9 +352,18 @@ export default function SemesterPlan({ learner, grade = '', term = '' }) {
       {addOpen ? (
         <Modal title={`添加${form.subject}目标`} onClose={() => { if (!busy) setAddOpen(false); }}
           footer={<div className="modal-actions"><button className="btn ghost mini" onClick={() => setAddOpen(false)} disabled={busy}>取消</button><button className="btn pri mini" onClick={addGoal} disabled={busy}>{busy ? '保存中…' : '添加目标'}</button></div>}>
-          <label className="f"><span>{isPreschool ? '领域' : '学科'}</span>
-            <Select value={form.subject} onChange={(v) => setForm({ ...form, subject: v, guideArea: '' })} options={subjectOptions.map((item) => ({ value: item, label: item }))} ariaLabel="目标分类" />
-          </label>
+          {isPreschool ? (
+            <div className="semester-domain-field">
+              <span>领域</span>
+              <DomainChips value={form.subject} onChange={(v) => setForm({ ...form, subject: v, guideArea: '' })} />
+            </div>
+          ) : (
+            <div className="semester-domain-field">
+              <span>学科</span>
+              <ChoiceChips value={form.subject} onChange={(v) => setForm({ ...form, subject: v, guideArea: '' })}
+                options={subjectOptions} ariaLabel="学科" />
+            </div>
+          )}
           {isPreschool ? (
             <label className="f"><span>《指南》方面</span>
               <Select value={form.guideArea} onChange={(v) => setForm({ ...form, guideArea: v })}

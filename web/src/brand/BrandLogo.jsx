@@ -1,12 +1,12 @@
 import React from 'react';
-import { FoldLampMark } from './FoldLampMark.jsx';
+import { BloomNibMark } from './BloomNibMark.jsx';
 import './brand.css';
 
 /**
  * 品牌标志的场景组件。
  *
  * <BrandIcon />            应用图标（深松圆角底）
- * <BrandLockup />          横向锁定：图标 + 易启学 + 可选 EasyTutor / 副标题
+ * <BrandLockup />          横向锁定：图标 + 易生花 + 可选 EasyTutor / 副标题
  * <BrandLight />           浅底版图形：去掉圆角底，夜松 + 深琥珀
  * <BrandLogo variant="…" /> 场景入口：app / lockup / light
  *
@@ -16,12 +16,12 @@ import './brand.css';
  */
 const MARK_TONE = { paper: 'tile', ink: 'dark', light: 'light' };
 
-export function BrandIcon({ size = 34, className = '', title = '易启学' }) {
-  return <FoldLampMark tone="tile" size={size} className={className} title={title} />;
+export function BrandIcon({ size = 34, className = '', title = '易生花' }) {
+  return <BloomNibMark tone="tile" size={size} className={className} title={title} />;
 }
 
-export function BrandLight({ size = 64, className = '', title = '易启学' }) {
-  return <FoldLampMark tone="light" size={size} className={className} title={title} />;
+export function BrandLight({ size = 64, className = '', title = '易生花' }) {
+  return <BloomNibMark tone="light" size={size} className={className} title={title} />;
 }
 
 export function BrandLockup({
@@ -29,7 +29,7 @@ export function BrandLockup({
   size = 28,
   sub = '',
   showEnglish = false,
-  wordmark = '易启学',
+  wordmark = '易生花',
   english = 'EasyTutor',
   className = '',
   ...rest
@@ -41,7 +41,7 @@ export function BrandLockup({
       style={{ '--brand-size': `${size}px` }}
       {...rest}
     >
-      <FoldLampMark tone={markTone} size={size} className="brand-lockup__mark" />
+      <BloomNibMark tone={markTone} size={size} className="brand-lockup__mark" />
       <span className="brand-lockup__text">
         <span className="brand-lockup__line">
           <span className="brand-lockup__cn">{wordmark}</span>

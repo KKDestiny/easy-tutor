@@ -1,30 +1,40 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { Modal, PageHead, Select, useToast } from '../components.jsx';
-import { IconMessages, IconPencil, IconPlus, IconSparkles, IconUpload } from '../icons.jsx';
+import AIAvatar from '../components/AIAvatar.jsx';
+import AIAppComposer from '../components/AIAppComposer.jsx';
+import ChatMessages from '../components/ChatMessages.jsx';
+import { IconMessages, IconPlus, IconSettings, IconSparkles } from '../icons.jsx';
 
 const SOURCE_LABEL = { builtin_expert: '内置', custom: '自定义', imported: '导入' };
 
-export default function Partners({ initialLearnerId = '' }) {
+function fmtTime(value) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const now = new Date();
+  return date.toDateString() === now.toDateString()
+    ? date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })
+    : date.toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+}
+
+export default function Partners({ initialLearnerId = '', embedded = false, onManageExperts = null }) {
   const toast = useToast();
   const [personas, setPersonas] = useState([]);
   const [learners, setLearners] = useState([]);
+  const [models, setModels] = useState(null);
+  const [chatSkills, setChatSkills] = useState([]);
   const [learnerId, setLearnerId] = useState(initialLearnerId || '');
   const [personaKey, setPersonaKey] = useState('');
   const [threads, setThreads] = useState([]);
   const [active, setActive] = useState(null);
-  const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [directiveOpen, setDirectiveOpen] = useState(false);
   const [directiveSubject, setDirectiveSubject] = useState('');
   const [directiveDraft, setDirectiveDraft] = useState(null);
   const [directiveGoal, setDirectiveGoal] = useState('');
   const [directiveBusy, setDirectiveBusy] = useState(false);
-  const [skillOpen, setSkillOpen] = useState(false);
-  const [skillMode, setSkillMode] = useState('create');
-  const [skillTarget, setSkillTarget] = useState(null);
-  const [skillBusy, setSkillBusy] = useState(false);
-  const [skillForm, setSkillForm] = useState({ name: '', description: '', systemPrompt: '', content: '' });
+  const msgRef = useRef(null);
 
   const loadThreads = useCallback(async () => {
     try {
@@ -37,7 +47,7 @@ export default function Partners({ initialLearnerId = '' }) {
 
   const loadPersonas = useCallback(async () => {
     try {
-      const out = await api.partnerPersonas();
+      const out = await api.partnerPersonas(embedded && learnerId ? { learnerId } : {});
       const items = out.items || [];
       setPersonas(items);
       setPersonaKey((current) => (
@@ -46,11 +56,15 @@ export default function Partners({ initialLearnerId = '' }) {
     } catch (e) {
       toast(e.message);
     }
-  }, [toast]);
+  }, [toast, embedded, learnerId]);
 
   useEffect(() => {
     loadPersonas();
     api.learners().then((rows) => setLearners(rows || [])).catch(() => setLearners([]));
+    api.models().then(setModels).catch(() => setModels(null));
+    api.agentPlatformDefinitions({ status: 'active' })
+      .then((out) => setChatSkills(out?.items || []))
+      .catch(() => setChatSkills([]));
   }, [loadPersonas]);
 
   useEffect(() => { loadThreads(); }, [loadThreads]);
@@ -64,7 +78,6 @@ export default function Partners({ initialLearnerId = '' }) {
     try {
       const thread = await api.partnerCreateThread({ personaKey, learnerId });
       setActive(thread);
-      setText('');
       await loadThreads();
     } catch (e) {
       toast(e.message);
@@ -76,23 +89,42 @@ export default function Partners({ initialLearnerId = '' }) {
   async function openThread(id) {
     try {
       setActive(await api.partnerThread(id));
-      setText('');
     } catch (e) {
       toast(e.message);
     }
   }
 
-  async function send() {
-    const value = text.trim();
-    if (!value || busy || !active) return;
-    setBusy(true);
+  async function updateActiveThreadModel(patch = {}) {
+    if (!active?.id) return null;
     try {
-      const out = await api.partnerSend(active.id, value);
-      setActive(out.thread);
-      setText('');
-      await loadThreads();
+      const updated = await api.partnerUpdateThread(active.id, {
+        providerId: patch.providerId || '',
+        modelId: patch.model || '',
+      });
+      setActive(updated);
+      return updated;
     } catch (e) {
       toast(e.message);
+      return null;
+    }
+  }
+
+  async function send(value, meta = {}) {
+    const content = String(value || '').trim();
+    if (!content || busy || !active) return false;
+    setBusy(true);
+    try {
+      const out = await api.partnerSend(active.id, content, {
+        providerId: active.providerId || '',
+        modelId: active.modelId || '',
+        skillIds: meta.skillIds || [],
+      });
+      setActive(out.thread);
+      await loadThreads();
+      return true;
+    } catch (e) {
+      toast(e.message);
+      return false;
     } finally {
       setBusy(false);
     }
@@ -115,6 +147,30 @@ export default function Partners({ initialLearnerId = '' }) {
 
   const persona = personas.find((item) => item.key === personaKey)
     || personas.find((item) => item.builtinKey === personaKey);
+  const visibleThreads = threads.filter((thread) => thread.personaKey === personaKey);
+
+  function selectPersona(key) {
+    setPersonaKey(key);
+    setActive(null);
+  }
+
+  const activeId = active?.id;
+  useEffect(() => {
+    if (msgRef.current) msgRef.current.scrollTop = msgRef.current.scrollHeight;
+  }, [active?.messages?.length, busy]);
+
+  useEffect(() => {
+    if (!visibleThreads.length) {
+      if (activeId) setActive(null);
+      return;
+    }
+    if (!activeId || !visibleThreads.some((item) => item.id === activeId)) {
+      openThread(visibleThreads[0].id);
+    }
+    // 选中的专家变化或对话列表刷新时，自动落到第一条对话
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [personaKey, threads, activeId]);
+
   const activeLearner = learners.find((item) => item.id === active?.learnerId);
   const subjectOptions = ((activeLearner?.subjects || [])
     .filter((item) => item.on !== false)
@@ -175,205 +231,178 @@ export default function Partners({ initialLearnerId = '' }) {
     }
   }
 
-  function openSkillCreate() {
-    setSkillMode('create');
-    setSkillTarget(null);
-    setSkillForm({ name: '', description: '', systemPrompt: '', content: '' });
-    setSkillOpen(true);
-  }
-
-  function openSkillImport() {
-    setSkillMode('import');
-    setSkillTarget(null);
-    setSkillForm({ name: '', description: '', systemPrompt: '', content: '' });
-    setSkillOpen(true);
-  }
-
-  function openSkillEdit() {
-    if (!persona) return;
-    setSkillMode('edit');
-    setSkillTarget(persona);
-    setSkillForm({
-      name: persona.name,
-      description: persona.description || '',
-      systemPrompt: persona.systemPrompt || '',
-      content: '',
-    });
-    setSkillOpen(true);
-  }
-
-  async function readSkillFile(file) {
-    if (!file) return;
-    try {
-      const content = await file.text();
-      setSkillForm((cur) => ({
-        ...cur,
-        content,
-        name: cur.name || file.name.replace(/\.(md|txt|zip)$/i, ''),
-      }));
-    } catch {
-      toast('Skill 文件读取失败');
-    }
-  }
-
-  async function submitSkill() {
-    if (skillMode === 'import') {
-      const content = skillForm.content.trim();
-      if (!content) { toast('请上传或粘贴 SKILL.md 内容'); return; }
-      setSkillBusy(true);
-      try {
-        const created = await api.partnerImportPersona({
-          name: skillForm.name.trim(),
-          description: skillForm.description.trim(),
-          prompt: content,
-        });
-        await loadPersonas();
-        setPersonaKey(created.key);
-        setSkillOpen(false);
-        toast(`已导入专家 Skill「${created.name}」`);
-      } catch (e) {
-        toast(e.message);
-      } finally {
-        setSkillBusy(false);
-      }
-      return;
-    }
-    if (!skillForm.name.trim() || !skillForm.systemPrompt.trim()) {
-      toast('请填写专家名称和 Skill 内容');
-      return;
-    }
-    setSkillBusy(true);
-    try {
-      const body = {
-        name: skillForm.name.trim(),
-        description: skillForm.description.trim(),
-        systemPrompt: skillForm.systemPrompt.trim(),
-      };
-      const saved = skillMode === 'edit'
-        ? await api.partnerUpdatePersona(skillTarget.key, body)
-        : await api.partnerCreatePersona(body);
-      await loadPersonas();
-      setPersonaKey(saved.key);
-      setSkillOpen(false);
-      toast(skillMode === 'edit' ? '专家 Skill 已更新' : '专家 Agent 已创建');
-    } catch (e) {
-      toast(e.message);
-    } finally {
-      setSkillBusy(false);
-    }
-  }
-
   return (
     <>
       <PageHead
         icon={IconMessages}
         title="AI 教育专家"
-        desc="每个专家是独立的 Agent Definition，拥有自己的 Skill；可新建、导入或编辑，再与家长协作生成教学方针。"
+        desc={embedded
+          ? '选择一位教育专家协作；专家授权与 Skill 管理在「管理」里。'
+          : '每个专家是独立的 Agent Definition，拥有自己的 Skill；可新建、导入或编辑，再与家长协作生成教学方针。'}
       />
-      <div className="card">
-        <div className="row" style={{ flexWrap: 'wrap', marginBottom: 8 }}>
-          {personas.map((item) => (
-            <button
-              key={item.key}
-              className={`btn ${personaKey === item.key ? 'pri' : 'ghost'} mini`}
-              onClick={() => setPersonaKey(item.key)}
-            >
-              {item.name}
-            </button>
-          ))}
-          <span className="spacer" />
-          <button type="button" className="btn ghost mini" onClick={openSkillCreate}>
-            <IconPlus size={13} />新建专家
-          </button>
-          <button type="button" className="btn ghost mini" onClick={openSkillImport}>
-            <IconUpload size={13} />导入 Skill
-          </button>
-          {persona ? (
-            <button type="button" className="btn ghost mini" onClick={openSkillEdit}>
-              <IconPencil size={13} />编辑 Skill
-            </button>
-          ) : null}
-        </div>
-        <p className="muted" style={{ fontSize: '.78rem', marginBottom: 8 }}>
-          {persona?.description}
-          {persona ? ` · ${SOURCE_LABEL[persona.source] || persona.source} · v${persona.version || 1}` : ''}
-        </p>
-        <div className="teacher-toolbar">
-          <Select
-            value={learnerId}
-            onChange={setLearnerId}
-            options={[{ value: '', label: '不绑定孩子' }, ...learners.map((l) => ({ value: l.id, label: `${l.name} · ${l.grade}` }))]}
-            ariaLabel="专家对话绑定的孩子"
-            className="ug-select"
-          />
-          <button className="btn pri mini" onClick={createThread} disabled={busy || !personaKey}>新建对话</button>
-        </div>
-      </div>
 
-      <div className="lr-columns" style={{ alignItems: 'flex-start' }}>
-        <div className="card" style={{ flex: '0 0 300px', minWidth: 260 }}>
-          <div className="card-head"><h3>对话</h3><span className="muted">{threads.length} 个</span></div>
-          {threads.map((thread) => (
-            <button
-              type="button"
-              key={thread.id}
-              className={`side-link${active?.id === thread.id ? ' on' : ''}`}
-              onClick={() => openThread(thread.id)}
-              style={{ display: 'block', width: '100%', textAlign: 'left' }}
-            >
-              <b style={{ display: 'block', fontSize: '.8rem' }}>{thread.title}</b>
-              <span className="muted" style={{ fontSize: '.68rem' }}>{thread.lastMessage || '还没有消息'}</span>
-            </button>
-          ))}
-          {!threads.length ? <p className="muted">还没有对话。选一个专家，再点「新建对话」。</p> : null}
-        </div>
+      <div className="child-msg-layout">
+        <section className="card child-msg-teacher-pane">
+          <div className="child-msg-list-head">
+            <div>
+              <h3>教育专家</h3>
+              <p className="muted">{personas.length} 位可用</p>
+            </div>
+            {embedded && onManageExperts ? (
+              <button type="button" className="btn ghost mini" onClick={onManageExperts}>
+                <IconSettings size={13} />管理
+              </button>
+            ) : null}
+          </div>
+          <div className="child-msg-list-scroll">
+            <div className="collab-teacher-list">
+              {personas.map((item) => (
+                <button
+                  type="button"
+                  key={item.key}
+                  className={`collab-teacher${personaKey === item.key ? ' on' : ''}`}
+                  onClick={() => selectPersona(item.key)}
+                >
+                  <AIAvatar kind="expert" name={item.name} builtinKey={item.builtinKey}
+                    avatar={item.avatar} size="sm" />
+                  <span className="collab-teacher-copy">
+                    <b>{item.name}</b>
+                    <small>{item.description || '教育专家'}</small>
+                  </span>
+                </button>
+              ))}
+              {!personas.length ? (
+                <div className="collab-teacher-empty">
+                  <span>还没有授权教育专家</span>
+                  {embedded && onManageExperts ? (
+                    <button type="button" className="btn ghost mini" onClick={onManageExperts}>
+                      去管理授权
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+          </div>
+        </section>
 
-        <div className="card" style={{ flex: 1, minWidth: 320 }}>
+        <section className="card child-msg-thread-pane">
+          <div className="child-msg-list-head">
+            <div>
+              <h3>对话</h3>
+              <p className="muted">
+                {persona ? `${persona.name} · ${SOURCE_LABEL[persona.source] || persona.source}` : '先选择一位专家'}
+                {' · '}{visibleThreads.length} 个
+              </p>
+            </div>
+            <div className="row" style={{ padding: 0, gap: 4, flex: 'none' }}>
+              {!embedded ? (
+                <Select
+                  value={learnerId}
+                  onChange={setLearnerId}
+                  options={[{ value: '', label: '不绑定孩子' }, ...learners.map((l) => ({ value: l.id, label: `${l.name} · ${l.grade}` }))]}
+                  ariaLabel="专家对话绑定的孩子"
+                  className="ug-select"
+                />
+              ) : null}
+              <button type="button" className="btn ghost mini" onClick={createThread} disabled={busy || !personaKey}>
+                <IconPlus size={13} />新建
+              </button>
+            </div>
+          </div>
+          <div className="child-msg-list-scroll">
+            {visibleThreads.length ? (
+              <div className="msg-list child-msg-list">
+                {visibleThreads.map((thread) => (
+                  <button
+                    type="button"
+                    key={thread.id}
+                    className={`msg-card${active?.id === thread.id ? ' selected' : ''}`}
+                    onClick={() => openThread(thread.id)}
+                  >
+                    <span className="msg-card-dot" aria-hidden="true" />
+                    <span className="msg-card-main">
+                      <span className="msg-card-top">
+                        <b>{thread.title}</b>
+                        <span className="spacer" />
+                        <span className="msg-time">{fmtTime(thread.updatedAt)}</span>
+                      </span>
+                      <span className="msg-card-meta">{thread.lastMessage || '还没有消息'}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="child-msg-empty">
+                <span className="empty-icon"><IconMessages size={22} /></span>
+                <b>还没有专家对话</b>
+                <p className="muted">选择左侧专家，再点「新建」开始讨论。</p>
+                <button type="button" className="btn pri mini" onClick={createThread} disabled={busy || !personaKey}>
+                  <IconPlus size={14} />新建对话
+                </button>
+              </div>
+            )}
+          </div>
+        </section>
+
+        <section className="card child-msg-reader">
           {active ? (
             <>
-              <div className="card-head">
-                <h3>{active.title}</h3>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  <button className="btn ghost mini" onClick={openDirectiveModal}
-                    disabled={!active.learnerId}
-                    title={active.learnerId ? '把这轮专家建议转成给 AI 老师的教学方针' : '这个对话没有绑定孩子'}>
-                    <IconSparkles size={13} />生成教学方针
-                  </button>
-                  <button className="btn ghost danger mini" onClick={removeThread} disabled={busy}>删除</button>
-                </div>
+              <div className="child-msg-reader-head">
+                <span className="pill pen">{active.title}</span>
+                <span className="spacer" />
+                <button className="btn ghost mini" onClick={openDirectiveModal}
+                  disabled={!active.learnerId}
+                  title={active.learnerId ? '把这轮专家建议转成给 AI 老师的教学方针' : '这个对话没有绑定孩子'}>
+                  <IconSparkles size={13} />生成教学方针
+                </button>
+                <button className="btn ghost danger mini" onClick={removeThread} disabled={busy}>删除</button>
               </div>
-              <div style={{ maxHeight: 420, overflowY: 'auto', padding: '4px 0' }}>
-                {active.messages.map((message) => (
-                  <div key={message.id} style={{ marginBottom: 10, textAlign: message.role === 'user' ? 'right' : 'left' }}>
-                    <span className={`pill ${message.role === 'user' ? '' : 'pen'}`}>{message.role === 'user' ? '我' : '专家'}</span>
-                    <div
-                      style={{
-                        display: 'inline-block', maxWidth: '86%', marginTop: 4, padding: '8px 10px',
-                        borderRadius: 10, background: message.role === 'user' ? 'var(--pen-tint)' : 'var(--card-2)', color: 'var(--ink)', border: '1px solid var(--rule)',
-                        whiteSpace: 'pre-wrap', lineHeight: 1.7, fontSize: '.84rem', textAlign: 'left', wordBreak: 'break-word',
-                      }}
-                    >
-                      {message.content}
-                    </div>
+              <ChatMessages
+                listRef={msgRef}
+                messages={active.messages}
+                busy={busy}
+                typingText="专家正在思考…"
+                roleLabels={{ user: '家长', assistant: '专家' }}
+                empty={(
+                  <div className="child-msg-placeholder" style={{ minHeight: 180 }}>
+                    <span className="empty-icon"><IconMessages size={22} /></span>
+                    <b>先说说你现在最想解决的一个问题</b>
+                    <p className="muted">专家会先理解孩子的情况，再给可执行的建议。</p>
                   </div>
-                ))}
-                {!active.messages.length ? <p className="muted">先说说你现在最想解决的一个问题。</p> : null}
-              </div>
-              <div className="row" style={{ marginTop: 10 }}>
-                <input
-                  className="i"
-                  value={text}
-                  onChange={(e) => setText(e.target.value)}
-                  placeholder="例如：这周数学怎么安排？"
-                  style={{ flex: 1 }}
-                  onKeyDown={(e) => { if (e.key === 'Enter') send(); }}
-                />
-                <button className="btn pri mini" onClick={send} disabled={busy || !text.trim()}>{busy ? '思考中…' : '发送'}</button>
-              </div>
+                )}
+              />
+              <AIAppComposer
+                app={{ id: active.id, providerId: active.providerId, model: active.modelId }}
+                models={models}
+                messages={active.messages}
+                busy={busy}
+                onSend={send}
+                onUpdateApp={updateActiveThreadModel}
+                conversationKey={`et:expert-thread-draft:${active.id}`}
+                placeholder="例如：这周数学怎么安排？"
+                busyPlaceholder="专家正在思考，完成后再继续"
+                showThinking={false}
+                showModelManage={false}
+                contextFileLabel="对话附件"
+                skills={chatSkills}
+                excludeSkillIds={[
+                  active.personaKey,
+                  ...chatSkills
+                    .filter((skill) => active.personaName && skill.name === active.personaName)
+                    .map((skill) => skill.id),
+                ].filter(Boolean)}
+                onManageSkills={onManageExperts}
+              />
               <p className="hint"><IconSparkles size={13} /> 专家会读取这个孩子已确认的记忆与薄弱点，但不会把对话展示给孩子。</p>
             </>
-          ) : <p className="muted">选择左侧对话，或新建一个。专家只给成人建议，不替代老师或专业支持。</p>}
-        </div>
+          ) : (
+            <div className="child-msg-placeholder">
+              <span className="empty-icon"><IconMessages size={22} /></span>
+              <b>选择或新建一条专家对话</b>
+              <p className="muted">专家只给成人建议，不替代老师或专业支持。</p>
+            </div>
+          )}
+        </section>
       </div>
 
       {directiveOpen ? (
@@ -440,71 +469,6 @@ export default function Partners({ initialLearnerId = '' }) {
                 <div className="row"><b style={{ minWidth: 64 }}>边界</b><span className="grow">{directiveDraft.boundaries.join('；')}</span></div>
               </div>
               <p className="hint">批准后，AI 老师会在下一次对话中加载这份方针；孩子的长期记忆不会被清空。</p>
-            </>
-          )}
-        </Modal>
-      ) : null}
-      {skillOpen ? (
-        <Modal
-          title={skillMode === 'import' ? '导入专家 Skill' : (skillMode === 'edit' ? '编辑专家 Skill' : '新建专家 Agent')}
-          onClose={() => { if (!skillBusy) setSkillOpen(false); }}
-          wide
-          footer={(
-            <div className="modal-actions">
-              <button type="button" className="btn ghost mini" disabled={skillBusy}
-                onClick={() => setSkillOpen(false)}>取消</button>
-              <button type="button" className="btn pri mini" disabled={skillBusy} onClick={submitSkill}>
-                {skillBusy ? '保存中…' : (skillMode === 'edit' ? '保存 Skill' : (skillMode === 'import' ? '导入' : '创建 Agent'))}
-              </button>
-            </div>
-          )}
-        >
-          {skillMode === 'import' ? (
-            <>
-              <p className="hint" style={{ marginTop: 0 }}>
-                支持上传 SKILL.md、Markdown 或文本文件，也可以直接粘贴内容。导入后会成为独立专家 Agent，可继续编辑。
-              </p>
-              <label className="f"><span>Skill 文件</span>
-                <input className="i" type="file" accept=".md,.txt,text/markdown,text/plain"
-                  onChange={(e) => readSkillFile(e.target.files?.[0])} />
-              </label>
-              <label className="f"><span>或粘贴 SKILL.md 内容</span>
-                <textarea className="i" rows={14} value={skillForm.content}
-                  onChange={(e) => setSkillForm((cur) => ({ ...cur, content: e.target.value }))}
-                  placeholder={'---\nname: 学习规划师\ndescription: ...\n---\n\n# 学习规划师\n\n你的任务...'} />
-              </label>
-              <label className="f"><span>名称（选填，默认从 Skill 读取）</span>
-                <input className="i" value={skillForm.name} maxLength={80}
-                  onChange={(e) => setSkillForm((cur) => ({ ...cur, name: e.target.value }))} />
-              </label>
-              <label className="f"><span>简介（选填）</span>
-                <input className="i" value={skillForm.description} maxLength={300}
-                  onChange={(e) => setSkillForm((cur) => ({ ...cur, description: e.target.value }))} />
-              </label>
-            </>
-          ) : (
-            <>
-              <label className="f"><span>专家名称</span>
-                <input className="i" value={skillForm.name} maxLength={80}
-                  onChange={(e) => setSkillForm((cur) => ({ ...cur, name: e.target.value }))}
-                  placeholder="例如：学习规划师" />
-              </label>
-              <label className="f"><span>一句话简介</span>
-                <input className="i" value={skillForm.description} maxLength={300}
-                  onChange={(e) => setSkillForm((cur) => ({ ...cur, description: e.target.value }))}
-                  placeholder="这个专家帮家长解决什么问题" />
-              </label>
-              <label className="f"><span>Skill 内容（系统提示词）</span>
-                <textarea className="i" rows={16} value={skillForm.systemPrompt}
-                  onChange={(e) => setSkillForm((cur) => ({ ...cur, systemPrompt: e.target.value }))}
-                  placeholder="写明角色、服务对象、任务边界、输出格式和不能做的事。" />
-              </label>
-              {skillMode === 'edit' && skillTarget ? (
-                <p className="hint">
-                  当前来源：{SOURCE_LABEL[skillTarget.source] || skillTarget.source} · v{skillTarget.version || 1}。
-                  保存后会生成新版本，已有对话保留原记录。
-                </p>
-              ) : null}
             </>
           )}
         </Modal>

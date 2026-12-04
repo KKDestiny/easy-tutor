@@ -64,11 +64,13 @@ r.post('/tts', async (req, res, next) => {
 
 /** 孩子端可调整的导航入口与配色。风格按学段解锁，初中起可以使用全部 10 种。 */
 const KID_TAB_KEYS = ['today', 'book', 'homework', 'semester', 'shelf', 'practice', 'special', 'apps', 'media', 'me'];
+// 必须与 web/src/components/KidPreferences.jsx 的 KID_STYLES.stages 保持一致，
+// 否则前端显示可选、保存时却被这里拒掉。
 const KID_STYLE_STAGES = {
-  sunny: ['primary_low', 'primary_high', 'junior', 'senior'],
-  candy: ['primary_low', 'junior', 'senior'],
-  grape: ['primary_low', 'junior', 'senior'],
-  ocean: ['primary_low', 'primary_high', 'junior', 'senior'],
+  sunny: ['pre_k', 'primary_low', 'primary_high', 'junior', 'senior'],
+  candy: ['pre_k', 'primary_low', 'junior', 'senior'],
+  grape: ['pre_k', 'primary_low', 'junior', 'senior'],
+  ocean: ['pre_k', 'primary_low', 'primary_high', 'junior', 'senior'],
   mint: ['primary_high', 'junior', 'senior'],
   forest: ['primary_high', 'junior', 'senior'],
   sand: ['primary_high', 'junior', 'senior'],
