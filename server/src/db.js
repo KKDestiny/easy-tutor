@@ -1353,6 +1353,8 @@ ensureColumn('ai_apps', 'access_locked', 'INTEGER NOT NULL DEFAULT 0');
 ensureColumn('ai_apps', 'access_passwords', "TEXT NOT NULL DEFAULT '[]'");
 ensureColumn('ai_apps', 'ai_notice', 'INTEGER NOT NULL DEFAULT 1');
 ensureColumn('ai_apps', 'ai_enabled', 'INTEGER NOT NULL DEFAULT 1');
+ensureColumn('ai_apps', 'goal', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('ai_apps', 'context_summary', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('ai_app_messages', 'session_id', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('learners', 'edition', "TEXT NOT NULL DEFAULT '人教版'");
 ensureColumn('learners', 'sort', 'INTEGER NOT NULL DEFAULT 0');

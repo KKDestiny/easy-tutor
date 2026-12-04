@@ -155,6 +155,7 @@ export default function AppWorkbench({ onManageSkills = null }) {
   const [settingsApp, setSettingsApp] = useState(null);
   const [groupDialog, setGroupDialog] = useState(null);
   const [fieldDialog, setFieldDialog] = useState(null);
+  const [goalApp, setGoalApp] = useState(null);
   const [timeApp, setTimeApp] = useState(null);
   const [slugApp, setSlugApp] = useState(null);
   const [coverApp, setCoverApp] = useState(null);
@@ -414,7 +415,9 @@ export default function AppWorkbench({ onManageSkills = null }) {
   }
 
   const stopGeneration = () => {
-    if (app?.id) streamAbortRef.current.get(app.id)?.abort();
+    if (!app?.id) return;
+    api.stopAiApp(app.id).catch(() => undefined);
+    streamAbortRef.current.get(app.id)?.abort();
   };
 
   useEffect(() => {
@@ -608,8 +611,20 @@ export default function AppWorkbench({ onManageSkills = null }) {
     finally { setActionBusy(false); }
   };
 
-  const saveStartedAt = async ({ startedAt }) => {
-    if (!timeApp) return;
+  const saveGoal = async (value) => {
+    if (!goalApp) return;
+    setActionBusy(true);
+    try {
+      const out = await api.setAiAppGoal(goalApp.id, value);
+      const next = normalizeApp(out);
+      patchLocalApp(next.id, { goal: next.goal });
+      setGoalApp(null);
+      toast(value ? '已更新应用目标' : '已清除应用目标');
+    } catch (e) { toast(e.message); }
+    finally { setActionBusy(false); }
+  };
+
+  const saveStartedAt = async ({ startedAt }) => {    if (!timeApp) return;
     setActionBusy(true);
     try {
       const out = await api.updateAiAppStartedAt(timeApp.id, startedAt);
@@ -952,6 +967,12 @@ export default function AppWorkbench({ onManageSkills = null }) {
         label: target.aiEnabled === false ? '开启 AI 能力' : '关闭 AI 能力',
         icon: <IconModel size={14} />,
         run: () => toggleAi(target),
+      },
+      {
+        key: 'goal',
+        label: target.goal ? '修改应用目标' : '设置应用目标',
+        icon: <IconTarget size={14} />,
+        run: () => setGoalApp(target),
       },
       {
         key: 'ai-notice',
@@ -1383,6 +1404,20 @@ export default function AppWorkbench({ onManageSkills = null }) {
             onClose={() => setFieldDialog(null)}
           />
         )
+      ) : null}
+
+      {goalApp ? (
+        <AppFieldDialog
+          title="应用目标"
+          label="这个应用当前要解决的问题（每轮生成都会带上）"
+          initialValue={goalApp.goal || ''}
+          multiline
+          maxLength={500}
+          busy={actionBusy}
+          placeholder="例如：先做出一个能用的口算卡片，再加计时和错题本"
+          onSubmit={saveGoal}
+          onClose={() => setGoalApp(null)}
+        />
       ) : null}
 
       {timeApp ? (

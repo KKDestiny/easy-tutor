@@ -111,6 +111,7 @@ export function publicApp(row, extra = {}) {
     access: accessOf(row),
     aiNotice: row.ai_notice !== 0,
     aiEnabled: row.ai_enabled !== 0,
+    goal: row.goal || '',
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     ...extra,

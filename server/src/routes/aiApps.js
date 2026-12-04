@@ -4,9 +4,9 @@ import path from 'node:path';
 import express, { Router } from 'express';
 import { db, getSchoolDb, logEvent, nowIso, paths, uid } from '../db.js';
 import { auth, requireParent, resolveSession } from '../auth.js';
-import { chat, modelStatus } from '../llm.js';
+import { chat, modelStatus, getLlmSettings, saveLlmSettings, testLlmProvider } from '../llm.js';
 import { createRun, finishRun } from '../agent/runs.js';
-import { runAppAgent } from '../appAgent/engine.js';
+import { runAppAgent, abortAppAgent } from '../appAgent/engine.js';
 import { normalizeSkillIds, resolveChatSkills, skillPromptBlock } from '../chatSkills.js';
 import { tenantOf } from '../tenant.js';
 import { generateCoverDesign } from '../aiAppCover.js';
@@ -364,6 +364,21 @@ r.put('/groups/order', auth, requireParent, (req, res) => {
   res.json({ ok: true });
 });
 
+/* ---------------- 后台：模型配置（与应用页共用全局模型设置） ---------------- */
+r.get('/llm-config', auth, requireParent, (req, res) => {
+  res.json(getLlmSettings());
+});
+
+r.put('/llm-config', auth, requireParent, (req, res) => {
+  try { res.json(saveLlmSettings(req.body || {})); }
+  catch (e) { res.status(e.status || 400).json({ error: 'bad_request', message: e.message }); }
+});
+
+r.post('/llm-config/test', auth, requireParent, async (req, res) => {
+  try { res.json(await testLlmProvider(req.body || {})); }
+  catch (e) { res.status(e.status || 400).json({ error: 'test_failed', message: e.message }); }
+});
+
 /* ---------------- 后台：应用 ---------------- */
 r.post('/', auth, requireParent, (req, res) => {
   const name = String(req.body?.name || '').trim().slice(0, 60);
@@ -500,6 +515,94 @@ r.post('/:id/new-session', auth, requireParent, (req, res) => {
   res.json(appSummaryRow(db.prepare('SELECT * FROM ai_apps WHERE id=?').get(cur.id)));
 });
 
+/** 估算当前会话上下文：消息 + 应用文件 + 系统提示，给前端显示用量与明细。 */
+function appContextUsage(app) {
+  const sessionId = app.session_id || '';
+  const rows = db.prepare(
+    'SELECT role,content FROM ai_app_messages WHERE app_id=? AND session_id=? ORDER BY created_at DESC LIMIT 30',
+  ).all(app.id, sessionId).reverse();
+  const version = latestVersion(app.id);
+  const files = filesOfVersion(version);
+  const conversationChars = rows.reduce((sum, m) => sum + String(m.content || '').length, 0);
+  const fileBytes = files.reduce((sum, f) => sum + Buffer.byteLength(f.content || ''), 0);
+  const conversationTokens = Math.ceil(conversationChars / 2.2);
+  const fileTokens = Math.ceil(fileBytes / 4);
+  const systemTokens = 1800;
+  const tokens = conversationTokens + fileTokens + systemTokens;
+  const contextWindow = 128000;
+  const percent = Math.min(100, Math.round((tokens / contextWindow) * 100));
+  const rowsBreakdown = [
+    { key: 'messages', label: '消息', tokens: conversationTokens },
+    { key: 'files', label: '应用文件', tokens: fileTokens },
+    { key: 'system', label: '系统提示词', tokens: systemTokens },
+  ].map((row) => ({ ...row, percent: tokens > 0 ? (row.tokens / tokens) * 100 : 0 }));
+  return { tokens, contextWindow, percent, breakdown: rowsBreakdown, cacheHitRate: null };
+}
+
+r.get('/:id/context', auth, requireParent, (req, res) => {
+  const app = findAiApp(req.params.id);
+  if (!app) return res.status(404).json({ error: 'not_found' });
+  res.json({ usage: appContextUsage(app), generating: generatingApps.has(app.id) });
+});
+
+/** 手动压缩：把当前会话压成确定性摘要，后续只带摘要 + 最近几条消息。 */
+r.post('/:id/context/compact', auth, requireParent, (req, res) => {
+  const app = findAiApp(req.params.id);
+  if (!app) return res.status(404).json({ error: 'not_found' });
+  if (generatingApps.has(app.id)) {
+    return res.status(400).json({ error: 'compact_failed', message: '正在生成中，等这一轮结束再压缩' });
+  }
+  const sessionId = app.session_id || '';
+  const rows = db.prepare(
+    'SELECT role,content,created_at FROM ai_app_messages WHERE app_id=? AND session_id=? ORDER BY created_at ASC',
+  ).all(app.id, sessionId);
+  if (!rows.length) {
+    return res.status(400).json({ error: 'compact_failed', message: '还没有会话可压缩：先发一条消息让它建立会话' });
+  }
+  const firstUser = rows.find((m) => m.role === 'user');
+  const lastUser = [...rows].reverse().find((m) => m.role === 'user');
+  const lastAssistant = [...rows].reverse().find((m) => m.role === 'assistant');
+  const summary = [
+    `本会话共 ${rows.length} 条消息。`,
+    app.goal ? `会话目标：${app.goal}。` : '',
+    firstUser ? `最早问题：${String(firstUser.content).slice(0, 160)}` : '',
+    lastUser && lastUser !== firstUser ? `最近问题：${String(lastUser.content).slice(0, 160)}` : '',
+    lastAssistant ? `最近回复：${String(lastAssistant.content).slice(0, 240)}` : '',
+  ].filter(Boolean).join('');
+  db.prepare('UPDATE ai_apps SET context_summary=?, updated_at=? WHERE id=?')
+    .run(summary.slice(0, 2000), nowIso(), app.id);
+  res.json({ ok: true, summary, usage: appContextUsage(findAiApp(app.id)) });
+});
+
+r.put('/:id/goal', auth, requireParent, (req, res) => {
+  const app = findAiApp(req.params.id);
+  if (!app) return res.status(404).json({ error: 'not_found' });
+  const goal = String(req.body?.goal || '').trim().slice(0, 500);
+  db.prepare('UPDATE ai_apps SET goal=?, updated_at=? WHERE id=?').run(goal, nowIso(), app.id);
+  res.json(appSummaryRow(findAiApp(app.id)));
+});
+
+r.post('/:id/stop', auth, requireParent, (req, res) => {
+  const app = findAiApp(req.params.id);
+  if (!app) return res.status(404).json({ error: 'not_found' });
+  const stopped = abortAppAgent(app.id);
+  res.json({ ok: true, stopped });
+});
+
+r.get('/:id/preview-ticket', auth, requireParent, (req, res) => {
+  const app = findAiApp(req.params.id);
+  if (!app) return res.status(404).json({ error: 'not_found' });
+  const versionId = String(req.query.versionId || app.current_version_id || '');
+  if (!versionId) return res.status(400).json({ error: 'bad_request', message: '还没有可预览的版本' });
+  const version = db.prepare('SELECT * FROM ai_app_versions WHERE id=? AND app_id=?').get(versionId, app.id);
+  if (!version) return res.status(404).json({ error: 'not_found', message: '版本不存在' });
+  const token = String(req.token || '');
+  res.json({
+    url: `/api/ai-apps/${app.id}/preview/${version.id}/${encodeURIComponent(token)}/`,
+    expiresAt: new Date(Date.now() + 2 * 3600_000).toISOString(),
+  });
+});
+
 r.get('/:id/conversation-stats', auth, requireParent, (req, res) => {
   const cur = findAiApp(req.params.id);
   if (!cur) return res.status(404).json({ error: 'not_found' });
@@ -600,13 +703,18 @@ async function runAppChatRound({
   db.prepare('INSERT INTO ai_app_messages(id,app_id,role,content,version_id,tools,session_id,created_at) VALUES(?,?,?,?,?,?,?,?)')
     .run(userId, app.id, 'user', message, '', '[]', sessionId, now);
 
+  const contextSummary = String(app.context_summary || '').slice(0, 2000);
+  const historyLimit = contextSummary ? 6 : 14;
   const history = db.prepare(
-    'SELECT role,content FROM ai_app_messages WHERE app_id=? AND session_id=? AND role IN (\'user\',\'assistant\') ORDER BY created_at DESC LIMIT 14',
-  ).all(app.id, sessionId).reverse();
+    'SELECT role,content FROM ai_app_messages WHERE app_id=? AND session_id=? AND role IN (\'user\',\'assistant\') ORDER BY created_at DESC LIMIT ?',
+  ).all(app.id, sessionId, historyLimit).reverse();
   const prev = latestVersion(app.id);
   const prevFiles = filesOfVersion(prev);
   const fileText = prevFiles.map((f) => `--- ${f.path} ---\n${f.content}`).join('\n\n').slice(0, 100000);
-  const transcript = history.map((m) => `${m.role === 'user' ? '管理员' : '助手'}：${m.content}`).join('\n');
+  const transcript = [
+    contextSummary ? `会话摘要：${contextSummary}` : '',
+    ...history.map((m) => `${m.role === 'user' ? '管理员' : '助手'}：${m.content}`),
+  ].filter(Boolean).join('\n');
   const aiAbility = app.ai_enabled === 0
     ? 'AI 能力已关闭：不要生成任何 EasyTutorAI / ai/chat 调用，也不要在界面上放 AI 对话或生成入口。'
     : 'AI 能力已开启：应用内需要 AI 对话或生成时，调用 window.EasyTutorAI.chat({ messages:[{role:"user",content:"…"}], system:"可选的角色说明" })，返回 { text }。只在真正需要时调用，不要伪造调用结果。';
@@ -626,7 +734,7 @@ JSON 格式：{"reply":"给管理员看的简短说明","files":[{"path":"index.
 
 【本轮附加技能】
 ${appliedSkillBlock}` : ''}`;
-  const user = `应用名称：${app.name}\n应用简介：${app.description || '（暂无）'}\n\n当前文件：\n${fileText || '（还没有文件）'}\n\n最近对话：\n${transcript || '（无）'}\n\n本次需求：\n${message}`;
+  const user = `应用名称：${app.name}\n应用简介：${app.description || '（暂无）'}${app.goal ? `\n应用目标：${app.goal}` : ''}\n\n当前文件：\n${fileText || '（还没有文件）'}\n\n最近对话：\n${transcript || '（无）'}\n\n本次需求：\n${message}`;
 
   // 第一优先：PI Agent（工具 + 自检 + 多轮修改，可流出 token）。失败再回退单次调用。
   let piOut = null;

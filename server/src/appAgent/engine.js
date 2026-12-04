@@ -8,6 +8,7 @@ import {
 } from './check.js';
 
 const queues = new Map();
+const activeSessions = new Map();
 
 const SYSTEM_PROMPT = `你是「易生花」的 AI 应用生成引擎。把站长的自然语言需求变成可直接托管的静态网页小应用。
 
@@ -168,6 +169,7 @@ export async function runAppAgent({
         settingsManager: pi.SettingsManager.inMemory({}),
       });
       session = created.session;
+      activeSessions.set(app.id, session);
 
       session.subscribe((event) => {
         switch (event?.type) {
@@ -284,10 +286,18 @@ export async function runAppAgent({
       });
       return { reply, files, tools, promptTokens, completionTokens, turns };
     } finally {
+      activeSessions.delete(app.id);
       try { session?.dispose(); } catch { /* ignore */ }
       try { await clearStaging(app.id); } catch { /* ignore */ }
     }
   });
+}
+
+/** 中断当前应用正在跑的一轮；没有活动会话时返回 false。 */
+export function abortAppAgent(appId) {
+  const session = activeSessions.get(String(appId || ''));
+  if (!session) return false;
+  try { session.abort(); return true; } catch { return false; }
 }
 
 export { stagingDir };

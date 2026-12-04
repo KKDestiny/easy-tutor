@@ -461,9 +461,12 @@ export const api = {
     return request(`/ai-apps/${id}/messages${qs.toString() ? `?${qs}` : ''}`);
   },
   aiAppChat: (id, message, options = {}) => request(`/ai-apps/${id}/chat`, { method: 'POST', body: { message, ...options } }),
+  stopAiApp: (id) => request(`/ai-apps/${id}/stop`, { method: 'POST', body: {} }),
+  aiAppContext: (id) => request(`/ai-apps/${id}/context`),
+  compactAiAppContext: (id) => request(`/ai-apps/${id}/context/compact`, { method: 'POST', body: {} }),
+  setAiAppGoal: (id, goal) => request(`/ai-apps/${id}/goal`, { method: 'PUT', body: { goal } }),
   /** SSE 流式生成：逐段回调 delta，最后回调 done；返回 done 数据。 */
-  aiAppChatStream: async (id, message, options = {}, handlers = {}) => {
-    const { signal, ...rest } = options;
+  aiAppChatStream: async (id, message, options = {}, handlers = {}) => {    const { signal, ...rest } = options;
     const res = await fetch(`/api/ai-apps/${id}/chat/stream`, {
       method: 'POST',
       headers: {
