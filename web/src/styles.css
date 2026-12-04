@@ -4694,6 +4694,22 @@ html[data-theme='dark'] .home-hero h1 em::after { background: color-mix(in srgb,
 .child-msg-layout > .card { margin: 0; }
 .child-msg-teacher-pane, .child-msg-thread-pane { padding: 14px 10px 12px; }
 .child-msg-list-pane, .child-msg-teacher-pane, .child-msg-thread-pane, .child-msg-reader { display: flex; flex-direction: column; min-height: 360px; max-height: min(720px, calc(100dvh - 220px)); }
+
+/* AI 老师协作页：三栏固定占满工作区高度，右栏消息自己滚、输入框钉在底部 */
+.child-workspace.is-teacher-chat { flex: 1; min-height: 0; align-items: stretch; }
+.child-workspace.is-teacher-chat .child-main { display: flex; flex-direction: column; min-height: 0; }
+.child-workspace.is-teacher-chat .child-msg-layout { flex: 1; min-height: 0; height: auto; }
+.child-workspace.is-teacher-chat .child-msg-layout > .card {
+  height: 100%; min-height: 0; max-height: none; overflow: hidden;
+}
+.child-workspace.is-teacher-chat .child-msg-teacher-pane,
+.child-workspace.is-teacher-chat .child-msg-thread-pane,
+.child-workspace.is-teacher-chat .child-msg-reader {
+  height: 100%; min-height: 0; max-height: none;
+}
+.child-workspace.is-teacher-chat .child-msg-reader { overflow: hidden; }
+.child-workspace.is-teacher-chat .child-msg-reader .ai-messages { flex: 1; min-height: 0; overflow-y: auto; }
+.child-workspace.is-teacher-chat .child-msg-reader .ai-composer { flex: none; margin-bottom: 0; }
 .child-msg-list-head { flex: none; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid var(--rule); }
 .child-msg-list-head h3 { margin: 0; font-size: .95rem; }
 .child-msg-list-head p { margin: 2px 0 0; font-size: .7rem; }
@@ -4719,6 +4735,12 @@ html[data-theme='dark'] .home-hero h1 em::after { background: color-mix(in srgb,
   .child-msg-list-pane, .child-msg-teacher-pane { max-height: 260px; }
   .child-msg-thread-pane { max-height: 320px; }
   .child-msg-reader { max-height: none; }
+  .child-workspace.is-teacher-chat { flex: none; }
+  .child-workspace.is-teacher-chat .child-msg-layout { flex: none; height: auto; }
+  .child-workspace.is-teacher-chat .child-msg-layout > .card { height: auto; }
+  .child-workspace.is-teacher-chat .child-msg-teacher-pane,
+  .child-workspace.is-teacher-chat .child-msg-thread-pane { height: auto; }
+  .child-workspace.is-teacher-chat .child-msg-reader { height: min(70dvh, 640px); }
 }
 @media (max-width: 900px) {
   .msg-workspace { grid-template-columns: 1fr; }
@@ -7062,6 +7084,7 @@ table.lmx.preschool-lmx { min-width: 1050px; }
   margin-bottom: 4px; color: var(--ink2); font-size: .68rem;
 }
 .lp-progress-meta b { color: var(--ink); }
+.lp-progress-sub { margin-top: 3px; color: var(--ink3); font-size: .64rem; line-height: 1.5; }
 .lp-progress.compact { margin-top: 6px; }
 .lp-progress.compact .lp-progress-meta { margin-bottom: 3px; font-size: .64rem; }
 

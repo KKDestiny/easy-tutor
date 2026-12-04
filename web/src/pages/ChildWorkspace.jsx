@@ -368,7 +368,7 @@ export default function ChildWorkspace({ learner, learners, lid, setLid, onReloa
       <ChildHero learner={learner} teachers={teachers} pairCode={pairCode} onGo={setTab} onHomework={openHomeworkCreate}
         onAvatarSaved={onReload}
         onTeacher={(teacher) => setTeacherDetail(teacherCardData(teacher))} />
-      <div className="child-workspace">
+      <div className={`child-workspace${tab === 'teachers' ? ' is-teacher-chat' : ''}`}>
         <aside className="child-subnav" aria-label="孩子工作台导航">
           <nav>
             {NAV_GROUPS.map((group) => (

@@ -379,6 +379,9 @@ export default function ChildAgentChat({ learner, onManageTeachers = null }) {
                 </span>
               </div>
             ) : null}
+            <p className="hint" style={{ margin: '6px 0 0' }}>
+              这个对话会保存；下次打开可以继续。新对话不会清空孩子的长期记忆。
+            </p>
             <ChatMessages
               listRef={scrollRef}
               messages={thread.messages}
@@ -422,9 +425,6 @@ export default function ChildAgentChat({ learner, onManageTeachers = null }) {
               excludeSkillIds={thread.definition?.id ? [thread.definition.id] : []}
               onManageSkills={onManageTeachers}
             />
-            <p className="hint" style={{ marginTop: 8 }}>
-              这个对话会保存；下次打开可以继续。新对话不会清空孩子的长期记忆。
-            </p>
           </>
         ) : null}
       </section>
