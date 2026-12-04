@@ -279,9 +279,6 @@ export default function Homework({
           ? `当前只显示 ${learner.name} 的作业，可按天、周、月历或近一年热力图查看；照片/PDF 由 AI 直接识别题目。`
           : '按孩子布置和批改作业，可按天、周、月历或近一年热力图查看；照片/PDF 由 AI 直接识别题目。'}
       >
-        <button type="button" className="btn pri mini" onClick={() => setFormOpen({ mode: 'create' })}>
-          <IconPlus size={14} />布置作业
-        </button>
       </PageHead>
 
       <div className={`learner-workspace${embedded ? ' embedded' : ''}`}>
@@ -371,6 +368,10 @@ export default function Homework({
             </div>
 
             <span className="muted admin-hw-count">{assignments.length} 份作业</span>
+            <button type="button" className="btn pri mini admin-hw-add"
+              onClick={() => setFormOpen({ mode: 'create' })}>
+              <IconPlus size={14} />布置作业
+            </button>
 
             {period === 'week' ? (
               <div className="admin-hw-range">
@@ -494,6 +495,9 @@ export default function Homework({
               <span className="empty-icon"><IconNotebook size={22} /></span>
               <b>{period === 'week' ? '这一周还没有作业' : '这一天还没有作业'}</b>
               <p className="muted">可以手动布置，也可以把老师发的作业照片或 PDF 导进来。</p>
+              <button type="button" className="btn pri mini" onClick={() => setFormOpen({ mode: 'create' })}>
+                <IconPlus size={14} />布置作业
+              </button>
             </div>
           ) : null}
 

@@ -7062,3 +7062,12 @@ table.lmx.preschool-lmx { min-width: 1050px; }
 @media (max-width: 760px) {
   .semester-plan-actions { width: 100%; margin-left: 0; }
 }
+
+/* 作业：筛选条右侧常驻布置入口，并收紧孩子工作台内的工具栏间距 */
+.admin-hw-toolbar { grid-template-columns: auto minmax(0, 1fr) auto auto; }
+.admin-hw-add { justify-self: end; white-space: nowrap; }
+.learner-workspace.embedded .admin-hw-toolbar { margin-bottom: 0; }
+@media (max-width: 1260px) {
+  .admin-hw-toolbar { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .admin-hw-add { grid-column: 3; grid-row: 1; }
+}
