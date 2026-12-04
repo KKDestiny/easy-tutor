@@ -4,7 +4,7 @@ import { LearnerAvatar, Modal, PageHead, Select, useToast } from '../components.
 import AvatarCrop from '../components/AvatarCrop.jsx';
 import AIAvatar from '../components/AIAvatar.jsx';
 import { stageLabelOfGrade } from '../aiStages.js';
-import { useUiState } from '../uiState.js';
+import { readUiState, useUiState } from '../uiState.js';
 import { isAiRunning, useAiActivity } from '../aiActivity.js';
 import { SEMESTER_GRADES, SEMESTER_TERMS } from '../semester.js';
 import {
@@ -278,7 +278,8 @@ function ChildHero({ learner, teachers, pairCode, onGo, onHomework, onTeacher, o
 
 export default function ChildWorkspace({ learner, learners, lid, setLid, onReload, onOpenSection }) {
   // 按标签页与会话保存所选入口，刷新后仍停留在原来的模块。
-  const [tab, setTab] = useUiState(`child-workspace:${learner.id}:tab`, 'overview', {
+  // 左侧入口在孩子之间共用：切换孩子时保持当前模块，不回到每个孩子各自的旧入口。
+  const [tab, setTab] = useUiState('child-workspace:tab', () => readUiState(`child-workspace:${learner.id}:tab`, 'overview'), {
     validate: (value) => NAV_KEYS.has(value),
   });
   const aiActivity = useAiActivity();
@@ -415,7 +416,7 @@ export default function ChildWorkspace({ learner, learners, lid, setLid, onReloa
               <div className="child-semester-copy">
                 <span className="child-semester-label"><IconCalendar size={14} />查看学期</span>
                 <span className={`pill ${semesterRelation === '当前学期' ? 'ok' : 'warn'}`}>{semesterRelation}</span>
-                <span className="child-semester-hint">统计、学期计划、备课、作业、问答记录会按所选学期显示</span>
+                <span className="child-semester-hint">统计、学期计划、学习计划、备课、作业、问答记录会按所选学期显示</span>
               </div>
               <div className="child-semester-controls">
                 <button type="button" className="child-semester-step" aria-label="上一学期" title="上一学期"
