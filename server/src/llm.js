@@ -390,12 +390,6 @@ export async function chatStream({
   const model = modelId && p?.models?.some((m) => m.id === modelId) ? modelId : modelOf(p);
   if (!p?.apiKey || !p.baseUrl || !model) return null;
 
-  if (p.protocol === 'openai-responses') {
-    const text = await chat({ system, user, images, temperature, timeoutMs, trace, providerId, modelId });
-    if (text) { try { onDelta?.(text, text); } catch { /* 断流忽略 */ } }
-    return text;
-  }
-
   const base = normalizeBaseUrl(p.protocol, p.baseUrl);
   const custom = buildRequestHeaders(p.headers, p.apiKey);
   const modelConf = (p.models || []).find((m) => m.id === model);
@@ -404,7 +398,23 @@ export async function chatStream({
   let url;
   let headers;
   let body;
-  if (p.protocol === 'anthropic-messages') {
+  if (p.protocol === 'openai-responses') {
+    url = `${base}/responses`;
+    headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${p.apiKey}`, ...custom };
+    body = {
+      model,
+      instructions: system,
+      input: imageUrls.length ? [{
+        role: 'user',
+        content: [
+          { type: 'input_text', text: user },
+          ...imageUrls.map((u) => ({ type: 'input_image', image_url: u })),
+        ],
+      }] : user,
+      max_output_tokens: maxOut,
+      stream: true,
+    };
+  } else if (p.protocol === 'anthropic-messages') {
     url = `${base}/v1/messages`;
     headers = {
       'Content-Type': 'application/json',
@@ -470,7 +480,15 @@ export async function chatStream({
       if (!payload || payload === '[DONE]') return;
       let data;
       try { data = JSON.parse(payload); } catch { return; }
-      if (p.protocol === 'anthropic-messages') {
+      if (p.protocol === 'openai-responses') {
+        if (data.type === 'response.output_text.delta' && data.delta) {
+          full += data.delta;
+          try { onDelta?.(data.delta, full); } catch { /* 断流忽略 */ }
+        } else if (data.type === 'response.completed') {
+          promptTokens = Number(data.response?.usage?.input_tokens) || promptTokens;
+          completionTokens = Number(data.response?.usage?.output_tokens) || completionTokens;
+        }
+      } else if (p.protocol === 'anthropic-messages') {
         if (data.type === 'message_start') {
           promptTokens = Number(data.message?.usage?.input_tokens) || promptTokens;
         } else if (data.type === 'content_block_delta' && data.delta?.text) {
