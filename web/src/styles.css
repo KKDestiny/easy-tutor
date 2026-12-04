@@ -7495,3 +7495,28 @@ table.lmx.preschool-lmx { min-width: 1050px; }
 .child-hero-avatar-hint,
 .ai-version-chip,
 .ai-skill-chip { font-size: .72rem; }
+
+/* 其余页面里仍偏小的说明、空状态与辅助标签 */
+.rec-note,
+.media-desc,
+.lr-empty,
+.semester-empty,
+.ai-eval-privacy span,
+.kid-submit-note,
+.usage-tips li,
+.usage-summary-tips-title,
+.kid-usage-copy span,
+.kid-media-search-tip,
+.kid-folder-copy span,
+.kid-style-copy small,
+.kid-style-note,
+.media-delete-warning,
+.child-semester-hint,
+.pair-code-hint,
+.child-hero-empty,
+.progress-editor-summary-line span,
+.progress-editor-summary-foot span,
+.progress-editor-summary-foot button,
+.lr-kpi-copy > span { font-size: .8rem; line-height: 1.7; }
+
+.media-context-label { font-size: .72rem; }
