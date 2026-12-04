@@ -34,6 +34,29 @@ export default function ChildAgentChat({ learner, onManageTeachers = null }) {
   const [summarizing, setSummarizing] = useState(false);
   const [memoryBusy, setMemoryBusy] = useState(false);
   const scrollRef = useRef(null);
+  const layoutRef = useRef(null);
+
+  /* 三栏高度按「布局顶部到视口底部」实时算：页面有 Hero/提示条时也不会只剩一小截；
+     滚动、窗口尺寸变化都重算，底部留 24px，不贴边。 */
+  useEffect(() => {
+    const el = layoutRef.current;
+    if (!el) return undefined;
+    const measure = () => {
+      if (window.innerWidth <= 900) { el.style.height = ''; return; }
+      const top = el.getBoundingClientRect().top;
+      const height = Math.max(320, Math.min(window.innerHeight - 24, window.innerHeight - top - 24));
+      el.style.height = `${Math.round(height)}px`;
+    };
+    measure();
+    const raf = requestAnimationFrame(measure);
+    window.addEventListener('resize', measure);
+    window.addEventListener('scroll', measure, true);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('resize', measure);
+      window.removeEventListener('scroll', measure, true);
+    };
+  }, []);
 
   const loadThreads = useCallback(async () => {
     setLoading(true);
@@ -246,7 +269,7 @@ export default function ChildAgentChat({ learner, onManageTeachers = null }) {
         <b>家长协作视角</b>
         <span>你在这里和 AI 老师讨论怎么教、检查老师是否执行教学方针；孩子在孩子端有自己的学习对话，不共用这里的消息。</span>
       </div>
-      <div className="child-msg-layout">
+      <div className="child-msg-layout" ref={layoutRef}>
         <section className="card child-msg-teacher-pane">
           <div className="child-msg-list-head">
             <div>

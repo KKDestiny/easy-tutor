@@ -4698,7 +4698,7 @@ html[data-theme='dark'] .home-hero h1 em::after { background: color-mix(in srgb,
 /* AI 老师协作页：三栏固定占满工作区高度，右栏消息自己滚、输入框钉在底部 */
 .child-workspace.is-teacher-chat { flex: 1; min-height: 0; align-items: stretch; }
 .child-workspace.is-teacher-chat .child-main { display: flex; flex-direction: column; min-height: 0; }
-.child-workspace.is-teacher-chat .child-msg-layout { flex: 1; min-height: 0; height: auto; }
+.child-workspace.is-teacher-chat .child-msg-layout { flex: none; min-height: 0; height: auto; }
 .child-workspace.is-teacher-chat .child-msg-layout > .card {
   height: 100%; min-height: 0; max-height: none; overflow: hidden;
 }
@@ -6973,6 +6973,7 @@ table.lmx.preschool-lmx { min-width: 1050px; }
   border-radius: 10px; background: var(--pen-tint); color: var(--pen-deep);
 }
 .lp-pagehead-copy { flex: 1; min-width: 0; }
+.lp-pagehead-title { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .lp-pagehead-copy h2 { margin: 0 0 2px; font-size: 1.18rem; font-weight: 700; line-height: 1.3; }
 .lp-pagehead-copy p { margin: 0; color: var(--ink2); font-size: .78rem; line-height: 1.6; }
 
@@ -7024,6 +7025,7 @@ table.lmx.preschool-lmx { min-width: 1050px; }
 .lp-focus-main h3 { margin: 5px 0 10px; font-size: 1.14rem; line-height: 1.55; color: var(--ink); }
 .lp-focus-desc { margin: 0 0 12px; color: var(--ink2); font-size: .8rem; line-height: 1.75; }
 .lp-focus-criteria { margin: 5px 0 0; color: var(--ink3); font-size: .72rem; line-height: 1.6; }
+.lp-focus-details { margin-top: 12px; }
 .lp-focus-side {
   display: flex; flex-direction: column; gap: 10px;
   border-left: 1px solid var(--rule); padding-left: 20px; min-width: 0;
@@ -7032,7 +7034,7 @@ table.lmx.preschool-lmx { min-width: 1050px; }
 .lp-side-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; color: var(--ink2); font-size: .74rem; }
 .lp-side-row b { color: var(--ink); font-size: .84rem; font-variant-numeric: tabular-nums; }
 .lp-side-meter { flex: none; height: 7px; }
-.lp-side-btn { width: 100%; margin-top: auto; }
+.lp-side-btn { width: 100%; margin-top: 4px; }
 .lp-side-source {
   margin: 2px 0 0; color: var(--ink2); font-size: .7rem; line-height: 1.65;
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
@@ -7190,6 +7192,9 @@ table.lmx.preschool-lmx { min-width: 1050px; }
   .lp-roadmap-head { align-items: flex-start; flex-direction: column; }
 }
 @media (max-width: 620px) {
+  .lp-pagehead { gap: 0; padding-bottom: 12px; }
+  .lp-pagehead-icon { display: none; }
+  .lp-pagehead-copy p { font-size: .74rem; }
   .lp-flow-item:not(:last-child)::after { display: none; }
   .lp-flow { gap: 4px; }
   .lp-flow-label { font-size: .6rem; }
