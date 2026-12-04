@@ -77,6 +77,14 @@ function fileResponse(res, file) {
   res.send(file.content);
 }
 
+/** 把脚本/页脚塞到 </body> 前；生成代码没写闭合标签时直接追加，不能因此整段注入失效。 */
+function injectHtml(html, snippet) {
+  const text = String(html || '');
+  if (/<\/body\s*>/i.test(text)) return text.replace(/<\/body\s*>/i, `${snippet}</body>`);
+  if (/<\/html\s*>/i.test(text)) return text.replace(/<\/html\s*>/i, `${snippet}</html>`);
+  return `${text}${snippet}`;
+}
+
 function serveVersion(req, res, versionRow, rest = '', opts = {}) {
   const files = filesOfVersion(versionRow);
   const target = String(rest || '').replace(/^\/+/, '') || 'index.html';
@@ -128,15 +136,15 @@ document.addEventListener('click',function(e){
   on=false;clear();document.documentElement.style.cursor='';hint(false);
 },true);
 })();</script>`;
-      html = html.replace(/<\/body>/i, `${picker}</body>`);
+      html = injectHtml(html, picker);
     }
     if (opts.injectFooter && opts.app?.ai_enabled !== 0) {
       const bridge = `<script data-easy-tutor-ai="1">(function(){var p=location.pathname.split("/");var i=p.indexOf("host");var base=(i>=0?p.slice(0,i+2).join("/"):location.pathname.replace(/[^/]*$/,""))+"/";async function chat(payload){var r=await fetch(base+"ai/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload||{})});var d=await r.json().catch(function(){return{};});if(!r.ok)throw new Error(d.message||d.error||"AI 请求失败");return d;}window.EasyTutorAI={chat:chat};window.aiChat=chat;})();</script>`;
-      html = html.replace(/<\/body>/i, `${bridge}</body>`);
+      html = injectHtml(html, bridge);
     }
     if (opts.injectFooter && opts.app?.ai_notice !== 0) {
       const footer = '<footer data-ai-notice="1" style="padding:14px 16px;text-align:center;color:#66727e;font:12px/1.6 system-ui,-apple-system,\'PingFang SC\',sans-serif;border-top:1px solid rgba(128,128,128,.18);background:rgba(128,128,128,.04)">本应用由 AI 生成</footer>';
-      html = html.replace(/<\/body>/i, `${footer}</body>`);
+      html = injectHtml(html, footer);
     }
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
