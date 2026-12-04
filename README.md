@@ -5,11 +5,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/KKDestiny/easy-tutor/blob/main/LICENSE">
+  <a href="https://github.com/KKDestiny/easy-tutor/blob/master/LICENSE">
     <img src="https://img.shields.io/github/license/KKDestiny/easy-tutor" alt="License">
   </a>
   <a href="https://github.com/KKDestiny/easy-tutor/actions/workflows/build.yml">
-    <img src="https://github.com/KKDestiny/easy-tutor/actions/workflows/build.yml/badge.svg?branch=main" alt="Build">
+    <img src="https://github.com/KKDestiny/easy-tutor/actions/workflows/build.yml/badge.svg?branch=master" alt="Build">
   </a>
   <img src="https://img.shields.io/badge/Node.js-%3E%3D22.5-339933?logo=node.js&logoColor=white" alt="Node.js">
   <img src="https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white" alt="Docker">
