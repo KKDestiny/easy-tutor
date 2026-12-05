@@ -1335,6 +1335,8 @@ ensureColumn('reading_library', 'file_name', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('reading_library', 'group_id', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('media_groups', 'stage', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('media_groups', 'stages', "TEXT NOT NULL DEFAULT '[]'");
+// 干预记录默认只在教师端可见；勾选「同步到家长查看」的才会出现在家长页时间线。
+ensureColumn('interventions', 'visibility', "TEXT NOT NULL DEFAULT 'internal'");
 db.exec('CREATE INDEX IF NOT EXISTS idx_reading_library_group ON reading_library(group_id)');
 // 兼容旧数据：把单值 stage 迁到 stages 数组；stage 仍保留为首个学段（空=通用）。
 try {

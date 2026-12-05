@@ -172,6 +172,7 @@ function StudentPanel({ learnerId, onClose, onComment, onRefreshOverview }) {
   const [error, setError] = useState('');
   const [title, setTitle] = useState('');
   const [note, setNote] = useState('');
+  const [shareGuardian, setShareGuardian] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(() => {
@@ -184,9 +185,10 @@ function StudentPanel({ learnerId, onClose, onComment, onRefreshOverview }) {
     if (!title.trim()) { toast('请填写干预标题'); return; }
     setBusy(true);
     try {
-      await api.teacherCreateIntervention({ learnerId, title: title.trim(), note: note.trim() });
+      await api.teacherCreateIntervention({ learnerId, title: title.trim(), note: note.trim(), visibility: shareGuardian ? 'guardian' : 'internal' });
       setTitle(''); setNote('');
-      toast('已记录干预');
+      setShareGuardian(false);
+      toast(shareGuardian ? '已记录干预，家长查看页可见' : '已记录干预（仅教师端可见）');
       load();
       onRefreshOverview?.();
     } catch (e) { toast(e.message); }
@@ -227,7 +229,7 @@ function StudentPanel({ learnerId, onClose, onComment, onRefreshOverview }) {
                   <div className="teacher-timeline-item" key={`${item.type}-${i}`}>
                     <span className={`teacher-timeline-dot ${item.type}`} />
                     <div className="grow">
-                      <b>{item.title}</b>
+                      <b>{item.title}</b>{item.type === 'intervention' && item.visibility === 'guardian' ? <span className="tag" style={{ marginLeft: 6 }}>家长可见</span> : null}
                       <p>{item.detail || '无补充说明'}</p>
                     </div>
                     <span className="muted">{fmtDay(item.at)}</span>
@@ -247,6 +249,10 @@ function StudentPanel({ learnerId, onClose, onComment, onRefreshOverview }) {
               <h4 className="teacher-subhead">记录一次干预</h4>
               <input className="i" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="例如：单独聊一次作业卡点" />
               <textarea className="i" style={{ marginTop: 8 }} value={note} onChange={(e) => setNote(e.target.value)} placeholder="记录你做了什么、准备什么时候回看" />
+              <label className="muted" style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 8, fontSize: '.8rem' }}>
+                <input type="checkbox" checked={shareGuardian} onChange={(e) => setShareGuardian(e.target.checked)} />
+                同步到家长查看（勾选后家长会在「最近学习记录」里看到这条干预）
+              </label>
               <button className="btn ghost mini" style={{ marginTop: 8 }} onClick={addIntervention} disabled={busy}>
                 <IconPlus size={14} />{busy ? '保存中…' : '记录干预'}
               </button>

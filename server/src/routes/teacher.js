@@ -164,14 +164,16 @@ r.post('/interventions', (req, res) => {
   if (!teacherCanAccessLearner(teacherId(req), learner.id)) return res.status(403).json({ error: 'forbidden' });
   const title = String(req.body?.title || '').trim().slice(0, 80);
   const note = String(req.body?.note || '').trim().slice(0, 1000);
+  // 默认只在教师端可见；勾选「同步到家长查看」才进入家长页时间线。
+  const visibility = req.body?.visibility === 'guardian' ? 'guardian' : 'internal';
   if (!title) return res.status(400).json({ error: 'bad_request', message: '请填写干预标题' });
   const id = uid('int_');
   const t = currentTerm(learner.school_id);
   db.prepare(
-    'INSERT INTO interventions(id,school_id,learner_id,teacher_id,term_id,title,note,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)',
-  ).run(id, learner.school_id, learner.id, teacherId(req), t.id, title, note, 'open', nowIso(), nowIso());
-  logEvent({ learnerId: learner.id, actor: 'teacher', type: 'intervention.create', payload: { interventionId: id, title } });
-  res.status(201).json({ id, title, note, status: 'open', createdAt: nowIso() });
+    'INSERT INTO interventions(id,school_id,learner_id,teacher_id,term_id,title,note,visibility,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+  ).run(id, learner.school_id, learner.id, teacherId(req), t.id, title, note, visibility, 'open', nowIso(), nowIso());
+  logEvent({ learnerId: learner.id, actor: 'teacher', type: 'intervention.create', payload: { interventionId: id, title, visibility } });
+  res.status(201).json({ id, title, note, visibility, status: 'open', createdAt: nowIso() });
 });
 
 /* ---------- 学期评语 ---------- */

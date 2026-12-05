@@ -39,7 +39,7 @@ r.get('/overview', (req, res) => {
     teachers: assignments.map((a) => ({ subject: a.subject, role: a.role, name: a.teacher_name })),
     metrics, flags: flagsFor(metrics),
     comments: published,
-    timeline: studentTimeline(learner.id, 20),
+    timeline: studentTimeline(learner.id, 20, { guardianOnly: true }),
   });
 });
 

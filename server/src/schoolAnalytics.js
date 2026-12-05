@@ -110,7 +110,7 @@ export function classAnalytics(groupId, term = currentTerm()) {
   };
 }
 
-export function studentTimeline(learnerId, limit = 60) {
+export function studentTimeline(learnerId, limit = 60, { guardianOnly = false } = {}) {
   const items = [];
   const events = db.prepare(
     "SELECT type, payload, created_at AS createdAt FROM events WHERE learner_id=? AND type IN ('lesson.checkin','reading.chapter') ORDER BY created_at DESC LIMIT ?",
@@ -138,10 +138,12 @@ export function studentTimeline(learnerId, limit = 60) {
     items.push({ type: 'practice', title: a.correct ? '练习答对' : '练习答错', detail: a.stem, at: a.createdAt });
   }
   const interventions = db.prepare(
-    'SELECT title, note, status, created_at AS createdAt FROM interventions WHERE learner_id=? ORDER BY created_at DESC LIMIT 20',
+    `SELECT title, note, status, visibility, created_at AS createdAt FROM interventions
+      WHERE learner_id=? ${guardianOnly ? "AND visibility='guardian'" : ''}
+      ORDER BY created_at DESC LIMIT 20`,
   ).all(learnerId);
   for (const i of interventions) {
-    items.push({ type: 'intervention', title: `干预：${i.title}`, detail: i.note || i.status, at: i.createdAt });
+    items.push({ type: 'intervention', title: `干预：${i.title}`, detail: i.note || i.status, visibility: i.visibility || 'internal', at: i.createdAt });
   }
   const comments = db.prepare(
     "SELECT type, subject, content, published_at AS publishedAt FROM semester_comments WHERE learner_id=? AND status='published' ORDER BY published_at DESC",
