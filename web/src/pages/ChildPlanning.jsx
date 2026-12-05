@@ -167,7 +167,6 @@ export default function ChildPlanning({ learner, grade = '', term = '' }) {
               <h3>{subject ? `${subject}备课` : '学科备课'}</h3>
               <p className="hint" style={{ margin: 0 }}>当前孩子专属 · 已备 {preparedCount}/{shownLessons.length}</p>
             </div>
-            <span className="pill ok">仅 {learner.name}</span>
           </div>
           <div className="chips child-prep-subjects">
             {subjects.map((item) => (
