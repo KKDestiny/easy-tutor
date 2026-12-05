@@ -262,11 +262,11 @@ function StudentPanel({ learnerId, onClose, onComment, onRefreshOverview }) {
   );
 }
 
-function CommentEditor({ comment, classes, onClose, onSaved }) {
+function CommentEditor({ comment, classes, learner, onClose, onSaved }) {
   const toast = useToast();
   const readOnly = Boolean(comment && ['submitted', 'approved', 'published'].includes(comment.status));
-  const [classId, setClassId] = useState(comment?.groupId || classes[0]?.id || '');
-  const [learnerId, setLearnerId] = useState(comment?.learnerId || '');
+  const [classId, setClassId] = useState(comment?.groupId || learner?.groupId || classes[0]?.id || '');
+  const [learnerId, setLearnerId] = useState(comment?.learnerId || learner?.id || '');
   const [type, setType] = useState(comment?.type || 'homeroom');
   const [subject, setSubject] = useState(comment?.subject || '');
   const [content, setContent] = useState(comment?.content || '');
@@ -479,7 +479,7 @@ function TeacherClasses({ classes, focusClassId, focusStudentId, onClearFocus, o
       </div>
       {detailId ? <StudentPanel learnerId={detailId} onClose={() => setDetailId(null)} onRefreshOverview={onRefreshOverview}
         onComment={(learner) => { setCommentLearner(learner); setDetailId(null); }} /> : null}
-      {commentLearner ? <CommentEditor classes={classes} onClose={() => setCommentLearner(null)}
+      {commentLearner ? <CommentEditor classes={classes} learner={commentLearner} onClose={() => setCommentLearner(null)}
         onSaved={() => { setCommentLearner(null); onRefreshOverview?.(); }} /> : null}
     </>
   );
