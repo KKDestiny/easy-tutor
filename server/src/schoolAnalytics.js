@@ -34,6 +34,7 @@ export function metricsForLearner(learnerId, term = currentTerm()) {
   const last = db.prepare(
     `SELECT MAX(t) AS lastAt FROM (
        SELECT MAX(created_at) AS t FROM events WHERE learner_id=?
+         AND type IN ('lesson.checkin','reading.chapter','special.complete')
        UNION ALL SELECT MAX(created_at) FROM qa WHERE learner_id=?
        UNION ALL SELECT MAX(created_at) FROM attempts WHERE learner_id=?
      )`,
