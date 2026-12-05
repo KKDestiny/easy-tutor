@@ -10,7 +10,7 @@ import {
   Checkbox, ConfirmDialog, ErrBox, Loading, Modal, PageHead, Select, useToast,
 } from '../components.jsx';
 import {
-  IconArrowUpRight, IconBookOpen, IconChevronDown, IconCopy, IconPencil, IconPlus, IconRefresh,
+  IconArrowUpRight, IconBookOpen, IconChevronDown, IconCopy, IconMessages, IconPencil, IconPlus, IconRefresh,
   IconSettings, IconTeacher, IconTrash, IconUpload,
 } from '../icons.jsx';
 
@@ -416,7 +416,7 @@ export default function AiTeachers({ initialLearnerId = '', onManageAll = null }
   );
 }
 
-export function TeacherExpertiseModal({ teacher, onClose, onEdit }) {
+export function TeacherExpertiseModal({ teacher, onClose, onEdit, onChat = null }) {
   const expertise = teacher.expertise || {};
   const groups = [
     ['覆盖知识领域', expertise.domains],
@@ -426,7 +426,7 @@ export function TeacherExpertiseModal({ teacher, onClose, onEdit }) {
   ];
   return (
     <Modal title={`${teacher.name} · 专业档案`} onClose={onClose} wide
-      footer={<div className="modal-actions">{onEdit ? <button type="button" className="btn ghost mini" onClick={onEdit}><IconPencil size={13} />编辑</button> : null}<button type="button" className="btn pri mini" onClick={onClose}>关闭</button></div>}>
+      footer={<div className="modal-actions">{onChat ? <button type="button" className="btn pri mini" onClick={() => onChat(teacher)}><IconMessages size={13} />与{teacher.name}对话</button> : null}{onEdit ? <button type="button" className="btn ghost mini" onClick={onEdit}><IconPencil size={13} />编辑</button> : null}<button type="button" className={`btn ${onChat ? 'ghost' : 'pri'} mini`} onClick={onClose}>关闭</button></div>}>
       <div className="expertise-head">
         <AIAvatar name={teacher.name} subject={teacher.subject} stage={teacher.stage} avatar={teacher.avatar} />
         <div className="grow">

@@ -102,6 +102,7 @@ export default function AIAppComposer({
   app = null, models = null, messages = [], versions = [], busy = false, onSend, onStop = null, onUpdateApp, onManageModels,
   elements = [], onRemoveElement = null, onClearElements = null, onHoverElement = null,
   conversationKey = '',
+  focusSignal = 0,
   placeholder = '描述要构建或调整的功能',
   busyPlaceholder = '正在生成，可继续输入排队发送',
   inputAriaLabel = '',
@@ -181,6 +182,13 @@ export default function AIAppComposer({
     el.style.height = 'auto';
     el.style.height = `${Math.min(180, Math.max(56, el.scrollHeight))}px`;
   }, [text, app?.id]);
+
+  // 外部要求聚焦输入框时（例如从老师档案新建对话）主动聚焦。
+  useEffect(() => {
+    if (!focusSignal) return undefined;
+    const raf = requestAnimationFrame(() => textareaRef.current?.focus());
+    return () => cancelAnimationFrame(raf);
+  }, [focusSignal]);
 
   // 按应用保存草稿：切应用时先落盘上一份，再检查新应用是否有旧草稿。
   useEffect(() => {

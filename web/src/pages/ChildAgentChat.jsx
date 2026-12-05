@@ -17,7 +17,7 @@ function fmtTime(value) {
     : date.toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
 }
 
-export default function ChildAgentChat({ learner, onManageTeachers = null }) {
+export default function ChildAgentChat({ learner, onManageTeachers = null, chatRequest = null, onChatHandled = null }) {
   const toast = useToast();
   const [teachers, setTeachers] = useState([]);
   const [selectedTeacherId, setSelectedTeacherId] = useState('');
@@ -33,8 +33,11 @@ export default function ChildAgentChat({ learner, onManageTeachers = null }) {
   const [streamText, setStreamText] = useState('');
   const [summarizing, setSummarizing] = useState(false);
   const [memoryBusy, setMemoryBusy] = useState(false);
+  const [focusSignal, setFocusSignal] = useState(0);
   const scrollRef = useRef(null);
   const layoutRef = useRef(null);
+  const chatHandledRef = useRef(0);
+  const chatStartPendingRef = useRef(false);
 
   /* 三栏高度按「布局顶部到视口底部」实时算：页面有 Hero/提示条时也不会只剩一小截；
      滚动、窗口尺寸变化都重算，底部留 24px，不贴边。 */
@@ -150,7 +153,30 @@ export default function ChildAgentChat({ learner, onManageTeachers = null }) {
     }
   }, [toast]);
 
+  // 从老师档案点「与老师对话」：选中该老师、新建对话，并把焦点放到输入框。
   useEffect(() => {
+    if (!chatRequest?.teacherId) return;
+    if (chatHandledRef.current === chatRequest.nonce) return;
+    if (teacherLoading) return;
+    chatHandledRef.current = chatRequest.nonce;
+    const target = teachers.find((item) => item.id === chatRequest.teacherId)
+      || teachers.find((item) => item.name === chatRequest.teacherName && item.subject === chatRequest.subject);
+    onChatHandled?.();
+    if (!target) {
+      toast('这位老师当前不可用，请先在「管理授权」中启用');
+      return;
+    }
+    chatStartPendingRef.current = true;
+    selectTeacher(target.id);
+    (async () => {
+      const created = await createThreadFor(target);
+      chatStartPendingRef.current = false;
+      if (created) setFocusSignal((value) => value + 1);
+    })();
+  }, [chatRequest, teacherLoading, teachers]);
+
+  useEffect(() => {
+    if (chatStartPendingRef.current) return;
     if (threadLoading) return;
     if (activeId) return;
     if (visibleThreads[0]) openThread(visibleThreads[0].id);
@@ -162,26 +188,30 @@ export default function ChildAgentChat({ learner, onManageTeachers = null }) {
     scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
   }, [thread?.messages?.length]);
 
-  async function createThread() {
-    if (!selectedTeacher) { toast('请先选择一个 AI 老师'); return; }
+  async function createThreadFor(target) {
+    if (!target) { toast('请先选择一个 AI 老师'); return null; }
     setBusy(true);
     try {
       const created = await api.agentPlatformCreateThread({
         learnerId: learner.id,
-        subject: selectedTeacher.subject,
-        definitionId: selectedTeacher.definitionId,
-        title: `${selectedTeacher.name} · 老师协作`,
+        subject: target.subject,
+        definitionId: target.definitionId,
+        title: `${target.name} · 老师协作`,
       });
       setThread(created);
       setActiveId(created.id);
       await loadThreads();
       toast('已开启新的老师协作');
+      return created;
     } catch (e) {
       toast(e.message);
+      return null;
     } finally {
       setBusy(false);
     }
   }
+
+  function createThread() { return createThreadFor(selectedTeacher); }
 
   async function updateThreadModel(patch = {}) {
     if (!thread?.id) return null;
@@ -438,6 +468,7 @@ export default function ChildAgentChat({ learner, onManageTeachers = null }) {
               busy={busy}
               onSend={send}
               onUpdateApp={updateThreadModel}
+              focusSignal={focusSignal}
               conversationKey={`et:agent-thread-draft:${thread.id}`}
               placeholder={`问${thread.definition?.name || '老师'}：你卡在哪一步？`}
               busyPlaceholder="老师正在思考，完成后再继续"

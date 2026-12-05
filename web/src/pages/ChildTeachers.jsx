@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { IconChevronLeft } from '../icons.jsx';
 import AiTeachers from './AiTeachers.jsx';
 import ChildAgentChat from './ChildAgentChat.jsx';
@@ -8,8 +8,13 @@ import ChildAgentChat from './ChildAgentChat.jsx';
  * - 默认进入家长与 AI 老师的协作对话
  * - 授权管理收起为「管理授权」二级视图
  */
-export default function ChildTeachers({ learner, onManageAll }) {
+export default function ChildTeachers({ learner, onManageAll, chatRequest = null, onChatHandled = null }) {
   const [manage, setManage] = useState(false);
+
+  // 从老师档案点「与老师对话」时，即使当前在授权管理里也切回协作对话。
+  useEffect(() => {
+    if (chatRequest) setManage(false);
+  }, [chatRequest]);
 
   if (manage) {
     return (
@@ -29,6 +34,8 @@ export default function ChildTeachers({ learner, onManageAll }) {
     <ChildAgentChat
       learner={learner}
       onManageTeachers={() => setManage(true)}
+      chatRequest={chatRequest}
+      onChatHandled={onChatHandled}
     />
   );
 }

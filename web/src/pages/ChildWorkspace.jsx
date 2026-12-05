@@ -309,6 +309,7 @@ export default function ChildWorkspace({ learner, learners, lid, setLid, onReloa
 
   const [teachers, setTeachers] = useState([]);
   const [teacherDetail, setTeacherDetail] = useState(null);
+  const [teacherChatRequest, setTeacherChatRequest] = useState(null);
   const [teacherEdit, setTeacherEdit] = useState(null);
   const [teacherTick, setTeacherTick] = useState(0);
   const [pairCode, setPairCode] = useState('');
@@ -318,6 +319,17 @@ export default function ChildWorkspace({ learner, learners, lid, setLid, onReloa
   function openHomeworkCreate() {
     setHomeworkCreate(true);
     setTab('homework');
+  }
+
+  function startTeacherChat(teacher) {
+    setTeacherDetail(null);
+    setTeacherChatRequest({
+      teacherId: teacher.id,
+      teacherName: teacher.name,
+      subject: teacher.subject,
+      nonce: Date.now(),
+    });
+    setTab('teachers');
   }
 
   useEffect(() => {
@@ -461,7 +473,12 @@ export default function ChildWorkspace({ learner, learners, lid, setLid, onReloa
           {tab === 'research' ? <DeepResearch initialLearnerId={learner.id} /> : null}
           {tab === 'creative' ? <CreativeStudio initialLearnerId={learner.id} /> : null}
           {tab === 'teachers' ? (
-            <ChildTeachers learner={learner} onManageAll={() => onOpenSection?.('aiteachers')} />
+            <ChildTeachers
+              learner={learner}
+              onManageAll={() => onOpenSection?.('aiteachers')}
+              chatRequest={teacherChatRequest}
+              onChatHandled={() => setTeacherChatRequest(null)}
+            />
           ) : null}
           {tab === 'expert' ? <ChildExperts learner={learner} /> : null}
           {tab === 'memory' ? <LearnerMemory learnerId={learner.id} learner={learner} onSaved={onReload} /> : null}
@@ -480,6 +497,7 @@ export default function ChildWorkspace({ learner, learners, lid, setLid, onReloa
       {teacherDetail ? (
         <TeacherExpertiseModal teacher={teacherDetail}
           onClose={() => setTeacherDetail(null)}
+          onChat={startTeacherChat}
           onEdit={() => { setTeacherEdit(teacherDetail); setTeacherDetail(null); }} />
       ) : null}
       {teacherEdit ? (
