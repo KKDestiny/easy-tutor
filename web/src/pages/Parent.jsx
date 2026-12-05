@@ -684,7 +684,7 @@ export default function Parent() {
           {section === 'music' && <MediaLibrary kind="music" mode={mode} />}
           {section === 'video' && <MediaLibrary kind="video" mode={mode} />}
           {section === 'specials' && <Specials />}
-          {section === 'aiapps' && <AIApps onManageSkills={() => setSection('aiteachers')} />}
+          {section === 'aiapps' && <AIApps onManageSkills={mode === 'family' ? () => setSection('aiteachers') : null} />}
           {mode === 'family' && section === 'homework' && (
             <Homework key={learner?.id || 'none'} learner={learner} learners={learners} lid={lid} setLid={setLid} />
           )}
