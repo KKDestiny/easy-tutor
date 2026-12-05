@@ -9,7 +9,7 @@ import { extractPages, parseTextbookToc } from './ingest.js';
 import { saveBookPdf } from './files.js';
 import { normalizeUsageLimits } from './screenTime.js';
 
-/** 首次初始化只做一次:选择部署模式 + 设置管理员账号密码。家庭模式再建一个孩子。 */
+/** 空库（或从未完成初始化）才需要走初始化流程。 */
 export function needsSetup() {
   return getSystemSetting('setup_complete', false) !== true;
 }
@@ -44,6 +44,10 @@ function validUsername(value) {
   return name;
 }
 
+/**
+ * 首次初始化只做一次:选择部署模式 + 设置管理员账号密码。
+ * 界面不再要求填孩子档案；旧调用方仍可传孩子字段，传了才建档案。
+ */
 export function initialSetup({ username, password, mode, childName, grade, term, edition, schoolName } = {}) {
   if (!needsSetup()) {
     throw Object.assign(new Error('系统已经初始化过了'), { status: 409 });
@@ -62,34 +66,39 @@ export function initialSetup({ username, password, mode, childName, grade, term,
     db.exec('BEGIN');
 
     if (deployMode === 'family') {
-      const g = GRADES.find((x) => x.key === grade);
-      if (!g) throw Object.assign(new Error('请选择有效年级'), { status: 400 });
-      const t = term === '下' ? '下' : '上';
-      const ed = g.n === 0 ? '通用' : (String(edition || '人教版').trim().slice(0, 20) || '人教版');
-      const existing = db.prepare('SELECT COUNT(*) AS c FROM learners').get();
-      if (Number(existing.c) > 0) {
-        throw Object.assign(new Error('已经存在学习者,不能重复初始化'), { status: 409 });
-      }
-      const name = String(childName || '').trim().slice(0, 20) || '小朋友';
-      const initial = Array.from(name)[0] || '学';
-      const subjects = SUBJECTS
-        .filter((s) => applies(s, g.n))
-        .map((s) => ({ key: s.key, label: s.label, icon: '', on: true }));
+      // 孩子档案可选：初始化界面只收集模式与管理员账号，孩子进后台再建。
+      const hasChildProfile = [childName, grade, term, edition]
+        .some((v) => String(v ?? '').trim() !== '');
+      if (hasChildProfile) {
+        const g = GRADES.find((x) => x.key === grade);
+        if (!g) throw Object.assign(new Error('请选择有效年级'), { status: 400 });
+        const t = term === '下' ? '下' : '上';
+        const ed = g.n === 0 ? '通用' : (String(edition || '人教版').trim().slice(0, 20) || '人教版');
+        const existing = db.prepare('SELECT COUNT(*) AS c FROM learners').get();
+        if (Number(existing.c) > 0) {
+          throw Object.assign(new Error('已经存在学习者,不能重复初始化'), { status: 409 });
+        }
+        const name = String(childName || '').trim().slice(0, 20) || '小朋友';
+        const initial = Array.from(name)[0] || '学';
+        const subjects = SUBJECTS
+          .filter((s) => applies(s, g.n))
+          .map((s) => ({ key: s.key, label: s.label, icon: '', on: true }));
 
-      const id = uid('learner_');
-      getSystemDb().prepare(
-        `INSERT INTO learners(id,name,initial,grade,term,edition,daily_limit,used_minutes,hours,flags,subjects,created_at)
-         VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
-      ).run(
-        id, name, initial, g.key, t, ed,
-        30, 0,
-        JSON.stringify(['16:30', '20:30']),
-        JSON.stringify({ search: false, approve: true, hours: true, im: false }),
-        JSON.stringify(subjects),
-        new Date().toISOString(),
-      );
-      learnerRow = getSystemDb().prepare('SELECT * FROM learners WHERE id=?').get(id);
-      importAvailable = g.key === '一年级' && t === '上';
+        const id = uid('learner_');
+        getSystemDb().prepare(
+          `INSERT INTO learners(id,name,initial,grade,term,edition,daily_limit,used_minutes,hours,flags,subjects,created_at)
+           VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+        ).run(
+          id, name, initial, g.key, t, ed,
+          30, 0,
+          JSON.stringify(['16:30', '20:30']),
+          JSON.stringify({ search: false, approve: true, hours: true, im: false }),
+          JSON.stringify(subjects),
+          new Date().toISOString(),
+        );
+        learnerRow = getSystemDb().prepare('SELECT * FROM learners WHERE id=?').get(id);
+        importAvailable = g.key === '一年级' && t === '上';
+      }
     } else {
       // 学校模式：不建孩子档案，把内置学校改成管理员命名的学校，班级学生进后台再建。
       const school = getSchoolDb().prepare("SELECT * FROM schools WHERE id='school_default'").get();
@@ -122,7 +131,7 @@ export function initialSetup({ username, password, mode, childName, grade, term,
       mode: deployMode,
       username: admin,
       learnerId: learnerRow?.id || null,
-      learnerCount: deployMode === 'family' ? 1 : 0,
+      learnerCount: learnerRow ? 1 : 0,
     },
   });
 

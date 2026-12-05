@@ -133,7 +133,6 @@ export const api = {
   health: () => request('/health'),
   setupStatus: () => request('/setup/status'),
   setup: (body) => request('/setup', { method: 'POST', body }),
-  setupMath: () => request('/setup/math', { method: 'POST', body: {} }),
   pair: (code) => request('/auth/pair', { method: 'POST', body: { code } }),
   parentLogin: (username, password) => request('/auth/parent', { method: 'POST', body: { username, password } }),
   switchMode: (mode) => request('/auth/mode', { method: 'POST', body: { mode } }),
