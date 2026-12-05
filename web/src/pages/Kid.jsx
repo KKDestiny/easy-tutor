@@ -13,6 +13,7 @@ import {
 } from '../components/KidPreferences.jsx';
 import { ReadAloudButton, htmlToText, readAloud, stopReading } from '../readAloud.jsx';
 import KidSemester from './KidSemester.jsx';
+import KidReadingDesk from './KidReadingDesk.jsx';
 import MistakeBookCenter from './MistakeBookCenter.jsx';
 import { thumbUrl } from './aiApps/format.js';
 import {
@@ -228,6 +229,7 @@ export default function Kid() {
   );
 
   const [bookId, setBookId] = useUiState(`${kidScope}:book`, null);
+  const [readingOpen, setReadingOpen] = useState(false);
   const [chapterIdx, setChapterIdx] = useState(0);
   const chapterRestoredFor = useRef('');
   const [chapterData, setChapterData] = useState(null);
@@ -248,6 +250,17 @@ export default function Kid() {
   useEffect(() => {
     if (view !== 'book') setGuideOpen(false);
   }, [view]);
+
+  useEffect(() => {
+    if (view !== 'shelf') setReadingOpen(false);
+  }, [view]);
+
+  useEffect(() => {
+    if (!readingOpen) return undefined;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = previous; };
+  }, [readingOpen]);
 
   useEffect(() => {
     setGuideOpen(false);
@@ -610,7 +623,7 @@ export default function Kid() {
   const mediaCategory = mediaPlayer?.kind === 'video' ? 'video' : (mediaPlayer?.kind === 'music' ? 'audio' : '');
   const mediaActive = mediaPlaying && Boolean(mediaCategory)
     && (mediaCategory === 'audio' || pageVisible);
-  const readingEnabled = view === 'shelf' && pageVisible && !readingBlocked && !askOpen && !mediaPlayer
+  const readingEnabled = view === 'shelf' && readingOpen && pageVisible && !readingBlocked && !askOpen && !mediaPlayer
     && reading.some((book) => book.id === bookId && book.status === 'ready');
   const readingActive = useReadingActivity(readingEnabled);
   useActiveUsage({ learnerId: learner?.id, category: 'ai', active: aiActive, report: reportUsage });
@@ -858,6 +871,70 @@ export default function Kid() {
     : '我的课本';
   const currentLesson = currentBook?.lessons.find((l) => l.id === lessonId) || currentBook?.lessons[0];
   const currentReading = reading.find((b) => b.id === bookId);
+
+  const readingLearningPanel = currentReading ? (
+    <div className="kid-read-learning">
+      {currentReading.hasChapters ? (
+        <>
+          <div className="kid-read-learning-head">
+            <b>章节学习卡</b>
+            <button className="btn ghost mini" onClick={generateBookCards} disabled={cardsBusy || readingBlocked}>
+              {cardsBusy ? '整理中…' : bookCards?.blocks?.length ? '重新生成' : '生成学习卡'}
+            </button>
+          </div>
+          {chapterData ? (
+            bookCards?.blocks?.length ? (
+              <>
+                {bookCards.blocks.map((block) => (
+                  <div key={block.id} className="kid-read-card-block">
+                    <span className="pill pen">{block.title}</span>
+                    <p>{block.body}</p>
+                  </div>
+                ))}
+                {bookCards.flashcards?.length ? (
+                  <div className="kid-read-flash">
+                    <div className="muted" style={{ fontSize: '.72rem', marginBottom: 6 }}>
+                      记忆卡 {flashcardIndex + 1} / {bookCards.flashcards.length}
+                    </div>
+                    <div className="kid-read-flash-text">
+                      {cardFlipped ? bookCards.flashcards[flashcardIndex].back : bookCards.flashcards[flashcardIndex].front}
+                    </div>
+                    <div className="row" style={{ marginTop: 8 }}>
+                      {!cardFlipped ? (
+                        <button className="btn ghost mini" onClick={() => setCardFlipped(true)}>看答案</button>
+                      ) : (
+                        <>
+                          <button className="btn ok mini" disabled={cardsBusy} onClick={() => reviewBookCard('correct')}>记住了</button>
+                          <button className="btn ghost mini" disabled={cardsBusy} onClick={() => reviewBookCard('wrong')}>还没记住</button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                ) : null}
+              </>
+            ) : (
+              <p className="muted" style={{ margin: 0 }}>把这一章整理成摘要、金句、词句和讨论问题，再生成几张记忆卡。</p>
+            )
+          ) : <p className="muted" style={{ margin: 0 }}>打开章节后可生成学习卡。</p>}
+        </>
+      ) : null}
+
+      <div className="ai reading-ask">
+        <b><IconTeacher size={16} />老师的问题</b>
+        <p style={{ margin: '.4em 0' }}>{currentReading.question || '这一章里，哪一句让你停了一下？先读给老师听，再说说为什么。'}</p>
+        <div className="acts">
+          <button className="btn ghost mini" onClick={openAsk} disabled={aiBlocked || aiUnavailable}
+            title={aiUnavailable ? aiStatus.message : ''}><IconAsk size={14} />就这一章提问</button>
+        </div>
+      </div>
+
+      <div className="row reading-progress-row">
+        <span className="pill pen">阅读进度</span>
+        <Meter value={(currentReading.chapter / Math.max(1, currentReading.total)) * 100} tone="ok" />
+        <span className="muted">已读 {currentReading.chapter} / {currentReading.total} 章</span>
+      </div>
+    </div>
+  ) : null;
   const totalUsedSeconds = usage?.totalUsedSeconds || 0;
   const anyUsageBlocked = Boolean(usage?.categories?.some((item) => item.blocked));
   const specialCategories = [...new Set(specials.map((s) => s.category))].filter(Boolean);
@@ -1306,7 +1383,7 @@ export default function Kid() {
           <div className="books">
             {reading.map((b) => (
               <button key={b.id} className={`book${b.id === bookId ? ' sel' : ''}${b.status === 'ready' ? '' : ' off'}`}
-                onClick={() => { if (b.status !== 'ready') { toast('这本书还在等家长上传'); return; } if (readingBlocked) { toast('今天的课外阅读时间已经用完'); return; } setBookId(b.id); }}>
+                onClick={() => { if (b.status !== 'ready') { toast('这本书还在等家长上传'); return; } if (readingBlocked) { toast('今天的课外阅读时间已经用完'); return; } if (b.id !== bookId) setChapterData(null); setBookId(b.id); setReadingOpen(true); }}>
                 <div className="cov" style={{ background: b.color }}>
                   <b>{b.title}</b>
                   <span>{b.author}</span>
@@ -1320,115 +1397,23 @@ export default function Kid() {
             ))}
           </div>
 
-          {currentReading && currentReading.status === 'ready' && (
-            <div className={`card reading-card${readingBlocked ? ' usage-locked' : ''}`} style={{ marginTop: 12 }}>
-              {readingBlocked ? (
-                <div className="usage-limit-overlay">
-                  <IconClock size={22} />
-                  <b>今天的课外阅读时间已经用完</b>
-                  <span>可以请家长重置阅读时长，或发送一次加时申请。</span>
-                  <button type="button" className="btn ghost mini" disabled={Boolean(requestingUsage)}
-                    onClick={() => requestMoreTime('reading')}>
-                    {requestingUsage === 'reading' ? '发送中…' : '申请更多时间'}
-                  </button>
-                </div>
-              ) : null}
-              <div className="card-head">
-                <h3>{currentReading.title} · {currentReading.hasChapters ? (chapterData?.title || `第 ${chapterIdx + 1} 章`) : (currentReading.hasFile ? '原文' : `第 ${currentReading.chapter + 1} 章`)}</h3>
-                <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                  <span className="pill pen">{currentReading.mode}</span>
-                  {currentReading.hasFile ? (
-                    <a className="btn ghost mini" style={{ textDecoration: 'none' }} href={`/read-book/${currentReading.id}`} target="_blank" rel="noopener noreferrer"
-                      onClick={(e) => { if (readingBlocked) { e.preventDefault(); toast('今天的课外阅读时间已经用完'); } }}>
-                      阅读原文 <IconArrowUpRight size={13} />
-                    </a>
-                  ) : null}
-                </div>
-              </div>
-
-              {currentReading.hasChapters ? (
-                <>
-                  <div className="chips" style={{ marginBottom: 10 }}>
-                    {currentReading.chapterTitles.map((t, i) => (
-                      <button key={i} className={i === chapterIdx ? 'on' : ''} onClick={() => openChapter(i)}>{t}</button>
-                    ))}
-                  </div>
-                  <div className="reading-text">
-                    {chapterData ? chapterData.text : '正在打开这一章…'}
-                  </div>
-                  {chapterData ? (
-                    <div style={{ marginTop: 12, padding: '10px 12px', border: '1px solid var(--rule)', borderRadius: 10 }}>
-                      <div className="row" style={{ marginBottom: 8 }}>
-                        <b style={{ flex: 1 }}>章节学习卡</b>
-                        <button className="btn ghost mini" onClick={generateBookCards} disabled={cardsBusy || readingBlocked}>
-                          {cardsBusy ? '整理中…' : bookCards?.blocks?.length ? '重新生成' : '生成学习卡'}
-                        </button>
-                      </div>
-                      {bookCards?.blocks?.length ? (
-                        <>
-                          {bookCards.blocks.map((block) => (
-                            <div key={block.id} className="row" style={{ alignItems: 'flex-start' }}>
-                              <span className="pill pen">{block.title}</span>
-                              <div className="grow">
-                                <div style={{ fontSize: '.84rem', lineHeight: 1.8, whiteSpace: 'pre-wrap' }}>{block.body}</div>
-                              </div>
-                            </div>
-                          ))}
-                          {bookCards.flashcards?.length ? (
-                            <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px dashed var(--rule)' }}>
-                              <div className="muted" style={{ fontSize: '.72rem', marginBottom: 6 }}>
-                                记忆卡 {flashcardIndex + 1} / {bookCards.flashcards.length}
-                              </div>
-                              <div style={{ fontSize: '.9rem', lineHeight: 1.8 }}>
-                                {cardFlipped ? bookCards.flashcards[flashcardIndex].back : bookCards.flashcards[flashcardIndex].front}
-                              </div>
-                              <div className="row" style={{ marginTop: 8 }}>
-                                {!cardFlipped ? (
-                                  <button className="btn ghost mini" onClick={() => setCardFlipped(true)}>看答案</button>
-                                ) : (
-                                  <>
-                                    <button className="btn ok mini" disabled={cardsBusy} onClick={() => reviewBookCard('correct')}>记住了</button>
-                                    <button className="btn ghost mini" disabled={cardsBusy} onClick={() => reviewBookCard('wrong')}>还没记住</button>
-                                  </>
-                                )}
-                              </div>
-                            </div>
-                          ) : null}
-                        </>
-                      ) : (
-                        <p className="muted" style={{ margin: 0 }}>把这一章整理成摘要、金句、词句和讨论问题，再生成几张记忆卡。</p>
-                      )}
-                    </div>
-                  ) : null}
-                </>
-              ) : currentReading.hasFile ? (
-                <p className="muted">
-                  这本书以 {String(currentReading.fileType || '电子书').toUpperCase()} 原文件保存。
-                  点击上方「阅读原文」在新标签页查看原版内容。
-                </p>
-              ) : (
-                <p className="reading-text">{currentReading.excerpt}</p>
-              )}
-
-              <div className="ai reading-ask">
-                <b><IconTeacher size={16} />老师的问题</b>
-                <p style={{ margin: '.4em 0' }}>{currentReading.question || '这一章里，哪一句让你停了一下？先读给老师听，再说说为什么。'}</p>
-                <div className="acts">
-                  <button className="btn ghost mini" onClick={openAsk} disabled={aiBlocked || aiUnavailable}
-                    title={aiUnavailable ? aiStatus.message : ''}><IconAsk size={14} />就这一章提问</button>
-                  <button className="btn ok mini" onClick={chapterDone} disabled={currentReading.chapter >= currentReading.total}>
-                    <IconCheck size={14} />本章读完
-                  </button>
-                </div>
-              </div>
-
-              <div className="row reading-progress-row">
-                <span className="pill pen">阅读进度</span>
-                <Meter value={(currentReading.chapter / Math.max(1, currentReading.total)) * 100} tone="ok" />
-                <span className="muted">已读 {currentReading.chapter} / {currentReading.total} 章</span>
-              </div>
-            </div>
-          )}
+          {readingOpen && currentReading ? (
+            <KidReadingDesk
+              book={currentReading}
+              chapter={chapterData}
+              chapterIndex={chapterIdx}
+              chapterTitles={currentReading.chapterTitles || []}
+              onSelectChapter={openChapter}
+              onPrevChapter={() => { if (chapterIdx > 0) openChapter(chapterIdx - 1); }}
+              onNextChapter={() => { if (chapterIdx < Math.max(0, (currentReading.total || 1) - 1)) openChapter(chapterIdx + 1); }}
+              onClose={() => setReadingOpen(false)}
+              onChapterDone={chapterDone}
+              blocked={readingBlocked}
+              requesting={requestingUsage === 'reading'}
+              onRequestMore={() => requestMoreTime('reading')}
+              learningPanel={readingLearningPanel}
+            />
+          ) : null}
         </>
       )}
 

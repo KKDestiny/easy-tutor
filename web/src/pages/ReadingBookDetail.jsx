@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { Select, useToast } from '../components.jsx';
+import ChapterPager from '../ChapterPager.jsx';
 import ReaderControls from '../ReaderControls.jsx';
 import {
   buildReaderCss, clampFont, readerTextStyle, themeOf, useReaderPrefs,
@@ -9,6 +10,7 @@ import {
   IconArrowUpRight, IconChevronLeft, IconChevronRight, IconPencil, IconRefresh, IconTrash, IconUpload,
 } from '../icons.jsx';
 import { EBOOK_TYPES, flattenToc, initEbookParser } from '../ebookReader.js';
+import { normalizeParagraphText } from '../textPager.js';
 import { READING_BANDS } from '../readingBands.js';
 
 const MODES = ['讲述模式', '复述模式', '讨论模式', '主题模式', '思辨模式'];
@@ -145,14 +147,14 @@ export default function ReadingBookDetail({
     const type = String(
       detail.fileType || detail.fileName?.match(/\.([a-z0-9]+)$/i)?.[1] || '',
     ).toLowerCase();
-    // 原版电子书优先展示排版效果；同时保存的章节文本仍用于孩子端学习卡。
-    if (EBOOK_TYPES.has(type) && detail.hasFile) return 'ebook';
+    // 原版电子书优先展示排版效果；选择左右翻页时改用章节文本。
+    if (EBOOK_TYPES.has(type) && detail.hasFile && prefs.pageMode !== 'paged') return 'ebook';
     if (Number(detail.chapterCount) > 0) return 'chapters';
     if (!detail.hasFile) return 'empty';
     if (type === 'pdf') return 'pdf';
     if (TEXT_TYPES.has(type)) return 'text';
     return 'unsupported';
-  }, [detail.chapterCount, detail.hasFile, detail.fileType]);
+  }, [detail.chapterCount, detail.hasFile, detail.fileType, detail.fileName, prefs.pageMode]);
 
   const chapterTitles = useMemo(() => {
     if (Array.isArray(detail.chapterTitles) && detail.chapterTitles.length) return detail.chapterTitles;
@@ -332,6 +334,8 @@ export default function ReadingBookDetail({
       updatePrefs({ fontSize: clampFont(prefs.fontSize - 1) });
       return;
     }
+    // 左右翻页由 ChapterPager 自己处理键盘与触摸手势。
+    if (readerKind === 'chapters' && prefs.pageMode === 'paged') return;
     if (readerKind === 'chapters') {
       if (event.key === 'ArrowLeft') {
         event.preventDefault();
@@ -488,16 +492,32 @@ export default function ReadingBookDetail({
                 </button>
                 <ReaderControls prefs={prefs} onChange={updatePrefs} />
               </div>
-              <div className="rd-reader-scroll" ref={chapterScrollRef} style={{ background: readerTheme.bg }}>
-                {chapterLoading && !chapterDoc ? <div className="rd-reader-state">正在读取章节…</div> : null}
-                {chapterError ? <div className="rd-reader-state"><b>章节读取失败</b><p>{chapterError}</p></div> : null}
-                {!chapterError && chapterDoc ? (
-                  <article className="rd-reader-text" style={textStyle}>
-                    <h3>{chapterDoc.title || chapterTitles[chapterIndex]}</h3>
-                    <div className="rd-reader-prose">{chapterDoc.text || '这一章还没有内容。'}</div>
-                  </article>
-                ) : null}
-              </div>
+              {prefs.pageMode === 'paged' && !chapterError && chapterDoc ? (                <ChapterPager
+                  className="rd-chapter-pager"
+                  text={chapterDoc.text || ''}
+                  prefs={prefs}
+                  hasPrevChapter={chapterIndex > 0}
+                  hasNextChapter={chapterIndex < chapterTitles.length - 1}
+                  onPrevChapter={() => setChapterIndex((cur) => Math.max(0, cur - 1))}
+                  onNextChapter={() => setChapterIndex((cur) => Math.min(chapterTitles.length - 1, cur + 1))}
+                  footExtra={(
+                    <span className="rd-pager-chapter">
+                      第 {chapterIndex + 1} / {Math.max(1, chapterTitles.length)} 章
+                    </span>
+                  )}
+                />
+              ) : (
+                <div className="rd-reader-scroll" ref={chapterScrollRef} style={{ background: readerTheme.bg }}>
+                  {chapterLoading && !chapterDoc ? <div className="rd-reader-state">正在读取章节…</div> : null}
+                  {chapterError ? <div className="rd-reader-state"><b>章节读取失败</b><p>{chapterError}</p></div> : null}
+                  {!chapterError && chapterDoc ? (
+                    <article className="rd-reader-text" style={textStyle}>
+                      <h3>{chapterDoc.title || chapterTitles[chapterIndex]}</h3>
+                      <div className="rd-reader-prose">{normalizeParagraphText(chapterDoc.text) || '这一章还没有内容。'}</div>
+                    </article>
+                  ) : null}
+                </div>
+              )}
             </>
           ) : null}
 
@@ -533,7 +553,7 @@ export default function ReadingBookDetail({
                   onClick={() => openEbookChapter(ebookIndex + 1)}>
                   下一章<IconChevronRight size={13} />
                 </button>
-                <ReaderControls prefs={prefs} onChange={updatePrefs} />
+                <ReaderControls prefs={prefs} onChange={updatePrefs} showPageMode={Number(detail.chapterCount) > 0} />
               </div>
               {ebookLoading && !ebookHtml ? <div className="rd-reader-state">正在解析电子书…</div> : null}
               {ebookError ? <div className="rd-reader-state"><b>电子书解析失败</b><p>{ebookError}</p></div> : null}

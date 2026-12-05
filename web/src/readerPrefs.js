@@ -17,14 +17,34 @@ export const READER_THEMES = [
     value: 'paper', label: '纸白', bg: '#faf8f3', ink: '#26231e', muted: '#6f6a61', rule: '#e6dfd2', link: '#2b5ca8',
   },
   {
+    value: 'cream', label: '米黄', bg: '#f5ecd8', ink: '#3b2f22', muted: '#7c6d59', rule: '#e2d4ba', link: '#8a5a2b',
+  },
+  {
     value: 'green', label: '护眼', bg: '#e7f0e3', ink: '#253224', muted: '#5f705d', rule: '#cfdcc9', link: '#2b6a4f',
+  },
+  {
+    value: 'blue', label: '淡蓝', bg: '#eaf1f7', ink: '#1f2f40', muted: '#5c6f82', rule: '#d3e0eb', link: '#2b5ca8',
+  },
+  {
+    value: 'gray', label: '浅灰', bg: '#f1f2f4', ink: '#25282d', muted: '#686d75', rule: '#dcdfe4', link: '#3a5f9e',
   },
   {
     value: 'night', label: '夜间', bg: '#15171b', ink: '#c9ced6', muted: '#8b93a1', rule: '#2c3038', link: '#7fa8e0',
   },
 ];
 
-export const DEFAULT_PREFS = { fontSize: 19, width: 'medium', theme: 'paper', lineHeight: 1.95 };
+export const READER_PAGE_MODES = [
+  { value: 'scroll', label: '上下滚动' },
+  { value: 'paged', label: '左右翻页' },
+];
+
+export const DEFAULT_PREFS = {
+  fontSize: 19,
+  width: 'medium',
+  theme: 'paper',
+  lineHeight: 1.95,
+  pageMode: 'scroll',
+};
 
 export function clampFont(value) {
   const n = Math.round(Number(value) || DEFAULT_PREFS.fontSize);
@@ -35,11 +55,13 @@ export function normalizePrefs(raw) {
   const data = raw && typeof raw === 'object' ? raw : {};
   const theme = READER_THEMES.some((item) => item.value === data.theme) ? data.theme : DEFAULT_PREFS.theme;
   const width = READER_WIDTHS.some((item) => item.value === data.width) ? data.width : DEFAULT_PREFS.width;
+  const pageMode = READER_PAGE_MODES.some((item) => item.value === data.pageMode) ? data.pageMode : DEFAULT_PREFS.pageMode;
   const lineHeight = Number(data.lineHeight);
   return {
     fontSize: clampFont(data.fontSize),
     width,
     theme,
+    pageMode,
     lineHeight: Number.isFinite(lineHeight) ? Math.max(1.5, Math.min(2.4, lineHeight)) : DEFAULT_PREFS.lineHeight,
   };
 }
@@ -71,6 +93,10 @@ export function widthOf(value) {
 
 export function themeOf(value) {
   return READER_THEMES.find((item) => item.value === value) || READER_THEMES[0];
+}
+
+export function pageModeOf(value) {
+  return READER_PAGE_MODES.find((item) => item.value === value) || READER_PAGE_MODES[0];
 }
 
 /** 阅读偏好存 localStorage，后台详情和新标签页阅读器共享。 */

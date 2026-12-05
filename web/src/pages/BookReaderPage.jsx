@@ -3,47 +3,24 @@ import { Navigate, useParams } from 'react-router-dom';
 import { api, auth } from '../api.js';
 import { readUiState, writeUiState } from '../uiState.js';
 import { Select } from '../components.jsx';
+import ChapterPager from '../ChapterPager.jsx';
 import ReaderControls from '../ReaderControls.jsx';
 import {
   buildReaderCss, clampFont, readerTextStyle, themeOf, useReaderPrefs,
 } from '../readerPrefs.js';
 import { EBOOK_TYPES, flattenToc, initEbookParser } from '../ebookReader.js';
+import { normalizeParagraphText } from '../textPager.js';
 import {
   useActiveUsage, useLearnerUsage, usePageVisible, useReadingActivity, usageBlocked,
 } from '../screenTime.js';
 
 const TEXT_TYPES = ['txt', 'md', 'markdown', 'text', 'log', 'csv', 'html', 'htm', 'xhtml', 'fb2'];
-const TEXT_PAGE_SIZE = 1400;
 
 function closeTab() {
   window.close();
   window.setTimeout(() => {
     if (!window.closed) window.location.assign(auth.role === 'learner' ? '/kid' : '/parent');
   }, 250);
-}
-
-/** 把长文本按段落切成可以左右翻页的篇幅。 */
-function paginateText(input, size = TEXT_PAGE_SIZE) {
-  const lines = String(input || '').replace(/\r\n?/g, '\n').split('\n');
-  const pages = [];
-  let buf = '';
-  const push = () => {
-    if (buf.trim()) pages.push(buf.trim());
-    buf = '';
-  };
-  for (const line of lines) {
-    const text = line.trimEnd();
-    if (!text.trim()) continue;
-    if (text.length > size) {
-      push();
-      for (let i = 0; i < text.length; i += size) pages.push(text.slice(i, i + size));
-      continue;
-    }
-    if (buf && (buf.length + text.length + 1) > size) push();
-    buf = buf ? `${buf}\n${text}` : text;
-  }
-  push();
-  return pages.length ? pages : [''];
 }
 
 function isTypingTarget(target) {
@@ -58,7 +35,6 @@ export default function BookReaderPage() {
   const [info, setInfo] = useState(null);
   const [error, setError] = useState('');
   const [text, setText] = useState('');
-  const [pageIndex, setPageIndex] = useState(0);
   const [loading, setLoading] = useState(true);
 
   const [parser, setParser] = useState(null);
@@ -96,13 +72,17 @@ export default function BookReaderPage() {
   const isText = TEXT_TYPES.includes(type);
   const isEbook = EBOOK_TYPES.has(type);
   const chapterCount = Number(info?.chapterCount) || 0;
-  // EPUB/MOBI 有原文件时优先原版排版；PDF 用浏览器阅读器；其余有章节文本的书按章节翻页。
-  const chapterMode = Boolean(info) && type !== 'pdf' && chapterCount > 0 && !(isEbook && info.hasFile);
-  const rawTextMode = isText && !chapterMode;
-  const pages = useMemo(() => (rawTextMode ? paginateText(text) : ['']), [rawTextMode, text]);
-  const textPage = pages[Math.min(pageIndex, pages.length - 1)] || '';
+  const chapterTitles = Array.isArray(info?.chapterTitles) ? info.chapterTitles : [];
+  // 左右翻页时 EPUB/MOBI 也使用服务端抽取的章节文本；滚动模式仍优先原版排版。
+  const textChapterMode = Boolean(info) && type !== 'pdf' && chapterCount > 0
+    && (!(isEbook && info.hasFile) || prefs.pageMode === 'paged');
+  const rawTextMode = isText && chapterCount === 0;
   const readerTheme = themeOf(prefs.theme);
   const textStyle = readerTextStyle(prefs);
+  const textChapterOptions = useMemo(() => chapterTitles.map((title, index) => ({
+    value: String(index),
+    label: title || `第 ${index + 1} 章`,
+  })), [chapterTitles]);
 
   useEffect(() => {
     if (!authed) return undefined;
@@ -123,12 +103,7 @@ export default function BookReaderPage() {
     setLoading(true);
     setError('');
     api.readingText(id)
-      .then((t) => {
-        if (!alive) return;
-        setText(t);
-        const saved = readUiState(`bookreader:${auth.mode}:${id}:page`, 0);
-        setPageIndex(Number.isInteger(saved) && saved >= 0 ? saved : 0);
-      })
+      .then((t) => { if (alive) setText(t); })
       .catch((e) => { if (alive) setError(e.message || '读取原文件失败'); })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
@@ -136,16 +111,17 @@ export default function BookReaderPage() {
 
   // 已解析章节的书籍：按章节读取正文
   useEffect(() => {
-    if (!authed || !info || !chapterMode) return undefined;
+    if (!authed || !info || !textChapterMode) return undefined;
     let alive = true;
+    setLoading(false);
     const saved = readUiState(`bookreader:${auth.mode}:${id}:chap`, 0);
     const idx = Number.isInteger(saved) ? Math.max(0, Math.min(chapterCount - 1, saved)) : 0;
     setBookChapterIndex(idx);
     return () => { alive = false; };
-  }, [authed, id, info, chapterMode, chapterCount, auth.mode]);
+  }, [authed, id, info, textChapterMode, chapterCount, auth.mode]);
 
   useEffect(() => {
-    if (!chapterMode) return undefined;
+    if (!textChapterMode) return undefined;
     let alive = true;
     setBookChapterLoading(true);
     setBookChapterError('');
@@ -159,23 +135,11 @@ export default function BookReaderPage() {
       .finally(() => { if (alive) setBookChapterLoading(false); });
     if (textRef.current) textRef.current.scrollTop = 0;
     return () => { alive = false; };
-  }, [chapterMode, id, bookChapterIndex, auth.mode]);
+  }, [textChapterMode, id, bookChapterIndex, auth.mode]);
 
+  // EPUB / MOBI / AZW3 原书解析（左右翻页模式改用章节文本，不再加载原版解析器）
   useEffect(() => {
-    if (!rawTextMode || !pages.length) return;
-    const next = Math.min(pageIndex, pages.length - 1);
-    if (next !== pageIndex) setPageIndex(next);
-  }, [rawTextMode, pageIndex, pages.length]);
-
-  useEffect(() => {
-    if (!rawTextMode || !pages.length) return;
-    writeUiState(`bookreader:${auth.mode}:${id}:page`, pageIndex);
-    if (textRef.current) textRef.current.scrollTop = 0;
-  }, [auth.mode, id, rawTextMode, pageIndex, pages.length]);
-
-  // EPUB / MOBI / AZW3 原书解析
-  useEffect(() => {
-    if (!authed || !fileUrl || !EBOOK_TYPES.has(type)) return undefined;
+    if (!authed || !fileUrl || !EBOOK_TYPES.has(type) || textChapterMode) return undefined;
     let alive = true;
     setLoading(true);
     setError('');
@@ -221,7 +185,7 @@ export default function BookReaderPage() {
       try { parserRef.current?.destroy?.(); } catch { /* ignore */ }
       parserRef.current = null;
     };
-  }, [authed, fileUrl, type, id, info]);
+  }, [authed, fileUrl, type, id, info, textChapterMode]);
 
   const loadChapter = useCallback(async (i) => {
     if (!parser || !spine[i]) return;
@@ -230,10 +194,6 @@ export default function BookReaderPage() {
     writeUiState(`bookreader:${auth.mode}:${id}:chapter`, i);
     setChapter(ch || null);
   }, [parser, spine, auth.mode, id]);
-
-  const goPage = useCallback((delta) => {
-    setPageIndex((cur) => Math.max(0, Math.min(pages.length - 1, cur + delta)));
-  }, [pages.length]);
 
   const onReaderKey = useCallback((event) => {
     if (!event || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
@@ -248,23 +208,15 @@ export default function BookReaderPage() {
       updatePrefs({ fontSize: clampFont(prefs.fontSize - 1) });
       return;
     }
-    if (chapterMode) {
+    // 左右翻页由 ChapterPager 自己处理键盘和触摸手势。
+    if (prefs.pageMode === 'paged' && (textChapterMode || rawTextMode)) return;
+    if (textChapterMode) {
       if (event.key === 'ArrowLeft' && bookChapterIndex > 0) {
         event.preventDefault();
         setBookChapterIndex((cur) => Math.max(0, cur - 1));
       } else if (event.key === 'ArrowRight' && bookChapterIndex < chapterCount - 1) {
         event.preventDefault();
         setBookChapterIndex((cur) => Math.min(chapterCount - 1, cur + 1));
-      }
-      return;
-    }
-    if (rawTextMode) {
-      if (event.key === 'ArrowLeft' || event.key === 'PageUp') {
-        event.preventDefault();
-        goPage(-1);
-      } else if (event.key === 'ArrowRight' || event.key === 'PageDown' || event.key === ' ') {
-        event.preventDefault();
-        goPage(1);
       }
       return;
     }
@@ -276,7 +228,7 @@ export default function BookReaderPage() {
       event.preventDefault();
       loadChapter(chapterIdx + 1);
     }
-  }, [chapterMode, chapterCount, bookChapterIndex, rawTextMode, isEbook, spine.length, chapterIdx, loadChapter, goPage, prefs.fontSize, updatePrefs]);
+  }, [textChapterMode, chapterCount, bookChapterIndex, rawTextMode, isEbook, spine.length, chapterIdx, loadChapter, prefs.fontSize, prefs.pageMode, updatePrefs]);
 
   useEffect(() => {
     window.addEventListener('keydown', onReaderKey);
@@ -376,7 +328,7 @@ export default function BookReaderPage() {
         <iframe className="br-pdf" title={info.title} src={fileUrl} />
       ) : null}
 
-      {!loading && !error && chapterMode ? (
+      {!loading && !error && textChapterMode ? (
         <>
           <div className="br-toolbar">
             <button type="button" className="btn ghost mini"
@@ -384,9 +336,14 @@ export default function BookReaderPage() {
               onClick={() => setBookChapterIndex((cur) => Math.max(0, cur - 1))}>
               ← 上一章
             </button>
-            <span className="rd-reader-title">
-              {bookChapter?.title || `第 ${bookChapterIndex + 1} 章`}
-            </span>
+            <Select
+              className="tr-jump"
+              ariaLabel="选择章节"
+              value={bookChapterIndex}
+              onChange={(v) => setBookChapterIndex(Number(v))}
+              options={textChapterOptions}
+              menuWidth={320}
+            />
             <span className="tr-counter">{bookChapterIndex + 1} / {Math.max(1, chapterCount)}</span>
             <button type="button" className="btn ghost mini"
               disabled={bookChapterIndex >= chapterCount - 1 || bookChapterLoading}
@@ -395,40 +352,57 @@ export default function BookReaderPage() {
             </button>
             <span className="grow" />
             <ReaderControls prefs={prefs} onChange={updatePrefs} />
-            <span className="muted br-keyhint">← → 切换章节 · +/- 字号</span>
+            <span className="muted br-keyhint">
+              {prefs.pageMode === 'paged' ? '← → 翻页 · 支持左右滑动' : '← → 切换章节 · +/- 字号'}
+            </span>
           </div>
-          <div className="br-text-wrap" ref={textRef} style={{ background: readerTheme.bg }}>
-            {bookChapterLoading && !bookChapter ? <div className="br-center muted">正在读取章节…</div> : null}
-            {bookChapterError ? <div className="br-center"><p className="ug-error">{bookChapterError}</p></div> : null}
-            {!bookChapterError && bookChapter ? (
+          {bookChapterError ? <div className="br-center"><p className="ug-error">{bookChapterError}</p></div> : null}
+          {!bookChapterError && bookChapter && prefs.pageMode === 'paged' ? (
+            <ChapterPager
+              className="br-chapter-pager"
+              text={bookChapter.text || ''}
+              prefs={prefs}
+              hasPrevChapter={bookChapterIndex > 0}
+              hasNextChapter={bookChapterIndex < chapterCount - 1}
+              onPrevChapter={() => setBookChapterIndex((cur) => Math.max(0, cur - 1))}
+              onNextChapter={() => setBookChapterIndex((cur) => Math.min(chapterCount - 1, cur + 1))}
+            />
+          ) : null}
+          {!bookChapterError && bookChapter && prefs.pageMode !== 'paged' ? (
+            <div className="br-text-wrap" ref={textRef} style={{ background: readerTheme.bg }}>
               <div className="br-text" style={textStyle}>
                 <h2 className="br-chapter-title">{bookChapter.title || `第 ${bookChapterIndex + 1} 章`}</h2>
-                <div className="br-chapter-text">{bookChapter.text || '这一章还没有内容。'}</div>
+                <div className="br-chapter-text">{normalizeParagraphText(bookChapter.text) || '这一章还没有内容。'}</div>
               </div>
-            ) : null}
-          </div>
+            </div>
+          ) : null}
+          {!bookChapterError && !bookChapter && bookChapterLoading ? (
+            <div className="br-center muted">正在读取章节…</div>
+          ) : null}
         </>
       ) : null}
 
       {!loading && !error && rawTextMode ? (
         <>
           <div className="br-toolbar">
-            <button type="button" className="btn ghost mini" disabled={pageIndex <= 0}
-              onClick={() => goPage(-1)}>← 上一页</button>
-            <span className="tr-counter">{pageIndex + 1} / {Math.max(1, pages.length)}</span>
-            <button type="button" className="btn ghost mini" disabled={pageIndex >= pages.length - 1}
-              onClick={() => goPage(1)}>下一页 →</button>
+            <span className="rd-reader-title">{info?.title || '原文阅读'}</span>
             <span className="grow" />
             <ReaderControls prefs={prefs} onChange={updatePrefs} />
-            <span className="muted br-keyhint">← → 翻页 · +/- 字号</span>
+            <span className="muted br-keyhint">
+              {prefs.pageMode === 'paged' ? '← → 翻页 · 支持左右滑动' : '全文滚动阅读'}
+            </span>
           </div>
-          <div className="br-text-wrap" ref={textRef} style={{ background: readerTheme.bg }}>
-            <pre className="br-text" style={textStyle}>{textPage}</pre>
-          </div>
+          {prefs.pageMode === 'paged' ? (
+            <ChapterPager className="br-chapter-pager" text={text} prefs={prefs} />
+          ) : (
+            <div className="br-text-wrap" ref={textRef} style={{ background: readerTheme.bg }}>
+              <pre className="br-text" style={textStyle}>{text}</pre>
+            </div>
+          )}
         </>
       ) : null}
 
-      {!loading && !error && fileUrl && isEbook ? (
+      {!loading && !error && fileUrl && isEbook && !textChapterMode ? (
         <>
           <div className="br-toolbar">
             <button className="btn ghost mini" disabled={chapterIdx <= 0} onClick={() => loadChapter(chapterIdx - 1)}>← 上一章</button>
@@ -443,7 +417,7 @@ export default function BookReaderPage() {
             <span className="tr-counter">{chapterIdx + 1} / {Math.max(1, spine.length)}</span>
             <button className="btn ghost mini" disabled={chapterIdx >= spine.length - 1} onClick={() => loadChapter(chapterIdx + 1)}>下一章 →</button>
             <span className="grow" />
-            <ReaderControls prefs={prefs} onChange={updatePrefs} />
+            <ReaderControls prefs={prefs} onChange={updatePrefs} showPageMode={chapterCount > 0} />
             <span className="muted br-keyhint">← → 切换章节 · +/- 字号</span>
           </div>
           {doc ? (
@@ -459,7 +433,7 @@ export default function BookReaderPage() {
         </>
       ) : null}
 
-      {!loading && !error && fileUrl && type !== 'pdf' && !isEbook && !chapterMode && !isText ? (
+      {!loading && !error && fileUrl && type !== 'pdf' && !isEbook && !textChapterMode && !isText ? (
         <div className="br-center">
           <div>
             <p>这个格式暂不支持网页内原文排版阅读，已保留原文件，可下载后阅读。</p>
