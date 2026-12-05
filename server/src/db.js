@@ -6,7 +6,8 @@ import { ensureAgentPlatformSchema } from './agentPlatform/schema.js';
 import { ensureTenantSchema } from './tenantSchema.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
-const DATA_DIR = process.env.DATA_DIR || path.join(ROOT, 'data');
+// 本地直跑与 Docker 共用项目根目录的 data/，避免 server/data 分叉出第二套空库。
+const DATA_DIR = process.env.DATA_DIR || path.join(ROOT, '..', 'data');
 const DB_PATH = process.env.DB_PATH || path.join(DATA_DIR, 'easy-tutor.db');
 
 fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
