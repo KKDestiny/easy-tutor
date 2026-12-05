@@ -409,7 +409,8 @@ body.apps-resizing iframe { pointer-events: none; }
 .apps-elems-pop::after {
   content: ""; position: absolute; left: 0; right: 0; bottom: -8px; height: 8px;
 }
-.apps-elems:hover .apps-elems-pop { display: flex; flex-direction: column; gap: 2px; }
+.apps-elems:hover .apps-elems-pop,
+.apps-elems.is-open .apps-elems-pop { display: flex; flex-direction: column; gap: 2px; }
 .apps-elems-row {
   display: flex; align-items: center; gap: 6px; min-width: 0;
   padding: 5px 6px; border-radius: 6px; color: var(--ink2); font-size: .66rem;

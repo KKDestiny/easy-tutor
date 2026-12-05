@@ -117,12 +117,15 @@ export default function AIAppComposer({
   const [text, setText] = useState('');
   const [attachments, setAttachments] = useState([]);
   const [selectedSkills, setSelectedSkills] = useState([]);
+  const [elementsOpen, setElementsOpen] = useState(false);
+  const elementCloseTimer = useRef(null);
   const [plusOpen, setPlusOpen] = useState(false);
   const [plusPanel, setPlusPanel] = useState('root');
   const [menu, setMenu] = useState(null);
   const [draftOffer, setDraftOffer] = useState(null);
   const [uploading, setUploading] = useState(false);
   const fileRef = useRef(null);
+
   const textareaRef = useRef(null);
   const draftKey = conversationKey || (app?.id ? `et:ai-app-draft:${app.id}` : '');
   const draftKeyRef = useRef(draftKey);
@@ -357,6 +360,16 @@ export default function AIAppComposer({
     await onUpdateApp({ thinkingLevel: value });
   }
 
+  const openElements = () => {
+    if (elementCloseTimer.current) clearTimeout(elementCloseTimer.current);
+    elementCloseTimer.current = null;
+    setElementsOpen(true);
+  };
+  const scheduleCloseElements = () => {
+    if (elementCloseTimer.current) clearTimeout(elementCloseTimer.current);
+    elementCloseTimer.current = setTimeout(() => setElementsOpen(false), 180);
+  };
+
   return (
     <div className="ai-composer">
       {draftOffer ? (
@@ -370,7 +383,8 @@ export default function AIAppComposer({
       ) : null}
 
       {elements.length ? (
-        <div className="apps-elems">
+        <div className={`apps-elems${elementsOpen ? ' is-open' : ''}`}
+          onMouseEnter={openElements} onMouseLeave={scheduleCloseElements}>
           <span className="apps-elems-cap">
             <IconTarget size={12} />
             {elements.length} 个网页元素
