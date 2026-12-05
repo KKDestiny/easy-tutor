@@ -64,7 +64,7 @@ export default function Setup({ onRetryStatus }) {
       <div style={{ position: 'fixed', top: 14, right: 14 }}><ThemeToggle /></div>
       <form className="gatecard setupcard" onSubmit={submit}>
         <div className="logo" style={{ justifyContent: 'center' }}><BrandLockup size={34} /></div>
-        <h1>初始化你的学习台</h1>
+        <h1>初始化</h1>
         <p className="setup-lead">
           第一次使用，请选择使用模式，并设置管理员账号和密码。
           完成后用这个账号进入管理后台。
