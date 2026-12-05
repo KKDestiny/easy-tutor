@@ -2,7 +2,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 import { useToast } from '../components.jsx';
 import { stageLabel } from '../aiStages.js';
 import {
-  IconArrowUp, IconChevronLeft, IconPlus, IconSettings, IconSparkles, IconStop, IconUpload,
+  IconArrowUp, IconChevronLeft, IconPlus, IconSettings, IconSparkles, IconStop, IconTarget, IconUpload,
 } from '../icons.jsx';
 
 export const THINKING_LEVELS = [
@@ -284,7 +284,7 @@ export default function AIAppComposer({
       ? `使用技能：${selectedSkills.map((skill) => skill.name).join('、')}`
       : '';
     const elementNote = elements.length
-      ? `引用的页面元素：\n${elements.map((el) => `- ${el.selector}${el.text ? `（${el.text}）` : ''}`).join('\n')}`
+      ? `引用的页面元素：\n${elements.map((el) => `- ${el.tag || '元素'}${el.text ? `「${el.text}」` : ''}`).join('\n')}`
       : '';
     let body = [skillNote, elementNote, text.trim()].filter(Boolean).join('\n');
     if (!attachments.length) return body;
@@ -370,15 +370,27 @@ export default function AIAppComposer({
       ) : null}
 
       {elements.length ? (
-        <div className="ai-composer-elements">
-          {elements.map((el) => (
-            <span className="ai-element-chip" key={el.id || el.selector} title={el.selector}>
-              <code>{el.selector}</code>
-              {el.text ? <small>{el.text}</small> : null}
-              <button type="button" aria-label={`移除元素 ${el.selector}`}
-                onClick={() => onRemoveElement?.(el.id)}>×</button>
-            </span>
-          ))}
+        <div className="apps-elems">
+          <span className="apps-elems-cap">
+            <IconTarget size={12} />
+            {elements.length} 个网页元素
+            <button type="button" className="apps-elems-cap-x" title="清除全部元素"
+              aria-label="清除全部元素" onClick={() => onClearElements?.()}>×</button>
+          </span>
+          <span className="apps-elems-pop" role="list">
+            {elements.map((el, index) => (
+              <span className="apps-elems-row" key={el.id || `${el.selector}-${index}`}
+                role="listitem" title={el.selector}>
+                <span className="apps-elems-text">{el.text || el.tag || el.selector}</span>
+                <span className="apps-elems-meta">
+                  {el.tag}{el.role ? ` · role=${el.role}` : ''}
+                </span>
+                <button type="button" className="apps-elems-del" title="移除这个元素"
+                  aria-label={`移除元素 ${el.selector || el.tag}`}
+                  onClick={() => onRemoveElement?.(el.id)}>×</button>
+              </span>
+            ))}
+          </span>
         </div>
       ) : null}
 

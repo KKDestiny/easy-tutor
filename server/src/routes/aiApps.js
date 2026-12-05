@@ -131,7 +131,7 @@ document.addEventListener('mouseover',function(e){
 document.addEventListener('mouseout',function(e){if(on&&e.target===last)clear();},true);
 document.addEventListener('click',function(e){
   if(!on)return;e.preventDefault();e.stopPropagation();
-  var el=e.target;var info={selector:sel(el),tag:(el.tagName||'').toLowerCase(),text:String(el.innerText||el.textContent||'').trim().slice(0,120),html:String(el.outerHTML||'').slice(0,300)};
+  var el=e.target;var info={selector:sel(el),tag:(el.tagName||'').toLowerCase(),role:el.getAttribute('role')||'',pageTitle:String(document.title||'').slice(0,120),text:String(el.innerText||el.textContent||'').trim().slice(0,120),html:String(el.outerHTML||'').slice(0,300)};
   try{window.parent.postMessage({type:'__et_picked',element:info},'*');}catch(err){}
   on=false;clear();document.documentElement.style.cursor='';hint(false);
 },true);

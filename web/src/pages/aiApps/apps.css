@@ -388,15 +388,37 @@ body.apps-resizing iframe { pointer-events: none; }
   background: var(--paper-2); color: var(--ink2); font-size: .64rem; cursor: pointer;
 }
 .apps-share-qrstyle.on { border-color: var(--pen); background: var(--pen-tint); color: var(--pen-deep); }
-.ai-composer-elements { display: flex; flex-wrap: wrap; gap: 5px; padding: 8px 10px 0; }
-.ai-element-chip {
-  display: inline-flex; align-items: center; gap: 5px; max-width: 100%;
+/* 已选页面元素：输入框里只露一个胶囊，hover 展开明细（对齐个人网站的 ElementCapsule） */
+.apps-elems { position: relative; display: flex; align-items: center; padding: 8px 10px 0; }
+.apps-elems-cap {
+  display: inline-flex; align-items: center; gap: 5px;
   padding: 3px 7px; border: 1px solid var(--rule); border-radius: 6px;
-  background: var(--paper-2); color: var(--ink2); font-size: .62rem;
+  background: var(--paper-2); color: var(--ink2); font-size: .64rem;
 }
-.ai-element-chip code { color: var(--pen-deep); font-family: var(--mono); font-size: .6rem; }
-.ai-element-chip small { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink3); }
-.ai-element-chip button { border: 0; background: none; padding: 0 1px; color: var(--ink3); cursor: pointer; }
+.apps-elems-cap-x {
+  border: 0; background: none; padding: 0 1px; color: var(--ink3); cursor: pointer; font-size: .75rem;
+}
+.apps-elems-cap-x:hover { color: var(--mark); }
+.apps-elems-pop {
+  display: none; position: absolute; left: 10px; bottom: calc(100% + 6px); z-index: 30;
+  width: min(320px, calc(100vw - 40px)); max-height: 240px; overflow-y: auto;
+  padding: 5px; border: 1px solid var(--rule); border-radius: 10px;
+  background: var(--card); box-shadow: var(--shadow-pop);
+}
+.apps-elems:hover .apps-elems-pop { display: flex; flex-direction: column; gap: 2px; }
+.apps-elems-row {
+  display: flex; align-items: center; gap: 6px; min-width: 0;
+  padding: 5px 6px; border-radius: 6px; color: var(--ink2); font-size: .66rem;
+}
+.apps-elems-row:hover { background: var(--paper-2); color: var(--ink); }
+.apps-elems-text {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.apps-elems-meta { flex: none; color: var(--ink3); font-family: var(--mono); font-size: .56rem; }
+.apps-elems-del {
+  flex: none; border: 0; background: none; padding: 0 1px; color: var(--ink3); cursor: pointer;
+}
+.apps-elems-del:hover { color: var(--mark); }
 .apps-share-url {
   margin: 10px 0 0; padding: 6px 8px; border-radius: 6px; background: var(--paper-2);
   color: var(--ink2); font-family: var(--mono); font-size: .62rem; word-break: break-all;
