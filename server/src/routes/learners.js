@@ -38,6 +38,7 @@ const parse = (l, withProfile = false) => {
     usageLimits: normalizeUsageLimits(l.usage_limits, l.daily_limit),
     avatar: l.avatar || '', disabled: Boolean(l.disabled),
     schoolId: l.school_id || 'school_default',
+    gender: l.gender || '', birthday: l.birthday || '', nativePlace: l.native_place || '',
     ...(withProfile ? { aiProfile: l.ai_profile || '', groupId: l.group_id || '' } : {}),
     hours: JSON.parse(l.hours || '[]'), flags: JSON.parse(l.flags || '{}'),
     subjects: JSON.parse(l.subjects || '[]'),
@@ -436,7 +437,7 @@ r.patch('/:id', requireParent, (req, res) => {
   if (!visibleToAdmin(cur, tenantOf(req))) {
     return res.status(404).json({ error: 'not_found' });
   }
-  const { dailyLimit, usageLimits, hours, flags, subjects, term, edition, grade, disabled, avatar, aiProfile, groupId, schoolId } = req.body || {};
+  const { dailyLimit, usageLimits, hours, flags, subjects, term, edition, grade, disabled, avatar, aiProfile, groupId, schoolId, gender, birthday, nativePlace } = req.body || {};
   if (term && !['上', '下'].includes(term)) return res.status(400).json({ error: 'bad_term' });
   const nextGradeDef = grade ? GRADES.find((g) => g.key === grade) : GRADES.find((g) => g.key === cur.grade);
   if (!nextGradeDef) return res.status(400).json({ error: 'bad_grade' });
@@ -469,12 +470,21 @@ r.patch('/:id', requireParent, (req, res) => {
     nextAvatar = value;
   }
   const nextProfile = aiProfile == null ? (cur.ai_profile || '') : String(aiProfile).slice(0, 4000);
+  const nextGender = gender == null ? (cur.gender || '') : String(gender).trim();
+  if (nextGender && !['男', '女'].includes(nextGender)) {
+    return res.status(400).json({ error: 'bad_gender', message: '性别取值不正确' });
+  }
+  const nextBirthday = birthday == null ? (cur.birthday || '') : String(birthday).trim();
+  if (nextBirthday && !/^\d{4}-\d{2}-\d{2}$/.test(nextBirthday)) {
+    return res.status(400).json({ error: 'bad_birthday', message: '出生日期格式应为 YYYY-MM-DD' });
+  }
+  const nextNativePlace = nativePlace == null ? (cur.native_place || '') : String(nativePlace).trim().slice(0, 40);
   const nextDisabled = disabled == null ? cur.disabled : (disabled ? 1 : 0);
   const nextUsageLimits = usageLimits == null
     ? (cur.usage_limits || '{}')
     : JSON.stringify(normalizeUsageLimits(usageLimits, cur.daily_limit));
   db.prepare(
-    'UPDATE learners SET daily_limit=?, usage_limits=?, hours=?, flags=?, subjects=?, term=?, edition=?, grade=?, disabled=?, avatar=?, ai_profile=?, group_id=?, school_id=? WHERE id=?',
+    'UPDATE learners SET daily_limit=?, usage_limits=?, hours=?, flags=?, subjects=?, term=?, edition=?, grade=?, disabled=?, avatar=?, gender=?, birthday=?, native_place=?, ai_profile=?, group_id=?, school_id=? WHERE id=?',
   ).run(
     dailyLimit != null ? Number(dailyLimit) : cur.daily_limit,
     nextUsageLimits,
@@ -486,6 +496,9 @@ r.patch('/:id', requireParent, (req, res) => {
     grade || cur.grade,
     nextDisabled,
     nextAvatar,
+    nextGender,
+    nextBirthday,
+    nextNativePlace,
     nextProfile,
     nextGroupId,
     targetSchoolId,

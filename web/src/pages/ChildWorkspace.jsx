@@ -65,7 +65,7 @@ const NAV_GROUPS = [
       { key: 'usage', label: '用时与限制', icon: IconClock },
       { key: 'messages', label: '与孩子对话', icon: IconMail },
       { key: 'audit', label: '审计日志', icon: IconAudit },
-      { key: 'profile', label: '档案与账号', icon: IconUsers },
+      { key: 'profile', label: '账号管理', icon: IconUsers },
     ],
   },
 ];

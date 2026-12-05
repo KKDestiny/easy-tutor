@@ -16,6 +16,9 @@ function fmtDate(value) {
 export default function ChildProfile({ learner, onSaved, onDeleted }) {
   const toast = useToast();
   const [name, setName] = useState(learner.name || '');
+  const [gender, setGender] = useState(learner.gender || '');
+  const [birthday, setBirthday] = useState(learner.birthday || '');
+  const [nativePlace, setNativePlace] = useState(learner.nativePlace || '');
   const [grade, setGrade] = useState(learner.grade || '一年级');
   const [term, setTerm] = useState(learner.term || '上');
   const [edition, setEdition] = useState(learner.edition || '人教版');
@@ -52,6 +55,9 @@ export default function ChildProfile({ learner, onSaved, onDeleted }) {
 
   useEffect(() => {
     setName(learner.name || '');
+    setGender(learner.gender || '');
+    setBirthday(learner.birthday || '');
+    setNativePlace(learner.nativePlace || '');
     setGrade(learner.grade || '一年级');
     setTerm(learner.term || '上');
     setEdition(learner.edition || '人教版');
@@ -72,7 +78,16 @@ export default function ChildProfile({ learner, onSaved, onDeleted }) {
   async function saveProfile() {
     setBusy(true);
     try {
-      const out = await api.patchLearner(learner.id, { name: name.trim() || learner.name, grade, term, edition, subjects });
+      const out = await api.patchLearner(learner.id, {
+        name: name.trim() || learner.name,
+        gender,
+        birthday,
+        nativePlace: nativePlace.trim(),
+        grade,
+        term,
+        edition,
+        subjects,
+      });
       await onSaved?.();
       if (out?.stageChange) {
         setStageChangePrompt(out.stageChange);
@@ -175,7 +190,7 @@ export default function ChildProfile({ learner, onSaved, onDeleted }) {
 
   return (
     <>
-      <PageHead icon={IconShield} title="档案与账号" desc="孩子资料与孩子端登录设备。" />
+      <PageHead icon={IconShield} title="账号管理" desc="孩子基本信息与孩子端登录设备。" />
 
       <section className="profile-group">
         <div className="profile-group-head">
@@ -184,7 +199,7 @@ export default function ChildProfile({ learner, onSaved, onDeleted }) {
         </div>
         <div className="child-profile-grid">
           <section className="card">
-            <div className="card-head"><div><h3>孩子资料</h3><p className="muted">姓名、学段和教材</p></div><span className={`pill ${learner.disabled ? 'warn' : 'ok'}`}>{learner.disabled ? '已禁用' : '使用中'}</span></div>
+            <div className="card-head"><div><h3>孩子资料</h3><p className="muted">基本信息、学段和教材</p></div><span className={`pill ${learner.disabled ? 'warn' : 'ok'}`}>{learner.disabled ? '已禁用' : '使用中'}</span></div>
             <div className="row" style={{ alignItems: 'center', marginBottom: 10 }}>
               <LearnerAvatar learner={{ ...learner, avatar }} className="xl" />
               <div className="grow" style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>
@@ -200,6 +215,12 @@ export default function ChildProfile({ learner, onSaved, onDeleted }) {
             </div>
             <p className="hint">头像支持 PNG、JPG、WebP、GIF，上传时可拖拽裁剪为正方形，孩子端会同步更新。</p>
             <label className="f"><span>姓名</span><input className="i" value={name} onChange={(e) => setName(e.target.value)} /></label>
+            <div className="grid2">
+              <label className="f"><span>性别</span><Select value={gender} onChange={setGender} options={[{ value: '', label: '未填写' }, { value: '男', label: '男' }, { value: '女', label: '女' }]} ariaLabel="性别" /></label>
+              <label className="f"><span>出生日期</span><input className="i" type="date" value={birthday} onChange={(e) => setBirthday(e.target.value)} /></label>
+            </div>
+            <label className="f"><span>籍贯</span><input className="i" value={nativePlace} maxLength={40} placeholder="选填，如：广东梅州" onChange={(e) => setNativePlace(e.target.value)} /></label>
+            <p className="hint">性别、出生日期和籍贯均为选填，可随时修改。</p>
             <div className="grid2">
               <label className="f"><span>年级</span><Select value={grade} onChange={chooseGrade} options={SEMESTER_GRADES.map((item) => ({ value: item, label: item }))} ariaLabel="年级" /></label>
               <label className="f"><span>学期</span><Select value={term} onChange={setTerm} options={[{ value: '上', label: '上学期' }, { value: '下', label: '下学期' }]} ariaLabel="学期" /></label>

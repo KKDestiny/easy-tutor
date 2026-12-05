@@ -68,6 +68,9 @@ CREATE TABLE IF NOT EXISTS learners (
   flags         TEXT NOT NULL DEFAULT '{}',
   subjects      TEXT NOT NULL DEFAULT '[]',
   avatar        TEXT NOT NULL DEFAULT '',
+  gender        TEXT NOT NULL DEFAULT '',
+  birthday      TEXT NOT NULL DEFAULT '',
+  native_place  TEXT NOT NULL DEFAULT '',
   ai_profile    TEXT NOT NULL DEFAULT '',
   disabled      INTEGER NOT NULL DEFAULT 0,
   sort          INTEGER NOT NULL DEFAULT 0,
@@ -1363,6 +1366,9 @@ ensureColumn('learners', 'term', "TEXT NOT NULL DEFAULT '上'");
 ensureColumn('learners', 'used_date', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('learners', 'disabled', 'INTEGER NOT NULL DEFAULT 0');
 ensureColumn('learners', 'avatar', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('learners', 'gender', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('learners', 'birthday', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('learners', 'native_place', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('learners', 'ai_profile', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('learners', 'usage_limits', "TEXT NOT NULL DEFAULT '{}'");
 ensureColumn('learners', 'group_id', "TEXT NOT NULL DEFAULT ''");
