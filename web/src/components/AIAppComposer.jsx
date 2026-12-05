@@ -98,7 +98,7 @@ function ContextRing({ context, open, onClick }) {
  */
 export default function AIAppComposer({
   app = null, models = null, messages = [], versions = [], busy = false, onSend, onStop = null, onUpdateApp, onManageModels,
-  elements = [], onRemoveElement = null, onClearElements = null,
+  elements = [], onRemoveElement = null, onClearElements = null, onHoverElement = null,
   conversationKey = '',
   placeholder = '描述要构建或调整的功能',
   busyPlaceholder = '正在生成，可继续输入排队发送',
@@ -118,7 +118,11 @@ export default function AIAppComposer({
   const [attachments, setAttachments] = useState([]);
   const [selectedSkills, setSelectedSkills] = useState([]);
   const [elementsOpen, setElementsOpen] = useState(false);
+  const [elementsPinned, setElementsPinned] = useState(false);
   const elementCloseTimer = useRef(null);
+  const elementsRef = useRef(null);
+  const pinnedRef = useRef(false);
+  pinnedRef.current = elementsPinned;
   const [plusOpen, setPlusOpen] = useState(false);
   const [plusPanel, setPlusPanel] = useState('root');
   const [menu, setMenu] = useState(null);
@@ -366,9 +370,37 @@ export default function AIAppComposer({
     setElementsOpen(true);
   };
   const scheduleCloseElements = () => {
+    if (pinnedRef.current) return;
     if (elementCloseTimer.current) clearTimeout(elementCloseTimer.current);
-    elementCloseTimer.current = setTimeout(() => setElementsOpen(false), 180);
+    elementCloseTimer.current = setTimeout(() => {
+      setElementsOpen(false);
+      onHoverElement?.('');
+    }, 180);
   };
+  const togglePinElements = (event) => {
+    event.stopPropagation();
+    if (elementsPinned) {
+      setElementsPinned(false);
+      setElementsOpen(false);
+      onHoverElement?.('');
+      return;
+    }
+    setElementsPinned(true);
+    setElementsOpen(true);
+  };
+
+  useEffect(() => {
+    if (!elementsPinned) return undefined;
+    const onDown = (e) => {
+      if (elementsRef.current && !elementsRef.current.contains(e.target)) {
+        setElementsPinned(false);
+        setElementsOpen(false);
+        onHoverElement?.('');
+      }
+    };
+    document.addEventListener('mousedown', onDown, true);
+    return () => document.removeEventListener('mousedown', onDown, true);
+  }, [elementsPinned, onHoverElement]);
 
   return (
     <div className="ai-composer">
@@ -383,18 +415,21 @@ export default function AIAppComposer({
       ) : null}
 
       {elements.length ? (
-        <div className={`apps-elems${elementsOpen ? ' is-open' : ''}`}
+        <div ref={elementsRef} className={`apps-elems${elementsOpen ? ' is-open' : ''}`}
           onMouseEnter={openElements} onMouseLeave={scheduleCloseElements}>
-          <span className="apps-elems-cap">
-            <IconTarget size={12} />
+          <span className="apps-elems-cap" role="button" tabIndex={0}
+            onClick={togglePinElements}
+            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); togglePinElements(e); } }}>
             {elements.length} 个网页元素
             <button type="button" className="apps-elems-cap-x" title="清除全部元素"
               aria-label="清除全部元素" onClick={() => onClearElements?.()}>×</button>
           </span>
-          <span className="apps-elems-pop" role="list">
+          <span className="apps-elems-pop" role="list"
+            onMouseEnter={openElements} onMouseLeave={scheduleCloseElements}>
             {elements.map((el, index) => (
               <span className="apps-elems-row" key={el.id || `${el.selector}-${index}`}
-                role="listitem" title={el.selector}>
+                role="listitem" title={el.selector}
+                onMouseEnter={() => { openElements(); onHoverElement?.(el.selector); }}>
                 <span className="apps-elems-text">{el.text || el.tag || el.selector}</span>
                 <span className="apps-elems-meta">
                   {el.tag}{el.role ? ` · role=${el.role}` : ''}

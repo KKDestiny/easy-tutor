@@ -144,6 +144,8 @@ export default function AppWorkbench({ onManageSkills = null }) {
   const [pickedElements, setPickedElements] = useState([]);
   const previewFrameRef = useRef(null);
   const pickingRef = useRef(false);
+  const frameReadyRef = useRef(false);
+  const pendingHighlightRef = useRef('');
   const [liveByApp, setLiveByApp] = useState({});
   const [pendingByApp, setPendingByApp] = useState({});
   const streamAbortRef = useRef(new Map());
@@ -428,7 +430,14 @@ export default function AppWorkbench({ onManageSkills = null }) {
     };
     const onMessage = (event) => {
       if (event.data?.type === '__et_picker_ready') {
+        frameReadyRef.current = true;
         if (pickingRef.current) postMode(true);
+        if (pendingHighlightRef.current) {
+          previewFrameRef.current?.contentWindow?.postMessage(
+            { type: '__et_highlight', selector: pendingHighlightRef.current }, '*',
+          );
+          pendingHighlightRef.current = '';
+        }
         return;
       }
       if (event.data?.type !== '__et_picked' || !event.data.element) return;
@@ -451,6 +460,8 @@ export default function AppWorkbench({ onManageSkills = null }) {
     pickingRef.current = false;
     setPickingElement(false);
     setPickArmed(false);
+    frameReadyRef.current = false;
+    pendingHighlightRef.current = '';
   }, [selId, previewVersionId]);
 
   useEffect(() => {
@@ -462,6 +473,18 @@ export default function AppWorkbench({ onManageSkills = null }) {
 
   const postPickMode = (enabled) => {
     try { previewFrameRef.current?.contentWindow?.postMessage({ type: '__et_pick_mode', enabled }, '*'); } catch { /* 忽略 */ }
+  };
+
+  const postHighlight = (selector) => {
+    if (!frameReadyRef.current) {
+      pendingHighlightRef.current = selector || '';
+      return;
+    }
+    try {
+      previewFrameRef.current?.contentWindow?.postMessage(
+        { type: '__et_highlight', selector: selector || '' }, '*',
+      );
+    } catch { /* 忽略 */ }
   };
 
   const toggleElementPicker = () => {
@@ -1194,6 +1217,7 @@ export default function AppWorkbench({ onManageSkills = null }) {
                 elements={pickedElements}
                 onRemoveElement={(id) => setPickedElements((list) => list.filter((item) => item.id !== id))}
                 onClearElements={() => setPickedElements([])}
+                onHoverElement={postHighlight}
                 onUpdateApp={updateAppConfig}
                 onManageModels={() => setModelSettingsOpen(true)}
                 skills={chatSkills}
@@ -1277,6 +1301,7 @@ export default function AppWorkbench({ onManageSkills = null }) {
                 sandbox="allow-scripts allow-forms allow-modals allow-popups"
                 src={`${api.aiAppPreviewUrl(app.id, selectedVersion.id)}${pickArmed ? '?pick=1' : ''}`}
                 onLoad={() => {
+                  frameReadyRef.current = false;
                   previewFrameRef.current?.contentWindow?.postMessage({
                     type: '__et_pick_mode',
                     enabled: Boolean(pickingElement),

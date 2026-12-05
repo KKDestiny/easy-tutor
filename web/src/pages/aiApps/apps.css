@@ -393,7 +393,7 @@ body.apps-resizing iframe { pointer-events: none; }
 .apps-elems-cap {
   display: inline-flex; align-items: center; gap: 5px;
   padding: 3px 7px; border: 1px solid var(--rule); border-radius: 6px;
-  background: var(--paper-2); color: var(--ink2); font-size: .64rem;
+  background: var(--paper-2); color: var(--ink2); font-size: .64rem; cursor: pointer;
 }
 .apps-elems-cap-x {
   border: 0; background: none; padding: 0 1px; color: var(--ink3); cursor: pointer; font-size: .75rem;
