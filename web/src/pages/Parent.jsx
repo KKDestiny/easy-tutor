@@ -61,7 +61,7 @@ import ChildWorkspace from './ChildWorkspace.jsx';
 import { PreschoolGuideMiniCards, PreschoolGuideModal, PreschoolSourceLinks } from '../components/PreschoolGuide.jsx';
 
 const CONTENT_SECTIONS = [
-  { key: 'content', label: '教材管理', icon: IconBookMarked, group: '内容' },
+  { key: 'content', label: '教材', icon: IconBookMarked, group: '内容' },
   { key: 'readinglib', label: '课外阅读', icon: IconLibrary, group: '内容' },
   { key: 'music', label: '音乐', icon: IconMusic, group: '内容' },
   { key: 'video', label: '视频', icon: IconVideo, group: '内容' },
