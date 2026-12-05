@@ -165,8 +165,8 @@ const MODES = {
 };
 
 const PAIR_CODE_EVENT = 'et:pair-code-changed';
-function broadcastPairCode(learnerId, code) {
-  window.dispatchEvent(new CustomEvent(PAIR_CODE_EVENT, { detail: { learnerId, code } }));
+function broadcastPairCode(learnerId, code, kind = 'learner') {
+  window.dispatchEvent(new CustomEvent(PAIR_CODE_EVENT, { detail: { learnerId, code, kind } }));
 }
 
 async function copyPairCode(text) {
@@ -1189,52 +1189,53 @@ function GroupManager({ groups, onClose, onChanged }) {
 
 /* ---------------- 用户管理 ---------------- */
 /** 一个孩子/学生都没有时的引导页：给出明确的创建入口，页面不能是空的。 */
-function PairCodeInline({ learner, noun = '孩子端', large = false }) {
+function PairCodeInline({ learner, noun = '孩子端', large = false, kind = 'learner' }) {
   const toast = useToast();
   const [code, setCode] = useState('');
   const [loading, setLoading] = useState(!learner.disabled);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  const label = kind === 'guardian' ? '家长查看码' : `${noun}配对码`;
 
   const load = useCallback(async () => {
     if (learner.disabled) { setCode(''); setLoading(false); setError(''); return; }
     setLoading(true);
     setError('');
     try {
-      const out = await api.learnerPairCode(learner.id);
+      const out = await api.learnerPairCode(learner.id, kind);
       setCode(out.code || '');
     } catch (e) {
       setError(e.message || '配对码读取失败');
     } finally { setLoading(false); }
-  }, [learner.id, learner.disabled]);
+  }, [learner.id, learner.disabled, kind]);
 
   useEffect(() => { load(); }, [load]);
 
   useEffect(() => {
     const onChange = (event) => {
-      if (event.detail?.learnerId !== learner.id || !event.detail?.code) return;
+      if (event.detail?.learnerId !== learner.id || !event.detail?.code || event.detail?.kind !== kind) return;
       setCode(event.detail.code);
       setLoading(false);
       setError('');
     };
     window.addEventListener(PAIR_CODE_EVENT, onChange);
     return () => window.removeEventListener(PAIR_CODE_EVENT, onChange);
-  }, [learner.id]);
+  }, [learner.id, kind]);
 
   async function copy() {
     const ok = await copyPairCode(code);
-    toast(ok ? '配对码已复制' : '复制失败，请手动选择配对码');
+    toast(ok ? `${label}已复制` : '复制失败，请手动选择号码');
   }
 
   async function reset() {
     setBusy(true);
     try {
-      const out = await api.resetLearnerPairCode(learner.id);
+      const out = await api.resetLearnerPairCode(learner.id, kind);
       setCode(out.code || '');
-      broadcastPairCode(learner.id, out.code || '');
+      broadcastPairCode(learner.id, out.code || '', kind);
       setConfirmReset(false);
-      toast('配对码已重置，旧码立即失效');
+      toast(`${label}已重置，旧码立即失效`);
     } catch (e) { toast(e.message); }
     finally { setBusy(false); }
   }
@@ -1244,15 +1245,15 @@ function PairCodeInline({ learner, noun = '孩子端', large = false }) {
   return (
     <div className={`pair-code-inline${large ? ' large' : ''}${learner.disabled ? ' disabled' : ''}`}>
       <div className="pair-code-main">
-        <span className="pair-code-label">{noun}配对码{!learner.disabled ? <em>长期有效</em> : null}</span>
+        <span className="pair-code-label">{label}{!learner.disabled ? <em>长期有效</em> : null}</span>
         {learner.disabled ? (
-          <b className="pair-code-disabled">账号已禁用，启用后原配对码继续有效</b>
+          <b className="pair-code-disabled">账号已禁用，启用后原码继续有效</b>
         ) : loading ? (
           <b className="muted">读取中…</b>
         ) : error ? (
           <button type="button" className="pair-code-error" onClick={load}>{error}，点击重试</button>
         ) : (
-          <b className="pair-code-digits" aria-label={`配对码 ${code}`}>{shown}</b>
+          <b className="pair-code-digits" aria-label={`${label} ${code}`}>{shown}</b>
         )}
       </div>
       {!learner.disabled && code && !loading && !error ? (
@@ -1265,8 +1266,8 @@ function PairCodeInline({ learner, noun = '孩子端', large = false }) {
       ) : null}
       {confirmReset ? (
         <ConfirmDialog
-          title="重置配对码"
-          message={`重新生成「${learner.name}」的配对码？旧码会立即失效，已经登录的设备不受影响。`}
+          title={`重置${label}`}
+          message={`重新生成「${learner.name}」的${label}？旧码会立即失效，已经登录的设备不受影响。`}
           confirmText="重置" danger busy={busy}
           onCancel={() => { if (!busy) setConfirmReset(false); }}
           onConfirm={reset}
@@ -1604,6 +1605,7 @@ function Learners({ learners, groups, learner, lid, setLid, onSaved, onGroupsCha
                 shownGroups.find((g) => g.id === learner.groupId)?.name,
               ].filter(Boolean).join(' · ')}</p>
               <PairCodeInline learner={learner} noun={isFamily ? '孩子端' : '学生端'} />
+              {!isFamily ? <PairCodeInline learner={learner} kind="guardian" /> : null}
               <p className="hint">头像支持 PNG、JPG、WebP、GIF，上传时可拖拽裁剪为正方形，孩子端会同步更新。</p>
               <div className="action-row avatar-actions">
                 <button type="button" className="btn ghost mini" disabled={avatarBusy}
@@ -1736,20 +1738,6 @@ function Learners({ learners, groups, learner, lid, setLid, onSaved, onGroupsCha
             </p>
           </div>
           <div className="account-actions">
-            {!isFamily ? (
-              <button
-                type="button"
-                className="btn ghost mini"
-                onClick={async () => {
-                  try {
-                    const out = await api.learnerPairCode(learner.id, 'guardian');
-                    toast(`家长查看码 ${out.code}，长期有效`);
-                  } catch (e) { toast(e.message); }
-                }}
-              >
-                家长码
-              </button>
-            ) : null}
             <span className="muted">{learner.disabled ? '启用账号' : '禁用账号'}</span>
             <button
               type="button"
