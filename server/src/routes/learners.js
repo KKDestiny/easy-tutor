@@ -505,8 +505,8 @@ r.patch('/:id', requireParent, (req, res) => {
     req.params.id,
   );
   if (nextDisabled) {
+    // 只踢下线，不删配对码：停用是暂时的，启用后原配对码、家长查看码继续有效。
     db.prepare("DELETE FROM sessions WHERE role='learner' AND learner_id=?").run(req.params.id);
-    db.prepare('DELETE FROM pair_codes WHERE learner_id=?').run(req.params.id);
   }
   const { avatar: changedAvatar, aiProfile: changedProfile, ...safeBody } = req.body || {};
   logEvent({
