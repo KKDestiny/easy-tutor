@@ -10,6 +10,7 @@ import {
 } from '../readerPrefs.js';
 import { EBOOK_TYPES, flattenToc, initEbookParser } from '../ebookReader.js';
 import { normalizeParagraphText } from '../textPager.js';
+import { bindChapterGestures, useChapterGestures } from '../chapterGestures.js';
 import {
   useActiveUsage, useLearnerUsage, usePageVisible, useReadingActivity, usageBlocked,
 } from '../screenTime.js';
@@ -83,6 +84,13 @@ export default function BookReaderPage() {
     value: String(index),
     label: title || `第 ${index + 1} 章`,
   })), [chapterTitles]);
+
+  useChapterGestures(textRef, {
+    canNext: textChapterMode && bookChapterIndex < chapterCount - 1,
+    canPrev: textChapterMode && bookChapterIndex > 0,
+    onNext: () => setBookChapterIndex((cur) => Math.min(chapterCount - 1, cur + 1)),
+    onPrev: () => setBookChapterIndex((cur) => Math.max(0, cur - 1)),
+  }, textChapterMode && prefs.pageMode === 'scroll' && Boolean(bookChapter));
 
   useEffect(() => {
     if (!authed) return undefined;
@@ -243,10 +251,13 @@ export default function BookReaderPage() {
   const doc = useMemo(() => {
     if (!chapter) return '';
     const css = (chapter.css || []).map((c) => `<link rel="stylesheet" href="${c.href}">`).join('');
+    const endHint = chapterIdx < spine.length - 1
+      ? '<div class="et-chapter-end">继续滚动或上滑进入下一章 ↓</div>'
+      : '<div class="et-chapter-end">已经是最后一章</div>';
     return `<!doctype html><html><head><meta charset="utf-8">${css}
       <style id="et-reader-style">${buildReaderCss(prefsRef.current)}</style>
-      </head><body>${chapter.html || ''}</body></html>`;
-  }, [chapter]);
+      </head><body>${chapter.html || ''}${endHint}</body></html>`;
+  }, [chapter, chapterIdx, spine.length]);
 
   // 调整字号/版心/主题时原地更新 iframe 样式，不重载章节、不丢滚动位置。
   useEffect(() => {
@@ -257,22 +268,32 @@ export default function BookReaderPage() {
   // iframe 内的按键不会冒泡到父页面，章节文档加载后直接挂到同源文档上。
   useEffect(() => {
     const frame = ebookFrameRef.current;
-    if (!frame || !isEbook) return undefined;
+    if (!frame || !isEbook || textChapterMode) return undefined;
     let boundDoc = null;
+    let cleanupGestures = null;
     const bind = () => {
       const next = frame.contentDocument;
       if (!next || next === boundDoc) return;
       try { boundDoc?.removeEventListener('keydown', onReaderKey); } catch { /* ignore */ }
+      cleanupGestures?.();
       boundDoc = next;
       boundDoc.addEventListener('keydown', onReaderKey);
+      cleanupGestures = bindChapterGestures(next, {
+        getScroller: () => next.scrollingElement || next.documentElement,
+        canNext: () => chapterIdx < spine.length - 1,
+        canPrev: () => chapterIdx > 0,
+        onNext: () => loadChapter(chapterIdx + 1),
+        onPrev: () => loadChapter(chapterIdx - 1),
+      });
     };
     bind();
     frame.addEventListener('load', bind);
     return () => {
       frame.removeEventListener('load', bind);
       try { boundDoc?.removeEventListener('keydown', onReaderKey); } catch { /* ignore */ }
+      cleanupGestures?.();
     };
-  }, [doc, isEbook, onReaderKey]);
+  }, [doc, isEbook, textChapterMode, onReaderKey, chapterIdx, spine.length, loadChapter]);
 
   async function requestReadingMore() {
     if (!learnerId || requestingMore) return;
@@ -373,6 +394,11 @@ export default function BookReaderPage() {
               <div className="br-text" style={textStyle}>
                 <h2 className="br-chapter-title">{bookChapter.title || `第 ${bookChapterIndex + 1} 章`}</h2>
                 <div className="br-chapter-text">{normalizeParagraphText(bookChapter.text) || '这一章还没有内容。'}</div>
+                <div className="chapter-end">
+                  {bookChapterIndex < chapterCount - 1
+                    ? '继续滚动或上滑进入下一章 ↓'
+                    : '已经是最后一章'}
+                </div>
               </div>
             </div>
           ) : null}

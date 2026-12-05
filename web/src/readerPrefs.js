@@ -185,6 +185,14 @@ export function buildReaderCss(prefs) {
     }
     table { max-width: 100% !important; }
     pre, code { white-space: pre-wrap !important; word-break: break-word !important; }
+    .et-chapter-end, .chapter-end {
+      margin: 2em auto .5em !important;
+      padding-top: 1em !important;
+      border-top: 1px dashed currentColor !important;
+      text-align: center !important;
+      font-size: .8em !important;
+      opacity: .55;
+    }
     ::selection { background: rgba(43, 92, 168, .22); }
   `;
 }

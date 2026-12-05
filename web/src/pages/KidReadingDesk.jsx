@@ -3,6 +3,7 @@ import ChapterPager from '../ChapterPager.jsx';
 import ReaderControls from '../ReaderControls.jsx';
 import { readerTextStyle, themeOf, useReaderPrefs } from '../readerPrefs.js';
 import { normalizeParagraphText } from '../textPager.js';
+import { useChapterGestures } from '../chapterGestures.js';
 
 /**
  * 孩子端课外书阅读台。
@@ -27,11 +28,23 @@ export default function KidReadingDesk({
   const [tocOpen, setTocOpen] = useState(false);
   const [sideOpen, setSideOpen] = useState(false);
   const tocRef = useRef(null);
+  const scrollRef = useRef(null);
   const theme = themeOf(prefs.theme);
   const total = chapterTitles.length || Number(book?.total) || 0;
   const hasChapters = Boolean(book?.hasChapters && total);
   const chapterTitle = chapter?.title || chapterTitles[chapterIndex] || `第 ${chapterIndex + 1} 章`;
   const chapterText = normalizeParagraphText(chapter?.text || '');
+
+  useChapterGestures(scrollRef, {
+    canNext: hasChapters && chapterIndex < total - 1,
+    canPrev: hasChapters && chapterIndex > 0,
+    onNext: onNextChapter,
+    onPrev: onPrevChapter,
+  }, !blocked && hasChapters && prefs.pageMode === 'scroll' && Boolean(chapter));
+
+  useEffect(() => {
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+  }, [chapterIndex, chapter?.text]);
 
   useEffect(() => {
     const box = tocRef.current;
@@ -132,10 +145,15 @@ export default function KidReadingDesk({
                   )}
                 />
               ) : (
-                <div className="kid-read-scroll">
+                <div className="kid-read-scroll" ref={scrollRef}>
                   <article className="kid-read-text" style={readerTextStyle(prefs)}>
                     <h2>{chapterTitle}</h2>
                     <div className="kid-read-prose">{chapterText || '这一章还没有内容。'}</div>
+                    <div className="chapter-end">
+                      {chapterIndex < total - 1
+                        ? '继续滚动或上滑进入下一章 ↓'
+                        : '已经是最后一章'}
+                    </div>
                   </article>
                 </div>
               )

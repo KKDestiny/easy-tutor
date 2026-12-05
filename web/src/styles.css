@@ -2050,6 +2050,7 @@ html[data-theme='dark'] .toast div { background: var(--card-2); color: var(--ink
 .br-keyhint { font-size: .68rem; }
 .br-chapter-title { margin: 0 0 16px; font-family: var(--sans); font-size: 1.08rem; line-height: 1.5; }
 .br-chapter-text { white-space: pre-wrap; word-break: break-word; }
+.chapter-end { margin: 26px auto 4px; padding-top: 14px; border-top: 1px dashed currentColor; text-align: center; font-size: .72rem; opacity: .55; }
 
 /* ------------------------------ 响应式 ------------------------------ */
 @media (min-width: 700px) {
