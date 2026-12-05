@@ -1286,7 +1286,12 @@ function LearnerCreateModal({ mode = 'family', onClose, onCreated }) {
 
   useEffect(() => {
     if (isFamily) return;
-    api.school().then((out) => setSchools(out.schools || [])).catch(() => {});
+    api.school().then((out) => {
+      const list = out.schools || [];
+      setSchools(list);
+      // 单校部署：默认唯一的学校，避免第一个学生卡在「请选择所属学校」。
+      if (list.length === 1) setForm((f) => (f.schoolId ? f : { ...f, schoolId: list[0].id }));
+    }).catch(() => {});
     api.learnerGroups().then((out) => setGroups(out.groups || [])).catch(() => {});
   }, [isFamily]);
 
@@ -1319,6 +1324,11 @@ function LearnerCreateModal({ mode = 'family', onClose, onCreated }) {
           <Select value={form.schoolId} onChange={(v) => setForm({ ...form, schoolId: v, groupId: '' })}
             ariaLabel="所属学校"
             options={[{ value: '', label: '选择学校' }, ...schools.map((s) => ({ value: s.id, label: s.name }))]} />
+        </label>
+      ) : null}
+      {!isFamily && schools.length === 1 ? (
+        <label className="f"><span>所属学校</span>
+          <input className="i" value={schools[0]?.name || ''} disabled aria-label="所属学校" />
         </label>
       ) : null}
       <label className="f"><span>称呼</span>
@@ -1404,7 +1414,6 @@ function Learners({ learners, groups, learner, lid, setLid, onSaved, onGroupsCha
   const [confirmAccount, setConfirmAccount] = useState(null);
   const [stageChangePrompt, setStageChangePrompt] = useState(null);
   const [stageChangeBusy, setStageChangeBusy] = useState(false);
-  const [form, setForm] = useState({ name: '', grade: '一年级', term: '上', edition: '人教版', dailyLimit: 30, groupId: '', schoolId: '' });
 
   useEffect(() => {
     if (isFamily) return;
@@ -1801,50 +1810,8 @@ function Learners({ learners, groups, learner, lid, setLid, onSaved, onGroupsCha
       ) : null}
 
       {showAdd && (
-        <Modal title={isFamily ? '添加孩子' : '添加学生'} onClose={() => setShowAdd(false)}
-          footer={<div className="modal-actions">
-            <button className="btn ghost mini" onClick={() => setShowAdd(false)}>取消</button>
-            <button className="btn pri mini" onClick={async () => { await onAdd(form); setShowAdd(false); }}>创建</button>
-          </div>}>
-          <label className="f"><span>姓名</span><input className="i" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="孩子的名字或昵称" /></label>
-          <div className="field-pair">
-            <label className="f"><span>年级</span>
-              <Select value={form.grade} onChange={(v) => setForm(withGrade(form, v))} options={GRADE_OPTIONS} ariaLabel="年级" />
-            </label>
-            <label className="f"><span>学期</span>
-              <Select value={form.term} onChange={(v) => setForm({ ...form, term: v })} options={TERM_OPTIONS} ariaLabel="学期" />
-            </label>
-          </div>
-          {isPreschoolGrade(form.grade) ? (
-            <label className="f"><span>教材版本</span>
-              <input className="i" value="通用 · 学龄前五大领域" disabled />
-            </label>
-          ) : (
-            <label className="f"><span>教材版本</span>
-              <Select value={form.edition} onChange={(v) => setForm({ ...form, edition: v })} options={EDITION_OPTIONS} ariaLabel="教材版本" />
-            </label>
-          )}
-          {!isFamily ? (
-            <>
-              <label className="f"><span>学校</span>
-                <Select value={form.schoolId} onChange={(v) => setForm({ ...form, schoolId: v, groupId: '' })}
-                  options={schoolOptions} ariaLabel="所属学校" />
-              </label>
-              <label className="f"><span>班级</span>
-                <Select value={form.groupId} onChange={(v) => setForm({ ...form, groupId: v })}
-                  options={[
-                    { value: '', label: '未分组' },
-                    ...shownGroups
-                      .filter((g) => !form.schoolId || g.schoolId === form.schoolId)
-                      .map((g) => ({ value: g.id, label: g.grade ? `${g.grade} · ${g.name}` : g.name })),
-                  ]}
-                  ariaLabel="班级" />
-              </label>
-            </>
-          ) : null}
-          {isPreschoolGrade(form.grade) ? <p className="hint">学龄前使用通用版，按健康、语言、社会、科学探究、艺术五大领域管理。</p> : <p className="hint">统编科目固定使用统编版；教材本身在「教材管理」的公共课本库中维护。</p>}
-          <p className="hint">创建后可在孩子详情中分别设置 AI 提问、视频、音频和课外阅读的每日时长。</p>
-        </Modal>
+        <LearnerCreateModal mode={mode} onClose={() => setShowAdd(false)}
+          onCreated={async (body) => { await onAdd(body); }} />
       )}
     </>
   );
