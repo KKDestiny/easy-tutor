@@ -476,15 +476,18 @@ export default function AppWorkbench({ onManageSkills = null }) {
   };
 
   const postHighlight = (selector) => {
-    if (!frameReadyRef.current) {
-      pendingHighlightRef.current = selector || '';
-      return;
-    }
-    try {
-      previewFrameRef.current?.contentWindow?.postMessage(
-        { type: '__et_highlight', selector: selector || '' }, '*',
-      );
-    } catch { /* 忽略 */ }
+    pendingHighlightRef.current = selector || '';
+    const send = () => {
+      if (!frameReadyRef.current) return;
+      try {
+        previewFrameRef.current?.contentWindow?.postMessage(
+          { type: '__et_highlight', selector: pendingHighlightRef.current }, '*',
+        );
+      } catch { /* 忽略 */ }
+    };
+    send();
+    requestAnimationFrame(send);
+    setTimeout(send, 300);
   };
 
   const toggleElementPicker = () => {
@@ -1301,11 +1304,16 @@ export default function AppWorkbench({ onManageSkills = null }) {
                 sandbox="allow-scripts allow-forms allow-modals allow-popups"
                 src={`${api.aiAppPreviewUrl(app.id, selectedVersion.id)}${pickArmed ? '?pick=1' : ''}`}
                 onLoad={() => {
-                  frameReadyRef.current = false;
+                  frameReadyRef.current = true;
                   previewFrameRef.current?.contentWindow?.postMessage({
                     type: '__et_pick_mode',
                     enabled: Boolean(pickingElement),
                   }, '*');
+                  if (pendingHighlightRef.current) {
+                    previewFrameRef.current?.contentWindow?.postMessage(
+                      { type: '__et_highlight', selector: pendingHighlightRef.current }, '*',
+                    );
+                  }
                 }}
               />
             ) : (
