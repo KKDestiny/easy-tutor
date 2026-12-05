@@ -7,6 +7,8 @@ import { isPreschoolGrade } from '../aiStages.js';
 import { subjectsForGrade } from '../subjects.js';
 import { IconCopy, IconRefresh, IconShield, IconTrash, IconUpload } from '../icons.jsx';
 
+const EDITION_OPTIONS = ['人教版', '北师大版', '苏教版'];
+
 function fmtDate(value) {
   if (!value) return '—';
   const date = new Date(value);
@@ -185,6 +187,9 @@ export default function ChildProfile({ learner, onSaved, onDeleted }) {
   }
 
   const lastLogin = audit.find((item) => item.type === 'auth.learner.login');
+  const editionOptions = (EDITION_OPTIONS.includes(edition) ? EDITION_OPTIONS : [...EDITION_OPTIONS, edition])
+    .filter(Boolean)
+    .map((value) => ({ value, label: value }));
 
   if (loading) return <Loading text="正在读取孩子档案…" />;
 
@@ -228,7 +233,7 @@ export default function ChildProfile({ learner, onSaved, onDeleted }) {
             {isPreschoolGrade(grade) ? (
               <label className="f"><span>教材版本</span><input className="i" value="通用 · 学龄前五大领域" disabled /></label>
             ) : (
-              <label className="f"><span>教材版本</span><input className="i" value={edition} onChange={(e) => setEdition(e.target.value)} /></label>
+              <label className="f"><span>教材版本</span><Select value={edition} onChange={setEdition} options={editionOptions} ariaLabel="教材版本" /></label>
             )}
             <div className="chips" style={{ marginBottom: 10 }}>
               {[...subjectsForGrade(grade)].map((item) => {
