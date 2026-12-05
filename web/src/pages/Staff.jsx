@@ -208,6 +208,10 @@ export default function Staff() {
                   <h3>任课安排</h3>
                   <span className="muted">{selectedSchool?.name || ''}{selectedTerm?.name ? ` · ${selectedTerm.name}` : ''} · {mine.length} 条</span>
                 </div>
+                {selected.role !== 'teacher' ? (
+                  <p className="muted">教研员与督导不参与任课，只在被授权的学校查看聚合数据。</p>
+                ) : (
+                <>
                 <div className="table-wrap">
                   <table className="tb">
                     <thead><tr><th>班级</th><th>角色</th><th>学科</th><th /></tr></thead>
@@ -233,6 +237,8 @@ export default function Staff() {
                   ) : null}
                   <button className="btn pri mini" onClick={addAssignment} disabled={busy}><IconPlus size={14} />添加任课</button>
                 </div>
+                </>
+                )}
               </section>
             </>
           ) : (

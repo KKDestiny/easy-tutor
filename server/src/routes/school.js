@@ -276,6 +276,16 @@ r.post('/assignments', (req, res) => {
   if (!term) return res.status(400).json({ error: 'bad_term', message: '请选择该校的学期' });
   const termId = term.id;
   if (role === 'subject' && !subject) return res.status(400).json({ error: 'subject_required', message: '请填写任教学科' });
+  if (role === 'homeroom') {
+    // 每班每学期至多一名班主任；更换前先移除原任课。
+    const curHomeroom = db.prepare(
+      `SELECT s.name AS teacher_name FROM teacher_assignments ta JOIN staff_users s ON s.id=ta.teacher_id
+        WHERE ta.group_id=? AND ta.term_id=? AND ta.role='homeroom'`,
+    ).get(groupId, termId);
+    if (curHomeroom) {
+      return res.status(400).json({ error: 'homeroom_exists', message: `该班本学期已有班主任（${curHomeroom.teacher_name}），请先移除原任课再更换` });
+    }
+  }
   try {
     const id = uid('ta_');
     db.prepare(
