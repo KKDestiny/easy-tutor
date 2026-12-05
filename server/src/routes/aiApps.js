@@ -875,90 +875,128 @@ ${appliedSkillBlock}` : ''}`;
   // 第一优先：PI Agent（工具 + 自检 + 多轮修改，可流出 token）。失败再回退单次调用。
   let piOut = null;
   let piRun = null;
-  try {
-    piRun = createRun({
-      runtime: 'pi',
-      capability: 'app.generate',
-      space: db === getSchoolDb() ? 'school' : 'family',
-      input: { appId: app.id, message },
-      traceId: uid('trace_'),
-      providerId: app.provider_id || '',
-    });
-    piOut = await runAppAgent({
-      app,
-      message,
-      history: history.slice(0, -1),
-      previousFiles: prevFiles,
-      runId: piRun.id,
-      thinkingLevel: app.thinking_level || 'medium',
-      extraSystem: [appliedSkillBlock ? `【本轮附加技能】
-${appliedSkillBlock}` : '', aiAbility].filter(Boolean).join('\n\n'),
-      onDelta,
-      onTool,
-    });
-    finishRun(piRun.id, {
-      status: 'done',
-      output: { reply: piOut.reply, files: piOut.files.length, turns: piOut.turns || 0 },
-    });
-  } catch (e) {
-    if (piRun) finishRun(piRun.id, { status: 'failed', error: e.message || 'PI 生成失败' });
-    console.warn(`[ai-apps] PI 生成失败，回退单次调用: ${e.message}`);
-    try { onReset?.(); } catch { /* SSE 断流忽略 */ }
-  }
-
-  let out;
-  if (piOut) {
-    out = { reply: piOut.reply, files: piOut.files, tools: piOut.tools || [] };
-  } else {
-    const text = await chat({
-      system,
-      user,
-      temperature: 0.25,
-      timeoutMs: 180000,
-      providerId: app.provider_id,
-      modelId: app.model,
-      trace: {
-        feature: 'app',
-        scope: 'app',
-        refId: app.id,
-        refTitle: app.name,
-        meta: { appId: app.id, providerId: app.provider_id || '', model: app.model || '' },
-      },
-    });
-    if (!text) throw new Error('当前没有可用的大模型，请先在「大模型设置」中完成配置');
-    out = { ...parseGeneration(text), tools: [] };
-    try { onDelta?.(out.reply, out.reply); } catch { /* SSE 断流忽略 */ }
-  }
-
-  let version = null;
-  if (out.files.length) {
-    const hash = hashFiles(out.files);
-    const prevHash = prev ? hashFiles(prevFiles) : '';
-    if (hash !== prevHash) {
-      const versionNo = Number(prev?.version_no || 0) + 1;
-      const versionId = uid('av_');
-      const model = app.model || modelStatus().model || '';
-      db.prepare(
-        `INSERT INTO ai_app_versions(id,app_id,version_no,files,reply,model,created_at)
-         VALUES(?,?,?,?,?,?,?)`,
-      ).run(versionId, app.id, versionNo, JSON.stringify(out.files), out.reply, model, nowIso());
-      version = { id: versionId, versionNo, fileCount: out.files.length, reply: out.reply, model };
-    }
-  }
-  const assistantId = uid('am_');
-  const tools = Array.isArray(out.tools) ? out.tools : [];
-  const createdAt = nowIso();
-  db.prepare('INSERT INTO ai_app_messages(id,app_id,role,content,version_id,tools,session_id,created_at) VALUES(?,?,?,?,?,?,?,?)')
-    .run(assistantId, app.id, 'assistant', out.reply, version?.id || '', JSON.stringify(tools), sessionId, createdAt);
-  db.prepare('UPDATE ai_apps SET updated_at=? WHERE id=?').run(nowIso(), app.id);
-  return {
-    reply: out.reply,
-    version,
-    message: {
-      id: assistantId, role: 'assistant', content: out.reply, versionId: version?.id || '', tools, createdAt,
-    },
-    app: appSummaryRow(db.prepare('SELECT * FROM ai_apps WHERE id=?').get(app.id)),
+  /** 记录已经流给前端的正文与工具，生成失败时把这段内容落库，避免消息卡片凭空消失。 */
+  let streamedText = '';
+  const capturedTools = [];
+  const trackDelta = (text, full) => {
+    if (full != null) streamedText = String(full);
+    else if (text) streamedText += String(text);
+    try { onDelta?.(text, full); } catch { /* SSE 断流忽略 */ }
   };
+  const trackTool = (tool) => {
+    if (tool?.id) {
+      const index = capturedTools.findIndex((item) => item.id === tool.id);
+      if (index < 0) capturedTools.push({ ...tool });
+      else capturedTools[index] = { ...capturedTools[index], ...tool };
+    }
+    try { onTool?.(tool); } catch { /* SSE 断流忽略 */ }
+  };
+
+  let assistantSaved = false;
+  try {
+    try {
+      piRun = createRun({
+        runtime: 'pi',
+        capability: 'app.generate',
+        space: db === getSchoolDb() ? 'school' : 'family',
+        input: { appId: app.id, message },
+        traceId: uid('trace_'),
+        providerId: app.provider_id || '',
+      });
+      piOut = await runAppAgent({
+        app,
+        message,
+        history: history.slice(0, -1),
+        previousFiles: prevFiles,
+        runId: piRun.id,
+        thinkingLevel: app.thinking_level || 'medium',
+        extraSystem: [appliedSkillBlock ? `【本轮附加技能】
+${appliedSkillBlock}` : '', aiAbility].filter(Boolean).join('\n\n'),
+        onDelta: trackDelta,
+        onTool: trackTool,
+      });
+      finishRun(piRun.id, {
+        status: 'done',
+        output: { reply: piOut.reply, files: piOut.files.length, turns: piOut.turns || 0 },
+      });
+    } catch (e) {
+      if (piRun) finishRun(piRun.id, { status: 'failed', error: e.message || 'PI 生成失败' });
+      console.warn(`[ai-apps] PI 生成失败，回退单次调用: ${e.message}`);
+      // 先保留已经流出的正文，等回退成功再重置；回退也失败时前端不会突然清空。
+    }
+
+    let out;
+    if (piOut) {
+      out = { reply: piOut.reply, files: piOut.files, tools: piOut.tools || [] };
+    } else {
+      const text = await chat({
+        system,
+        user,
+        temperature: 0.25,
+        timeoutMs: 180000,
+        providerId: app.provider_id,
+        modelId: app.model,
+        trace: {
+          feature: 'app',
+          scope: 'app',
+          refId: app.id,
+          refTitle: app.name,
+          meta: { appId: app.id, providerId: app.provider_id || '', model: app.model || '' },
+        },
+      });
+      if (!text) throw new Error('当前没有可用的大模型，请先在「大模型设置」中完成配置');
+      out = { ...parseGeneration(text), tools: [] };
+      // 回退成功后再清掉 PI 留下的半截内容，换成完整回复。
+      try { onReset?.(); } catch { /* SSE 断流忽略 */ }
+      trackDelta(out.reply, out.reply);
+    }
+
+    let version = null;
+    if (out.files.length) {
+      const hash = hashFiles(out.files);
+      const prevHash = prev ? hashFiles(prevFiles) : '';
+      if (hash !== prevHash) {
+        const versionNo = Number(prev?.version_no || 0) + 1;
+        const versionId = uid('av_');
+        const model = app.model || modelStatus().model || '';
+        db.prepare(
+          `INSERT INTO ai_app_versions(id,app_id,version_no,files,reply,model,created_at)
+           VALUES(?,?,?,?,?,?,?)`,
+        ).run(versionId, app.id, versionNo, JSON.stringify(out.files), out.reply, model, nowIso());
+        version = { id: versionId, versionNo, fileCount: out.files.length, reply: out.reply, model };
+      }
+    }
+    const assistantId = uid('am_');
+    const tools = Array.isArray(out.tools) ? out.tools : [];
+    const createdAt = nowIso();
+    db.prepare('INSERT INTO ai_app_messages(id,app_id,role,content,version_id,tools,session_id,created_at) VALUES(?,?,?,?,?,?,?,?)')
+      .run(assistantId, app.id, 'assistant', out.reply, version?.id || '', JSON.stringify(tools), sessionId, createdAt);
+    db.prepare('UPDATE ai_apps SET updated_at=? WHERE id=?').run(nowIso(), app.id);
+    assistantSaved = true;
+    return {
+      reply: out.reply,
+      version,
+      message: {
+        id: assistantId, role: 'assistant', content: out.reply, versionId: version?.id || '', tools, createdAt,
+      },
+      app: appSummaryRow(db.prepare('SELECT * FROM ai_apps WHERE id=?').get(app.id)),
+    };
+  } catch (e) {
+    if (!assistantSaved) {
+      const reason = String(e?.message || '生成失败');
+      const partial = streamedText.trim();
+      const content = partial
+        ? `${partial}\n\n（本轮生成中断：${reason}。以上保留了中断前已显示的内容，可以稍后重试。）`
+        : `本轮生成中断：${reason}。可以稍后重试。`;
+      try {
+        db.prepare('INSERT INTO ai_app_messages(id,app_id,role,content,version_id,tools,session_id,created_at) VALUES(?,?,?,?,?,?,?,?)')
+          .run(uid('am_'), app.id, 'assistant', content.slice(0, 20000), '', JSON.stringify(capturedTools), sessionId, nowIso());
+        db.prepare('UPDATE ai_apps SET updated_at=? WHERE id=?').run(nowIso(), app.id);
+      } catch { /* 失败记录也写不进去时，至少保留原始错误 */ }
+    }
+    console.warn(`[ai-apps] 应用生成失败 app=${app.id}: ${e?.message || e}`);
+    throw e;
+  }
 }
 
 r.post('/:id/chat', auth, requireParent, async (req, res, next) => {

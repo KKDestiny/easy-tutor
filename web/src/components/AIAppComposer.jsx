@@ -494,6 +494,8 @@ export default function AIAppComposer({
         onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === 'Enter' && !event.shiftKey) {
+            // 中文输入法用 Enter 选词时不能提交，否则会在生成过程中误发消息。
+            if (event.nativeEvent?.isComposing || event.isComposing) return;
             event.preventDefault();
             submit();
           }
