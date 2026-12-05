@@ -297,6 +297,18 @@ export function Select({
     else if (e.key === 'Tab') { close(); }
   }
 
+  function onTriggerClick(e) {
+    const rect = buttonRef.current?.getBoundingClientRect();
+    const pointerInside = rect
+      && e.clientX >= rect.left && e.clientX <= rect.right
+      && e.clientY >= rect.top && e.clientY <= rect.bottom;
+    // 外层 <label> 被点击时浏览器会把 click 转发到 label 内的 button，坐标仍在 label 上；
+    // 只响应落在 trigger 内的指针点击，以及键盘/辅助技术发出的无坐标 click。
+    const keyboard = e.detail === 0 && e.clientX === 0 && e.clientY === 0;
+    if (!pointerInside && !keyboard) return;
+    open ? close() : openMenu();
+  }
+
   return (
     <div className={`select ${className}`.trim()} ref={rootRef}>
       <button
@@ -308,7 +320,7 @@ export function Select({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
-        onClick={() => (open ? close() : openMenu())}
+        onClick={onTriggerClick}
         onKeyDown={onTriggerKeyDown}
       >
         <span className={`select-value${selected ? '' : ' placeholder'}`}>
