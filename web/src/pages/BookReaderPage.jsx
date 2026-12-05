@@ -3,6 +3,10 @@ import { Navigate, useParams } from 'react-router-dom';
 import { api, auth } from '../api.js';
 import { readUiState, writeUiState } from '../uiState.js';
 import { Select } from '../components.jsx';
+import ReaderControls from '../ReaderControls.jsx';
+import {
+  buildReaderCss, clampFont, readerTextStyle, themeOf, useReaderPrefs,
+} from '../readerPrefs.js';
 import { EBOOK_TYPES, flattenToc, initEbookParser } from '../ebookReader.js';
 import {
   useActiveUsage, useLearnerUsage, usePageVisible, useReadingActivity, usageBlocked,
@@ -69,6 +73,9 @@ export default function BookReaderPage() {
   const [bookChapterError, setBookChapterError] = useState('');
   const [requestingMore, setRequestingMore] = useState(false);
   const [requestMsg, setRequestMsg] = useState('');
+  const [prefs, updatePrefs] = useReaderPrefs();
+  const prefsRef = useRef(prefs);
+  prefsRef.current = prefs;
   const textRef = useRef(null);
   const ebookFrameRef = useRef(null);
 
@@ -94,6 +101,8 @@ export default function BookReaderPage() {
   const rawTextMode = isText && !chapterMode;
   const pages = useMemo(() => (rawTextMode ? paginateText(text) : ['']), [rawTextMode, text]);
   const textPage = pages[Math.min(pageIndex, pages.length - 1)] || '';
+  const readerTheme = themeOf(prefs.theme);
+  const textStyle = readerTextStyle(prefs);
 
   useEffect(() => {
     if (!authed) return undefined;
@@ -229,6 +238,16 @@ export default function BookReaderPage() {
   const onReaderKey = useCallback((event) => {
     if (!event || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
     if (isTypingTarget(event.target)) return;
+    if (event.key === '+' || event.key === '=') {
+      event.preventDefault();
+      updatePrefs({ fontSize: clampFont(prefs.fontSize + 1) });
+      return;
+    }
+    if (event.key === '-' || event.key === '_') {
+      event.preventDefault();
+      updatePrefs({ fontSize: clampFont(prefs.fontSize - 1) });
+      return;
+    }
     if (chapterMode) {
       if (event.key === 'ArrowLeft' && bookChapterIndex > 0) {
         event.preventDefault();
@@ -257,7 +276,7 @@ export default function BookReaderPage() {
       event.preventDefault();
       loadChapter(chapterIdx + 1);
     }
-  }, [chapterMode, chapterCount, bookChapterIndex, rawTextMode, isEbook, spine.length, chapterIdx, loadChapter, goPage]);
+  }, [chapterMode, chapterCount, bookChapterIndex, rawTextMode, isEbook, spine.length, chapterIdx, loadChapter, goPage, prefs.fontSize, updatePrefs]);
 
   useEffect(() => {
     window.addEventListener('keydown', onReaderKey);
@@ -273,14 +292,15 @@ export default function BookReaderPage() {
     if (!chapter) return '';
     const css = (chapter.css || []).map((c) => `<link rel="stylesheet" href="${c.href}">`).join('');
     return `<!doctype html><html><head><meta charset="utf-8">${css}
-      <style>
-        html,body{margin:0;padding:0;background:#fff;color:#1f2a37;}
-        body{padding:22px 26px;font-family:Georgia,"Songti SC",serif;line-height:1.9;font-size:17px;}
-        img,svg,video{max-width:100%;height:auto;}
-        a{color:#2b5ca8;}
-        pre,code{white-space:pre-wrap;word-break:break-word;}
-      </style></head><body>${chapter.html || ''}</body></html>`;
+      <style id="et-reader-style">${buildReaderCss(prefsRef.current)}</style>
+      </head><body>${chapter.html || ''}</body></html>`;
   }, [chapter]);
+
+  // 调整字号/版心/主题时原地更新 iframe 样式，不重载章节、不丢滚动位置。
+  useEffect(() => {
+    const style = ebookFrameRef.current?.contentDocument?.getElementById('et-reader-style');
+    if (style) style.textContent = buildReaderCss(prefs);
+  }, [prefs, doc]);
 
   // iframe 内的按键不会冒泡到父页面，章节文档加载后直接挂到同源文档上。
   useEffect(() => {
@@ -374,13 +394,14 @@ export default function BookReaderPage() {
               下一章 →
             </button>
             <span className="grow" />
-            <span className="muted br-keyhint">← → 切换章节</span>
+            <ReaderControls prefs={prefs} onChange={updatePrefs} />
+            <span className="muted br-keyhint">← → 切换章节 · +/- 字号</span>
           </div>
-          <div className="br-text-wrap" ref={textRef}>
+          <div className="br-text-wrap" ref={textRef} style={{ background: readerTheme.bg }}>
             {bookChapterLoading && !bookChapter ? <div className="br-center muted">正在读取章节…</div> : null}
             {bookChapterError ? <div className="br-center"><p className="ug-error">{bookChapterError}</p></div> : null}
             {!bookChapterError && bookChapter ? (
-              <div className="br-text">
+              <div className="br-text" style={textStyle}>
                 <h2 className="br-chapter-title">{bookChapter.title || `第 ${bookChapterIndex + 1} 章`}</h2>
                 <div className="br-chapter-text">{bookChapter.text || '这一章还没有内容。'}</div>
               </div>
@@ -398,10 +419,11 @@ export default function BookReaderPage() {
             <button type="button" className="btn ghost mini" disabled={pageIndex >= pages.length - 1}
               onClick={() => goPage(1)}>下一页 →</button>
             <span className="grow" />
-            <span className="muted br-keyhint">← → 或 PageUp / PageDown 翻页</span>
+            <ReaderControls prefs={prefs} onChange={updatePrefs} />
+            <span className="muted br-keyhint">← → 翻页 · +/- 字号</span>
           </div>
-          <div className="br-text-wrap" ref={textRef}>
-            <pre className="br-text">{textPage}</pre>
+          <div className="br-text-wrap" ref={textRef} style={{ background: readerTheme.bg }}>
+            <pre className="br-text" style={textStyle}>{textPage}</pre>
           </div>
         </>
       ) : null}
@@ -421,7 +443,8 @@ export default function BookReaderPage() {
             <span className="tr-counter">{chapterIdx + 1} / {Math.max(1, spine.length)}</span>
             <button className="btn ghost mini" disabled={chapterIdx >= spine.length - 1} onClick={() => loadChapter(chapterIdx + 1)}>下一章 →</button>
             <span className="grow" />
-            <span className="muted br-keyhint">← → 切换章节 · {type.toUpperCase()} 原文解析</span>
+            <ReaderControls prefs={prefs} onChange={updatePrefs} />
+            <span className="muted br-keyhint">← → 切换章节 · +/- 字号</span>
           </div>
           {doc ? (
             <iframe
@@ -430,6 +453,7 @@ export default function BookReaderPage() {
               sandbox="allow-same-origin"
               srcDoc={doc}
               ref={ebookFrameRef}
+              style={{ background: readerTheme.bg }}
             />
           ) : <div className="br-center muted">正在解析章节…</div>}
         </>

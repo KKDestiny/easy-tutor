@@ -1,6 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { Select, useToast } from '../components.jsx';
+import ReaderControls from '../ReaderControls.jsx';
+import {
+  buildReaderCss, clampFont, readerTextStyle, themeOf, useReaderPrefs,
+} from '../readerPrefs.js';
 import {
   IconArrowUpRight, IconChevronLeft, IconChevronRight, IconPencil, IconRefresh, IconTrash, IconUpload,
 } from '../icons.jsx';
@@ -114,6 +118,9 @@ export default function ReadingBookDetail({
   const [ebookError, setEbookError] = useState('');
   const [savingField, setSavingField] = useState('');
   const [reparsing, setReparsing] = useState(false);
+  const [prefs, updatePrefs] = useReaderPrefs();
+  const prefsRef = useRef(prefs);
+  prefsRef.current = prefs;
   const ebookParserRef = useRef(null);
   const ebookFrameRef = useRef(null);
   const chapterScrollRef = useRef(null);
@@ -235,14 +242,18 @@ export default function ReadingBookDetail({
     if (!ebookDoc) return '';
     const css = (ebookDoc.css || []).map((item) => `<link rel="stylesheet" href="${item.href}">`).join('');
     return `<!doctype html><html><head><meta charset="utf-8">${css}
-      <style>
-        html,body{margin:0;padding:0;background:#fff;color:#1f2a37;}
-        body{padding:22px 26px;font-family:Georgia,"Songti SC",serif;line-height:1.9;font-size:17px;}
-        img,svg,video{max-width:100%;height:auto;}
-        a{color:#2b5ca8;}
-        pre,code{white-space:pre-wrap;word-break:break-word;}
-      </style></head><body>${ebookDoc.html || ''}</body></html>`;
+      <style id="et-reader-style">${buildReaderCss(prefsRef.current)}</style>
+      </head><body>${ebookDoc.html || ''}</body></html>`;
   }, [ebookDoc]);
+
+  // 字号/版心/主题变化时原地更新 iframe 样式，避免重新加载章节。
+  useEffect(() => {
+    const style = ebookFrameRef.current?.contentDocument?.getElementById('et-reader-style');
+    if (style) style.textContent = buildReaderCss(prefs);
+  }, [prefs, ebookHtml]);
+
+  const readerTheme = themeOf(prefs.theme);
+  const textStyle = readerTextStyle(prefs);
 
   const tocItems = useMemo(() => {
     if (readerKind === 'chapters') {
@@ -311,6 +322,16 @@ export default function ReadingBookDetail({
   function handleReaderKey(event) {
     if (!event || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
     if (isTypingTarget(event.target)) return;
+    if (event.key === '+' || event.key === '=') {
+      event.preventDefault();
+      updatePrefs({ fontSize: clampFont(prefs.fontSize + 1) });
+      return;
+    }
+    if (event.key === '-' || event.key === '_') {
+      event.preventDefault();
+      updatePrefs({ fontSize: clampFont(prefs.fontSize - 1) });
+      return;
+    }
     if (readerKind === 'chapters') {
       if (event.key === 'ArrowLeft') {
         event.preventDefault();
@@ -355,7 +376,7 @@ export default function ReadingBookDetail({
       frame?.removeEventListener('load', bind);
       try { boundDoc?.removeEventListener('keydown', handleReaderKey); } catch { /* ignore */ }
     };
-  }, [readerKind, ebookHtml, ebookIndex, ebookSpine.length, chapterTitles.length]);
+  }, [readerKind, ebookHtml, ebookIndex, ebookSpine.length, chapterTitles.length, prefs.fontSize]);
 
   useEffect(() => {
     if (chapterScrollRef.current) chapterScrollRef.current.scrollTop = 0;
@@ -465,13 +486,13 @@ export default function ReadingBookDetail({
                   onClick={() => setChapterIndex((cur) => Math.min(chapterTitles.length - 1, cur + 1))}>
                   下一章<IconChevronRight size={13} />
                 </button>
-                <span className="rd-kbd-hint">← →</span>
+                <ReaderControls prefs={prefs} onChange={updatePrefs} />
               </div>
-              <div className="rd-reader-scroll" ref={chapterScrollRef}>
+              <div className="rd-reader-scroll" ref={chapterScrollRef} style={{ background: readerTheme.bg }}>
                 {chapterLoading && !chapterDoc ? <div className="rd-reader-state">正在读取章节…</div> : null}
                 {chapterError ? <div className="rd-reader-state"><b>章节读取失败</b><p>{chapterError}</p></div> : null}
                 {!chapterError && chapterDoc ? (
-                  <article className="rd-reader-text">
+                  <article className="rd-reader-text" style={textStyle}>
                     <h3>{chapterDoc.title || chapterTitles[chapterIndex]}</h3>
                     <div className="rd-reader-prose">{chapterDoc.text || '这一章还没有内容。'}</div>
                   </article>
@@ -486,10 +507,10 @@ export default function ReadingBookDetail({
           ) : null}
 
           {readerKind === 'text' ? (
-            <div className="rd-reader-scroll">
+            <div className="rd-reader-scroll" style={{ background: readerTheme.bg }}>
               {rawLoading ? <div className="rd-reader-state">正在读取原文…</div> : null}
               {rawError ? <div className="rd-reader-state"><b>原文读取失败</b><p>{rawError}</p></div> : null}
-              {!rawLoading && !rawError ? <pre className="rd-reader-text">{rawText}</pre> : null}
+              {!rawLoading && !rawError ? <pre className="rd-reader-text" style={textStyle}>{rawText}</pre> : null}
             </div>
           ) : null}
 
@@ -512,13 +533,14 @@ export default function ReadingBookDetail({
                   onClick={() => openEbookChapter(ebookIndex + 1)}>
                   下一章<IconChevronRight size={13} />
                 </button>
-                <span className="rd-kbd-hint">← →</span>
+                <ReaderControls prefs={prefs} onChange={updatePrefs} />
               </div>
               {ebookLoading && !ebookHtml ? <div className="rd-reader-state">正在解析电子书…</div> : null}
               {ebookError ? <div className="rd-reader-state"><b>电子书解析失败</b><p>{ebookError}</p></div> : null}
               {!ebookError && ebookHtml ? (
                 <iframe className="rd-reader-frame ebook" title="电子书原文"
-                  sandbox="allow-same-origin" srcDoc={ebookHtml} ref={ebookFrameRef} />
+                  sandbox="allow-same-origin" srcDoc={ebookHtml} ref={ebookFrameRef}
+                  style={{ background: readerTheme.bg }} />
               ) : null}
             </>
           ) : null}
