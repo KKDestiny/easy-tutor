@@ -116,7 +116,7 @@ export default function SchoolSettings({ onSchoolChanged }) {
               <span className="subject-ic"><IconSchool size={16} /></span>
               <span className="grow">
                 <b>{s.name}</b>
-                <small>{s.code || '未设置编码'} · {s.classCount} 个班级 · {s.studentCount} 名学生 · {s.teacherCount} 位教师</small>
+                <small>{s.code || '未设置编码'} · {s.classes} 个班级 · {s.students} 名学生 · {s.teachers} 位教师</small>
               </span>
               {s.id === selected?.id ? <span className="pill ok"><IconCheckCircle size={13} />正在查看</span> : null}
             </button>
