@@ -386,7 +386,7 @@ export default function Parent() {
     return () => { alive = false; clearInterval(timer); };
   }, [mode, modeLoaded, section]);
 
-  function logout() { auth.clear(); nav('/parent/login', { replace: true }); }
+  function logout() { api.logout().catch(() => {}); auth.clear(); nav('/parent/login', { replace: true }); }
 
   async function impersonate(learnerId) {
     // 先同步占住一个新标签页，避免 await 之后被浏览器拦截；用一次性配对码完成孩子端登录。

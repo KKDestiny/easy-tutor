@@ -157,6 +157,7 @@ export const api = {
   guardianLogin: (code) => request('/auth/guardian', { method: 'POST', body: { code } }),
   switchLearner: (learnerId) => request('/auth/switch', { method: 'POST', body: { learnerId } }),
   me: () => request('/auth/me'),
+  logout: () => request('/auth/logout', { method: 'POST' }),
 
   learners: (q = {}) => request(`/learners?${new URLSearchParams(q)}`),
   reorderLearners: (ids) => request('/learners/order', { method: 'PATCH', body: { ids } }),
