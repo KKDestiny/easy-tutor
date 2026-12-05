@@ -405,10 +405,6 @@ body.apps-resizing iframe { pointer-events: none; }
   padding: 5px; border: 1px solid var(--rule); border-radius: 10px;
   background: var(--card); box-shadow: var(--shadow-pop);
 }
-/* 弹层和胶囊之间补一块透明连接区：鼠标从胶囊移到列表时不会先离开 hover */
-.apps-elems-pop::after {
-  content: ""; position: absolute; left: 0; right: 0; bottom: -8px; height: 8px;
-}
 .apps-elems:hover .apps-elems-pop,
 .apps-elems.is-open .apps-elems-pop { display: flex; flex-direction: column; gap: 2px; }
 .apps-elems-row {
