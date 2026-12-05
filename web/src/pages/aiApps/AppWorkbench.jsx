@@ -139,6 +139,8 @@ export default function AppWorkbench({ onManageSkills = null }) {
   const [previewVersionId, setPreviewVersionId] = useState('');
   const [previewTab, setPreviewTab] = useState('preview');
   const [pickingElement, setPickingElement] = useState(false);
+  /** iframe 是否带 ?pick=1 加载：只在第一次进入选择模式时置 true，选中后不再切回，避免 iframe 重载白光 */
+  const [pickArmed, setPickArmed] = useState(false);
   const [pickedElements, setPickedElements] = useState([]);
   const previewFrameRef = useRef(null);
   const pickingRef = useRef(false);
@@ -433,6 +435,7 @@ export default function AppWorkbench({ onManageSkills = null }) {
       const element = event.data.element;
       pickingRef.current = false;
       setPickingElement(false);
+      postMode(false);
       setPickedElements((list) => {
         if (list.some((item) => item.selector === element.selector)) return list;
         return [...list, { ...element, id: `el-${Date.now()}` }].slice(0, 8);
@@ -447,7 +450,15 @@ export default function AppWorkbench({ onManageSkills = null }) {
     setPickedElements([]);
     pickingRef.current = false;
     setPickingElement(false);
+    setPickArmed(false);
   }, [selId, previewVersionId]);
+
+  useEffect(() => {
+    if (previewTab === 'preview') return;
+    pickingRef.current = false;
+    setPickingElement(false);
+    setPickArmed(false);
+  }, [previewTab]);
 
   const postPickMode = (enabled) => {
     try { previewFrameRef.current?.contentWindow?.postMessage({ type: '__et_pick_mode', enabled }, '*'); } catch { /* 忽略 */ }
@@ -458,6 +469,7 @@ export default function AppWorkbench({ onManageSkills = null }) {
     const next = !pickingRef.current;
     pickingRef.current = next;
     setPickingElement(next);
+    if (next) setPickArmed(true);
     postPickMode(next);
     requestAnimationFrame(() => { if (pickingRef.current === next) postPickMode(next); });
     setTimeout(() => { if (pickingRef.current === next) postPickMode(next); }, 250);
@@ -1258,16 +1270,17 @@ export default function AppWorkbench({ onManageSkills = null }) {
           {app && previewTab === 'preview' ? (
             selectedVersion ? (
               <iframe
-                key={`${selectedVersion.id}-${pickingElement ? 'pick' : 'view'}`}
+                key={`${selectedVersion.id}-${pickArmed ? 'pick' : 'view'}`}
                 ref={previewFrameRef}
                 className="ai-preview-frame"
                 title={`${app.name} 预览`}
                 sandbox="allow-scripts allow-forms allow-modals allow-popups"
-                src={`${api.aiAppPreviewUrl(app.id, selectedVersion.id)}${pickingElement ? '?pick=1' : ''}`}
+                src={`${api.aiAppPreviewUrl(app.id, selectedVersion.id)}${pickArmed ? '?pick=1' : ''}`}
                 onLoad={() => {
-                  if (pickingElement) {
-                    previewFrameRef.current?.contentWindow?.postMessage({ type: '__et_pick_mode', enabled: true }, '*');
-                  }
+                  previewFrameRef.current?.contentWindow?.postMessage({
+                    type: '__et_pick_mode',
+                    enabled: Boolean(pickingElement),
+                  }, '*');
                 }}
               />
             ) : (
