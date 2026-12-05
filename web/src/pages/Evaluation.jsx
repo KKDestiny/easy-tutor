@@ -21,13 +21,16 @@ const fmt = (d) => (d ? new Date(d).toLocaleString('zh-CN', { hour12: false }) :
 function CommentReview({ item, onClose, onDone }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
-  async function review(status) {
+  const [status, setStatus] = useState(item.status);
+  async function review(next) {
     setBusy(true);
     try {
-      await api.adminReviewComment(item.id, status);
-      toast(status === 'published' ? '评语已发布' : status === 'approved' ? '评语已通过' : '评语已退回');
+      await api.adminReviewComment(item.id, next);
+      setStatus(next);
+      toast(next === 'published' ? '评语已发布' : next === 'approved' ? '评语已通过，可直接发布' : '评语已退回');
       onDone();
-      onClose();
+      // 通过后留在弹窗里，紧接着就能点「发布」；发布/退回则关闭。
+      if (next !== 'approved') onClose();
     } catch (e) { toast(e.message); }
     finally { setBusy(false); }
   }
@@ -35,13 +38,13 @@ function CommentReview({ item, onClose, onDone }) {
     <Modal wide title={`评语 · ${item.learnerName}`} onClose={onClose}
       footer={<div className="modal-actions">
         <button className="btn ghost mini" onClick={onClose} disabled={busy}>关闭</button>
-        {['draft', 'submitted', 'returned'].includes(item.status) ? <button className="btn ghost danger mini" onClick={() => review('returned')} disabled={busy}>退回修改</button> : null}
-        {item.status === 'submitted' ? <button className="btn pri mini" onClick={() => review('approved')} disabled={busy}>通过</button> : null}
-        {item.status === 'approved' ? <button className="btn pri mini" onClick={() => review('published')} disabled={busy}>发布</button> : null}
+        {['draft', 'submitted', 'returned'].includes(status) ? <button className="btn ghost danger mini" onClick={() => review('returned')} disabled={busy}>退回修改</button> : null}
+        {status === 'submitted' ? <button className="btn pri mini" onClick={() => review('approved')} disabled={busy}>通过</button> : null}
+        {status === 'approved' ? <button className="btn pri mini" onClick={() => review('published')} disabled={busy}>发布</button> : null}
       </div>}>
       <div className="teacher-comment-target">
         <b>{item.learnerName}</b><span>{item.groupName} · {item.type === 'subject' ? item.subject : '班主任评语'} · {item.authorName || '教师'}</span>
-        <span className={`pill ${STATUS[item.status]?.tone || ''}`}>{STATUS[item.status]?.label || item.status}</span>
+        <span className={`pill ${STATUS[status]?.tone || ''}`}>{STATUS[status]?.label || status}</span>
       </div>
       <p style={{ whiteSpace: 'pre-wrap', lineHeight: 1.9 }}>{item.content || '还没有内容'}</p>
       {item.evidence?.length ? (
@@ -158,7 +161,7 @@ export default function Evaluation() {
         <>
           <div className="teacher-toolbar">
             <Select value={status} onChange={setStatus} options={statusOptions} ariaLabel="评语状态" />
-            <span className="muted">待审核 {counts.submitted || 0} · 已发布 {counts.published || 0} · 已退回 {counts.returned || 0}</span>
+            <span className="muted">待审核 {counts.submitted || 0} · 已通过 {counts.approved || 0} · 已发布 {counts.published || 0} · 已退回 {counts.returned || 0}</span>
           </div>
           <div className="card">
             <div className="table-wrap">
