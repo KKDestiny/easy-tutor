@@ -14,6 +14,8 @@
   },
   "dependencies": {
     "@earendil-works/pi-coding-agent": "0.85.1",
+    "@lingo-reader/epub-parser": "^0.4.7",
+    "@lingo-reader/mobi-parser": "^0.4.7",
     "adm-zip": "^0.5.18",
     "archiver": "^7.0.1",
     "express": "^4.21.2",

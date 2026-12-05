@@ -92,9 +92,13 @@ function UploadBookModal({ seed, onClose, onDone }) {
       if (!title.trim()) {
         setTitle(out.filename?.replace(/\.[^.]+$/, '') || '');
       }
+      const count = out.chapters?.length || 0;
+      const encoding = out.encoding && !['utf-8', 'utf-8-bom'].includes(out.encoding)
+        ? `，已识别 ${String(out.encoding).toUpperCase()}`
+        : '';
       toast(out.ebook
-        ? `已识别为 ${String(out.format || '').toUpperCase()} 电子书，可直接保存`
-        : `解析完成：${out.chapters.length} 章（${out.method}）`);
+        ? `已识别为 ${String(out.format || '').toUpperCase()} 电子书，解析出 ${count} 章${encoding}`
+        : `解析完成：${count} 章${encoding}`);
     } catch (e) {
       toast(e.data?.hint || e.message);
     } finally {
@@ -117,7 +121,7 @@ function UploadBookModal({ seed, onClose, onDone }) {
       });
       const target = seed.groupName ? `「${seed.band} / ${seed.groupName}」` : `「${seed.band}」`;
       toast(preview.ebook
-        ? `已保存到${target}：${out.title}（原文阅读）`
+        ? `已保存到${target}：${out.title}（原版阅读 + ${out.chapters} 章文本）`
         : `已保存到${target}：${out.title}（${out.chapters} 章）`);
       onDone(out);
     } catch (e) {
@@ -183,7 +187,7 @@ function UploadBookModal({ seed, onClose, onDone }) {
         <input
           className="i"
           type="file"
-          accept=".pdf,.txt,.md,.epub,.mobi,.azw,.azw3,.docx,.doc"
+          accept=".pdf,.txt,.md,.markdown,.text,.log,.csv,.epub,.mobi,.azw,.azw3,.docx,.doc,.html,.htm,.xhtml,.fb2"
           onChange={(e) => {
             setFile(e.target.files?.[0] || null);
             if (e.target.files?.[0]) setUrl('');
@@ -204,20 +208,28 @@ function UploadBookModal({ seed, onClose, onDone }) {
           placeholder="https://…/book.epub"
         />
       </label>
-      <p className="hint">支持 PDF、TXT、Markdown、EPUB、MOBI、AZW3 原文阅读；DOCX/DOC 按章节文本导入。</p>
+      <p className="hint">
+        支持 PDF、TXT/Markdown、EPUB、MOBI、AZW/AZW3、HTML、FB2 原文件阅读；DOCX 按章节文本导入。
+        TXT 会自动识别 UTF-8 / GBK / GB18030 / UTF-16 编码。旧版 DOC 请先用 Word 另存为 DOCX。
+      </p>
 
       {preview ? (
         <div className="upload-preview">
           <div className="upload-preview-head">
-            <b>{preview.ebook ? `${String(preview.format || '').toUpperCase()} 原文件` : `${preview.chapters.length} 章`}</b>
+            <b>{preview.ebook
+              ? `${String(preview.format || '').toUpperCase()} 原文件 · ${preview.chapters.length} 章`
+              : `${preview.chapters.length} 章`}</b>
             <span className="pill ok">已解析</span>
+            {preview.encoding && !['utf-8', 'utf-8-bom'].includes(preview.encoding) ? (
+              <span className="pill">{String(preview.encoding).toUpperCase()} → UTF-8</span>
+            ) : null}
           </div>
           <div className="muted">
             {preview.ebook
-              ? '保存后可在新标签页直接阅读原版电子书。'
+              ? '保存后可在新标签页按原版排版阅读；章节文本同时用于目录与学习卡。'
               : `${preview.totalPages || 0} 页 · ${preview.method}`}
           </div>
-          {!preview.ebook && preview.chapters.length ? (
+          {preview.chapters.length ? (
             <div className="upload-chapters">
               {preview.chapters.slice(0, 8).map((c, i) => (
                 <div className="goal" key={i}>

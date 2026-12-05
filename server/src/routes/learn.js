@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { Router } from 'express';
 import { db, logEvent, nowIso, uid } from '../db.js';
 import { auth, canAccessLearner } from '../auth.js';
@@ -6,7 +7,9 @@ import { enabledSubjects, textbookVisibleTo } from '../subjects.js';
 import {
   publicReadingBook, readingBookForLearner, readingBooksForLearner,
 } from '../reading.js';
-import { resolvePdfPath, resolveReadingPath } from '../files.js';
+import { extOf, resolvePdfPath, resolveReadingPath } from '../files.js';
+import { decodeReadingText, TEXT_FILE_TYPES } from '../readingImport.js';
+import { looksGarbled } from '../textEncoding.js';
 import { isUsageBlocked } from '../screenTime.js';
 import { modelStatus } from '../llm.js';
 import { recordWrongAnswer } from '../mistakes.js';
@@ -373,6 +376,14 @@ const READING_MIME = {
   pdf: 'application/pdf',
   txt: 'text/plain; charset=utf-8',
   md: 'text/plain; charset=utf-8',
+  markdown: 'text/plain; charset=utf-8',
+  text: 'text/plain; charset=utf-8',
+  log: 'text/plain; charset=utf-8',
+  csv: 'text/plain; charset=utf-8',
+  html: 'text/html; charset=utf-8',
+  htm: 'text/html; charset=utf-8',
+  xhtml: 'application/xhtml+xml; charset=utf-8',
+  fb2: 'application/x-fictionbook+xml; charset=utf-8',
   epub: 'application/epub+zip',
   mobi: 'application/x-mobipocket-ebook',
   azw: 'application/vnd.amazon.ebook',
@@ -385,14 +396,39 @@ r.get('/reading/:bookId', (req, res) => {
   const book = readingBookForRequest(req, req.params.bookId);
   if (!book) return res.status(404).json({ error: 'not_found' });
   const chapters = JSON.parse(book.chapters || '[]');
+  const sample = String(chapters[0]?.text || '').slice(0, 4000);
   res.json({
     id: book.id, title: book.title, author: book.author, band: book.band, mode: book.mode,
     total: Number(book.total) || chapters.length, status: book.status,
     fileType: book.file_type || '', fileName: book.file_name || '', hasFile: Boolean(book.file_path),
     chapterCount: chapters.length,
     chapterTitles: chapters.map((c) => String(c?.title || '')),
+    needsReparse: looksGarbled(sample),
     groupId: book.group_id || '', source: book.source || '', createdAt: book.created_at || '',
   });
+});
+
+r.get('/reading/:bookId/text', (req, res) => {
+  const book = readingBookForRequest(req, req.params.bookId);
+  if (!book) return res.status(404).json({ error: 'not_found' });
+  if (req.session.role === 'learner' && isUsageBlocked(db, req.session.learner_id, 'reading')) {
+    return res.status(429).json({ error: 'usage_limit', category: 'reading', message: '今天的课外阅读时间已经用完' });
+  }
+  const file = resolveReadingPath(book.file_path);
+  if (!file) return res.status(404).json({ error: 'file_not_saved', message: '这本书没有保存原文件' });
+  const type = String(book.file_type || '').toLowerCase() || extOf(book.file_name || file);
+  if (!TEXT_FILE_TYPES.has(type)) {
+    return res.status(415).json({ error: 'not_textual', message: '这个格式不是纯文本，请使用原文件阅读' });
+  }
+  try {
+    const { text } = decodeReadingText(fs.readFileSync(file), type);
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'private, max-age=300');
+    res.send(text);
+  } catch (e) {
+    console.error('[reading text]', e);
+    res.status(500).json({ error: 'text_read_failed', message: '读取原文失败' });
+  }
 });
 
 r.get('/reading/:bookId/file', (req, res) => {

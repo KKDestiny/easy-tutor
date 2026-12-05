@@ -4,8 +4,9 @@ import multer from 'multer';
 import { db, logEvent, nowIso, uid } from '../db.js';
 import { auth, requireParent } from '../auth.js';
 import {
-  extractPages, jobId, splitChapters,
+  extractPages, jobId,
 } from '../ingest.js';
+import { parseReadingFile } from '../readingImport.js';
 import { GRADES, SUBJECTS, applies, editionFor, READING_BANDS, UNIFIED } from '../subjects.js';
 import { tenantOf } from '../tenant.js';
 import { resolveSmeduLink } from '../smedu.js';
@@ -14,8 +15,8 @@ import { parseTextbookTocSmart } from '../tocAi.js';
 import { syncTextbookLessons } from '../textbookLessons.js';
 import { syncAllSources } from '../kb/index.js';
 import {
-  cleanupImportFiles, detectFileType, EBOOK_EXTS, isPdfBuffer, promoteImportFile, promoteImportPdf,
-  removeBookPdf, removeReadingFile, resolvePdfPath, saveImportFile, saveImportPdf,
+  cleanupImportFiles, detectFileType, EBOOK_EXTS, extOf, isPdfBuffer, promoteImportFile, promoteImportPdf,
+  removeBookPdf, removeReadingFile, resolvePdfPath, resolveReadingPath, saveImportFile, saveImportPdf,
 } from '../files.js';
 
 const r = Router();
@@ -171,21 +172,26 @@ r.post('/imports/preview', upload.single('file'), async (req, res, next) => {
     const isEbook = kind === 'reading' && EBOOK_EXTS.has(fileType);
     let pages = { pages: [''], method: 'ebook-original' };
     let noText = false;
-    if (!isEbook) {
+    let chapters = [];
+    let method = '';
+    let encoding = '';
+    if (kind === 'textbook') {
       pages = await extractPages(buffer, filename);
       noText = !pages.pages.some((p) => p.trim());
-      // 课外书即使没有文字层(如扫描版 PDF/漫画),也可以直接读原文件
-      if (noText && kind === 'textbook') {
+      if (noText) {
         return res.status(422).json({
           error: 'no_text',
           hint: '没有提取到文字。若是扫描版 PDF/图片,需要 OCR,当前版本不支持;请换文字版 PDF 或 DOCX。',
         });
       }
+    } else {
+      const parsed = await parseReadingFile(buffer, filename, fileType);
+      chapters = parsed.chapters;
+      method = parsed.encoding ? `${parsed.encoding}+${parsed.method}` : parsed.method;
+      encoding = parsed.encoding;
     }
 
     let toc = [];
-    let chapters = [];
-    let method = pages.method;
     let aiToc = null;
     if (kind === 'textbook') {
       const parsed = await parseTextbookTocSmart(pages.pages, {
@@ -195,18 +201,12 @@ r.post('/imports/preview', upload.single('file'), async (req, res, next) => {
       toc = parsed.toc;
       method = `${pages.method}+${parsed.method}`;
       aiToc = parsed;
-    } else if (!isEbook && !noText) {
-      const parsed = splitChapters(pages.pages.join('\n\n'));
-      chapters = parsed.chapters;
-      method = `${pages.method}+${parsed.method}`;
-    } else if (!isEbook && noText) {
-      method = `${pages.method}+original`;
     }
 
     db.prepare('INSERT INTO import_jobs(id,kind,meta,pages,toc,created_at) VALUES(?,?,?,?,?,?)').run(
       id, kind,
       JSON.stringify({
-        filename, source, tempPdf, tempFile, fileType, sourceUrl, pdfUrl,
+        filename, source, tempPdf, tempFile, fileType, sourceUrl, pdfUrl, encoding,
       }),
       JSON.stringify(pages.pages),
       JSON.stringify(kind === 'textbook' ? toc : chapters),
@@ -219,7 +219,8 @@ r.post('/imports/preview', upload.single('file'), async (req, res, next) => {
       filename,
       format: fileType,
       ebook: isEbook,
-      totalPages: isEbook ? 0 : pages.pages.length,
+      encoding,
+      totalPages: kind === 'textbook' ? pages.pages.length : 0,
       method,
       toc,
       chapters: chapters.map((c) => ({ title: c.title, chars: c.text.length })),
@@ -576,6 +577,47 @@ r.delete('/reading/:id', (req, res) => {
   db.prepare('DELETE FROM reading_library WHERE id=?').run(book.id);
   logEvent({ actor: 'parent', type: 'reading.delete', payload: { bookId: book.id, band: book.band } });
   res.json({ ok: true });
+});
+
+/* ---------- 用原文件重新解析正文（修复旧书编码/分章） ---------- */
+r.post('/reading/:id/reparse', async (req, res) => {
+  const book = db.prepare('SELECT * FROM reading_library WHERE id=?').get(req.params.id);
+  if (!book) return res.status(404).json({ error: 'not_found' });
+  const filePath = resolveReadingPath(book.file_path);
+  if (!filePath) {
+    return res.status(404).json({ error: 'file_not_saved', message: '这本书没有保存原文件，请重新上传' });
+  }
+  const filename = book.file_name || filePath.split('/').pop() || '';
+  const fileType = String(book.file_type || '').toLowerCase() || extOf(filename);
+  try {
+    const parsed = await parseReadingFile(fs.readFileSync(filePath), filename, fileType);
+    const chapters = parsed.chapters.filter((chapter) => chapter.title || chapter.text);
+    if (!chapters.length) {
+      return res.status(422).json({
+        error: 'no_text', message: '原文件里没有解析出可读章节，仍可下载原文件阅读',
+      });
+    }
+    const total = chapters.length;
+    const excerpt = String(chapters[0]?.text || '').slice(0, 300);
+    db.prepare(
+      "UPDATE reading_library SET chapters=?, total=?, status='ready', excerpt=? WHERE id=?",
+    ).run(JSON.stringify(chapters), total, excerpt, book.id);
+    // 分章结果可能变化，把已记录的章节进度收进新范围。
+    db.prepare(
+      'UPDATE reading_progress SET chapter=MAX(0,MIN(chapter,?)) WHERE book_id=?',
+    ).run(Math.max(0, total - 1), book.id);
+    logEvent({
+      actor: 'parent', type: 'reading.reparse',
+      payload: { bookId: book.id, chapters: total, method: parsed.method, encoding: parsed.encoding },
+    });
+    res.json({ ok: true, chapters: total, method: parsed.method, encoding: parsed.encoding });
+  } catch (e) {
+    console.warn('[reading reparse]', e);
+    res.status(e.message === 'unsupported_format' ? 422 : 500).json({
+      error: e.message || 'reparse_failed',
+      message: e.hint || e.message || '重新解析失败',
+    });
+  }
 });
 
 /* ---------- 课外书文件夹 ---------- */

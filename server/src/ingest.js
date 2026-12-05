@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import mammoth from 'mammoth';
 import { extractText, getDocumentProxy } from 'unpdf';
+import { decodeTextBuffer } from './textEncoding.js';
+import { htmlToText } from './htmlText.js';
 
 const CN_NUM = '一二三四五六七八九十百零○';
 
@@ -87,11 +89,17 @@ export async function extractPages(buffer, filename) {
     const { value } = await mammoth.extractRawText({ buffer });
     return { pages: splitIntoPages(value), method: 'docx-chunk' };
   }
-  if (['txt', 'md', 'csv'].includes(ext)) {
-    return { pages: splitIntoPages(buffer.toString('utf8')), method: 'text-chunk' };
+  if (['html', 'htm', 'xhtml'].includes(ext)) {
+    const { text, encoding } = decodeTextBuffer(buffer);
+    return { pages: splitIntoPages(htmlToText(text)), method: 'html-text-chunk', encoding };
+  }
+  if (['txt', 'md', 'markdown', 'text', 'log', 'csv', 'fb2'].includes(ext)) {
+    const { text, encoding } = decodeTextBuffer(buffer);
+    const body = ext === 'fb2' ? htmlToText(text) : text;
+    return { pages: splitIntoPages(body), method: 'text-chunk', encoding };
   }
   throw Object.assign(new Error('unsupported_format'), {
-    hint: '目前支持 PDF / DOCX / TXT / Markdown;图片(扫描件)需要 OCR,暂不支持',
+    hint: '目前支持 PDF / DOCX / TXT / Markdown / EPUB / MOBI / AZW3 / HTML / FB2;图片(扫描件)需要 OCR,暂不支持',
   });
 }
 

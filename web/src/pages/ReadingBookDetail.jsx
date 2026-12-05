@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { Select, useToast } from '../components.jsx';
 import {
-  IconArrowUpRight, IconChevronLeft, IconChevronRight, IconPencil, IconTrash, IconUpload,
+  IconArrowUpRight, IconChevronLeft, IconChevronRight, IconPencil, IconRefresh, IconTrash, IconUpload,
 } from '../icons.jsx';
 import { EBOOK_TYPES, flattenToc, initEbookParser } from '../ebookReader.js';
 import { READING_BANDS } from '../readingBands.js';
@@ -10,12 +10,19 @@ import { READING_BANDS } from '../readingBands.js';
 const MODES = ['讲述模式', '复述模式', '讨论模式', '主题模式', '思辨模式'];
 const MODE_OPTIONS = MODES.map((mode) => ({ value: mode, label: mode }));
 const BAND_OPTIONS = READING_BANDS.map((band) => ({ value: band, label: band }));
+const TEXT_TYPES = new Set(['txt', 'md', 'markdown', 'text', 'log', 'csv', 'html', 'htm', 'xhtml', 'fb2']);
 const SOURCE_LABELS = {
   recommended: '推荐书单',
   upload: '上传',
   url: '链接',
   migrated: '旧书架迁移',
 };
+
+function isTypingTarget(target) {
+  if (!target) return false;
+  const tag = String(target.tagName || '').toUpperCase();
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(target.isContentEditable);
+}
 
 function InlineEdit({ label, value, required = false, maxLength = 120, placeholder = '', onSave }) {
   const toast = useToast();
@@ -94,6 +101,7 @@ export default function ReadingBookDetail({
   const [chapterDoc, setChapterDoc] = useState(null);
   const [chapterLoading, setChapterLoading] = useState(false);
   const [chapterError, setChapterError] = useState('');
+  const [chapterRefresh, setChapterRefresh] = useState(0);
   const [rawText, setRawText] = useState('');
   const [rawLoading, setRawLoading] = useState(false);
   const [rawError, setRawError] = useState('');
@@ -105,12 +113,17 @@ export default function ReadingBookDetail({
   const [ebookLoading, setEbookLoading] = useState(false);
   const [ebookError, setEbookError] = useState('');
   const [savingField, setSavingField] = useState('');
+  const [reparsing, setReparsing] = useState(false);
   const ebookParserRef = useRef(null);
+  const ebookFrameRef = useRef(null);
+  const chapterScrollRef = useRef(null);
+  const autoReparseRef = useRef(false);
 
   useEffect(() => {
     setDetail(book);
     setChapterIndex(0);
     setChapterDoc(null);
+    autoReparseRef.current = false;
   }, [book.id]);
 
   useEffect(() => {
@@ -122,12 +135,15 @@ export default function ReadingBookDetail({
   }, [book.id]);
 
   const readerKind = useMemo(() => {
+    const type = String(
+      detail.fileType || detail.fileName?.match(/\.([a-z0-9]+)$/i)?.[1] || '',
+    ).toLowerCase();
+    // 原版电子书优先展示排版效果；同时保存的章节文本仍用于孩子端学习卡。
+    if (EBOOK_TYPES.has(type) && detail.hasFile) return 'ebook';
     if (Number(detail.chapterCount) > 0) return 'chapters';
     if (!detail.hasFile) return 'empty';
-    const type = String(detail.fileType || '').toLowerCase();
     if (type === 'pdf') return 'pdf';
-    if (type === 'txt' || type === 'md') return 'text';
-    if (EBOOK_TYPES.has(type)) return 'ebook';
+    if (TEXT_TYPES.has(type)) return 'text';
     return 'unsupported';
   }, [detail.chapterCount, detail.hasFile, detail.fileType]);
 
@@ -148,18 +164,14 @@ export default function ReadingBookDetail({
       .catch((e) => { if (alive) setChapterError(e.message || '读取章节失败'); })
       .finally(() => { if (alive) setChapterLoading(false); });
     return () => { alive = false; };
-  }, [readerKind, detail.id, chapterIndex]);
+  }, [readerKind, detail.id, chapterIndex, chapterRefresh]);
 
   useEffect(() => {
     if (readerKind !== 'text') return undefined;
     let alive = true;
     setRawLoading(true);
     setRawError('');
-    fetch(api.readingFileUrl(detail.id))
-      .then((res) => {
-        if (!res.ok) throw new Error(`读取原文件失败 HTTP ${res.status}`);
-        return res.text();
-      })
+    api.readingText(detail.id)
       .then((text) => { if (alive) setRawText(text); })
       .catch((e) => { if (alive) setRawError(e.message || '读取原文件失败'); })
       .finally(() => { if (alive) setRawLoading(false); });
@@ -169,7 +181,9 @@ export default function ReadingBookDetail({
   useEffect(() => {
     if (readerKind !== 'ebook') return undefined;
     let alive = true;
-    const type = String(detail.fileType || '').toLowerCase();
+    const type = String(
+      detail.fileType || detail.fileName?.match(/\.([a-z0-9]+)$/i)?.[1] || '',
+    ).toLowerCase();
     setEbookLoading(true);
     setEbookError('');
     setEbookDoc(null);
@@ -293,6 +307,87 @@ export default function ReadingBookDetail({
     }
   }
 
+  // 键盘左右翻章；输入框内不拦截。
+  function handleReaderKey(event) {
+    if (!event || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (isTypingTarget(event.target)) return;
+    if (readerKind === 'chapters') {
+      if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        setChapterIndex((cur) => Math.max(0, cur - 1));
+      } else if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        setChapterIndex((cur) => Math.min(chapterTitles.length - 1, cur + 1));
+      }
+      return;
+    }
+    if (readerKind === 'ebook' && ebookSpine.length) {
+      if (event.key === 'ArrowLeft' && ebookIndex > 0) {
+        event.preventDefault();
+        openEbookChapter(ebookIndex - 1);
+      } else if (event.key === 'ArrowRight' && ebookIndex < ebookSpine.length - 1) {
+        event.preventDefault();
+        openEbookChapter(ebookIndex + 1);
+      }
+    }
+  }
+
+  useEffect(() => {
+    window.addEventListener('keydown', handleReaderKey);
+    return () => window.removeEventListener('keydown', handleReaderKey);
+  });
+
+  // iframe 内的按键不会冒泡到父页面，章节文档加载后直接挂到同源文档上。
+  useEffect(() => {
+    const frame = ebookFrameRef.current;
+    if (readerKind !== 'ebook') return undefined;
+    let boundDoc = null;
+    const bind = () => {
+      const next = frame?.contentDocument;
+      if (!next || next === boundDoc) return;
+      try { boundDoc?.removeEventListener('keydown', handleReaderKey); } catch { /* ignore */ }
+      boundDoc = next;
+      boundDoc.addEventListener('keydown', handleReaderKey);
+    };
+    bind();
+    frame?.addEventListener('load', bind);
+    return () => {
+      frame?.removeEventListener('load', bind);
+      try { boundDoc?.removeEventListener('keydown', handleReaderKey); } catch { /* ignore */ }
+    };
+  }, [readerKind, ebookHtml, ebookIndex, ebookSpine.length, chapterTitles.length]);
+
+  useEffect(() => {
+    if (chapterScrollRef.current) chapterScrollRef.current.scrollTop = 0;
+  }, [chapterIndex, chapterDoc, ebookDoc]);
+
+  async function reparseBook() {
+    if (reparsing) return;
+    setReparsing(true);
+    try {
+      const out = await api.reparseReadingBook(detail.id);
+      const fresh = await api.readingInfo(detail.id);
+      setDetail((cur) => ({ ...cur, ...fresh }));
+      setChapterIndex(0);
+      setChapterDoc(null);
+      setChapterRefresh((cur) => cur + 1);
+      setEbookIndex(0);
+      toast(`已重新解析 ${out.chapters} 章${out.encoding ? `（${String(out.encoding).toUpperCase()} → UTF-8）` : ''}`);
+      onChanged?.();
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      setReparsing(false);
+    }
+  }
+
+  // 检测到乱码时自动按原文件重解析一次；失败后仍保留手动按钮。
+  useEffect(() => {
+    if (!detail.needsReparse || !detail.hasFile || autoReparseRef.current) return;
+    autoReparseRef.current = true;
+    reparseBook();
+  }, [detail.needsReparse, detail.hasFile]);
+
   async function saveBook(fields) {
     const out = await api.updateReadingBook(detail.id, fields);
     setDetail((cur) => ({ ...cur, ...out }));
@@ -343,6 +438,14 @@ export default function ReadingBookDetail({
         </aside>
 
         <section className={`rd-reader${readerKind === 'ebook' ? ' ebook' : ''}`} aria-label="书籍内容">
+          {detail.needsReparse ? (
+            <div className="rd-reparse-tip">
+              <span>{reparsing ? '检测到正文乱码，正在按原文件重新解析…' : '检测到章节正文可能是乱码，可基于原文件按正确编码重新解析。'}</span>
+              <button type="button" className="btn pri mini" disabled={reparsing} onClick={reparseBook}>
+                {reparsing ? '解析中…' : '重新解析正文'}
+              </button>
+            </div>
+          ) : null}
           {readerKind === 'chapters' ? (
             <>
               <div className="rd-reader-bar">
@@ -362,8 +465,9 @@ export default function ReadingBookDetail({
                   onClick={() => setChapterIndex((cur) => Math.min(chapterTitles.length - 1, cur + 1))}>
                   下一章<IconChevronRight size={13} />
                 </button>
+                <span className="rd-kbd-hint">← →</span>
               </div>
-              <div className="rd-reader-scroll">
+              <div className="rd-reader-scroll" ref={chapterScrollRef}>
                 {chapterLoading && !chapterDoc ? <div className="rd-reader-state">正在读取章节…</div> : null}
                 {chapterError ? <div className="rd-reader-state"><b>章节读取失败</b><p>{chapterError}</p></div> : null}
                 {!chapterError && chapterDoc ? (
@@ -408,12 +512,13 @@ export default function ReadingBookDetail({
                   onClick={() => openEbookChapter(ebookIndex + 1)}>
                   下一章<IconChevronRight size={13} />
                 </button>
+                <span className="rd-kbd-hint">← →</span>
               </div>
               {ebookLoading && !ebookHtml ? <div className="rd-reader-state">正在解析电子书…</div> : null}
               {ebookError ? <div className="rd-reader-state"><b>电子书解析失败</b><p>{ebookError}</p></div> : null}
               {!ebookError && ebookHtml ? (
                 <iframe className="rd-reader-frame ebook" title="电子书原文"
-                  sandbox="allow-same-origin" srcDoc={ebookHtml} />
+                  sandbox="allow-same-origin" srcDoc={ebookHtml} ref={ebookFrameRef} />
               ) : null}
             </>
           ) : null}
@@ -491,6 +596,11 @@ export default function ReadingBookDetail({
           </a>
         ) : null}
         <span className="spacer" />
+        {detail.hasFile ? (
+          <button type="button" className="btn ghost mini" disabled={reparsing} onClick={reparseBook}>
+            <IconRefresh size={14} />{reparsing ? '解析中…' : '重新解析正文'}
+          </button>
+        ) : null}
         <button type="button" className="btn ghost mini" onClick={() => onReplace?.(detail)}>
           <IconUpload size={14} />{detail.hasFile ? '替换文件' : '上传正文'}
         </button>

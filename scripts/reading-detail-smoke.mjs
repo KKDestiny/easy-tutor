@@ -129,7 +129,46 @@ try {
   });
   ok(badBand.res.status === 400, '非法学段被拒绝');
 
+  // GBK 编码 TXT：预览应按 gb18030 解码，章节正文不能是乱码
+  const gbkHex = 'b5dad2bbd5c220d0c7c7f20ad0a1cdf5d7d3d7a1d4dabadcd0a1b5c4d0c7c7f2c9cfa3acc3bfccecb8f8c3b5b9e5bdbdcbaea1a30a0ab5dab6fed5c220b3f6b7a20acbfbc0ebbfaad0c7c7f2a3acc8a5b0ddb7c3b1f0b5c4d0c7c7f2a1a30a';
+  const gbkForm = new FormData();
+  gbkForm.append('kind', 'reading');
+  gbkForm.append('file', new Blob([Buffer.from(gbkHex, 'hex')], { type: 'text/plain' }), '小王子GBK.txt');
+  const gbkPreviewRes = await fetch(`${BASE}/api/imports/preview`, {
+    method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: gbkForm,
+  });
+  const gbkPreview = await gbkPreviewRes.json();
+  ok(gbkPreviewRes.ok, 'GBK 课外书预览成功', JSON.stringify(gbkPreview).slice(0, 200));
+  ok(gbkPreview.encoding === 'gb18030', 'GBK 编码被识别为 gb18030', gbkPreview.encoding);
+  ok(gbkPreview.chapters?.[0]?.title?.includes('第一章'), 'GBK 章节标题正常', JSON.stringify(gbkPreview.chapters?.[0]));
+
+  const gbkCommit = await jsonFetch('/imports/commit', {
+    method: 'POST', token,
+    body: {
+      jobId: gbkPreview.jobId, title: '小王子GBK', author: '圣埃克苏佩里',
+      band: '3-4 年级', mode: '复述模式',
+    },
+  });
+  ok(gbkCommit.res.ok, 'GBK 课外书导入成功', gbkCommit.text.slice(0, 160));
+
+  const gbkChapter = await jsonFetch(`/reading/${gbkCommit.data.bookId}/chapter/0`, { token });
+  ok(gbkChapter.res.ok && gbkChapter.data.text.includes('小王子'), 'GBK 章节正文可读', gbkChapter.text.slice(0, 120));
+
+  const gbkTextRes = await fetch(`${BASE}/api/reading/${gbkCommit.data.bookId}/text`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const gbkText = await gbkTextRes.text();
+  ok(gbkTextRes.ok && gbkText.includes('小王子'), '原文接口返回解码后的 UTF-8 文本');
+
+  const reparse = await jsonFetch(`/reading/${gbkCommit.data.bookId}/reparse`, {
+    method: 'POST', token, body: {},
+  });
+  ok(reparse.res.ok && reparse.data.chapters >= 2, '重新解析正文成功', reparse.text.slice(0, 160));
+
   console.log(`\n通过 ${passed} 项，失败 0 项`);
+} catch (e) {
+  console.error(serverLog.slice(-4000));
+  throw e;
 } finally {
   child.kill('SIGTERM');
   await new Promise((resolve) => setTimeout(resolve, 300));

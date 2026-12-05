@@ -102,6 +102,23 @@ async function request(path, { method = 'GET', body, form } = {}) {
   return data;
 }
 
+async function requestText(path) {
+  const res = await fetch(`/api${path}`, {
+    headers: { ...(auth.token ? { Authorization: `Bearer ${auth.token}` } : {}) },
+  });
+  const text = await res.text();
+  if (!res.ok) {
+    let data = null;
+    try { data = JSON.parse(text); } catch { data = { raw: text }; }
+    const err = new Error(data?.message || data?.error || `HTTP ${res.status}`);
+    err.status = res.status;
+    err.data = data;
+    if (res.status === 401) auth.clear();
+    throw err;
+  }
+  return text;
+}
+
 async function requestBlob(path) {
   const res = await fetch(`/api${path}`, {
     headers: { ...(auth.token ? { Authorization: `Bearer ${auth.token}` } : {}) },
@@ -263,6 +280,8 @@ export const api = {
 
   reading: (id) => request(`/learners/${id}/reading`),
   readingInfo: (bookId) => request(`/reading/${bookId}`),
+  readingText: (bookId) => requestText(`/reading/${bookId}/text`),
+  reparseReadingBook: (bookId) => request(`/reading/${bookId}/reparse`, { method: 'POST', body: {} }),
   readingFileUrl: (bookId) => `/api/reading/${bookId}/file?token=${encodeURIComponent(auth.token)}`,
   readingLibrary: (band = '') => request(`/reading-library${band ? `?band=${encodeURIComponent(band)}` : ''}`),
   readingGroups: () => request('/reading-library/groups'),

@@ -15,6 +15,7 @@ import { seedAiTeachers } from './aiTeachers.js';
 import { backfillLearnerAiTeachers } from './learnerAiTeachers.js';
 import { modelStatus } from './llm.js';
 import { backfillLearningGuides } from './prep.js';
+import { repairGarbledReadingBooks } from './readingRepair.js';
 import { syncAllSourcesIfNeeded } from './kb/index.js';
 import authRoutes from './routes/auth.js';
 import setupRoutes from './routes/setup.js';
@@ -206,6 +207,10 @@ const planScheduler = startPlanScheduler({
 setTimeout(() => {
   backfillLearningGuides().catch((e) => console.warn('[prep] 学习建议补生成失败:', e.message));
 }, 5000);
+// 旧版本按 UTF-8 读取 GBK 中文 TXT 会留下乱码章节，启动后按原文件自动修复。
+setTimeout(() => {
+  repairGarbledReadingBooks().catch((e) => console.warn('[reading] 乱码正文检查失败:', e.message));
+}, 3000);
 // 全量备份/恢复可能持续很久，关闭 Node 的请求总超时。
 server.requestTimeout = 0;
 server.headersTimeout = 0;

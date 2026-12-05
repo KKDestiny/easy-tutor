@@ -4,7 +4,11 @@ import { paths } from './db.js';
 
 const PDF_HEAD = Buffer.from('%PDF-');
 export const EBOOK_EXTS = new Set(['epub', 'mobi', 'azw3', 'azw']);
-export const READER_EXTS = new Set(['pdf', 'txt', 'md', 'epub', 'mobi', 'azw3', 'azw', 'docx', 'doc']);
+export const READER_EXTS = new Set([
+  'pdf', 'txt', 'md', 'markdown', 'text', 'log', 'csv',
+  'epub', 'mobi', 'azw3', 'azw', 'docx', 'doc',
+  'html', 'htm', 'xhtml', 'fb2',
+]);
 
 export function extOf(filename = '') {
   const m = String(filename).toLowerCase().match(/\.([a-z0-9]+)$/);
@@ -23,6 +27,10 @@ export function detectFileType(filename, buffer) {
   if (Buffer.isBuffer(buffer) && buffer.length >= 4
     && buffer[0] === 0x50 && buffer[1] === 0x4b && buffer[2] === 0x03 && buffer[3] === 0x04) {
     return 'epub';
+  }
+  if (Buffer.isBuffer(buffer)) {
+    const head = buffer.subarray(0, 200).toString('utf8').trim().toLowerCase();
+    if (head.startsWith('<?xml') && head.includes('fictionbook')) return 'fb2';
   }
   return 'txt';
 }

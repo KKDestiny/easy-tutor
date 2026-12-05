@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useParams } from 'react-router-dom';
 import { api, auth } from '../api.js';
 import { readUiState, writeUiState } from '../uiState.js';
@@ -8,11 +8,44 @@ import {
   useActiveUsage, useLearnerUsage, usePageVisible, useReadingActivity, usageBlocked,
 } from '../screenTime.js';
 
+const TEXT_TYPES = ['txt', 'md', 'markdown', 'text', 'log', 'csv', 'html', 'htm', 'xhtml', 'fb2'];
+const TEXT_PAGE_SIZE = 1400;
+
 function closeTab() {
   window.close();
   window.setTimeout(() => {
     if (!window.closed) window.location.assign(auth.role === 'learner' ? '/kid' : '/parent');
   }, 250);
+}
+
+/** 把长文本按段落切成可以左右翻页的篇幅。 */
+function paginateText(input, size = TEXT_PAGE_SIZE) {
+  const lines = String(input || '').replace(/\r\n?/g, '\n').split('\n');
+  const pages = [];
+  let buf = '';
+  const push = () => {
+    if (buf.trim()) pages.push(buf.trim());
+    buf = '';
+  };
+  for (const line of lines) {
+    const text = line.trimEnd();
+    if (!text.trim()) continue;
+    if (text.length > size) {
+      push();
+      for (let i = 0; i < text.length; i += size) pages.push(text.slice(i, i + size));
+      continue;
+    }
+    if (buf && (buf.length + text.length + 1) > size) push();
+    buf = buf ? `${buf}\n${text}` : text;
+  }
+  push();
+  return pages.length ? pages : [''];
+}
+
+function isTypingTarget(target) {
+  if (!target) return false;
+  const tag = String(target.tagName || '').toUpperCase();
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(target.isContentEditable);
 }
 
 export default function BookReaderPage() {
@@ -21,6 +54,7 @@ export default function BookReaderPage() {
   const [info, setInfo] = useState(null);
   const [error, setError] = useState('');
   const [text, setText] = useState('');
+  const [pageIndex, setPageIndex] = useState(0);
   const [loading, setLoading] = useState(true);
 
   const [parser, setParser] = useState(null);
@@ -29,8 +63,14 @@ export default function BookReaderPage() {
   const [labels, setLabels] = useState(new Map());
   const [chapterIdx, setChapterIdx] = useState(0);
   const [chapter, setChapter] = useState(null);
+  const [bookChapter, setBookChapter] = useState(null);
+  const [bookChapterIndex, setBookChapterIndex] = useState(0);
+  const [bookChapterLoading, setBookChapterLoading] = useState(false);
+  const [bookChapterError, setBookChapterError] = useState('');
   const [requestingMore, setRequestingMore] = useState(false);
   const [requestMsg, setRequestMsg] = useState('');
+  const textRef = useRef(null);
+  const ebookFrameRef = useRef(null);
 
   const learnerId = auth.role === 'learner' ? auth.learner?.id || '' : '';
   const pageVisible = usePageVisible();
@@ -43,7 +83,17 @@ export default function BookReaderPage() {
   useActiveUsage({ learnerId, category: 'reading', active: readingActive, report: reportUsage });
 
   const fileUrl = info?.hasFile ? api.readingFileUrl(id) : '';
-  const type = String(info?.fileType || '').toLowerCase();
+  const type = String(
+    info?.fileType || info?.fileName?.match(/\.([a-z0-9]+)$/i)?.[1] || '',
+  ).toLowerCase();
+  const isText = TEXT_TYPES.includes(type);
+  const isEbook = EBOOK_TYPES.has(type);
+  const chapterCount = Number(info?.chapterCount) || 0;
+  // EPUB/MOBI 有原文件时优先原版排版；PDF 用浏览器阅读器；其余有章节文本的书按章节翻页。
+  const chapterMode = Boolean(info) && type !== 'pdf' && chapterCount > 0 && !(isEbook && info.hasFile);
+  const rawTextMode = isText && !chapterMode;
+  const pages = useMemo(() => (rawTextMode ? paginateText(text) : ['']), [rawTextMode, text]);
+  const textPage = pages[Math.min(pageIndex, pages.length - 1)] || '';
 
   useEffect(() => {
     if (!authed) return undefined;
@@ -57,21 +107,62 @@ export default function BookReaderPage() {
     return () => { alive = false; };
   }, [authed, id]);
 
-  // TXT / Markdown 原文
+  // TXT / Markdown 等纯文本：服务端按原编码解码后返回 UTF-8
   useEffect(() => {
-    if (!authed || !fileUrl || !['txt', 'md'].includes(type)) return undefined;
+    if (!authed || !info || !rawTextMode) return undefined;
     let alive = true;
     setLoading(true);
-    fetch(fileUrl)
-      .then((r) => {
-        if (!r.ok) throw new Error(`读取原文件失败 HTTP ${r.status}`);
-        return r.text();
+    setError('');
+    api.readingText(id)
+      .then((t) => {
+        if (!alive) return;
+        setText(t);
+        const saved = readUiState(`bookreader:${auth.mode}:${id}:page`, 0);
+        setPageIndex(Number.isInteger(saved) && saved >= 0 ? saved : 0);
       })
-      .then((t) => { if (alive) setText(t); })
       .catch((e) => { if (alive) setError(e.message || '读取原文件失败'); })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
-  }, [authed, fileUrl, type]);
+  }, [authed, id, info, rawTextMode]);
+
+  // 已解析章节的书籍：按章节读取正文
+  useEffect(() => {
+    if (!authed || !info || !chapterMode) return undefined;
+    let alive = true;
+    const saved = readUiState(`bookreader:${auth.mode}:${id}:chap`, 0);
+    const idx = Number.isInteger(saved) ? Math.max(0, Math.min(chapterCount - 1, saved)) : 0;
+    setBookChapterIndex(idx);
+    return () => { alive = false; };
+  }, [authed, id, info, chapterMode, chapterCount, auth.mode]);
+
+  useEffect(() => {
+    if (!chapterMode) return undefined;
+    let alive = true;
+    setBookChapterLoading(true);
+    setBookChapterError('');
+    api.readingChapter(id, bookChapterIndex)
+      .then((out) => {
+        if (!alive) return;
+        setBookChapter(out);
+        writeUiState(`bookreader:${auth.mode}:${id}:chap`, bookChapterIndex);
+      })
+      .catch((e) => { if (alive) setBookChapterError(e.message || '读取章节失败'); })
+      .finally(() => { if (alive) setBookChapterLoading(false); });
+    if (textRef.current) textRef.current.scrollTop = 0;
+    return () => { alive = false; };
+  }, [chapterMode, id, bookChapterIndex, auth.mode]);
+
+  useEffect(() => {
+    if (!rawTextMode || !pages.length) return;
+    const next = Math.min(pageIndex, pages.length - 1);
+    if (next !== pageIndex) setPageIndex(next);
+  }, [rawTextMode, pageIndex, pages.length]);
+
+  useEffect(() => {
+    if (!rawTextMode || !pages.length) return;
+    writeUiState(`bookreader:${auth.mode}:${id}:page`, pageIndex);
+    if (textRef.current) textRef.current.scrollTop = 0;
+  }, [auth.mode, id, rawTextMode, pageIndex, pages.length]);
 
   // EPUB / MOBI / AZW3 原书解析
   useEffect(() => {
@@ -121,15 +212,57 @@ export default function BookReaderPage() {
       try { parserRef.current?.destroy?.(); } catch { /* ignore */ }
       parserRef.current = null;
     };
-  }, [authed, fileUrl, type, id]);
+  }, [authed, fileUrl, type, id, info]);
 
-  async function loadChapter(i) {
+  const loadChapter = useCallback(async (i) => {
     if (!parser || !spine[i]) return;
     const ch = await parser.loadChapter(spine[i].id);
     setChapterIdx(i);
     writeUiState(`bookreader:${auth.mode}:${id}:chapter`, i);
     setChapter(ch || null);
-  }
+  }, [parser, spine, auth.mode, id]);
+
+  const goPage = useCallback((delta) => {
+    setPageIndex((cur) => Math.max(0, Math.min(pages.length - 1, cur + delta)));
+  }, [pages.length]);
+
+  const onReaderKey = useCallback((event) => {
+    if (!event || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (isTypingTarget(event.target)) return;
+    if (chapterMode) {
+      if (event.key === 'ArrowLeft' && bookChapterIndex > 0) {
+        event.preventDefault();
+        setBookChapterIndex((cur) => Math.max(0, cur - 1));
+      } else if (event.key === 'ArrowRight' && bookChapterIndex < chapterCount - 1) {
+        event.preventDefault();
+        setBookChapterIndex((cur) => Math.min(chapterCount - 1, cur + 1));
+      }
+      return;
+    }
+    if (rawTextMode) {
+      if (event.key === 'ArrowLeft' || event.key === 'PageUp') {
+        event.preventDefault();
+        goPage(-1);
+      } else if (event.key === 'ArrowRight' || event.key === 'PageDown' || event.key === ' ') {
+        event.preventDefault();
+        goPage(1);
+      }
+      return;
+    }
+    if (!isEbook || !spine.length) return;
+    if (event.key === 'ArrowLeft' && chapterIdx > 0) {
+      event.preventDefault();
+      loadChapter(chapterIdx - 1);
+    } else if (event.key === 'ArrowRight' && chapterIdx < spine.length - 1) {
+      event.preventDefault();
+      loadChapter(chapterIdx + 1);
+    }
+  }, [chapterMode, chapterCount, bookChapterIndex, rawTextMode, isEbook, spine.length, chapterIdx, loadChapter, goPage]);
+
+  useEffect(() => {
+    window.addEventListener('keydown', onReaderKey);
+    return () => window.removeEventListener('keydown', onReaderKey);
+  }, [onReaderKey]);
 
   const chapterOptions = useMemo(() => spine.map((s, i) => ({
     id: s.id,
@@ -148,6 +281,26 @@ export default function BookReaderPage() {
         pre,code{white-space:pre-wrap;word-break:break-word;}
       </style></head><body>${chapter.html || ''}</body></html>`;
   }, [chapter]);
+
+  // iframe 内的按键不会冒泡到父页面，章节文档加载后直接挂到同源文档上。
+  useEffect(() => {
+    const frame = ebookFrameRef.current;
+    if (!frame || !isEbook) return undefined;
+    let boundDoc = null;
+    const bind = () => {
+      const next = frame.contentDocument;
+      if (!next || next === boundDoc) return;
+      try { boundDoc?.removeEventListener('keydown', onReaderKey); } catch { /* ignore */ }
+      boundDoc = next;
+      boundDoc.addEventListener('keydown', onReaderKey);
+    };
+    bind();
+    frame.addEventListener('load', bind);
+    return () => {
+      frame.removeEventListener('load', bind);
+      try { boundDoc?.removeEventListener('keydown', onReaderKey); } catch { /* ignore */ }
+    };
+  }, [doc, isEbook, onReaderKey]);
 
   async function requestReadingMore() {
     if (!learnerId || requestingMore) return;
@@ -193,7 +346,7 @@ export default function BookReaderPage() {
       {loading ? <div className="br-center muted">正在打开原文…</div> : null}
       {error ? <div className="br-center"><p className="ug-error">{error}</p></div> : null}
 
-      {!loading && !error && info && !info.hasFile ? (
+      {!loading && !error && info && !info.hasFile && chapterCount === 0 ? (
         <div className="br-center">
           <div className="tr-no-pdf">这本书是旧版导入，没有保存原文件。请在「课外书」中重新上传电子书。</div>
         </div>
@@ -203,13 +356,57 @@ export default function BookReaderPage() {
         <iframe className="br-pdf" title={info.title} src={fileUrl} />
       ) : null}
 
-      {!loading && !error && fileUrl && ['txt', 'md'].includes(type) ? (
-        <div className="br-text-wrap">
-          <pre className="br-text">{text}</pre>
-        </div>
+      {!loading && !error && chapterMode ? (
+        <>
+          <div className="br-toolbar">
+            <button type="button" className="btn ghost mini"
+              disabled={bookChapterIndex <= 0 || bookChapterLoading}
+              onClick={() => setBookChapterIndex((cur) => Math.max(0, cur - 1))}>
+              ← 上一章
+            </button>
+            <span className="rd-reader-title">
+              {bookChapter?.title || `第 ${bookChapterIndex + 1} 章`}
+            </span>
+            <span className="tr-counter">{bookChapterIndex + 1} / {Math.max(1, chapterCount)}</span>
+            <button type="button" className="btn ghost mini"
+              disabled={bookChapterIndex >= chapterCount - 1 || bookChapterLoading}
+              onClick={() => setBookChapterIndex((cur) => Math.min(chapterCount - 1, cur + 1))}>
+              下一章 →
+            </button>
+            <span className="grow" />
+            <span className="muted br-keyhint">← → 切换章节</span>
+          </div>
+          <div className="br-text-wrap" ref={textRef}>
+            {bookChapterLoading && !bookChapter ? <div className="br-center muted">正在读取章节…</div> : null}
+            {bookChapterError ? <div className="br-center"><p className="ug-error">{bookChapterError}</p></div> : null}
+            {!bookChapterError && bookChapter ? (
+              <div className="br-text">
+                <h2 className="br-chapter-title">{bookChapter.title || `第 ${bookChapterIndex + 1} 章`}</h2>
+                <div className="br-chapter-text">{bookChapter.text || '这一章还没有内容。'}</div>
+              </div>
+            ) : null}
+          </div>
+        </>
       ) : null}
 
-      {!loading && !error && fileUrl && EBOOK_TYPES.has(type) ? (
+      {!loading && !error && rawTextMode ? (
+        <>
+          <div className="br-toolbar">
+            <button type="button" className="btn ghost mini" disabled={pageIndex <= 0}
+              onClick={() => goPage(-1)}>← 上一页</button>
+            <span className="tr-counter">{pageIndex + 1} / {Math.max(1, pages.length)}</span>
+            <button type="button" className="btn ghost mini" disabled={pageIndex >= pages.length - 1}
+              onClick={() => goPage(1)}>下一页 →</button>
+            <span className="grow" />
+            <span className="muted br-keyhint">← → 或 PageUp / PageDown 翻页</span>
+          </div>
+          <div className="br-text-wrap" ref={textRef}>
+            <pre className="br-text">{textPage}</pre>
+          </div>
+        </>
+      ) : null}
+
+      {!loading && !error && fileUrl && isEbook ? (
         <>
           <div className="br-toolbar">
             <button className="btn ghost mini" disabled={chapterIdx <= 0} onClick={() => loadChapter(chapterIdx - 1)}>← 上一章</button>
@@ -224,15 +421,21 @@ export default function BookReaderPage() {
             <span className="tr-counter">{chapterIdx + 1} / {Math.max(1, spine.length)}</span>
             <button className="btn ghost mini" disabled={chapterIdx >= spine.length - 1} onClick={() => loadChapter(chapterIdx + 1)}>下一章 →</button>
             <span className="grow" />
-            <span className="muted" style={{ fontSize: '.72rem' }}>{type === 'epub' ? 'EPUB' : type.toUpperCase()} 原文解析</span>
+            <span className="muted br-keyhint">← → 切换章节 · {type.toUpperCase()} 原文解析</span>
           </div>
           {doc ? (
-            <iframe className="br-ebook" title="电子书原文" sandbox="allow-same-origin" srcDoc={doc} />
+            <iframe
+              className="br-ebook"
+              title="电子书原文"
+              sandbox="allow-same-origin"
+              srcDoc={doc}
+              ref={ebookFrameRef}
+            />
           ) : <div className="br-center muted">正在解析章节…</div>}
         </>
       ) : null}
 
-      {!loading && !error && fileUrl && !['pdf', 'txt', 'md'].includes(type) && !EBOOK_TYPES.has(type) ? (
+      {!loading && !error && fileUrl && type !== 'pdf' && !isEbook && !chapterMode && !isText ? (
         <div className="br-center">
           <div>
             <p>这个格式暂不支持网页内原文排版阅读，已保留原文件，可下载后阅读。</p>
