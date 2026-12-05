@@ -100,6 +100,7 @@ try {
   const detail = await jsonFetch(`/reading/${bookId}`, { token });
   ok(detail.res.ok && detail.data.chapterTitles?.length, '详情接口返回章节标题');
   ok(detail.data.title === '小王子', '详情接口返回书名');
+  ok(detail.data.fileSize > 0, '详情接口返回文件大小', String(detail.data.fileSize));
 
   const chapter = await jsonFetch(`/reading/${bookId}/chapter/0`, { token });
   ok(chapter.res.ok && chapter.data.text.includes('小王子'), '章节正文可读');

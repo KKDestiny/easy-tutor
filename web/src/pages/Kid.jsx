@@ -871,10 +871,12 @@ export default function Kid() {
     : '我的课本';
   const currentLesson = currentBook?.lessons.find((l) => l.id === lessonId) || currentBook?.lessons[0];
   const currentReading = reading.find((b) => b.id === bookId);
+  const readingIsPdf = String(currentReading?.fileType || '').toLowerCase() === 'pdf';
+  const readingHasTextChapters = Boolean(currentReading?.hasChapters && !readingIsPdf);
 
   const readingLearningPanel = currentReading ? (
     <div className="kid-read-learning">
-      {currentReading.hasChapters ? (
+      {readingHasTextChapters ? (
         <>
           <div className="kid-read-learning-head">
             <b>章节学习卡</b>

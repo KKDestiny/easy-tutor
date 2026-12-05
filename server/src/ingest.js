@@ -309,7 +309,7 @@ export function splitChapters(text) {
   }
 
   const size = 3000;
-  const body = norm(text);
+  const body = norm(text).trim();
   const chapters = [];
   for (let i = 0, n = 1; i < body.length; i += size, n += 1) {
     chapters.push({ title: `第 ${n} 节`, text: body.slice(i, i + size).trim() });

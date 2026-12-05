@@ -53,6 +53,9 @@ export async function parseReadingFile(buffer, filename, fileType) {
     }
     throw e;
   }
+  if (!pages.pages.some((page) => String(page || '').trim())) {
+    return { chapters: [], method: `${pages.method}+original`, ebook: false, encoding: pages.encoding || '' };
+  }
   const parsed = splitChapters(pages.pages.join('\n\n'));
   return {
     chapters: parsed.chapters,

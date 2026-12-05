@@ -1,6 +1,7 @@
 import { createRequire } from 'node:module';
 import { parseReadingFile } from '../server/src/readingImport.js';
 import { decodeTextBuffer } from '../server/src/textEncoding.js';
+import { splitChapters } from '../server/src/ingest.js';
 
 const require = createRequire(new URL('../server/package.json', import.meta.url));
 const AdmZip = require('adm-zip');
@@ -27,6 +28,11 @@ const utf16 = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('第一章 �
 const decoded16 = decodeTextBuffer(utf16);
 ok(decoded16.encoding === 'utf-16le', 'UTF-16LE 识别', decoded16.encoding);
 ok(decoded16.text.includes('小王子'), 'UTF-16LE 解码正确');
+
+// 空白正文不应生成空章节（扫描版 PDF 没有文字层）
+ok(splitChapters('   \n\n').chapters.length === 0, '空白文本不产生空章节');
+const blankBook = await parseReadingFile(Buffer.from('   \n\n'), 'blank.txt', 'txt');
+ok(blankBook.chapters.length === 0, '空白 TXT 不生成章节');
 
 // 3. TXT 分章
 const gbkBook = await parseReadingFile(Buffer.from(gbkHex, 'hex'), 'book.txt', 'txt');

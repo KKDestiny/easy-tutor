@@ -397,10 +397,16 @@ r.get('/reading/:bookId', (req, res) => {
   if (!book) return res.status(404).json({ error: 'not_found' });
   const chapters = JSON.parse(book.chapters || '[]');
   const sample = String(chapters[0]?.text || '').slice(0, 4000);
+  let fileSize = 0;
+  try {
+    const file = resolveReadingPath(book.file_path);
+    if (file) fileSize = fs.statSync(file).size;
+  } catch { fileSize = 0; }
   res.json({
     id: book.id, title: book.title, author: book.author, band: book.band, mode: book.mode,
     total: Number(book.total) || chapters.length, status: book.status,
     fileType: book.file_type || '', fileName: book.file_name || '', hasFile: Boolean(book.file_path),
+    fileSize,
     chapterCount: chapters.length,
     chapterTitles: chapters.map((c) => String(c?.title || '')),
     needsReparse: looksGarbled(sample),

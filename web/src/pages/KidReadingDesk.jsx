@@ -31,7 +31,8 @@ export default function KidReadingDesk({
   const scrollRef = useRef(null);
   const theme = themeOf(prefs.theme);
   const total = chapterTitles.length || Number(book?.total) || 0;
-  const hasChapters = Boolean(book?.hasChapters && total);
+  const isPdf = String(book?.fileType || '').toLowerCase() === 'pdf';
+  const hasChapters = Boolean(book?.hasChapters && total) && !isPdf;
   const chapterTitle = chapter?.title || chapterTitles[chapterIndex] || `第 ${chapterIndex + 1} 章`;
   const chapterText = normalizeParagraphText(chapter?.text || '');
 

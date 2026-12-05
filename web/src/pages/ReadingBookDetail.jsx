@@ -31,6 +31,20 @@ function isTypingTarget(target) {
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(target.isContentEditable);
 }
 
+function formatFileSize(value) {
+  const bytes = Number(value) || 0;
+  if (!bytes) return '—';
+  const units = ['B', 'KB', 'MB', 'GB'];
+  let size = bytes;
+  let index = 0;
+  while (size >= 1024 && index < units.length - 1) {
+    size /= 1024;
+    index += 1;
+  }
+  const rounded = index === 0 ? Math.round(size) : Number(size.toFixed(size >= 100 ? 0 : 1));
+  return `${rounded} ${units[index]}`;
+}
+
 function InlineEdit({ label, value, required = false, maxLength = 120, placeholder = '', onSave }) {
   const toast = useToast();
   const [editing, setEditing] = useState(false);
@@ -148,6 +162,8 @@ export default function ReadingBookDetail({
     const type = String(
       detail.fileType || detail.fileName?.match(/\.([a-z0-9]+)$/i)?.[1] || '',
     ).toLowerCase();
+    // PDF 始终用浏览器原生阅读器；扫描版 PDF 可能没有文字层，不能回退到空章节。
+    if (type === 'pdf' && detail.hasFile) return 'pdf';
     // 原版电子书优先展示排版效果；选择左右翻页时改用章节文本。
     if (EBOOK_TYPES.has(type) && detail.hasFile && prefs.pageMode !== 'paged') return 'ebook';
     if (Number(detail.chapterCount) > 0) return 'chapters';
@@ -457,6 +473,9 @@ export default function ReadingBookDetail({
     ? new Date(detail.createdAt).toLocaleString('zh-CN', { hour12: false })
     : '—';
   const typeLabel = (detail.fileType || '文本').toUpperCase();
+  const isPdf = String(
+    detail.fileType || detail.fileName?.match(/\.([a-z0-9]+)$/i)?.[1] || '',
+  ).toLowerCase() === 'pdf';
   const hasBody = readerKind !== 'empty';
 
   return (
@@ -465,7 +484,7 @@ export default function ReadingBookDetail({
         <aside className="rd-toc" aria-label="书籍目录">
           <div className="rd-toc-head">
             <b>目录</b>
-            <span>{tocItems.length ? `${tocItems.length} 章` : '暂无章节'}</span>
+            <span>{readerKind === 'pdf' ? '原版 PDF' : (tocItems.length ? `${tocItems.length} 章` : '暂无章节')}</span>
           </div>
           <div className="rd-toc-scroll">
             {tocItems.length ? tocItems.map((item, index) => (
@@ -615,7 +634,7 @@ export default function ReadingBookDetail({
         <aside className="rd-meta" aria-label="书籍信息">
           <div className="rd-meta-head">书籍信息</div>
           <div className="rd-meta-summary">
-            {detail.band} · {typeLabel} · {Number(detail.chapterCount) || 0} 章
+            {detail.band} · {typeLabel} · {isPdf && detail.hasFile ? '原版 PDF' : `${Number(detail.chapterCount) || 0} 章`}
           </div>
 
           <InlineEdit label="书名" value={detail.title} required maxLength={120}
@@ -639,8 +658,9 @@ export default function ReadingBookDetail({
               options={folderOptions} ariaLabel="文件夹" disabled={savingField === 'groupId'} />
           </label>
 
-          <div className="rd-meta-row"><span>章节</span><b>{Number(detail.chapterCount) || 0} 章</b></div>
+          <div className="rd-meta-row"><span>章节</span><b>{isPdf && detail.hasFile ? '原版 PDF' : `${Number(detail.chapterCount) || 0} 章`}</b></div>
           <div className="rd-meta-row"><span>格式</span><b>{typeLabel}</b></div>
+          <div className="rd-meta-row"><span>文件大小</span><b>{formatFileSize(detail.fileSize)}</b></div>
           <div className="rd-meta-row"><span>状态</span><b>{detail.status === 'ready' ? '可读' : '待上传'}</b></div>
           <div className="rd-meta-row"><span>来源</span><b>{SOURCE_LABELS[detail.source] || detail.source || '上传'}</b></div>
           <div className="rd-meta-row"><span>导入时间</span><b>{importedAt}</b></div>

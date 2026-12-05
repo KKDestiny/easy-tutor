@@ -96,9 +96,13 @@ function UploadBookModal({ seed, onClose, onDone }) {
       const encoding = out.encoding && !['utf-8', 'utf-8-bom'].includes(out.encoding)
         ? `，已识别 ${String(out.encoding).toUpperCase()}`
         : '';
-      toast(out.ebook
-        ? `已识别为 ${String(out.format || '').toUpperCase()} 电子书，解析出 ${count} 章${encoding}`
-        : `解析完成：${count} 章${encoding}`);
+      if (!count && String(out.format || '').toLowerCase() === 'pdf') {
+        toast('没有提取到文字，保存后按原版 PDF 阅读');
+      } else {
+        toast(out.ebook
+          ? `已识别为 ${String(out.format || '').toUpperCase()} 电子书，解析出 ${count} 章${encoding}`
+          : `解析完成：${count} 章${encoding}`);
+      }
     } catch (e) {
       toast(e.data?.hint || e.message);
     } finally {
@@ -122,7 +126,9 @@ function UploadBookModal({ seed, onClose, onDone }) {
       const target = seed.groupName ? `「${seed.band} / ${seed.groupName}」` : `「${seed.band}」`;
       toast(preview.ebook
         ? `已保存到${target}：${out.title}（原版阅读 + ${out.chapters} 章文本）`
-        : `已保存到${target}：${out.title}（${out.chapters} 章）`);
+        : (out.chapters
+          ? `已保存到${target}：${out.title}（${out.chapters} 章）`
+          : `已保存到${target}：${out.title}（原版文件阅读）`));
       onDone(out);
     } catch (e) {
       toast(e.data?.hint || e.message);
@@ -227,7 +233,9 @@ function UploadBookModal({ seed, onClose, onDone }) {
           <div className="muted">
             {preview.ebook
               ? '保存后可在新标签页按原版排版阅读；章节文本同时用于目录与学习卡。'
-              : `${preview.totalPages || 0} 页 · ${preview.method}`}
+              : (preview.chapters.length
+                ? `${preview.totalPages || 0} 页 · ${preview.method}`
+                : '没有提取到文字，保存后按原版文件阅读')}
           </div>
           {preview.chapters.length ? (
             <div className="upload-chapters">
