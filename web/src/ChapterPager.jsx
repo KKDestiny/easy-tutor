@@ -35,7 +35,14 @@ export default function ChapterPager({
     const el = viewportRef.current;
     if (!el) return undefined;
     const measure = () => {
-      setBox({ width: el.clientWidth, height: el.clientHeight });
+      const style = window.getComputedStyle(el);
+      const width = el.clientWidth
+        - (parseFloat(style.paddingLeft) || 0)
+        - (parseFloat(style.paddingRight) || 0);
+      const height = el.clientHeight
+        - (parseFloat(style.paddingTop) || 0)
+        - (parseFloat(style.paddingBottom) || 0);
+      setBox({ width: Math.max(0, width), height: Math.max(0, height) });
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -47,10 +54,10 @@ export default function ChapterPager({
     const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 1024;
     const pagePadding = Math.min(58, Math.max(18, viewportWidth * 0.05));
     const contentWidth = Math.min(
-      Math.max(220, box.width - 40),
+      Math.max(220, box.width),
       width.em * prefs.fontSize,
     ) - pagePadding * 2;
-    const contentHeight = Math.max(240, box.height - 42);
+    const contentHeight = Math.max(240, box.height - 24);
     return {
       charsPerLine: Math.max(10, Math.floor(contentWidth / (prefs.fontSize * 1.06))),
       linesPerPage: Math.max(4, Math.floor(contentHeight / (prefs.fontSize * prefs.lineHeight)) - 1),

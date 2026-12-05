@@ -50,11 +50,13 @@ export default function BookReaderPage() {
   const [bookChapterError, setBookChapterError] = useState('');
   const [requestingMore, setRequestingMore] = useState(false);
   const [requestMsg, setRequestMsg] = useState('');
+  const [tocOpen, setTocOpen] = useState(false);
   const [prefs, updatePrefs] = useReaderPrefs();
   const prefsRef = useRef(prefs);
   prefsRef.current = prefs;
   const textRef = useRef(null);
   const ebookFrameRef = useRef(null);
+  const tocListRef = useRef(null);
 
   const learnerId = auth.role === 'learner' ? auth.learner?.id || '' : '';
   const pageVisible = usePageVisible();
@@ -72,6 +74,7 @@ export default function BookReaderPage() {
   ).toLowerCase();
   const isText = TEXT_TYPES.includes(type);
   const isEbook = EBOOK_TYPES.has(type);
+  const isPdf = type === 'pdf';
   const chapterCount = Number(info?.chapterCount) || 0;
   const chapterTitles = Array.isArray(info?.chapterTitles) ? info.chapterTitles : [];
   // 左右翻页时 EPUB/MOBI 也使用服务端抽取的章节文本；滚动模式仍优先原版排版。
@@ -248,6 +251,54 @@ export default function BookReaderPage() {
     label: labels.get(s.id) || `第 ${i + 1} 章`,
   })), [spine, labels]);
 
+  const tocItems = useMemo(() => {
+    if (textChapterMode) {
+      return chapterTitles.map((title, index) => ({
+        key: `c${index}`, index, label: title || `第 ${index + 1} 章`,
+      }));
+    }
+    if (isEbook && !textChapterMode) {
+      return spine.map((item, index) => ({
+        key: item.id, index, label: labels.get(item.id) || `第 ${index + 1} 章`,
+      }));
+    }
+    return [];
+  }, [textChapterMode, chapterTitles, isEbook, spine, labels]);
+  const activeTocKey = textChapterMode
+    ? `c${bookChapterIndex}`
+    : (isEbook ? (spine[chapterIdx]?.id || '') : '');
+  const currentChapterLabel = textChapterMode
+    ? (chapterTitles[bookChapterIndex] || bookChapter?.title || `第 ${bookChapterIndex + 1} 章`)
+    : (isEbook
+      ? (labels.get(spine[chapterIdx]?.id) || `第 ${chapterIdx + 1} 章`)
+      : (info?.title || '正在打开…'));
+  const canPrevChapter = textChapterMode ? bookChapterIndex > 0 : (isEbook && chapterIdx > 0);
+  const canNextChapter = textChapterMode
+    ? bookChapterIndex < chapterCount - 1
+    : (isEbook && chapterIdx < spine.length - 1);
+  const goPrevChapter = () => {
+    if (textChapterMode) setBookChapterIndex((cur) => Math.max(0, cur - 1));
+    else if (isEbook && chapterIdx > 0) loadChapter(chapterIdx - 1);
+  };
+  const goNextChapter = () => {
+    if (textChapterMode) setBookChapterIndex((cur) => Math.min(chapterCount - 1, cur + 1));
+    else if (isEbook && chapterIdx < spine.length - 1) loadChapter(chapterIdx + 1);
+  };
+
+  useEffect(() => {
+    if (!tocOpen) return;
+    const box = tocListRef.current;
+    const active = box?.querySelector('.on');
+    if (!box || !active) return;
+    box.scrollTop = Math.max(0, active.offsetTop - box.clientHeight / 2 + active.clientHeight / 2);
+  }, [tocOpen, activeTocKey]);
+
+  function pickToc(item) {
+    setTocOpen(false);
+    if (textChapterMode) setBookChapterIndex(item.index);
+    else if (isEbook) loadChapter(item.index);
+  }
+
   const doc = useMemo(() => {
     if (!chapter) return '';
     const css = (chapter.css || []).map((c) => `<link rel="stylesheet" href="${c.href}">`).join('');
@@ -256,6 +307,7 @@ export default function BookReaderPage() {
       : '<div class="et-chapter-end">已经是最后一章</div>';
     return `<!doctype html><html><head><meta charset="utf-8">${css}
       <style id="et-reader-style">${buildReaderCss(prefsRef.current)}</style>
+      <style>@media (max-width:720px){body{padding-top:24px !important;padding-bottom:32px !important;}}</style>
       </head><body>${chapter.html || ''}${endHint}</body></html>`;
   }, [chapter, chapterIdx, spine.length]);
 
@@ -312,7 +364,7 @@ export default function BookReaderPage() {
   if (!authed) return <Navigate to="/parent/login" replace />;
 
   return (
-    <div className={`br-mask${readingBlocked ? ' reading-limit' : ''}`}>
+    <div className={`br-mask${readingBlocked ? ' reading-limit' : ''}${isPdf ? ' br-pdf-mode' : ''}`}>
       {readingBlocked ? (
         <div className="br-limit-overlay">
           <b>今天的课外阅读时间已经用完</b>
@@ -332,9 +384,60 @@ export default function BookReaderPage() {
           <span>{info ? [info.author, info.band, info.fileType?.toUpperCase()].filter(Boolean).join(' · ') : ''}</span>
         </div>
         <span className="grow" />
-        {info?.hasFile ? <a className="btn ghost mini" href={fileUrl} target="_blank" rel="noopener noreferrer">下载原文件</a> : null}
+        {tocItems.length ? (
+          <button type="button" className="btn ghost mini br-toc-toggle" onClick={() => setTocOpen(true)}>
+            目录
+          </button>
+        ) : null}
+        {!isPdf ? (
+          <ReaderControls prefs={prefs} onChange={updatePrefs} showPageMode={!(isEbook && chapterCount === 0)} />
+        ) : null}
+        {info?.hasFile ? (
+          <a className="btn ghost mini br-download" href={fileUrl} target="_blank" rel="noopener noreferrer">
+            下载原文件
+          </a>
+        ) : null}
         <button type="button" className="btn ghost mini" onClick={closeTab}>关闭</button>
       </header>
+
+      {!isPdf ? (
+        <div className="br-mini-top">
+          <button type="button" className="br-mini-back" aria-label="关闭阅读" onClick={closeTab}>←</button>
+          <span className="br-mini-title" title={currentChapterLabel}>{currentChapterLabel}</span>
+          {tocItems.length ? (
+            <button type="button" className="br-mini-btn" onClick={() => setTocOpen(true)}>目录</button>
+          ) : null}
+          <ReaderControls prefs={prefs} onChange={updatePrefs}
+            showPageMode={!(isEbook && chapterCount === 0)} />
+        </div>
+      ) : null}
+
+      {tocItems.length ? (
+        <>
+          {tocOpen ? (
+            <button type="button" className="br-toc-shade" aria-label="关闭目录"
+              onClick={() => setTocOpen(false)} />
+          ) : null}
+          <aside className={`br-toc-panel${tocOpen ? ' open' : ''}`} aria-label="书籍目录">
+            <div className="br-toc-panel-head">
+              <b>目录</b>
+              <span>{tocItems.length} 章</span>
+              <button type="button" className="br-toc-close" aria-label="关闭目录"
+                onClick={() => setTocOpen(false)}>×</button>
+            </div>
+            <div className="br-toc-panel-list" ref={tocListRef}>
+              {tocItems.map((item) => (
+                <button type="button" key={item.key}
+                  className={item.key === activeTocKey ? 'on' : ''}
+                  onClick={() => pickToc(item)}>
+                  <span>{item.label}</span>
+                  <em>{item.index + 1}</em>
+                </button>
+              ))}
+            </div>
+          </aside>
+        </>
+      ) : null}
 
       {loading ? <div className="br-center muted">正在打开原文…</div> : null}
       {error ? <div className="br-center"><p className="ug-error">{error}</p></div> : null}
@@ -372,7 +475,6 @@ export default function BookReaderPage() {
               下一章 →
             </button>
             <span className="grow" />
-            <ReaderControls prefs={prefs} onChange={updatePrefs} />
             <span className="muted br-keyhint">
               {prefs.pageMode === 'paged' ? '← → 翻页 · 支持左右滑动' : '← → 切换章节 · +/- 字号'}
             </span>
@@ -413,7 +515,6 @@ export default function BookReaderPage() {
           <div className="br-toolbar">
             <span className="rd-reader-title">{info?.title || '原文阅读'}</span>
             <span className="grow" />
-            <ReaderControls prefs={prefs} onChange={updatePrefs} />
             <span className="muted br-keyhint">
               {prefs.pageMode === 'paged' ? '← → 翻页 · 支持左右滑动' : '全文滚动阅读'}
             </span>
@@ -443,7 +544,6 @@ export default function BookReaderPage() {
             <span className="tr-counter">{chapterIdx + 1} / {Math.max(1, spine.length)}</span>
             <button className="btn ghost mini" disabled={chapterIdx >= spine.length - 1} onClick={() => loadChapter(chapterIdx + 1)}>下一章 →</button>
             <span className="grow" />
-            <ReaderControls prefs={prefs} onChange={updatePrefs} showPageMode={chapterCount > 0} />
             <span className="muted br-keyhint">← → 切换章节 · +/- 字号</span>
           </div>
           {doc ? (
@@ -467,6 +567,23 @@ export default function BookReaderPage() {
           </div>
         </div>
       ) : null}
+      {!isPdf && !rawTextMode && (textChapterMode || isEbook) && !(prefs.pageMode === 'paged' && textChapterMode) ? (
+        <div className="br-mini-bottom">
+          <button type="button" className="br-mini-nav" disabled={!canPrevChapter} onClick={goPrevChapter}>
+            ‹ 上一章
+          </button>
+          <button type="button" className="br-mini-progress"
+            onClick={() => { if (tocItems.length) setTocOpen(true); }}>
+            {textChapterMode
+              ? `${bookChapterIndex + 1} / ${Math.max(1, chapterCount)}`
+              : `${chapterIdx + 1} / ${Math.max(1, spine.length)}`}
+          </button>
+          <button type="button" className="br-mini-nav" disabled={!canNextChapter} onClick={goNextChapter}>
+            下一章 ›
+          </button>
+        </div>
+      ) : null}
+
     </div>
   );
 }
