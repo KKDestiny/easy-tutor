@@ -314,7 +314,7 @@ export default function AppWorkbench({ onManageSkills = null }) {
     setBusyIds((prev) => new Set(prev).add(id));
     if (selIdRef.current === id) {
       setMessages((list) => [...list, {
-        id: `local-${Date.now()}`, role: 'user', content: value, createdAt: new Date().toISOString(),
+        id: `local-${Date.now()}`, role: 'user', content: meta.display || value, createdAt: new Date().toISOString(),
       }]);
     }
     try {
@@ -329,7 +329,7 @@ export default function AppWorkbench({ onManageSkills = null }) {
       const out = await api.aiAppChatStream(
         id,
         value,
-        { skillIds: meta.skillIds || [], signal: controller.signal },
+        { skillIds: meta.skillIds || [], display: meta.display || '', signal: controller.signal },
         {
           delta: (data) => {
             if (data?.reset) {
@@ -1177,6 +1177,7 @@ export default function AppWorkbench({ onManageSkills = null }) {
                 hasMore={hasMoreMessages}
                 loadingEarlier={loadingEarlier}
                 onLoadEarlier={loadEarlierMessages}
+                onHoverElement={postHighlight}
                 streamingText={live.text}
                 streamingTools={live.tools.map((tool) => ({
                   ...tool,

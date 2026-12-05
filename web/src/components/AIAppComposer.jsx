@@ -1,8 +1,10 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useToast } from '../components.jsx';
 import { stageLabel } from '../aiStages.js';
+import ElementCapsule from './ElementCapsule.jsx';
+import { encodeElementRefs } from '../pages/aiApps/elementRefs.js';
 import {
-  IconArrowUp, IconChevronLeft, IconPlus, IconSettings, IconSparkles, IconStop, IconTarget, IconUpload,
+  IconArrowUp, IconChevronLeft, IconPlus, IconSettings, IconSparkles, IconStop, IconUpload,
 } from '../icons.jsx';
 
 export const THINKING_LEVELS = [
@@ -291,9 +293,26 @@ export default function AIAppComposer({
       ? `使用技能：${selectedSkills.map((skill) => skill.name).join('、')}`
       : '';
     const elementNote = elements.length
-      ? `引用的页面元素：\n${elements.map((el) => `- ${el.tag || '元素'}${el.text ? `「${el.text}」` : ''}`).join('\n')}`
+      ? `【页面元素引用】\n${elements.map((el, index) => (
+        `${index + 1}. ${el.selector}（${el.tag}${el.text ? `，文本：${el.text.slice(0, 80)}` : ''}）\n${el.html || ''}`
+      )).join('\n\n')}`
       : '';
     let body = [skillNote, elementNote, text.trim()].filter(Boolean).join('\n');
+    if (!attachments.length) return body;
+    const blocks = attachments.map((file) => (
+      `--- 附件：${file.name} ---\n${file.content}`
+    ));
+    return `${body || '请参考以下附件。'}\n\n${blocks.join('\n\n')}`.trim();
+  }
+
+  /** 气泡里看到的正文：元素清单编码进一行不可见标记，历史加载后仍能展开并 hover 高亮。 */
+  function composeDisplay() {
+    const skillNote = selectedSkills.length
+      ? `使用技能：${selectedSkills.map((skill) => skill.name).join('、')}`
+      : '';
+    const refLine = elements.length ? `⌖ 引用 ${elements.length} 个页面元素` : '';
+    const encoded = elements.length ? encodeElementRefs(elements) : '';
+    let body = [skillNote, text.trim(), refLine, encoded].filter(Boolean).join('\n');
     if (!attachments.length) return body;
     const blocks = attachments.map((file) => (
       `--- 附件：${file.name} ---\n${file.content}`
@@ -317,6 +336,7 @@ export default function AIAppComposer({
   async function submit() {
     if (!canSend) return;
     const value = composeMessage();
+    const display = composeDisplay();
     if (!value) return;
     if (value.length > MAX_MESSAGE_CHARS) {
       toast(`消息约 ${value.length} 字，超过 ${MAX_MESSAGE_CHARS} 字上限，请精简附件或内容`);
@@ -340,7 +360,7 @@ export default function AIAppComposer({
     setMenu(null);
     let ok = false;
     try {
-      ok = await onSend?.(value, { skillIds: draft.selectedSkills.map((skill) => skill.id) });
+      ok = await onSend?.(value, { skillIds: draft.selectedSkills.map((skill) => skill.id), display });
     } catch {
       ok = false;
     }
@@ -415,32 +435,17 @@ export default function AIAppComposer({
       ) : null}
 
       {elements.length ? (
-        <div ref={elementsRef} className={`apps-elems${elementsOpen ? ' is-open' : ''}`}
-          onMouseEnter={openElements} onMouseLeave={scheduleCloseElements}>
-          <span className="apps-elems-cap" role="button" tabIndex={0}
-            onClick={togglePinElements}
-            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); togglePinElements(e); } }}>
-            {elements.length} 个网页元素
-            <button type="button" className="apps-elems-cap-x" title="清除全部元素"
-              aria-label="清除全部元素" onClick={() => onClearElements?.()}>×</button>
-          </span>
-          <span className="apps-elems-pop" role="list"
-            onMouseEnter={openElements} onMouseLeave={scheduleCloseElements}>
-            {elements.map((el, index) => (
-              <span className="apps-elems-row" key={el.id || `${el.selector}-${index}`}
-                role="listitem" title={el.selector}
-                onMouseEnter={() => { openElements(); onHoverElement?.(el.selector); }}>
-                <span className="apps-elems-text">{el.text || el.tag || el.selector}</span>
-                <span className="apps-elems-meta">
-                  {el.tag}{el.role ? ` · role=${el.role}` : ''}
-                </span>
-                <button type="button" className="apps-elems-del" title="移除这个元素"
-                  aria-label={`移除元素 ${el.selector || el.tag}`}
-                  onClick={() => onRemoveElement?.(el.id)}>×</button>
-              </span>
-            ))}
-          </span>
-        </div>
+        <ElementCapsule
+          rootRef={elementsRef}
+          elements={elements}
+          open={elementsOpen}
+          onMouseEnter={openElements}
+          onMouseLeave={scheduleCloseElements}
+          onCapClick={togglePinElements}
+          onHoverElement={onHoverElement}
+          onRemoveElement={onRemoveElement}
+          onClearElements={onClearElements}
+        />
       ) : null}
 
       {attachments.length ? (

@@ -27,6 +27,7 @@
 | 封面 AI 设计 | `POST /:id/cover/design` | 同 | 已实现 |
 | 封面/Logo/分享图上传 | `POST /:id/cover` | 同 | 已实现 |
 | SSE 对话 | `POST /:id/chat` | `POST /:id/chat/stream` | 已实现 |
+| 预览元素选取 | 十字光标、tag.class 标签、选择器胶囊、hover 高亮 | 同 | 已对齐（选择器带 id/class，消息引用可回看） |
 
 ## 待同步
 

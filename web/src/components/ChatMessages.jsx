@@ -1,6 +1,29 @@
 import React, { useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import ElementCapsule from './ElementCapsule.jsx';
+import { splitElementRefs } from '../pages/aiApps/elementRefs.js';
+
+function userBodyText(content) {
+  const parsed = splitElementRefs(content);
+  if (!parsed.refs.length) return parsed.text;
+  return parsed.text.replace(/\n?⌖\s*引用\s*\d+\s*个页面元素/g, '').trim();
+}
+
+function UserMessageBody({ content, onHoverElement }) {
+  const parsed = splitElementRefs(content);
+  const text = parsed.refs.length
+    ? parsed.text.replace(/\n?⌖\s*引用\s*\d+\s*个页面元素/g, '').trim()
+    : parsed.text;
+  return (
+    <>
+      <div className="ai-msg-body">{text}</div>
+      {parsed.refs.length ? (
+        <ElementCapsule elements={parsed.refs} inMessage onHoverElement={onHoverElement} />
+      ) : null}
+    </>
+  );
+}
 
 function CopyButton({ text }) {
   const [copied, setCopied] = useState(false);
@@ -31,6 +54,7 @@ export default function ChatMessages({
   messages = [], roleLabels = {}, busy = false, typingText = '正在思考…',
   empty = null, listRef = null, className = '', renderExtra = null, streamingText = '',
   streamingTools = [], hasMore = false, loadingEarlier = false, onLoadEarlier = null,
+  onHoverElement = null,
 }) {
   const labelOf = (role) => (
     roleLabels[role] || (role === 'user' ? '管理员' : '助手')
@@ -49,14 +73,14 @@ export default function ChatMessages({
         <div key={message.id} className={`ai-msg ${message.role === 'user' ? 'user' : 'assistant'}`}>
           <div className="ai-msg-head">
             <div className="ai-msg-role">{labelOf(message.role)}</div>
-            <CopyButton text={message.content} />
+            <CopyButton text={message.role === 'user' ? userBodyText(message.content) : message.content} />
           </div>
           {message.role === 'assistant' ? (
             <div className="ai-msg-body ai-md">
               <ReactMarkdown remarkPlugins={[remarkGfm]}>{String(message.content || '')}</ReactMarkdown>
             </div>
           ) : (
-            <div className="ai-msg-body">{message.content}</div>
+            <UserMessageBody content={message.content} onHoverElement={onHoverElement} />
           )}
           {renderExtra ? renderExtra(message) : null}
         </div>

@@ -388,38 +388,70 @@ body.apps-resizing iframe { pointer-events: none; }
   background: var(--paper-2); color: var(--ink2); font-size: .64rem; cursor: pointer;
 }
 .apps-share-qrstyle.on { border-color: var(--pen); background: var(--pen-tint); color: var(--pen-deep); }
-/* 已选页面元素：输入框里只露一个胶囊，hover 展开明细（对齐个人网站的 ElementCapsule） */
-.apps-elems { position: relative; display: flex; align-items: center; padding: 8px 10px 0; }
+/* 已选页面元素：输入框里只露一枚胶囊，hover 展开明细（对齐个人网站的 ElementCapsule） */
+.apps-elems { position: relative; display: inline-flex; align-items: flex-start; margin: 8px 10px 0; max-width: calc(100% - 20px); }
 .apps-elems-cap {
-  display: inline-flex; align-items: center; gap: 5px;
-  padding: 3px 7px; border: 1px solid var(--rule); border-radius: 6px;
-  background: var(--paper-2); color: var(--ink2); font-size: .64rem; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px; height: 26px;
+  padding: 0 4px 0 10px; border: 1px solid var(--rule-strong); border-radius: 999px;
+  background: var(--card); color: var(--ink); font-size: .64rem; white-space: nowrap;
 }
+.apps-elems-cap svg { flex: none; color: var(--ink3); }
+.apps-elems-cap.is-button { cursor: pointer; }
 .apps-elems-cap-x {
-  border: 0; background: none; padding: 0 1px; color: var(--ink3); cursor: pointer; font-size: .75rem;
+  width: 18px; height: 18px; display: grid; place-items: center;
+  border: 0; border-radius: 50%; background: none; padding: 0; color: var(--ink3);
+  cursor: pointer; font-size: .78rem; line-height: 1;
 }
-.apps-elems-cap-x:hover { color: var(--mark); }
+.apps-elems-cap-x:hover { background: var(--paper-2); color: var(--mark); }
 .apps-elems-pop {
-  display: none; position: absolute; left: 10px; bottom: 100%; z-index: 30;
-  width: min(320px, calc(100vw - 40px)); max-height: 240px; overflow-y: auto;
-  padding: 5px; border: 1px solid var(--rule); border-radius: 10px;
-  background: var(--card); box-shadow: var(--shadow-pop);
+  display: none; position: absolute; left: 0; bottom: 100%; z-index: 30;
+  width: min(420px, calc(100vw - 48px));
+  width: min(420px, calc(100cqw - 20px));
+  max-height: 300px; overflow-y: auto;
+  padding: 4px; border: 1px solid var(--rule-strong); border-radius: 10px;
+  background: var(--card); box-shadow: 0 18px 50px rgba(0, 0, 0, .3);
 }
 .apps-elems:hover .apps-elems-pop,
+.apps-elems:focus-within .apps-elems-pop,
 .apps-elems.is-open .apps-elems-pop { display: flex; flex-direction: column; gap: 2px; }
 .apps-elems-row {
-  display: flex; align-items: center; gap: 6px; min-width: 0;
-  padding: 5px 6px; border-radius: 6px; color: var(--ink2); font-size: .66rem;
+  position: relative; display: flex; flex-direction: column; gap: 1px; min-width: 0;
+  padding: 7px 28px 7px 8px; border-radius: 6px; color: var(--ink2);
 }
 .apps-elems-row:hover { background: var(--paper-2); color: var(--ink); }
 .apps-elems-text {
-  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: .7rem; color: var(--ink);
 }
-.apps-elems-meta { flex: none; color: var(--ink3); font-family: var(--mono); font-size: .56rem; }
+.apps-elems-meta {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--ink3); font-family: var(--mono); font-size: .56rem;
+}
+.apps-elems-sub { display: flex; align-items: center; gap: 6px; min-width: 0; margin-top: 2px; }
+.apps-elems-page {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--ink3); font-size: .56rem;
+}
+.apps-elems-sel {
+  flex: none; max-width: 64%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  padding: 1px 5px; border: 1px solid var(--rule); border-radius: 4px;
+  background: var(--paper-2); color: var(--ink2); font-family: var(--mono); font-size: .54rem;
+  line-height: 1.5;
+}
 .apps-elems-del {
-  flex: none; border: 0; background: none; padding: 0 1px; color: var(--ink3); cursor: pointer;
+  position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+  width: 18px; height: 18px; display: grid; place-items: center;
+  border: 0; border-radius: 50%; background: none; padding: 0;
+  color: var(--ink3); cursor: pointer; font-size: .78rem; line-height: 1; opacity: 0;
 }
-.apps-elems-del:hover { color: var(--mark); }
+.apps-elems-row:hover .apps-elems-del,
+.apps-elems-del:focus-visible { opacity: 1; }
+.apps-elems-del:hover { background: var(--paper-2); color: var(--mark); }
+/* 已发送消息里的同一枚胶囊：整块换行，弹层向下展开，右侧不提供删除 */
+.apps-elems--msg { display: flex; width: fit-content; max-width: 100%; margin: 6px 0 0; }
+.apps-elems--msg .apps-elems-pop { left: auto; right: 0; top: calc(100% + 6px); bottom: auto; }
+.apps-elems--msg.is-up .apps-elems-pop { top: auto; bottom: calc(100% + 6px); }
+.apps-elems--msg .apps-elems-row { padding-right: 8px; }
 .apps-share-url {
   margin: 10px 0 0; padding: 6px 8px; border-radius: 6px; background: var(--paper-2);
   color: var(--ink2); font-family: var(--mono); font-size: .62rem; word-break: break-all;
