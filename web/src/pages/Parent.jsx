@@ -47,6 +47,7 @@ import { BrandLockup } from '../brand/BrandLogo.jsx';
 import AppCredentialSettings from './AppCredentialSettings.jsx';
 import ResourceSummaryCard from './ResourceSummaryCard.jsx';
 import AvatarCrop from '../components/AvatarCrop.jsx';
+import AdminAccountsCard from '../components/AdminAccountsCard.jsx';
 import SchoolOverview from './SchoolOverview.jsx';
 import AgentRuns from './AgentRuns.jsx';
 import AgentQuality from './AgentQuality.jsx';
@@ -305,7 +306,13 @@ export default function Parent() {
       if (!alive) return;
       const next = me?.mode === 'school' ? 'school' : 'family';
       if (me?.role === 'parent') {
-        setAdminProfile({ username: me.username || 'admin', nickname: me.nickname || '管理员' });
+        setAdminProfile({
+          username: me.username || 'admin',
+          nickname: me.nickname || '管理员',
+          avatar: me.avatar || '',
+          adminId: me.adminId || '',
+          isPrimary: Boolean(me.isPrimary),
+        });
       }
       setMode(next);
     }).catch(() => { /* 未登录时由下面的数据加载统一跳转登录页 */ })
@@ -628,7 +635,14 @@ export default function Parent() {
             </a>
           )}
           <span className="admin-user" title={currentMode.identity}>
-            <span className="avatar sm">{Array.from(adminProfile.nickname || '管理员')[0] || '管'}</span>
+            <LearnerAvatar
+              learner={{
+                name: adminProfile.nickname || '管理员',
+                avatar: adminProfile.avatar || '',
+                initial: Array.from(adminProfile.nickname || '管理员')[0] || '管',
+              }}
+              className="sm"
+            />
             <span>{adminProfile.nickname || '管理员'}</span>
           </span>
           <ThemeToggle />
@@ -686,7 +700,13 @@ export default function Parent() {
           )}
           {section === 'content' && <Content learner={learner} learners={learners} lid={lid} setLid={setLid} />}
           {section === 'readinglib' && <ReadingLib />}
-          {mode === 'family' && section === 'coread' && <CoReading learners={learners} />}
+          {mode === 'family' && section === 'coread' && (
+            <CoReading
+              learners={learners}
+              currentAdminId={adminProfile.adminId || ''}
+              onOpenSettings={() => { setSettingsSection('password'); setSection('system'); }}
+            />
+          )}
           {section === 'music' && <MediaLibrary kind="music" mode={mode} />}
           {section === 'video' && <MediaLibrary kind="video" mode={mode} />}
           {section === 'specials' && <Specials />}
@@ -714,7 +734,7 @@ export default function Parent() {
           {mode === 'school' && section === 'school' && <SchoolSettings onSchoolChanged={loadLearners} />}
           {section === 'system' && <SystemSettings mode={mode} onSwitchMode={switchMode} otherLabel={otherLabel} initialSection={settingsSection}
             onSectionChange={setSettingsSection}
-            adminProfile={adminProfile} onNicknameChanged={(nickname) => setAdminProfile((cur) => ({ ...cur, nickname }))} />}
+            onAdminProfileChanged={(profile) => setAdminProfile((cur) => ({ ...cur, ...profile }))} />}
         </main>
       </div>
 
@@ -2256,7 +2276,7 @@ function Audit() {
 }
 
 /* ---------------- 系统设置 ---------------- */
-function SystemSettings({ mode = 'family', onSwitchMode, otherLabel = '', initialSection = 'model', onSectionChange, adminProfile, onNicknameChanged }) {
+function SystemSettings({ mode = 'family', onSwitchMode, otherLabel = '', initialSection = 'model', onSectionChange, onAdminProfileChanged }) {
   const toast = useToast();
   const [section, setSection] = useUiState('parent:settings', initialSection, {
     validate: (value) => ['model', 'mcp', 'app', 'mail', 'password', 'data', 'mode', 'maintenance'].includes(value),
@@ -2268,9 +2288,6 @@ function SystemSettings({ mode = 'family', onSwitchMode, otherLabel = '', initia
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [confirmSwitch, setConfirmSwitch] = useState(false);
-  const [nicknameDraft, setNicknameDraft] = useState(adminProfile?.nickname || '管理员');
-  const [profileBusy, setProfileBusy] = useState(false);
-  const [profileError, setProfileError] = useState('');
   const [sessionPolicy, setSessionPolicy] = useState({ adminHours: 12, learnerHours: 168 });
   const [policyBusy, setPolicyBusy] = useState(false);
   const [policyError, setPolicyError] = useState('');
@@ -2282,7 +2299,6 @@ function SystemSettings({ mode = 'family', onSwitchMode, otherLabel = '', initia
     if (!isFamily && section === 'mail') setSection('model');
   }, [isFamily, section]);
   useEffect(() => { onSectionChange?.(section); }, [section, onSectionChange]);
-  useEffect(() => { setNicknameDraft(adminProfile?.nickname || '管理员'); }, [adminProfile?.nickname]);
   useEffect(() => {
     api.sessionPolicy().then((out) => setSessionPolicy(out)).catch(() => {});
   }, []);
@@ -2315,24 +2331,6 @@ function SystemSettings({ mode = 'family', onSwitchMode, otherLabel = '', initia
     }
   }
 
-  async function saveNickname(e) {
-    e.preventDefault();
-    const nickname = nicknameDraft.trim();
-    setProfileError('');
-    if (!nickname) { setProfileError('昵称不能为空'); return; }
-    if (nickname === adminProfile?.nickname) { setProfileError('昵称没有变化'); return; }
-    setProfileBusy(true);
-    try {
-      const out = await api.updateAdminProfile({ nickname });
-      onNicknameChanged?.(out.nickname);
-      toast('管理员昵称已更新');
-    } catch (e2) {
-      setProfileError(e2.message);
-    } finally {
-      setProfileBusy(false);
-    }
-  }
-
   async function save(e) {
     e.preventDefault();
     setError('');
@@ -2360,7 +2358,7 @@ function SystemSettings({ mode = 'family', onSwitchMode, otherLabel = '', initia
     { key: 'mcp', label: 'MCP Server', desc: 'Agent Token 管理', icon: IconServer },
     { key: 'app', label: 'AppId / AppKey', desc: '接口凭证与授权', icon: IconShield },
     ...(isFamily ? [{ key: 'mail', label: '邮件通知', desc: '超时提醒与加时申请', icon: IconMail }] : []),
-    { key: 'password', label: '管理员', desc: '昵称与登录密码', icon: IconKey },
+    { key: 'password', label: '管理员', desc: '登录、家长与密码', icon: IconKey },
     { key: 'data', label: '数据迁移', desc: '全量导出 / 覆盖导入', icon: IconDatabase },
     { key: 'maintenance', label: '服务维护', desc: '重启后台服务', icon: IconRefresh },
     { key: 'mode', label: '运行模式', desc: '家庭 / 学校空间', icon: IconHome },
@@ -2507,43 +2505,13 @@ function SystemSettings({ mode = 'family', onSwitchMode, otherLabel = '', initia
 
           {section === 'password' ? (
             <>
-            <section className="card settings-panel">
-              <div className="settings-panel-head">
-                <div>
-                  <h3>管理员</h3>
-                  <p>昵称会显示在顶部导航栏和审计日志中；登录账号与密码在两个运行模式之间共用。</p>
-                </div>
-                <span className="pill pen">{isFamily ? '家庭管理员' : '学校管理员'}</span>
-              </div>
-              <div className="admin-profile-grid">
-                <form className="admin-nickname-form" onSubmit={saveNickname}>
-                  <label className="f">
-                    <span>显示昵称</span>
-                    <input className="i" value={nicknameDraft} maxLength={40}
-                      placeholder="例如：林老师、小福爸爸"
-                      onChange={(e) => setNicknameDraft(e.target.value)} />
-                  </label>
-                  <p className="hint">昵称只影响后台显示和审计记录，不用于登录。</p>
-                  {profileError ? <div className="err" role="alert">{profileError}</div> : null}
-                  <div className="form-actions">
-                    <button className="btn pri mini" type="submit" disabled={profileBusy}>
-                      {profileBusy ? '保存中…' : '保存昵称'}
-                    </button>
-                  </div>
-                </form>
-                <aside className="admin-account-card">
-                  <span>登录账号</span>
-                  <code>{adminProfile?.username || 'admin'}</code>
-                  <p className="muted">账号用于登录后台，不能在这里修改。</p>
-                </aside>
-              </div>
-            </section>
+            <AdminAccountsCard onProfileChanged={onAdminProfileChanged} />
 
             <section className="card settings-panel">
               <div className="settings-panel-head">
                 <div>
-                  <h3>修改登录密码</h3>
-                  <p>修改密码需要先输入当前密码。修改后其他管理员会话会退出，当前设备保持登录。</p>
+                  <h3>修改当前账号密码</h3>
+                  <p>修改当前登录管理员账号的密码，需要先输入当前密码。修改后该账号的其他登录会话会退出，当前设备保持登录。</p>
                 </div>
                 <button type="button" className="btn ghost mini" aria-pressed={show}
                   onClick={() => setShow((v) => !v)}>
@@ -2583,10 +2551,10 @@ function SystemSettings({ mode = 'family', onSwitchMode, otherLabel = '', initia
                 <aside className="security-note">
                   <span className="security-note-icon"><IconKey size={20} /></span>
                   <b>密码安全</b>
-                  <p className="muted">管理员密码是系统级凭证，家庭模式和学校模式共用同一套账号密码。</p>
+                  <p className="muted">管理员账号在两个运行模式之间共用；每个家长管理员使用自己的登录密码。</p>
                   <ul className="security-list">
                     <li><IconCheck size={14} /><span>只保存 scrypt 哈希，不保存明文。</span></li>
-                    <li><IconCheck size={14} /><span>修改后其他管理员会话退出，当前设备保持登录。</span></li>
+                    <li><IconCheck size={14} /><span>修改后该账号的其他会话退出，当前设备保持登录。</span></li>
                     <li><IconCheck size={14} /><span>孩子端配对码、学习记录与阅读进度不受影响。</span></li>
                   </ul>
                 </aside>

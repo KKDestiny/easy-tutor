@@ -4,6 +4,7 @@ import {
 import { db } from './db.js';
 import { hashPassword } from './passwords.js';
 import { GRADES, SUBJECTS, applies } from './subjects.js';
+import { ensureAdminUsers } from './adminUsers.js';
 import { resolveSmeduLink } from './smedu.js';
 import { extractPages, parseTextbookToc } from './ingest.js';
 import { saveBookPdf } from './files.js';
@@ -113,6 +114,7 @@ export function initialSetup({ username, password, mode, childName, grade, term,
     setSystemSetting('mode', deployMode);
     setSystemSetting('setup_complete', true);
     db.exec('COMMIT');
+    ensureAdminUsers();
   } catch (e) {
     try { db.exec('ROLLBACK'); } catch { /* ignore */ }
     throw e;

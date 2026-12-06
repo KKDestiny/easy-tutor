@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { auth, requireParent, createSession } from '../auth.js';
+import { primaryAdminUser } from '../adminUsers.js';
 import { GRADES } from '../subjects.js';
 import { deploymentMode, importInitialMath, initialSetup, needsSetup } from '../setup.js';
 import { syncAllSources } from '../kb/index.js';
@@ -18,7 +19,8 @@ r.get('/status', (req, res) => {
 r.post('/', (req, res) => {
   try {
     const out = initialSetup(req.body || {});
-    const token = createSession('parent');
+    const primary = primaryAdminUser();
+    const token = createSession('parent', null, primary?.id || '');
     res.json({ ...out, token, role: 'parent' });
   } catch (e) {
     res.status(e.status || 400).json({ error: 'setup_failed', message: e.message });

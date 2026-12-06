@@ -37,10 +37,10 @@ export default function ParentLogin({ mode = 'family' }) {
       <form className="gatecard" onSubmit={submit}>
         <div className="logo" style={{ justifyContent: 'center' }}><BrandLockup size={34} /></div>
         <h1>管理后台</h1>
-        <p>输入初始化时设置的管理员账号和密码</p>
+        <p>使用主管理员或家长管理员账号登录</p>
         <input
           className="i" value={name} autoFocus autoComplete="username"
-          placeholder="管理员账号"
+          placeholder="管理员 / 家长账号"
           onChange={(e) => setName(e.target.value)}
         />
         <input

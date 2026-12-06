@@ -1,5 +1,12 @@
 import { isPreschoolGrade } from './aiStages.js';
 
+/** 年级顺序与后台/孩子端选择器保持一致；只需要 key。 */
+export const GRADES = [
+  '小班', '中班', '大班',
+  '一年级', '二年级', '三年级', '四年级', '五年级', '六年级',
+  '初一', '初二', '初三', '高一', '高二', '高三',
+].map((key) => ({ key }));
+
 /** 学前五大领域，对应《3-6岁儿童学习与发展指南》。 */
 export const PRESCHOOL_SUBJECTS = ['健康', '语言', '社会', '科学探究', '艺术'];
 

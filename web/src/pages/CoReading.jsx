@@ -1,13 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 import {
-  LearnerAvatar, Modal, PageHead, Select, useToast,
+  LearnerAvatar, PageHead, Select, useToast,
 } from '../components.jsx';
-import AvatarCrop from '../components/AvatarCrop.jsx';
 import ChapterFeed from '../ChapterFeed.jsx';
 import { AnnotationEditor, SelectionToolbar } from '../KidReadingExtras.jsx';
 import {
-  coReadingApi, profileInitial, readActiveParentProfileId, writeActiveParentProfileId,
+  coReadingApi, profileInitial, readActiveParentProfileId, readSelectedParentIds,
+  writeActiveParentProfileId, writeSelectedParentIds,
 } from '../coReadingApi.js';
 import { readerTextStyle, useReaderPrefs } from '../readerPrefs.js';
 import { readUiState, writeUiState } from '../uiState.js';
@@ -51,11 +51,12 @@ function profileOf(profiles, id) {
   return (profiles || []).find((item) => item.id === id) || null;
 }
 
-export default function CoReading({ learners = [] }) {
+export default function CoReading({ learners = [], currentAdminId = '', onOpenSettings = null }) {
   const toast = useToast();
   const [prefs] = useReaderPrefs();
   const [profiles, setProfiles] = useState([]);
-  const [activeProfileId, setActiveProfileId] = useState(readActiveParentProfileId);
+  const [selectedParentIds, setSelectedParentIds] = useState(readSelectedParentIds);
+  const [activeAuthorId, setActiveAuthorId] = useState(readActiveParentProfileId);
   const [rooms, setRooms] = useState([]);
   const [roomData, setRoomData] = useState(null);
   const [roomLoading, setRoomLoading] = useState(false);
@@ -63,10 +64,6 @@ export default function CoReading({ learners = [] }) {
   const [books, setBooks] = useState([]);
   const [selectedBook, setSelectedBook] = useState('');
   const [creating, setCreating] = useState(false);
-  const [profilesOpen, setProfilesOpen] = useState(false);
-  const [profileDraft, setProfileDraft] = useState(null);
-  const [cropOpen, setCropOpen] = useState(false);
-  const [profileBusy, setProfileBusy] = useState(false);
   const [selection, setSelection] = useState(null);
   const [noteEditor, setNoteEditor] = useState(null);
   const [noteBusy, setNoteBusy] = useState(false);
@@ -79,8 +76,11 @@ export default function CoReading({ learners = [] }) {
   const scrollRef = useRef(null);
   const selectionTimerRef = useRef(0);
 
-  const activeProfile = profileOf(profiles, activeProfileId)
-    || (profiles.length ? profiles[0] : null);
+  const selectedParents = profiles.filter((profile) => selectedParentIds.includes(profile.id));
+  const roomParents = roomData?.parents || [];
+  const activeAuthor = roomParents.find((profile) => profile.id === activeAuthorId)
+    || roomParents[0]
+    || null;
   const total = Number(roomData?.book?.total) || 0;
   const chapterTitles = roomData?.book?.chapterTitles || [];
   const learnerOptions = learners.filter((item) => !item.disabled).map((item) => ({
@@ -93,14 +93,19 @@ export default function CoReading({ learners = [] }) {
       const out = await coReadingApi.profiles();
       const items = Array.isArray(out.items) ? out.items : [];
       setProfiles(items);
-      const saved = readActiveParentProfileId();
-      const next = items.some((item) => item.id === saved) ? saved : (items[0]?.id || '');
-      setActiveProfileId(next);
-      writeActiveParentProfileId(next);
+      const saved = readSelectedParentIds().filter((id) => items.some((item) => item.id === id));
+      const self = items.find((item) => item.adminUserId === currentAdminId);
+      const fallback = readActiveParentProfileId();
+      let next = saved;
+      if (self && !next.includes(self.id)) next = [self.id];
+      if (!next.length && fallback && items.some((item) => item.id === fallback)) next = [fallback];
+      if (!next.length && items.length) next = [items[0].id];
+      setSelectedParentIds(next);
+      writeSelectedParentIds(next);
     } catch (e) {
-      toast(e.message || '读取共读家长身份失败');
+      toast(e.message || '读取家长管理员失败');
     }
-  }, [toast]);
+  }, [currentAdminId, toast]);
 
   const loadRooms = useCallback(async () => {
     try {
@@ -147,27 +152,25 @@ export default function CoReading({ learners = [] }) {
     return () => { alive = false; };
   }, [selectedLearner]);
 
-  useEffect(() => {
-    if (activeProfileId && profiles.some((item) => item.id === activeProfileId)) return;
-    const next = profiles[0]?.id || '';
-    setActiveProfileId(next);
-    writeActiveProfileId(next);
-  }, [profiles, activeProfileId]);
-
-  function writeActiveProfileId(id) {
-    writeActiveParentProfileId(id);
+  function toggleParent(id) {
+    setSelectedParentIds((current) => {
+      const next = current.includes(id)
+        ? current.filter((item) => item !== id)
+        : [...current, id];
+      writeSelectedParentIds(next);
+      return next;
+    });
   }
 
-  function switchProfile(id) {
-    setActiveProfileId(id);
-    writeActiveProfileId(id);
-    toast(`已切换为 ${profileOf(profiles, id)?.name || '家长'}`);
+  function switchAuthor(id) {
+    setActiveAuthorId(id);
+    writeActiveParentProfileId(id);
+    toast(`当前记录人：${profileOf(roomParents, id)?.name || '家长'}`);
   }
 
   async function createRoom() {
-    if (!activeProfile) {
-      toast('请先创建并选择一个共读家长身份');
-      setProfilesOpen(true);
+    if (!selectedParents.length) {
+      toast('请先选择至少一位共读家长');
       return;
     }
     if (!selectedLearner || !selectedBook) {
@@ -179,7 +182,7 @@ export default function CoReading({ learners = [] }) {
       const out = await coReadingApi.createRoom({
         learnerId: selectedLearner,
         bookId: selectedBook,
-        parentProfileId: activeProfile.id,
+        parentProfileIds: selectedParentIds,
       });
       await loadRooms();
       openRoom(out);
@@ -196,6 +199,19 @@ export default function CoReading({ learners = [] }) {
     const idx = Number.isInteger(saved?.chapterIndex)
       ? saved.chapterIndex
       : (out.notes?.[0]?.chapterIndex || 0);
+    const parents = Array.isArray(out.parents) ? out.parents : [];
+    const self = parents.find((profile) => profile.adminUserId === currentAdminId);
+    const lastAuthor = readActiveParentProfileId();
+    const nextAuthor = self?.id || (parents.some((profile) => profile.id === lastAuthor)
+      ? lastAuthor
+      : (parents[0]?.id || ''));
+    setActiveAuthorId(nextAuthor);
+    writeActiveParentProfileId(nextAuthor);
+    if (parents.length) {
+      const ids = parents.map((profile) => profile.id);
+      setSelectedParentIds(ids);
+      writeSelectedParentIds(ids);
+    }
     setRoomData({ ...out, notes: Array.isArray(out.notes) ? out.notes : [] });
     setActiveChapter(idx);
     setFeedStart(idx);
@@ -239,60 +255,6 @@ export default function CoReading({ learners = [] }) {
       toast('这次共读已结束');
     } catch (e) {
       toast(e.message || '结束共读失败');
-    }
-  }
-
-  function openProfileCreate() {
-    setProfilesOpen(false);
-    setProfileDraft({ id: '', name: '', avatar: '' });
-  }
-
-  function openProfileEdit(profile) {
-    setProfilesOpen(false);
-    setProfileDraft({ id: profile.id, name: profile.name, avatar: profile.avatar || '' });
-  }
-
-  async function saveProfile() {
-    if (!profileDraft) return;
-    const name = String(profileDraft.name || '').trim();
-    if (!name) { toast('请填写家长名字'); return; }
-    setProfileBusy(true);
-    try {
-      let out;
-      if (profileDraft.id) {
-        out = await coReadingApi.updateProfile(profileDraft.id, { name, avatar: profileDraft.avatar });
-        toast('共读身份已更新');
-      } else {
-        out = await coReadingApi.createProfile({ name, avatar: profileDraft.avatar });
-        toast('共读身份已创建');
-      }
-      setProfileDraft(null);
-      await loadProfiles();
-      if (out?.profile?.id) {
-        setActiveProfileId(out.profile.id);
-        writeActiveProfileId(out.profile.id);
-      }
-      setProfilesOpen(true);
-    } catch (e) {
-      toast(e.message || '保存共读身份失败');
-    } finally {
-      setProfileBusy(false);
-    }
-  }
-
-  async function removeProfile(profile) {
-    if (!profile || !window.confirm(`删除“${profile.name}”这个共读身份？已有笔记会保留作者名字。`)) return;
-    try {
-      await coReadingApi.deleteProfile(profile.id);
-      if (activeProfileId === profile.id) {
-        setActiveProfileId('');
-        writeActiveProfileId('');
-      }
-      await loadProfiles();
-      await loadRooms();
-      toast('共读身份已删除');
-    } catch (e) {
-      toast(e.message || '删除共读身份失败');
     }
   }
 
@@ -373,19 +335,19 @@ export default function CoReading({ learners = [] }) {
 
   function noteAuthorDraft() {
     return {
-      authorName: activeProfile?.name || '家长',
-      authorAvatar: activeProfile?.avatar || '',
-      authorInitial: profileInitial(activeProfile),
+      authorName: activeAuthor?.name || '家长',
+      authorAvatar: activeAuthor?.avatar || '',
+      authorInitial: profileInitial(activeAuthor),
     };
   }
 
   function addNoteFromDraft(draft, values = {}) {
     if (!roomData?.room) throw new Error('共读房间不存在');
-    if (!activeProfile) throw new Error('请先选择共读家长身份');
+    if (!activeAuthor) throw new Error('请先选择本次共读的记录人');
     return coReadingApi.addNote(roomData.room.id, {
       ...draft,
       ...values,
-      parentProfileId: activeProfile.id,
+      parentProfileId: activeAuthor.id,
     }).then((out) => {
       setNotes((cur) => [...cur, out.note]);
       loadRooms();
@@ -409,9 +371,8 @@ export default function CoReading({ learners = [] }) {
 
   function shareNoteSelection() {
     if (!selection) return;
-    if (!activeProfile) {
-      toast('请先选择共读家长身份');
-      setProfilesOpen(true);
+    if (!activeAuthor) {
+      toast('本次共读还没有选择记录人');
       return;
     }
     setNoteEditor({
@@ -424,9 +385,8 @@ export default function CoReading({ learners = [] }) {
   }
 
   function addNoteAtChapter() {
-    if (!activeProfile) {
-      toast('请先选择共读家长身份');
-      setProfilesOpen(true);
+    if (!activeAuthor) {
+      toast('本次共读还没有选择记录人');
       return;
     }
     setNoteEditor({
@@ -451,7 +411,7 @@ export default function CoReading({ learners = [] }) {
       if (noteEditor.id) {
         const out = await coReadingApi.updateNote(roomData.room.id, noteEditor.id, {
           ...values,
-          parentProfileId: activeProfile?.id || '',
+          parentProfileId: activeAuthor?.id || '',
         });
         setNotes((cur) => cur.map((item) => (item.id === out.note.id ? out.note : item)));
         toast('共读笔记已更新');
@@ -469,15 +429,15 @@ export default function CoReading({ learners = [] }) {
   }
 
   async function removeNote(note) {
-    if (!note?.id || noteBusy || !activeProfile) return;
-    if (note.parentProfileId !== activeProfile.id) {
-      toast('只能删除当前共读身份写的笔记');
+    if (!note?.id || noteBusy || !activeAuthor) return;
+    if (note.parentProfileId !== activeAuthor.id) {
+      toast('只能删除当前记录人写的笔记');
       return;
     }
     if (!window.confirm('删除这条共读笔记？')) return;
     setNoteBusy(true);
     try {
-      await coReadingApi.deleteNote(roomData.room.id, note.id, activeProfile.id);
+      await coReadingApi.deleteNote(roomData.room.id, note.id, activeAuthor.id);
       setNotes((cur) => cur.filter((item) => item.id !== note.id));
       setNoteEditor(null);
       await loadRooms();
@@ -490,7 +450,7 @@ export default function CoReading({ learners = [] }) {
   }
 
   function editNote(note) {
-    if (!note || note.parentProfileId !== activeProfile?.id) return;
+    if (!note || note.parentProfileId !== activeAuthor?.id) return;
     setNoteEditor({
       ...note,
       ...noteAuthorDraft(),
@@ -520,7 +480,6 @@ export default function CoReading({ learners = [] }) {
     .map((note) => ({ ...note, shared: true }));
 
   const notesCount = roomData?.notes?.length || 0;
-  const activeProfileLabel = activeProfile?.name || '选择共读家长';
 
   if (!roomData) {
     return (
@@ -528,43 +487,49 @@ export default function CoReading({ learners = [] }) {
         <PageHead
           icon={IconBookOpen}
           title="家庭共读"
-          desc="家长和孩子读同一本书，在同一个房间里共享划线、笔记和阅读心得。管理员可以维护多个共读家长身份，每条笔记都会标注是谁写的。"
+          desc="家长和孩子读同一本书，在同一个房间里共享划线、笔记和阅读心得。家长账号在「系统设置 → 管理员」中维护，共读时选择一位或多位家长，每条笔记都会记录当前记录人。"
         >
-          <button type="button" className="btn ghost mini" onClick={() => setProfilesOpen(true)}>
-            <IconUsers size={15} />共读家长身份
-          </button>
           <button type="button" className="btn ghost mini" onClick={loadRooms}>
             <IconRefresh size={15} />刷新
           </button>
         </PageHead>
 
-        <section className="card cr-identity">
-          <div className="cr-identity-main">
-            <LearnerAvatar
-              learner={{ name: activeProfile?.name || '家长', avatar: activeProfile?.avatar || '', initial: profileInitial(activeProfile) }}
-              className="lg"
-            />
+        <section className="card cr-parents-card">
+          <div className="cr-parents-head">
+            <span className="cr-parents-icon"><IconUsers size={18} /></span>
             <div>
-              <b>{activeProfileLabel}</b>
-              <span>{activeProfile ? '当前共读身份，笔记会显示这个名字和头像' : '还没有共读家长身份，先创建一个'}</span>
+              <b>参与这次共读的家长</b>
+              <span>
+                {selectedParents.length
+                  ? `已选 ${selectedParents.length} 位：${selectedParents.map((profile) => profile.name).join('、')}`
+                  : '选择一位或多位家长；笔记会记录当前记录人。'}
+              </span>
             </div>
           </div>
-          <div className="cr-identity-actions">
-            {profiles.length ? (
-              <Select
-                value={activeProfileId}
-                onChange={switchProfile}
-                options={profiles.map((profile) => ({
-                  value: profile.id,
-                  label: `${profile.name}${profile.id === activeProfileId ? '（当前）' : ''}`,
-                }))}
-                ariaLabel="选择共读家长身份"
-                menuWidth={220}
-              />
+          <div className="cr-parent-picker">
+            {profiles.map((profile) => {
+              const on = selectedParentIds.includes(profile.id);
+              return (
+                <button type="button" key={profile.id}
+                  className={`cr-parent-chip${on ? ' on' : ''}`}
+                  aria-pressed={on}
+                  onClick={() => toggleParent(profile.id)}>
+                  <LearnerAvatar
+                    learner={{ name: profile.name, avatar: profile.avatar || '', initial: profileInitial(profile) }}
+                    className="xs"
+                  />
+                  <span>{profile.name}</span>
+                </button>
+              );
+            })}
+            {!profiles.length ? (
+              <p className="cr-empty-line">
+                还没有家长管理员。
+                {onOpenSettings ? (
+                  <button type="button" className="cr-linklike" onClick={onOpenSettings}>去系统设置添加</button>
+                ) : '请先在「系统设置 → 管理员」里添加家长。'}
+              </p>
             ) : null}
-            <button type="button" className="btn pri mini" onClick={() => setProfilesOpen(true)}>
-              <IconUsers size={15} />管理身份
-            </button>
           </div>
         </section>
 
@@ -592,7 +557,7 @@ export default function CoReading({ learners = [] }) {
               menuWidth={300}
             />
             <button type="button" className="btn pri" onClick={createRoom}
-              disabled={creating || !selectedLearner || !selectedBook || !activeProfile}>
+              disabled={creating || !selectedLearner || !selectedBook || !selectedParents.length}>
               <IconPlus size={16} />{creating ? '创建中…' : '开始共读'}
             </button>
           </div>
@@ -625,6 +590,7 @@ export default function CoReading({ learners = [] }) {
                       {room.learnerName}
                     </span>
                     <span className="cr-room-meta">
+                      {room.parentNames ? `家长：${room.parentNames} · ` : ''}
                       {room.noteCount} 条共享笔记
                       {room.lastNoteAt ? ` · ${when(room.lastNoteAt)}` : ''}
                     </span>
@@ -642,36 +608,6 @@ export default function CoReading({ learners = [] }) {
           )}
         </section>
 
-        <ProfilesModal
-          open={profilesOpen}
-          profiles={profiles}
-          activeProfileId={activeProfileId}
-          onClose={() => setProfilesOpen(false)}
-          onSwitch={switchProfile}
-          onCreate={openProfileCreate}
-          onEdit={openProfileEdit}
-          onDelete={removeProfile}
-        />
-
-        {profileDraft ? (
-          <ProfileForm
-            draft={profileDraft}
-            busy={profileBusy}
-            onChange={setProfileDraft}
-            onClose={() => { setProfileDraft(null); setProfilesOpen(true); }}
-            onPickAvatar={() => setCropOpen(true)}
-            onSave={saveProfile}
-          />
-        ) : null}
-        {cropOpen && profileDraft ? (
-          <AvatarCrop
-            onClose={() => setCropOpen(false)}
-            onCropped={(avatar) => {
-              setProfileDraft((cur) => ({ ...cur, avatar }));
-              setCropOpen(false);
-            }}
-          />
-        ) : null}
       </div>
     );
   }
@@ -690,25 +626,25 @@ export default function CoReading({ learners = [] }) {
           </span>
         </div>
         <div className="cr-room-identity">
-          <LearnerAvatar
-            learner={{ name: activeProfile?.name || '家长', avatar: activeProfile?.avatar || '', initial: profileInitial(activeProfile) }}
-            className="sm"
-          />
-          {profiles.length > 1 ? (
-            <Select
-              value={activeProfileId}
-              onChange={switchProfile}
-              options={profiles.map((profile) => ({
-                value: profile.id,
-                label: `${profile.name}${profile.id === activeProfileId ? '（当前）' : ''}`,
-              }))}
-              ariaLabel="切换共读家长身份"
-              menuWidth={220}
-            />
-          ) : <span>{activeProfile?.name || '家长'}</span>}
-          <button type="button" className="btn ghost mini" onClick={() => setProfilesOpen(true)}>
-            身份
-          </button>
+          {activeAuthor ? (
+            <>
+              <span className="cr-room-author-label">记录人</span>
+              <LearnerAvatar
+                learner={{ name: activeAuthor.name, avatar: activeAuthor.avatar || '', initial: profileInitial(activeAuthor) }}
+                className="sm"
+              />
+              {roomParents.length > 1 ? (
+                <Select
+                  value={activeAuthorId}
+                  onChange={switchAuthor}
+                  options={roomParents.map((profile) => ({ value: profile.id, label: profile.name }))}
+                  ariaLabel="选择当前记录人"
+                  menuWidth={180}
+                />
+              ) : <span>{activeAuthor.name}</span>}
+              {roomParents.length > 1 ? <span className="cr-room-parent-count">共 {roomParents.length} 位家长</span> : null}
+            </>
+          ) : <span>本次共读未选择家长</span>}
         </div>
         <button type="button" className="btn ghost mini" onClick={() => setNotesOpen((cur) => !cur)}>
           <IconUsers size={15} />共读笔记 {notesCount}
@@ -764,7 +700,7 @@ export default function CoReading({ learners = [] }) {
             </button>
             {roomData.notes.length ? roomData.notes.map((note) => {
               const author = authorForNote(note);
-              const own = note.parentProfileId === activeProfile?.id && note.authorKind === 'parent';
+              const own = note.parentProfileId === activeAuthor?.id && note.authorKind === 'parent';
               return (
                 <article className={`cr-note${focusNoteId === note.id ? ' focus' : ''}`}
                   data-coread-note={note.id} key={note.id}>
@@ -822,127 +758,6 @@ export default function CoReading({ learners = [] }) {
         busy={noteBusy}
       />
 
-      <ProfilesModal
-        open={profilesOpen}
-        profiles={profiles}
-        activeProfileId={activeProfileId}
-        onClose={() => setProfilesOpen(false)}
-        onSwitch={switchProfile}
-        onCreate={openProfileCreate}
-        onEdit={openProfileEdit}
-        onDelete={removeProfile}
-      />
-      {profileDraft ? (
-        <ProfileForm
-          draft={profileDraft}
-          busy={profileBusy}
-          onChange={setProfileDraft}
-          onClose={() => { setProfileDraft(null); setProfilesOpen(true); }}
-          onPickAvatar={() => setCropOpen(true)}
-          onSave={saveProfile}
-        />
-      ) : null}
-      {cropOpen && profileDraft ? (
-        <AvatarCrop
-          onClose={() => setCropOpen(false)}
-          onCropped={(avatar) => {
-            setProfileDraft((cur) => ({ ...cur, avatar }));
-            setCropOpen(false);
-          }}
-        />
-      ) : null}
     </div>
-  );
-}
-
-function ProfilesModal({
-  open, profiles, activeProfileId, onClose, onSwitch, onCreate, onEdit, onDelete,
-}) {
-  if (!open) return null;
-  return (
-    <Modal
-      title="共读家长身份"
-      onClose={onClose}
-      sheetClassName="cr-profiles-sheet"
-      footer={(
-        <div className="modal-actions">
-          <button type="button" className="btn pri mini" onClick={onCreate}>
-            <IconPlus size={14} />新增共读身份
-          </button>
-        </div>
-      )}
-    >
-      <p className="cr-modal-hint">管理员账号只有一个，但可以用不同名字和头像代表不同家长。每条共读笔记会记录当时使用的身份。</p>
-      <div className="cr-profile-list">
-        {profiles.map((profile) => (
-          <div className={`cr-profile-row${profile.id === activeProfileId ? ' on' : ''}`} key={profile.id}>
-            <LearnerAvatar
-              learner={{ name: profile.name, avatar: profile.avatar || '', initial: profileInitial(profile) }}
-              className="lg"
-            />
-            <div className="cr-profile-copy">
-              <b>{profile.name}</b>
-              <span>{profile.id === activeProfileId ? '当前共读身份' : '点击使用这个身份'}</span>
-            </div>
-            <div className="cr-profile-actions">
-              {profile.id !== activeProfileId ? (
-                <button type="button" className="btn ghost mini" onClick={() => onSwitch(profile.id)}>使用</button>
-              ) : null}
-              <button type="button" className="btn ghost mini" onClick={() => onEdit(profile)}>
-                <IconPencil size={13} />
-              </button>
-              <button type="button" className="btn ghost mini danger-text" onClick={() => onDelete(profile)}>
-                <IconTrash size={13} />
-              </button>
-            </div>
-          </div>
-        ))}
-        {!profiles.length ? <p className="cr-notes-empty">还没有共读身份，先新增一个家长名字和头像。</p> : null}
-      </div>
-    </Modal>
-  );
-}
-
-function ProfileForm({ draft, busy, onChange, onClose, onPickAvatar, onSave }) {
-  return (
-    <Modal
-      title={draft.id ? '编辑共读身份' : '新增共读身份'}
-      onClose={onClose}
-      footer={(
-        <div className="modal-actions">
-          <button type="button" className="btn ghost mini" onClick={onClose} disabled={busy}>取消</button>
-          <button type="button" className="btn pri mini" onClick={onSave} disabled={busy}>
-            {busy ? '保存中…' : '保存'}
-          </button>
-        </div>
-      )}
-    >
-      <div className="cr-profile-form">
-        <LearnerAvatar
-          learner={{ name: draft.name || '家长', avatar: draft.avatar || '', initial: profileInitial(draft) }}
-          className="xl"
-        />
-        <div className="cr-profile-form-avatar">
-          <button type="button" className="btn ghost mini" onClick={onPickAvatar}>
-            {draft.avatar ? '更换头像' : '上传头像'}
-          </button>
-          {draft.avatar ? (
-            <button type="button" className="btn ghost mini danger-text"
-              onClick={() => onChange({ ...draft, avatar: '' })}>移除头像</button>
-          ) : null}
-        </div>
-      </div>
-      <label className="cr-field">
-        <span>家长名字</span>
-        <input
-          className="i"
-          value={draft.name}
-          maxLength={30}
-          placeholder="例如：妈妈、爸爸、外婆"
-          onChange={(event) => onChange({ ...draft, name: event.target.value })}
-        />
-      </label>
-      <p className="cr-modal-hint">这个名字和头像会显示在孩子端/家长端的每条共读笔记上。</p>
-    </Modal>
   );
 }

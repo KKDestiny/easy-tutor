@@ -88,22 +88,30 @@ html[data-theme='dark'] .kid-selection-btn.coread {
 }
 .cr-empty b { color: var(--ink); font-size: .9rem; }
 .cr-empty p { max-width: 48ch; margin: 0; font-size: .72rem; line-height: 1.7; }
-.cr-profile-list { display: flex; flex-direction: column; gap: 8px; }
-.cr-profile-row {
-  display: flex; align-items: center; gap: 10px; padding: 10px;
-  border: 1px solid var(--rule); border-radius: 10px; background: var(--paper);
+.cr-parents-card { padding: 16px 18px; }
+.cr-parents-head { display: flex; align-items: center; gap: 12px; }
+.cr-parents-icon {
+  flex: none; width: 40px; height: 40px; display: grid; place-items: center;
+  border-radius: 10px; background: var(--pen-tint); color: var(--pen-deep);
 }
-.cr-profile-row.on { border-color: var(--pen); background: var(--pen-tint); }
-.cr-profile-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.cr-profile-copy b { font-size: .84rem; }
-.cr-profile-copy span { color: var(--ink3); font-size: .66rem; }
-.cr-profile-actions { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
-.cr-modal-hint { margin: 0 0 12px; color: var(--ink3); font-size: .7rem; line-height: 1.7; }
-.cr-profile-form { display: flex; align-items: center; gap: 14px; margin: 2px 0 16px; }
-.cr-profile-form-avatar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.cr-field { display: flex; flex-direction: column; gap: 6px; }
-.cr-field > span { color: var(--ink2); font-size: .72rem; font-weight: 700; }
-.cr-field .i { width: 100%; }
+.cr-parents-head > div { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.cr-parents-head b { font-size: 1rem; }
+.cr-parents-head span { color: var(--ink2); font-size: .72rem; line-height: 1.6; }
+.cr-parent-picker { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.cr-parent-picker .cr-empty-line { flex: 1 1 100%; margin: 0; }
+.cr-parent-chip {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 5px 10px 5px 5px; border: 1px solid var(--rule); border-radius: 999px;
+  background: var(--paper); color: var(--ink2); font: inherit; font-size: .74rem; cursor: pointer;
+}
+.cr-parent-chip:hover { border-color: var(--pen); color: var(--pen-deep); }
+.cr-parent-chip.on { border-color: var(--pen); background: var(--pen-tint); color: var(--pen-deep); font-weight: 700; }
+.cr-linklike {
+  margin-left: 4px; padding: 0; border: 0; background: none;
+  color: var(--pen-deep); font: inherit; font-size: inherit; text-decoration: underline; cursor: pointer;
+}
+.cr-room-author-label { color: var(--ink3); font-size: .66rem; }
+.cr-room-parent-count { color: var(--ink3); font-size: .64rem; }
 
 .cr-room-page {
   display: flex; flex-direction: column; min-height: 640px;

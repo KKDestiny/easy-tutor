@@ -1,9 +1,12 @@
 import { Router } from 'express';
-import { db, getSchoolDb, getSystemDb, logEvent, logSystemEvent, setSystemSetting } from '../db.js';
+import { db, getSystemDb, logEvent, logSystemEvent, setSystemSetting } from '../db.js';
 import {
   adminNickname, adminUsername, auth, checkParentPassword, getSessionPolicy, requireMode, requireParent,
 } from '../auth.js';
-import { hashPassword } from '../passwords.js';
+import {
+  adminView, createAdminUser, deleteAdminUser, getAdminUser, listAdminUsers, revokeAdminSessions,
+  updateAdminUser,
+} from '../adminUsers.js';
 import { getLlmSettings, saveLlmSettings, testLlmProvider } from '../llm.js';
 import { getMailSettings, saveMailSettings, sendTestMail } from '../mail.js';
 import { AUDIT_CATEGORIES, auditRangeWhere, categoryOfEvent, parseAuditRange } from '../audit.js';
@@ -96,9 +99,15 @@ r.post('/mail/test', familyOnly, async (req, res) => {
   }
 });
 
-/** 管理员显示资料：昵称只用于后台顶部和审计日志，不参与登录。 */
+/** 当前管理员显示资料：昵称用于后台顶部和审计日志，不参与登录。 */
 r.get('/profile', (req, res) => {
-  res.json({ username: adminUsername(), nickname: adminNickname() });
+  res.json({
+    username: adminUsername(req),
+    nickname: adminNickname(req),
+    avatar: req.admin?.avatar || '',
+    isPrimary: Boolean(req.admin?.is_primary),
+    adminId: req.admin?.id || '',
+  });
 });
 
 r.put('/profile', (req, res) => {
@@ -106,13 +115,99 @@ r.put('/profile', (req, res) => {
   if (!nickname) {
     return res.status(400).json({ error: 'bad_request', message: '昵称不能为空' });
   }
-  const before = adminNickname();
-  setSystemSetting('admin_nickname', nickname);
-  logSystemEvent({
-    actor: 'parent', type: 'admin.nickname.change',
-    payload: { before, nickname },
+  const before = adminNickname(req);
+  try {
+    if (req.admin) {
+      const updated = updateAdminUser(req.admin.id, {
+        name: nickname,
+        avatar: req.body?.avatar == null ? req.admin.avatar : req.body.avatar,
+      });
+      logSystemEvent({
+        actor: 'parent', type: 'admin.nickname.change',
+        payload: { before, nickname, adminId: updated.id },
+      });
+      return res.json({
+        ok: true, username: updated.username, nickname: updated.name,
+        avatar: updated.avatar || '', isPrimary: Boolean(updated.is_primary),
+      });
+    }
+    setSystemSetting('admin_nickname', nickname);
+    logSystemEvent({
+      actor: 'parent', type: 'admin.nickname.change',
+      payload: { before, nickname },
+    });
+    res.json({ ok: true, username: adminUsername(req), nickname });
+  } catch (e) {
+    res.status(e.status || 400).json({ error: 'bad_request', message: e.message });
+  }
+});
+
+/** 管理员账号：主管理员是系统 owner，家长管理员与主管理员拥有同样的家庭空间权限。 */
+r.get('/admins', (req, res) => {
+  res.json({
+    items: listAdminUsers().map(adminView),
+    currentId: req.admin?.id || '',
   });
-  res.json({ ok: true, username: adminUsername(), nickname });
+});
+
+r.post('/admins', (req, res) => {
+  try {
+    const user = createAdminUser({
+      name: req.body?.name,
+      username: req.body?.username,
+      password: req.body?.password,
+      avatar: req.body?.avatar,
+    });
+    logSystemEvent({
+      actor: 'parent', type: 'admin.user.create',
+      payload: { adminId: user.id, username: user.username, name: user.name },
+    });
+    res.status(201).json({ account: adminView(user) });
+  } catch (e) {
+    res.status(e.status || 400).json({ error: 'bad_request', message: e.message });
+  }
+});
+
+r.patch('/admins/:id', (req, res) => {
+  const id = String(req.params.id || '');
+  if (req.admin?.id === id && req.body?.disabled) {
+    return res.status(400).json({ error: 'bad_request', message: '不能停用当前登录账号' });
+  }
+  try {
+    const user = updateAdminUser(id, {
+      name: req.body?.name,
+      username: req.body?.username,
+      password: req.body?.password,
+      avatar: req.body?.avatar,
+      disabled: req.body?.disabled,
+    });
+    if (req.body?.password) revokeAdminSessions(id, req.session.token);
+    logSystemEvent({
+      actor: 'parent', type: 'admin.user.update',
+      payload: { adminId: user.id, username: user.username, name: user.name, disabled: Boolean(user.disabled) },
+    });
+    res.json({ account: adminView(user) });
+  } catch (e) {
+    res.status(e.status || 400).json({ error: 'bad_request', message: e.message });
+  }
+});
+
+r.delete('/admins/:id', (req, res) => {
+  const id = String(req.params.id || '');
+  if (req.admin?.id === id) {
+    return res.status(400).json({ error: 'bad_request', message: '不能删除当前登录账号' });
+  }
+  try {
+    const removed = deleteAdminUser(id);
+    revokeAdminSessions(id);
+    logSystemEvent({
+      actor: 'parent', type: 'admin.user.delete',
+      payload: { adminId: removed.id, username: removed.username, name: removed.name },
+    });
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(e.status || 400).json({ error: 'bad_request', message: e.message });
+  }
 });
 
 r.put('/password', (req, res) => {
@@ -121,7 +216,10 @@ r.put('/password', (req, res) => {
   if (!currentPassword) {
     return res.status(400).json({ error: 'bad_request', message: '请输入当前密码' });
   }
-  if (!checkParentPassword(currentPassword)) {
+  if (!req.admin) {
+    return res.status(401).json({ error: 'unauthorized', message: '当前管理员账号不存在，请重新登录' });
+  }
+  if (!checkParentPassword(currentPassword, req.admin)) {
     return res.status(400).json({ error: 'wrong_current_password', message: '当前密码不正确' });
   }
   if (newPassword.length < 6) {
@@ -130,23 +228,22 @@ r.put('/password', (req, res) => {
   if (newPassword.length > 128) {
     return res.status(400).json({ error: 'bad_request', message: '新密码不能超过 128 位' });
   }
-  if (checkParentPassword(newPassword)) {
+  if (checkParentPassword(newPassword, req.admin)) {
     return res.status(400).json({ error: 'bad_request', message: '新密码不能与当前密码相同' });
   }
 
-  // 管理员凭证是跨模式共用的系统级设置：始终写入系统库，切换模式后仍用同一账号密码登录。
-  setSystemSetting('admin_password', hashPassword(newPassword));
-  // 管理员会话同时存在于两个空间库，改密后要在两边一起吊销其他会话。
-  const revoke = (conn) => conn.prepare(
-    "DELETE FROM sessions WHERE role='parent' AND token <> ?",
-  ).run(req.session.token).changes;
-  const revokedSessions = revoke(getSystemDb()) + revoke(getSchoolDb());
-  logEvent({
-    actor: 'parent',
-    type: 'admin.password.change',
-    payload: { revokedSessions },
-  });
-  res.json({ ok: true, revokedSessions });
+  try {
+    updateAdminUser(req.admin.id, { password: newPassword });
+    const revokedSessions = revokeAdminSessions(req.admin.id, req.session.token);
+    logEvent({
+      actor: 'parent',
+      type: 'admin.password.change',
+      payload: { revokedSessions, adminId: req.admin.id },
+    });
+    res.json({ ok: true, revokedSessions });
+  } catch (e) {
+    res.status(e.status || 400).json({ error: 'bad_request', message: e.message });
+  }
 });
 
 /** 当前可用的访问地址：本机、环境配置、网卡 IP 与实际访问过的主机名。 */
@@ -286,7 +383,9 @@ function auditEvents(conn, space, allowAll, range = {}) {
         space,
         type: e.type,
         actor: e.actor,
-        actorName: e.actor === 'parent' ? adminNickname() : (e.actor === 'system' ? '系统' : e.actor),
+        actorName: e.actor === 'parent'
+          ? (getAdminUser(payload.adminId)?.name || adminNickname())
+          : (e.actor === 'system' ? '系统' : e.actor),
         learnerId: e.learner_id || '',
         learnerName: e.learner_name || '',
         payload,

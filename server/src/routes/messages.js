@@ -53,7 +53,7 @@ r.post('/', requireParent, (req, res) => {
     tenantId,
     category: 'parent_note',
     senderRole: 'parent',
-    senderName: adminNickname(),
+    senderName: adminNickname(req),
     recipientRole: 'learner',
     title,
     body,

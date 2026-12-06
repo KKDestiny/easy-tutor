@@ -26,8 +26,8 @@ function readScopes(value) {
   try { return normalizeAppScopes(value); } catch (e) { throw Object.assign(new Error(e.message), { status: 400 }); }
 }
 
-function requirePassword(value) {
-  if (!checkParentPassword(String(value || ''))) {
+function requirePassword(req) {
+  if (!checkParentPassword(String(req.body?.password || ''), req.admin)) {
     throw Object.assign(new Error('管理员密码不正确'), { status: 400, code: 'wrong_password' });
   }
 }
@@ -45,7 +45,7 @@ r.get('/', (req, res) => {
 
 r.post('/', (req, res) => {
   try {
-    requirePassword(req.body?.password);
+    requirePassword(req);
     const name = readName(req.body?.name);
     const scopes = readScopes(req.body?.scopes);
     const db = getSystemDb();
@@ -78,7 +78,7 @@ r.post('/', (req, res) => {
 
 r.put('/:appId', (req, res) => {
   try {
-    requirePassword(req.body?.password);
+    requirePassword(req);
     const row = appOr404(req.params.appId);
     if (!row) return res.status(404).json({ error: 'not_found', message: 'AppId 不存在' });
     const name = req.body?.name === undefined ? row.name : readName(req.body.name);
@@ -101,7 +101,7 @@ r.put('/:appId', (req, res) => {
 
 r.post('/:appId/reset', (req, res) => {
   try {
-    requirePassword(req.body?.password);
+    requirePassword(req);
     const row = appOr404(req.params.appId);
     if (!row) return res.status(404).json({ error: 'not_found', message: 'AppId 不存在' });
     const issued = issueAppCredential();

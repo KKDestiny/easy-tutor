@@ -1,6 +1,7 @@
 import { auth } from './api.js';
 
 const ACTIVE_PROFILE_KEY = 'et_parent_profile_id';
+const SELECTED_PARENT_IDS_KEY = 'et_coread_parent_ids';
 
 async function request(path, { method = 'GET', body } = {}) {
   const headers = {};
@@ -32,15 +33,27 @@ export function writeActiveParentProfileId(id) {
   } catch { /* ignore */ }
 }
 
+export function readSelectedParentIds() {
+  try {
+    const raw = JSON.parse(window.localStorage.getItem(SELECTED_PARENT_IDS_KEY) || '[]');
+    return Array.isArray(raw) ? raw.map(String).filter(Boolean) : [];
+  } catch { return []; }
+}
+
+export function writeSelectedParentIds(ids) {
+  try {
+    const list = [...new Set((Array.isArray(ids) ? ids : []).map(String).filter(Boolean))];
+    if (list.length) window.localStorage.setItem(SELECTED_PARENT_IDS_KEY, JSON.stringify(list));
+    else window.localStorage.removeItem(SELECTED_PARENT_IDS_KEY);
+  } catch { /* ignore */ }
+}
+
 export function profileInitial(profile) {
   return Array.from(String(profile?.name || '家长'))[0] || '家';
 }
 
 export const coReadingApi = {
   profiles: () => request('/parent-profiles'),
-  createProfile: (body) => request('/parent-profiles', { method: 'POST', body }),
-  updateProfile: (id, body) => request(`/parent-profiles/${id}`, { method: 'PATCH', body }),
-  deleteProfile: (id) => request(`/parent-profiles/${id}`, { method: 'DELETE' }),
 
   rooms: (learnerId = '') => request(`/co-reads${learnerId ? `?learnerId=${encodeURIComponent(learnerId)}` : ''}`),
   createRoom: (body) => request('/co-reads', { method: 'POST', body }),

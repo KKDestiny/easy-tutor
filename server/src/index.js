@@ -9,6 +9,7 @@ const { version: APP_VERSION } = createRequire(import.meta.url)('../package.json
 import { paths, withEachDb } from './db.js';
 import { ensureReadingNotesSchema } from './readingNotesSchema.js';
 import { ensureCoReadingSchema } from './coReadingSchema.js';
+import { ensureAdminUsers } from './adminUsers.js';
 import { ensureReadingAccessSchema } from './readingAccessSchema.js';
 import { ensureTextbookNotesSchema } from './textbookNotesSchema.js';
 import { recordHost } from './network.js';
@@ -89,6 +90,8 @@ withEachDb(() => {
 withEachDb((conn) => ensureReadingNotesSchema(conn));
 // 家庭共读：家长身份、共读房间、共享笔记。
 withEachDb((conn) => ensureCoReadingSchema(conn));
+// 管理员/家长账号：主管理员与共读署名的账号关联。
+ensureAdminUsers();
 // 课外书文件夹/书籍授权范围。
 withEachDb((conn) => ensureReadingAccessSchema(conn));
 // 孩子端教材逐页笔记。

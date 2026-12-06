@@ -1,6 +1,6 @@
 /**
- * 家庭共读：家长身份、共读房间、共享笔记。
- * 管理员仍是一个登录账号，parent_profiles 只是共读时使用的家庭身份（名字 + 头像）。
+ * 家庭共读：家长档案、共读房间、参与家长与共享笔记。
+ * parent_profiles 由系统设置里的「家长管理员」维护，共读时从中选择一位或多位家长。
  */
 export function ensureCoReadingSchema(db) {
   db.exec(`
@@ -30,6 +30,15 @@ export function ensureCoReadingSchema(db) {
     CREATE INDEX IF NOT EXISTS idx_co_reads_tenant
       ON reading_co_reads(tenant_id, status, updated_at);
 
+    CREATE TABLE IF NOT EXISTS reading_co_read_parents (
+      co_read_id        TEXT NOT NULL REFERENCES reading_co_reads(id) ON DELETE CASCADE,
+      parent_profile_id TEXT NOT NULL REFERENCES parent_profiles(id) ON DELETE CASCADE,
+      created_at        TEXT NOT NULL,
+      PRIMARY KEY(co_read_id, parent_profile_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_co_read_parents_profile
+      ON reading_co_read_parents(parent_profile_id, co_read_id);
+
     CREATE TABLE IF NOT EXISTS reading_co_read_notes (
       id                TEXT PRIMARY KEY,
       co_read_id        TEXT NOT NULL REFERENCES reading_co_reads(id) ON DELETE CASCADE,
@@ -57,5 +66,28 @@ export function ensureCoReadingSchema(db) {
       ON reading_co_read_notes(co_read_id, chapter_index, start_offset, created_at);
     CREATE INDEX IF NOT EXISTS idx_co_read_notes_author
       ON reading_co_read_notes(co_read_id, parent_profile_id, created_at);
+  `);
+
+  // 家长档案与管理员账号关联：账号是登录主体，档案只负责共读署名。
+  const columns = db.prepare('PRAGMA table_info(parent_profiles)').all();
+  if (!columns.some((column) => column.name === 'admin_user_id')) {
+    db.exec("ALTER TABLE parent_profiles ADD COLUMN admin_user_id TEXT NOT NULL DEFAULT ''");
+  }
+  db.exec(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_parent_profiles_admin
+      ON parent_profiles(admin_user_id) WHERE admin_user_id <> '';
+  `);
+
+  // 旧房间只有一个创建者，首次升级时为没有任何参与记录的旧房间补一位家长；
+  // 不覆盖之后家长主动调整过的参与名单。
+  db.exec(`
+    INSERT OR IGNORE INTO reading_co_read_parents(co_read_id, parent_profile_id, created_at)
+    SELECT r.id, r.created_by_profile_id, COALESCE(r.updated_at, r.created_at)
+      FROM reading_co_reads r
+      JOIN parent_profiles p ON p.id = r.created_by_profile_id
+     WHERE r.created_by_profile_id <> ''
+       AND NOT EXISTS (
+         SELECT 1 FROM reading_co_read_parents cp WHERE cp.co_read_id = r.id
+       );
   `);
 }

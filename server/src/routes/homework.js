@@ -644,7 +644,7 @@ r.post('/homework/:id/evaluations', familyOnly, requireParent, uploadSubmission.
     const saved = saveSubmissionFiles(id, files);
     row = insertSubmission({
       id, homework, learner, saved,
-      submitterRole: 'parent', submitterName: adminNickname(),
+      submitterRole: 'parent', submitterName: adminNickname(req),
     });
   } catch (e) {
     try { fs.rmSync(submissionDir(id), { recursive: true, force: true }); } catch { /* ignore */ }
@@ -677,7 +677,7 @@ r.post('/learners/:id/homework/:homeworkId/submissions', familyOnly, uploadSubmi
     row = insertSubmission({
       id, homework, learner, saved,
       submitterRole: isLearner ? 'learner' : 'parent',
-      submitterName: isLearner ? learner.name : adminNickname(),
+      submitterName: isLearner ? learner.name : adminNickname(req),
     });
   } catch {
     try { fs.rmSync(submissionDir(id), { recursive: true, force: true }); } catch { /* ignore */ }

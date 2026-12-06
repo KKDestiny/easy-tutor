@@ -1,6 +1,9 @@
 import crypto from 'node:crypto';
 import { db, getSchoolDb, getSystemDb, getSystemSetting } from './db.js';
 import { verifyPassword } from './passwords.js';
+import {
+  checkAdminLogin, getAdminUser, primaryAdminUser, verifyAdminPassword,
+} from './adminUsers.js';
 import { visibleToAdmin } from './school.js';
 import { DEFAULT_TENANT_ID, tenantOf } from './tenant.js';
 import { deploymentMode } from './setup.js';
@@ -38,28 +41,41 @@ function safeEqual(a, b) {
   return crypto.timingSafeEqual(ba, bb);
 }
 
-export function checkParentPassword(input) {
+export function checkParentPassword(input, user = null) {
+  if (user) return verifyAdminPassword(user, input);
+  const primary = primaryAdminUser();
+  if (primary) return verifyAdminPassword(primary, input);
+  // 初始化完成前或旧库还没有管理员行时，继续兼容原设置/.env 密码。
   const stored = getSystemSetting('admin_password', null);
   if (stored) return verifyPassword(input || '', stored);
-  // 旧库(已经初始化过、还没设置管理员密码)继续兼容 .env 密码
   return safeEqual(input || '', fallbackParentPassword());
 }
 
-/** 管理员账号：旧库没有记录时回退到 admin，保证升级后仍能登录。 */
-export function adminUsername() {
-  return String(getSystemSetting('admin_username', '') || 'admin');
+/** 当前登录管理员账号；没有登录上下文时回退到主管理员。 */
+export function adminUsername(req = null) {
+  if (req?.admin?.username) return req.admin.username;
+  const primary = primaryAdminUser();
+  return String(primary?.username || getSystemSetting('admin_username', '') || 'admin');
 }
 
-/** 管理员昵称：只用于后台显示和审计，不参与登录。 */
-export function adminNickname() {
-  return String(getSystemSetting('admin_nickname', '') || '管理员').slice(0, 40);
+/** 当前登录管理员昵称；只用于后台显示和审计。 */
+export function adminNickname(req = null) {
+  if (req?.admin?.name) return req.admin.name;
+  const primary = primaryAdminUser();
+  return String(primary?.name || getSystemSetting('admin_nickname', '') || '管理员').slice(0, 40);
 }
 
+/** 兼容旧调用：返回管理员行，登录路由用它写入 session.user_id。 */
 export function checkParentLogin(username, password) {
   const input = String(username || '').trim();
   if (!input || input.length > 40) return false;
-  if (input.toLowerCase() !== adminUsername().toLowerCase()) return false;
-  return checkParentPassword(password);
+  const user = checkAdminLogin(input, password);
+  if (user) return user;
+  // 旧库尚未生成 admin_users 时，保留单管理员回退。
+  if (input.toLowerCase() === adminUsername().toLowerCase() && checkParentPassword(password)) {
+    return primaryAdminUser();
+  }
+  return false;
 }
 
 export function createSession(role, learnerId = null, userId = '', tenantId = '') {
@@ -113,6 +129,13 @@ export function resolveSession(token) {
       return null;
     }
   }
+  if (row.role === 'parent' && row.user_id) {
+    const admin = getAdminUser(row.user_id);
+    if (!admin || admin.disabled) {
+      db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
+      return null;
+    }
+  }
   return row;
 }
 
@@ -136,8 +159,12 @@ export function auth(req, res, next) {
   req.token = token;
   req.session = session;
   req.tenantId = session.tenant_id || DEFAULT_TENANT_ID;
-  if (session.user_id) {
+  if (['teacher', 'researcher', 'auditor'].includes(session.role) && session.user_id) {
     req.staff = db.prepare('SELECT * FROM staff_users WHERE id=?').get(session.user_id) || null;
+  }
+  if (session.role === 'parent') {
+    req.admin = session.user_id ? getAdminUser(session.user_id) : primaryAdminUser();
+    if (!req.admin || req.admin.disabled) return res.status(401).json({ error: 'unauthorized' });
   }
   next();
 }

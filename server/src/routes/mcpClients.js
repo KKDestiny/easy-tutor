@@ -64,7 +64,7 @@ r.get('/', (req, res) => {
 });
 
 r.post('/', (req, res) => {
-  if (!checkParentPassword(req.body?.password)) {
+  if (!checkParentPassword(req.body?.password, req.admin)) {
     return res.status(400).json({ error: 'wrong_password', message: '管理员密码不正确' });
   }
   const name = String(req.body?.name || '').trim().slice(0, 60);
@@ -128,7 +128,7 @@ r.post('/:id/bundle', (req, res) => {
 });
 
 r.post('/:id/rotate', (req, res) => {
-  if (!checkParentPassword(req.body?.password)) {
+  if (!checkParentPassword(req.body?.password, req.admin)) {
     return res.status(400).json({ error: 'wrong_password', message: '管理员密码不正确' });
   }
   const row = clientOr404(req.params.id);

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { db, nowIso, uid } from '../db.js';
 import { auth, canAccessLearner } from '../auth.js';
 import { readingBookForLearner } from '../reading.js';
+import { getAdminUser } from '../adminUsers.js';
 
 const r = Router();
 r.use(auth);
@@ -85,15 +86,37 @@ function mapNote(row) {
   };
 }
 
-function listProfiles(req) {
-  return db.prepare(
-    'SELECT * FROM parent_profiles WHERE tenant_id=? ORDER BY created_at, name',
-  ).all(tenantOf(req)).map((row) => ({
+function profileView(row) {
+  return {
     id: row.id,
     name: row.name,
     avatar: row.avatar || '',
     color: row.color || '',
-  }));
+    adminUserId: row.admin_user_id || '',
+  };
+}
+
+function listProfiles(req, { selectableOnly = false } = {}) {
+  return db.prepare(
+    "SELECT * FROM parent_profiles WHERE tenant_id=? AND admin_user_id<>'' ORDER BY created_at, name",
+  ).all(tenantOf(req)).map((row) => {
+    const admin = getAdminUser(row.admin_user_id);
+    if (!admin || (selectableOnly && admin.disabled)) return null;
+    return {
+      ...profileView(row),
+      adminUserId: row.admin_user_id,
+      disabled: Boolean(admin.disabled),
+    };
+  }).filter(Boolean);
+}
+
+function roomParents(roomId) {
+  return db.prepare(
+    `SELECT p.* FROM reading_co_read_parents cp
+       JOIN parent_profiles p ON p.id = cp.parent_profile_id
+      WHERE cp.co_read_id = ?
+      ORDER BY cp.created_at, p.created_at, p.name`,
+  ).all(String(roomId || '')).map(profileView);
 }
 
 function roomPayload(req, room) {
@@ -106,6 +129,11 @@ function roomPayload(req, room) {
     `SELECT * FROM reading_co_read_notes
       WHERE co_read_id=? ORDER BY chapter_index, start_offset, created_at`,
   ).all(room.id).map(mapNote);
+  let parents = roomParents(room.id);
+  if (!parents.length && room.created_by_profile_id) {
+    const creator = db.prepare('SELECT * FROM parent_profiles WHERE id=?').get(room.created_by_profile_id);
+    if (creator) parents = [profileView(creator)];
+  }
   const progress = db.prepare(
     `SELECT chapter,status,position_chapter FROM reading_progress
       WHERE learner_id=? AND book_id=?`,
@@ -142,6 +170,7 @@ function roomPayload(req, room) {
       status: progress?.status || 'reading',
     },
     profiles: listProfiles(req),
+    parents,
     notes,
   };
 }
@@ -149,47 +178,7 @@ function roomPayload(req, room) {
 /* ---------- 共读家长身份 ---------- */
 r.get('/parent-profiles', (req, res) => {
   if (!isParent(req)) return res.status(403).json({ error: 'parent_only' });
-  res.json({ items: listProfiles(req) });
-});
-
-r.post('/parent-profiles', (req, res) => {
-  if (!isParent(req)) return res.status(403).json({ error: 'parent_only' });
-  const name = clean(req.body?.name, 30);
-  if (!name) return res.status(400).json({ error: 'name_required', message: '请填写家长名字' });
-  const id = uid('pp_');
-  const now = nowIso();
-  db.prepare(
-    `INSERT INTO parent_profiles(id,tenant_id,name,avatar,color,created_at,updated_at)
-     VALUES(?,?,?,?,?,?,?)`,
-  ).run(
-    id, tenantOf(req), name, clean(req.body?.avatar, 400000), clean(req.body?.color, 20), now, now,
-  );
-  res.status(201).json({
-    profile: { id, name, avatar: clean(req.body?.avatar, 400000), color: clean(req.body?.color, 20) },
-  });
-});
-
-r.patch('/parent-profiles/:id', (req, res) => {
-  if (!isParent(req)) return res.status(403).json({ error: 'parent_only' });
-  const row = parentProfile(req, req.params.id);
-  if (!row) return res.status(404).json({ error: 'profile_not_found' });
-  const name = req.body?.name === undefined ? row.name : clean(req.body.name, 30);
-  if (!name) return res.status(400).json({ error: 'name_required', message: '请填写家长名字' });
-  const avatar = req.body?.avatar === undefined ? row.avatar : clean(req.body.avatar, 400000);
-  const color = req.body?.color === undefined ? row.color : clean(req.body.color, 20);
-  db.prepare(
-    'UPDATE parent_profiles SET name=?, avatar=?, color=?, updated_at=? WHERE id=? AND tenant_id=?',
-  ).run(name, avatar, color, nowIso(), row.id, tenantOf(req));
-  res.json({ profile: { id: row.id, name, avatar, color } });
-});
-
-r.delete('/parent-profiles/:id', (req, res) => {
-  if (!isParent(req)) return res.status(403).json({ error: 'parent_only' });
-  const row = parentProfile(req, req.params.id);
-  if (!row) return res.status(404).json({ error: 'profile_not_found' });
-  db.prepare('DELETE FROM parent_profiles WHERE id=? AND tenant_id=?').run(row.id, tenantOf(req));
-  db.prepare("UPDATE reading_co_reads SET created_by_profile_id='' WHERE created_by_profile_id=?").run(row.id);
-  res.json({ ok: true });
+  res.json({ items: listProfiles(req, { selectableOnly: true }) });
 });
 
 /* ---------- 共读房间 ---------- */
@@ -203,7 +192,12 @@ r.get('/co-reads', (req, res) => {
             l.name AS learner_name, l.avatar AS learner_avatar,
             p.name AS creator_name, p.avatar AS creator_avatar,
             (SELECT COUNT(*) FROM reading_co_read_notes n WHERE n.co_read_id=r.id) AS note_count,
-            (SELECT MAX(n.created_at) FROM reading_co_read_notes n WHERE n.co_read_id=r.id) AS last_note_at
+            (SELECT MAX(n.created_at) FROM reading_co_read_notes n WHERE n.co_read_id=r.id) AS last_note_at,
+            (SELECT COUNT(*) FROM reading_co_read_parents cp WHERE cp.co_read_id=r.id) AS parent_count,
+            (SELECT group_concat(p2.name, '、')
+               FROM reading_co_read_parents cp2
+               JOIN parent_profiles p2 ON p2.id=cp2.parent_profile_id
+              WHERE cp2.co_read_id=r.id) AS parent_names
        FROM reading_co_reads r
        JOIN reading_library b ON b.id=r.book_id
        JOIN learners l ON l.id=r.learner_id
@@ -224,6 +218,8 @@ r.get('/co-reads', (req, res) => {
       bookAuthor: row.book_author || '',
       total: Number(row.book_total) || 0,
       noteCount: Number(row.note_count) || 0,
+      parentCount: Number(row.parent_count) || (row.creator_name ? 1 : 0),
+      parentNames: row.parent_names || row.creator_name || '',
       lastNoteAt: row.last_note_at || '',
       createdAt: row.created_at,
       updatedAt: row.updated_at,
@@ -240,22 +236,54 @@ r.post('/co-reads', (req, res) => {
   if (!learner) return res.status(404).json({ error: 'learner_not_found' });
   const hit = bookForLearner(learner.id, req.body?.bookId);
   if (!hit) return res.status(404).json({ error: 'book_not_found', message: '这本书不在孩子的可读范围内' });
-  const profile = parentProfile(req, req.body?.parentProfileId);
-  if (!profile) return res.status(400).json({ error: 'parent_profile_required', message: '请先选择共读家长身份' });
+  const rawIds = Array.isArray(req.body?.parentProfileIds)
+    ? req.body.parentProfileIds
+    : [req.body?.parentProfileId];
+  const parentIds = [...new Set(rawIds.map((id) => String(id || '').trim()).filter(Boolean))];
+  if (!parentIds.length) {
+    return res.status(400).json({ error: 'parent_profile_required', message: '请先选择至少一位共读家长' });
+  }
+  const selectedProfiles = [];
+  for (const id of parentIds) {
+    const profile = parentProfile(req, id);
+    const admin = profile?.admin_user_id ? getAdminUser(profile.admin_user_id) : null;
+    if (!profile || !admin || admin.disabled) {
+      return res.status(400).json({ error: 'parent_profile_not_found', message: '共读家长账号不存在、已停用或已删除' });
+    }
+    selectedProfiles.push(profile);
+  }
   const existing = db.prepare(
     'SELECT * FROM reading_co_reads WHERE learner_id=? AND book_id=?',
   ).get(learner.id, hit.book.id);
   const now = nowIso();
   let roomId = existing?.id;
-  if (existing) {
-    db.prepare("UPDATE reading_co_reads SET status='active', updated_at=? WHERE id=?").run(now, existing.id);
-  } else {
-    roomId = uid('cr_');
-    db.prepare(
-      `INSERT INTO reading_co_reads(
-         id,tenant_id,learner_id,book_id,created_by_profile_id,status,created_at,updated_at
-       ) VALUES(?,?,?,?,?,?,?,?)`,
-    ).run(roomId, tenantOf(req), learner.id, hit.book.id, profile.id, 'active', now, now);
+  const addParent = db.prepare(
+    'INSERT OR IGNORE INTO reading_co_read_parents(co_read_id,parent_profile_id,created_at) VALUES(?,?,?)',
+  );
+  db.exec('BEGIN');
+  try {
+    if (existing) {
+      db.prepare(
+        `UPDATE reading_co_reads
+            SET status='active', updated_at=?,
+                created_by_profile_id=CASE WHEN created_by_profile_id='' THEN ? ELSE created_by_profile_id END
+          WHERE id=?`,
+      ).run(now, selectedProfiles[0].id, existing.id);
+      // 重新进入房间时，以本次选择的家长名单为准，避免参与家长越积越多。
+      db.prepare('DELETE FROM reading_co_read_parents WHERE co_read_id=?').run(existing.id);
+    } else {
+      roomId = uid('cr_');
+      db.prepare(
+        `INSERT INTO reading_co_reads(
+           id,tenant_id,learner_id,book_id,created_by_profile_id,status,created_at,updated_at
+         ) VALUES(?,?,?,?,?,?,?,?)`,
+      ).run(roomId, tenantOf(req), learner.id, hit.book.id, selectedProfiles[0].id, 'active', now, now);
+    }
+    for (const profile of selectedProfiles) addParent.run(roomId, profile.id, now);
+    db.exec('COMMIT');
+  } catch (e) {
+    try { db.exec('ROLLBACK'); } catch { /* ignore */ }
+    throw e;
   }
   const room = db.prepare('SELECT * FROM reading_co_reads WHERE id=?').get(roomId);
   res.status(existing ? 200 : 201).json({ ...roomPayload(req, room), reused: Boolean(existing) });
@@ -338,7 +366,13 @@ r.post('/co-reads/:id/notes', (req, res) => {
     authorAvatar = learner?.avatar || '';
   } else if (isParent(req)) {
     const profile = parentProfile(req, req.body?.parentProfileId);
-    if (!profile) return res.status(400).json({ error: 'parent_profile_required', message: '请先选择共读家长身份' });
+    if (!profile) return res.status(400).json({ error: 'parent_profile_required', message: '请先选择本次共读的家长' });
+    const participant = db.prepare(
+      'SELECT 1 FROM reading_co_read_parents WHERE co_read_id=? AND parent_profile_id=?',
+    ).get(room.id, profile.id);
+    if (!participant && room.created_by_profile_id !== profile.id) {
+      return res.status(400).json({ error: 'parent_not_in_room', message: '这位家长不在本次共读的参与名单里' });
+    }
     authorKind = 'parent';
     parentProfileId = profile.id;
     authorName = profile.name;

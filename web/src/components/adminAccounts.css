@@ -1,0 +1,23 @@
+.admin-accounts-panel { margin-top: 14px; }
+.admin-accounts-list {
+  display: flex; flex-direction: column; gap: 8px; margin-top: 12px;
+}
+.admin-account-row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px; border: 1px solid var(--rule); border-radius: 10px;
+  background: var(--paper);
+}
+.admin-account-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.admin-account-copy b { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: .84rem; }
+.admin-account-copy span { color: var(--ink3); font-size: .66rem; }
+.admin-account-badge {
+  padding: 1px 6px; border-radius: 999px; font-size: .58rem; font-weight: 600;
+  border: 1px solid var(--rule); color: var(--ink2); background: var(--paper-2);
+}
+.admin-account-badge.primary { border-color: var(--pen); color: var(--pen-deep); background: var(--pen-tint); }
+.admin-account-badge.current { border-color: #79a87a; color: #3e7140; background: #edf7ed; }
+.admin-account-badge.off { border-color: var(--mark); color: var(--mark); background: #fff3f0; }
+.admin-account-actions { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+.admin-account-form-head { display: flex; align-items: center; gap: 14px; margin: 2px 0 16px; }
+.admin-account-avatar-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.admin-accounts-empty { margin: 12px 0 0; color: var(--ink3); font-size: .74rem; line-height: 1.7; }

@@ -4,6 +4,7 @@ import {
   adminNickname, adminUsername, auth, checkParentLogin, checkStaffLogin, consumePairCode, createSession, requireParent,
 } from '../auth.js';
 import { deploymentMode, needsSetup } from '../setup.js';
+import { adminView } from '../adminUsers.js';
 import { normalizeUsageLimits } from '../screenTime.js';
 import { visibleToAdmin } from '../school.js';
 import { tenantOf } from '../tenant.js';
@@ -109,16 +110,20 @@ r.post('/parent', (req, res) => {
   if (needsSetup()) {
     return res.status(409).json({ error: 'setup_required', message: '首次使用请先完成初始化' });
   }
-  if (!checkParentLogin(req.body?.username, req.body?.password)) {
+  const admin = checkParentLogin(req.body?.username, req.body?.password);
+  if (!admin) {
     logSystemEvent({
       actor: 'system', type: 'auth.parent.login_failed',
       payload: { username: String(req.body?.username || '').slice(0, 40), ip: ipOf(req) },
     });
-    return res.status(401).json({ error: 'wrong_credentials', message: '管理员账号或密码不正确' });
+    return res.status(401).json({ error: 'wrong_credentials', message: '账号或密码不正确' });
   }
-  const token = createSession('parent');
-  logSystemEvent({ actor: 'parent', type: 'auth.parent.login', payload: { ip: ipOf(req) } });
-  res.json({ token, role: 'parent' });
+  const token = createSession('parent', null, admin.id);
+  logSystemEvent({
+    actor: 'parent', type: 'auth.parent.login',
+    payload: { ip: ipOf(req), adminId: admin.id, username: admin.username },
+  });
+  res.json({ token, role: 'parent', user: adminView(admin) });
 });
 
 r.post('/switch', auth, requireParent, (req, res) => {
@@ -141,7 +146,9 @@ r.get('/me', auth, (req, res) => {
   if (req.session.role === 'parent') {
     return res.json({
       role: 'parent', mode: deploymentMode(),
-      username: adminUsername(), nickname: adminNickname(),
+      username: adminUsername(req), nickname: adminNickname(req),
+      avatar: req.admin?.avatar || '', adminId: req.admin?.id || '',
+      isPrimary: Boolean(req.admin?.is_primary),
     });
   }
   if (['teacher', 'researcher', 'auditor'].includes(req.session.role)) {
