@@ -6,6 +6,8 @@ import { Select } from '../components.jsx';
 import ChapterPager from '../ChapterPager.jsx';
 import ChapterFeed from '../ChapterFeed.jsx';
 import RichEbookStream from '../RichEbookStream.jsx';
+import MobileReaderMenu from '../MobileReaderMenu.jsx';
+import { IconChevronLeft, IconPalette, IconToc, IconUsage } from '../icons.jsx';
 import ReaderControls from '../ReaderControls.jsx';
 import {
   clampFont, readerTextStyle, themeOf, useReaderPrefs,
@@ -51,6 +53,7 @@ export default function BookReaderPage() {
   const [tocOpen, setTocOpen] = useState(false);
   const [chromeOpen, setChromeOpen] = useState(false);
   const [hintDone, setHintDone] = useState(false);
+  const [mobilePanel, setMobilePanel] = useState(null);
   const [feedStartIndex, setFeedStartIndex] = useState(0);
   const [feedActiveIndex, setFeedActiveIndex] = useState(0);
   const [feedSession, setFeedSession] = useState(0);
@@ -105,6 +108,7 @@ export default function BookReaderPage() {
     if (typeof window !== 'undefined' && window.getSelection?.()?.toString?.()) return;
     if (event?.target?.closest?.('a,button,input,textarea,select,[role="button"]')) return;
     setChromeOpen((cur) => !cur);
+    setMobilePanel(null);
     setHintDone(true);
   }, []);
 
@@ -321,6 +325,8 @@ export default function BookReaderPage() {
 
   function pickToc(item) {
     setTocOpen(false);
+    setChromeOpen(false);
+    setMobilePanel(null);
     if (textChapterMode) {
       jumpToChapter(item.index);
     } else if (isEbook) {
@@ -345,7 +351,7 @@ export default function BookReaderPage() {
   if (!authed) return <Navigate to="/parent/login" replace />;
 
   return (
-    <div className={`br-mask${readingBlocked ? ' reading-limit' : ''}${isPdf ? ' br-pdf-mode' : ''}`}>
+    <div className={`br-mask${readingBlocked ? ' reading-limit' : ''}${isPdf ? ' br-pdf-mode' : ''}${chromeOpen ? ' chrome-open' : ''}`}>
       {readingBlocked ? (
         <div className="br-limit-overlay">
           <b>今天的课外阅读时间已经用完</b>
@@ -382,15 +388,63 @@ export default function BookReaderPage() {
       </header>
 
       {!isPdf && chromeOpen ? (
-        <div className="br-mini-top">
-          <button type="button" className="br-mini-back" aria-label="关闭阅读" onClick={closeTab}>←</button>
-          <span className="br-mini-title" title={currentChapterLabel}>{currentChapterLabel}</span>
-          {tocItems.length ? (
-            <button type="button" className="br-mini-btn" onClick={() => setTocOpen(true)}>目录</button>
-          ) : null}
-          <ReaderControls prefs={prefs} onChange={updatePrefs}
-            showPageMode={!(isEbook && chapterCount === 0)} />
-        </div>
+        <>
+          <div className="br-chrome-top">
+            <button type="button" className="br-chrome-back" aria-label="关闭阅读" onClick={closeTab}>
+              <IconChevronLeft size={21} />
+            </button>
+            <div className="br-chrome-heading">
+              <b title={info?.title || ''}>{info?.title || '正在打开…'}</b>
+              <span>{currentChapterLabel}</span>
+            </div>
+          </div>
+          <div className="br-chrome-bottom"
+            style={{ gridTemplateColumns: `repeat(${(tocItems.length ? 1 : 0) + ((textChapterMode || isEbook) ? 1 : 0) + 2}, minmax(0, 1fr))` }}>
+            {tocItems.length ? (
+              <button type="button" className="br-chrome-action" onClick={() => setTocOpen(true)}>
+                <IconToc size={19} />
+                <span>目录</span>
+              </button>
+            ) : null}
+            {(textChapterMode || isEbook) ? (
+              <button type="button" className="br-chrome-action"
+                onClick={() => setMobilePanel('progress')}>
+                <IconUsage size={19} />
+                <span>进度</span>
+              </button>
+            ) : null}
+            <button type="button" className="br-chrome-action"
+              onClick={() => setMobilePanel('theme')}>
+              <IconPalette size={19} />
+              <span>阅读背景</span>
+            </button>
+            <button type="button" className="br-chrome-action"
+              onClick={() => setMobilePanel('font')}>
+              <span className="br-font-aa">Aa</span>
+              <span>字体</span>
+            </button>
+          </div>
+        </>
+      ) : null}
+
+      {!isPdf && chromeOpen ? (
+        <MobileReaderMenu
+          panel={mobilePanel}
+          onClose={() => setMobilePanel(null)}
+          prefs={prefs}
+          onChange={updatePrefs}
+          chapterIndex={textChapterMode ? textDisplayIndex : richActiveIndex}
+          chapterTotal={textChapterMode ? chapterCount : spine.length}
+          labelFor={(index) => (textChapterMode
+            ? (chapterTitles[index] || `第 ${index + 1} 章`)
+            : (labels.get(spine[index]?.id) || `第 ${index + 1} 章`))}
+          onJump={(index) => {
+            if (textChapterMode) jumpToChapter(index);
+            else if (isEbook) jumpToSpine(index);
+            setChromeOpen(false);
+            setMobilePanel(null);
+          }}
+        />
       ) : null}
 
       {tocItems.length ? (
