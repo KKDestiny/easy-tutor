@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { api } from '../api.js';
+import { api, auth } from '../api.js';
 import { Loading, useToast } from '../components.jsx';
 import { IconBookOpen, IconFlask, IconLibrary, IconMusic, IconTarget, IconVideo } from '../icons.jsx';
 
@@ -29,15 +29,24 @@ function Section({ icon: Icon, title, extra, children, empty }) {
 export default function ChildContent({ learner }) {
   const toast = useToast();
   const [data, setData] = useState(null);
+  const [coReads, setCoReads] = useState([]);
   const [error, setError] = useState('');
 
   useEffect(() => {
     let alive = true;
     setData(null);
+    setCoReads([]);
     setError('');
-    api.childContentOverview(learner.id)
-      .then((out) => { if (alive) setData(out); })
-      .catch((e) => { if (alive) setError(e.message || '读取失败'); });
+    Promise.all([
+      api.childContentOverview(learner.id),
+      fetch(`/api/co-reads?learnerId=${encodeURIComponent(learner.id)}`, {
+        headers: auth.token ? { Authorization: `Bearer ${auth.token}` } : {},
+      }).then((res) => res.json()).catch(() => ({ items: [] })),
+    ]).then(([out, coReadOut]) => {
+      if (!alive) return;
+      setData(out);
+      setCoReads(Array.isArray(coReadOut?.items) ? coReadOut.items : []);
+    }).catch((e) => { if (alive) setError(e.message || '读取失败'); });
     return () => { alive = false; };
   }, [learner.id]);
 
@@ -66,6 +75,7 @@ export default function ChildContent({ learner }) {
           · 课外书 {data.books.length} 本（在读 {booksReading.length}）
           · 音乐 {data.media.music.length} 首 · 视频 {data.media.video.length} 个
           · 专项 {data.specials.length} 项（已完成 {specialsDone}）
+          {coReads.length ? ` · 家庭共读 ${coReads.length} 本` : ''}
         </p>
       </div>
 
@@ -128,6 +138,23 @@ export default function ChildContent({ learner }) {
             <div className="row" key={m.id} style={{ paddingTop: 8, paddingBottom: 8 }}>
               <span className="grow"><b>{m.title}</b><br /><span className="muted">{m.category}{m.level ? ` · ${m.level}` : ''}</span></span>
               {m.done ? <span className="pill ok">已完成</span> : <span className="pill">可使用</span>}
+            </div>
+          ))}
+        </Section>
+
+        <Section icon={IconBookOpen} title="正在家庭共读" extra={coReads.length ? `${coReads.length} 本` : null}
+          empty={coReads.length ? null : '还没有进行中的家庭共读。'}>
+          {coReads.map((room) => (
+            <div className="row" key={room.id} style={{ paddingTop: 8, paddingBottom: 8 }}>
+              <span className="grow">
+                <b>{room.bookTitle}</b>
+                {room.bookAuthor ? <span className="muted"> · {room.bookAuthor}</span> : null}
+                <br />
+                <span className="muted">
+                  {[room.parentNames, room.noteCount ? `${room.noteCount} 条共读笔记` : ''].filter(Boolean).join(' · ') || '一起读这本书'}
+                </span>
+              </span>
+              <span className="pill pen">共读中</span>
             </div>
           ))}
         </Section>
