@@ -303,6 +303,7 @@ export const api = {
   createMediaGroup: (body) => request('/media/groups', { method: 'POST', body }),
   patchMediaGroup: (id, body) => request(`/media/groups/${id}`, { method: 'PATCH', body }),
   deleteMediaGroup: (id, mode = 'keep') => request(`/media/groups/${id}?mode=${encodeURIComponent(mode)}`, { method: 'DELETE' }),
+  mediaFolderDetail: (id) => request(`/media/groups/${id}/detail`),
   mediaItems: (q = {}) => request(`/media/items?${new URLSearchParams(q)}`),
   createMediaLink: (body) => request('/media/items/link', { method: 'POST', body }),
   uploadMedia: (form) => request('/media/items/upload', { method: 'POST', form }),

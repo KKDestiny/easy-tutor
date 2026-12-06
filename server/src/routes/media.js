@@ -640,6 +640,63 @@ r.get('/grant-summary', (req, res) => {
   res.json(grantSummary(kind));
 });
 
+/** 文件夹详情：基本信息 + 授权对象 + 子级统计 + 总容量（含子文件夹）。 */
+r.get('/groups/:id/detail', (req, res) => {
+  const tenantId = tenantOf(req);
+  const row = db.prepare('SELECT * FROM media_groups WHERE id=? AND tenant_id=?').get(req.params.id, tenantId);
+  if (!row) return res.status(404).json({ error: 'not_found' });
+  // 收集本文件夹及全部后代文件夹 ID
+  const groupRows = db.prepare('SELECT id, parent_id FROM media_groups WHERE tenant_id=?').all(tenantId);
+  const childMap = new Map();
+  for (const g of groupRows) {
+    const pid = g.parent_id || '';
+    if (!childMap.has(pid)) childMap.set(pid, []);
+    childMap.get(pid).push(g.id);
+  }
+  const descendants = new Set([row.id]);
+  const queue = [row.id];
+  while (queue.length) {
+    const cur = queue.shift();
+    for (const child of childMap.get(cur) || []) {
+      if (!descendants.has(child)) { descendants.add(child); queue.push(child); }
+    }
+  }
+  const ids = [...descendants];
+  const ph = ids.map(() => '?').join(',');
+  // 统计
+  const directFolders = (childMap.get(row.id) || []).length;
+  const directItems = db.prepare('SELECT COUNT(*) AS c FROM media_items WHERE group_id=? AND tenant_id=?').get(row.id, tenantId).c;
+  const allItems = db.prepare(`SELECT file_size, kind FROM media_items WHERE group_id IN (${ph}) AND tenant_id=?`).all(...ids, tenantId);
+  const totalSize = allItems.reduce((sum, r2) => sum + (Number(r2.file_size) || 0), 0);
+  const musicCount = allItems.filter((r2) => r2.kind === 'music').length;
+  const videoCount = allItems.filter((r2) => r2.kind === 'video').length;
+  const readingCount = db.prepare(`SELECT COUNT(*) AS c FROM reading_library WHERE group_id IN (${ph}) AND tenant_id=?`).all(...ids, tenantId).c;
+  // 授权对象
+  const grants = grantsForSource('group', row.id);
+  const learnerNames = grants.learnerIds.map((lid) => {
+    const l = db.prepare('SELECT name FROM learners WHERE id=?').get(lid);
+    return l ? l.name : lid;
+  });
+  const classNames = grants.classIds.map((cid) => {
+    const g = db.prepare('SELECT name FROM learner_groups WHERE id=?').get(cid);
+    return g ? g.name : cid;
+  });
+  const parent = row.parent_id
+    ? db.prepare('SELECT name FROM media_groups WHERE id=?').get(row.parent_id)
+    : null;
+  res.json({
+    id: row.id, name: row.name, kind: row.kind,
+    parentName: parent ? parent.name : '',
+    stages: row.stages ? JSON.parse(row.stages) : [],
+    createdAt: row.created_at,
+    directFolders, directItems,
+    totalItems: allItems.length + readingCount,
+    totalSize,
+    musicCount, videoCount, readingCount,
+    grants: { learnerNames, classNames },
+  });
+});
+
 r.post('/items/:id/cover', async (req, res) => {
   const row = itemOr404(req.params.id, tenantOf(req));
   if (!row) return res.status(404).json({ error: 'not_found' });

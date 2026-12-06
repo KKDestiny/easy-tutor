@@ -141,6 +141,8 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
   const [job, setJob] = useState(null);
   const [jobCollapsed, setJobCollapsed] = useState(false);
   const [grantSource, setGrantSource] = useState(null);
+  const [folderDetail, setFolderDetail] = useState(null);
+  const [folderDetailData, setFolderDetailData] = useState(null);
   const [grantCounts, setGrantCounts] = useState({ items: {}, groups: {} });
   const [busy, setBusy] = useState(false);
   const [dragGroupId, setDragGroupId] = useState('');
@@ -939,6 +941,13 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
           {contextMenu.kind === 'folder' ? (
             <>
               <div className="media-context-label">浏览</div>
+              <button type="button" role="menuitem" onClick={() => {
+                const fd = contextMenu.folder; setContextMenu(null);
+                api.mediaFolderDetail(fd.id).then((d) => setFolderDetailData(d)).catch(() => {});
+                setFolderDetail(fd);
+              }}>
+                <IconLibrary size={15} />查看详情
+              </button>
               <button type="button" role="menuitem" onClick={() => { const id = contextMenu.folder.id; setContextMenu(null); openFolder(id); }}>
                 <IconFolderTree size={15} />打开文件夹
               </button>
@@ -1128,6 +1137,51 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
           onClose={() => setAddModal('')}
           onDone={(created) => { setAddModal(''); setJobCollapsed(false); setJob(created); refresh(); }} />
       ) : null}
+
+      {folderDetail && folderDetailData ? (() => {
+        const fmtSize = (bytes) => {
+          if (!bytes || bytes < 1) return '0 B';
+          const units = ['B', 'KB', 'MB', 'GB'];
+          let v = bytes, u = 0;
+          while (v >= 1024 && u < units.length - 1) { v /= 1024; u += 1; }
+          return `${v.toFixed(u ? 1 : 0)} ${units[u]}`;
+        };
+        const d = folderDetailData;
+        return (
+          <Modal title={`文件夹详情 · ${d.name}`} onClose={() => { setFolderDetail(null); setFolderDetailData(null); }}>
+            <div style={{ display: 'grid', gap: 12 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '4px 14px', fontSize: '.82rem' }}>
+                <span className="muted">名称</span><b>{d.name}</b>
+                {d.parentName ? <><span className="muted">上级文件夹</span><span>{d.parentName}</span></> : null}
+                <span className="muted">类型</span><span>{d.kind === 'reading' ? '课外书' : d.kind === 'music' ? '音乐' : d.kind === 'video' ? '视频' : d.kind}</span>
+                {d.stages && d.stages.length ? <><span className="muted">学段</span><span>{d.stages.join('、')}</span></> : null}
+                <span className="muted">创建时间</span><span>{d.createdAt ? new Date(d.createdAt).toLocaleString('zh-CN', { hour12: false }) : ''}</span>
+              </div>
+              <div style={{ borderTop: '1px solid var(--rule)', paddingTop: 10 }}>
+                <b style={{ fontSize: '.8rem' }}>内容统计</b>
+                <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginTop: 6, fontSize: '.8rem' }}>
+                  <span>子文件夹 {d.directFolders} 个</span>
+                  <span>文件 {d.directItems} 个</span>
+                  {d.musicCount ? <span>音乐 {d.musicCount} 首</span> : null}
+                  {d.videoCount ? <span>视频 {d.videoCount} 个</span> : null}
+                  {d.readingCount ? <span>课外书 {d.readingCount} 本</span> : null}
+                  <span>总容量 {fmtSize(d.totalSize)}</span>
+                </div>
+                <p className="muted" style={{ margin: '4px 0 0', fontSize: '.72rem' }}>统计含全部子文件夹。</p>
+              </div>
+              <div style={{ borderTop: '1px solid var(--rule)', paddingTop: 10 }}>
+                <b style={{ fontSize: '.8rem' }}>授权对象</b>
+                {d.grants.learnerNames.length || d.grants.classNames.length ? (
+                  <div style={{ marginTop: 6, fontSize: '.8rem' }}>
+                    {d.grants.learnerNames.length ? <p style={{ margin: '2px 0' }}>孩子：{d.grants.learnerNames.join('、')}</p> : null}
+                    {d.grants.classNames.length ? <p style={{ margin: '2px 0' }}>班级：{d.grants.classNames.join('、')}</p> : null}
+                  </div>
+                ) : <p className="muted" style={{ margin: '6px 0 0', fontSize: '.78rem' }}>尚未授权给任何孩子或班级。</p>}
+              </div>
+            </div>
+          </Modal>
+        );
+      })() : null}
 
       {grantSource ? (
         <GrantModal source={grantSource} mode={mode}
