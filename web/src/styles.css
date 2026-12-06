@@ -4739,6 +4739,8 @@ html[data-theme='dark'] .home-hero h1 em::after { background: color-mix(in srgb,
   color: var(--ink2); font: inherit; font-size: .66rem; font-weight: 600;
 }
 .kid-chrome-action:hover { background: var(--paper-2); color: var(--pen-deep); }
+.kid-chrome-bottom.dense .kid-chrome-action { gap: 2px; font-size: .6rem; }
+.kid-chrome-bottom.dense .kid-chrome-action svg { width: 17px; height: 17px; }
 .kid-font-aa {
   height: 19px; display: grid; place-items: center;
   font-family: Georgia, "Songti SC", serif; font-size: 1.06rem; font-weight: 700; line-height: 1;
@@ -4788,6 +4790,100 @@ html[data-theme='dark'] .home-hero h1 em::after { background: color-mix(in srgb,
 .kid-read-text { margin: 0 auto; border: 0 !important; white-space: normal !important; }
 .kid-read-text h2 { margin: 0 0 .8em; font-family: var(--sans); font-size: 1.3em; line-height: 1.4; }
 .kid-read-prose { white-space: pre-wrap; word-break: break-word; }
+
+.reading-highlight {
+  margin: 0 -1px; padding: 0 1px; border-radius: 3px;
+  background: rgba(255, 213, 79, .58); color: inherit;
+  box-decoration-break: clone; -webkit-box-decoration-break: clone;
+  cursor: pointer;
+}
+.reading-highlight.green { background: rgba(126, 217, 163, .52); }
+.reading-highlight.blue { background: rgba(126, 183, 235, .48); }
+.reading-highlight.pink { background: rgba(244, 143, 177, .45); }
+html[data-theme='dark'] .reading-highlight { background: rgba(255, 213, 79, .32); }
+html[data-theme='dark'] .reading-highlight.green { background: rgba(70, 150, 104, .38); }
+html[data-theme='dark'] .reading-highlight.blue { background: rgba(65, 125, 180, .4); }
+html[data-theme='dark'] .reading-highlight.pink { background: rgba(166, 78, 112, .4); }
+
+.kid-selection-bar {
+  position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 95;
+  transform: translateX(-50%);
+  max-width: min(94vw, 600px); display: flex; align-items: center; gap: 6px;
+  padding: 7px 8px 7px 12px; border: 1px solid var(--rule); border-radius: 12px;
+  background: var(--card); box-shadow: var(--shadow-pop);
+}
+.kid-selection-quote {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--ink2); font-size: .68rem;
+}
+.kid-selection-btn {
+  flex: none; display: inline-flex; align-items: center; gap: 3px;
+  min-height: 32px; padding: 0 10px; border: 1px solid var(--rule); border-radius: 8px;
+  background: var(--paper); color: var(--ink2); font: inherit; font-size: .7rem;
+  font-weight: 600; white-space: nowrap; cursor: pointer;
+}
+.kid-selection-btn.highlight { border-color: var(--mark, #d9a400); background: var(--mark-tint, #fff6d8); color: var(--ink); }
+.kid-selection-close {
+  flex: none; width: 30px; height: 30px; display: grid; place-items: center;
+  border: 0; border-radius: 8px; background: transparent; color: var(--ink3); cursor: pointer;
+}
+.kid-selection-close:hover { background: var(--paper-2); }
+
+.kid-reading-library-sheet { height: min(680px, 88dvh); }
+.kid-reading-library-body { flex: 1; min-height: 0; padding: 12px !important; }
+.kid-reading-tabs { display: flex; gap: 6px; }
+.kid-reading-tabs button {
+  flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  min-height: 34px; border: 1px solid var(--rule); border-radius: 8px;
+  background: var(--paper); color: var(--ink2); font: inherit; font-size: .72rem; font-weight: 600;
+}
+.kid-reading-tabs button.on { border-color: var(--pen); background: var(--pen-tint); color: var(--pen-deep); }
+.kid-reading-list { display: flex; flex-direction: column; gap: 8px; }
+.kid-reading-add { align-self: flex-start; margin-bottom: 2px; }
+.kid-reading-row {
+  display: flex; align-items: stretch; gap: 4px;
+  border: 1px solid var(--rule); border-radius: 10px; background: var(--paper);
+}
+.kid-reading-row-main {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px;
+  padding: 10px; border: 0; border-radius: 10px; background: transparent;
+  color: var(--ink); text-align: left; font: inherit; cursor: pointer;
+}
+.kid-reading-row-main:hover { background: var(--paper-2); }
+.kid-reading-row-title { font-size: .78rem; font-weight: 700; }
+.kid-reading-row-meta { color: var(--ink3); font-size: .64rem; }
+.kid-reading-row-quote {
+  color: var(--ink2); font-family: var(--serif); font-size: .74rem; line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.kid-reading-row-note, .kid-reading-row-thought {
+  color: var(--ink2); font-size: .7rem; line-height: 1.6; overflow-wrap: anywhere;
+}
+.kid-reading-row-thought { color: var(--pen-deep); }
+.kid-reading-row-del, .kid-reading-row-tools button {
+  flex: none; width: 34px; border: 0; background: transparent; color: var(--ink3);
+  display: grid; place-items: center; cursor: pointer;
+}
+.kid-reading-row-del:hover, .kid-reading-row-tools button:hover { color: var(--warn); }
+.kid-reading-row-tools { display: flex; flex-direction: column; justify-content: center; padding-right: 3px; }
+.kid-reading-empty { margin: 10px 2px; color: var(--ink3); font-size: .74rem; line-height: 1.8; }
+.danger-text { color: var(--warn) !important; }
+
+.kid-annotation-sheet { width: min(640px, 96vw) !important; }
+.kid-annotation-quote {
+  margin: 0 0 14px; padding: 10px 12px; border-left: 3px solid var(--pen);
+  border-radius: 0 8px 8px 0; background: var(--paper-2);
+  color: var(--ink2); font-family: var(--serif); font-size: .86rem; line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+.kid-annotation-field { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+.kid-annotation-field > span { color: var(--ink2); font-size: .72rem; font-weight: 700; }
+.kid-annotation-field textarea {
+  width: 100%; min-height: 92px; resize: vertical; padding: 10px;
+  border: 1px solid var(--rule); border-radius: 8px;
+  background: var(--paper); color: var(--ink); font: inherit; font-size: .8rem; line-height: 1.7;
+}
+.kid-annotation-field textarea:focus { outline: none; border-color: var(--pen); }
 .kid-read-pager { flex: 1; min-height: 0; }
 .kid-read-state, .kid-read-blocked {
   flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;

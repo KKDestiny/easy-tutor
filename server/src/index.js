@@ -7,6 +7,7 @@ import express from 'express';
 const { version: APP_VERSION } = createRequire(import.meta.url)('../package.json');
 
 import { paths, withEachDb } from './db.js';
+import { ensureReadingNotesSchema } from './readingNotesSchema.js';
 import { recordHost } from './network.js';
 import { requireMode } from './auth.js';
 import { isMigrationBusy } from './dataMigration.js';
@@ -57,6 +58,7 @@ import mcpRoutes from './routes/mcp.js';
 import homeworkRoutes from './routes/homework.js';
 import semesterRoutes from './routes/semester.js';
 import schoolTeacherRoutes from './routes/schoolTeachers.js';
+import readingNotesRoutes from './routes/readingNotes.js';
 import appCredentialRoutes from './routes/appCredentials.js';
 import openRoutes from './routes/open.js';
 import aiAppRoutes from './routes/aiApps.js';
@@ -79,6 +81,8 @@ withEachDb(() => {
     console.warn(`[kb] 初始化索引失败: ${e.message}`);
   }
 });
+// 孩子端阅读自动进度、书签、划线笔记：两个空间库都补齐增量表/列。
+withEachDb((conn) => ensureReadingNotesSchema(conn));
 seedAiTeachers();
 try { backfillLearnerAiTeachers(); } catch (e) { console.warn(`[ai-teachers] 初始化孩子授权失败: ${e.message}`); }
 
@@ -141,11 +145,13 @@ app.use('/api/messages', messageRoutes);
 app.use('/api/migration', migrationRoutes);
 // 学期档案、考试成绩与孩子私有错题集：必须早于带全局家长门禁的 /api 路由
 app.use('/api', semesterRoutes);
-// 真实科任老师与家校沟通：家庭模式专属，自带家长门禁
-app.use('/api', schoolTeacherRoutes);
 app.use('/api', homeworkRoutes);
 app.use('/api', learnRoutes);
+app.use('/api', readingNotesRoutes);
 app.use('/api', qaRoutes);
+// 真实科任老师与家校沟通：家庭模式专属，自带全局家长门禁；
+// 必须排在孩子端路由之后，否则会把孩子端接口一并拦成 parent_only。
+app.use('/api', schoolTeacherRoutes);
 app.use('/api', prepRoutes);
 app.use('/api', reportRoutes);
 app.use('/api/parent', parentRoutes);

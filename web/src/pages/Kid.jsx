@@ -368,7 +368,12 @@ export default function Kid() {
     if (chapterRestoredFor.current !== b.id) {
       chapterRestoredFor.current = b.id;
       const saved = readUiState(`${kidScope}:chapter:${b.id}`, null);
-      idx = Number.isInteger(saved) && saved >= 0 && saved <= max ? saved : Math.min(Math.max(0, b.chapter), max);
+      const serverPosition = b.position && Number.isInteger(Number(b.position.chapter))
+        ? Number(b.position.chapter)
+        : null;
+      idx = serverPosition != null
+        ? Math.max(0, Math.min(max, serverPosition))
+        : (Number.isInteger(saved) && saved >= 0 && saved <= max ? saved : Math.min(Math.max(0, b.chapter), max));
       setChapterIdx(idx);
     } else {
       idx = chapterIdx;
@@ -1403,20 +1408,30 @@ export default function Kid() {
             <span className="pill pen">{reading.length} 本</span>
           </div>
           <div className="books">
-            {reading.map((b) => (
-              <button key={b.id} className={`book${b.id === bookId ? ' sel' : ''}${b.status === 'ready' ? '' : ' off'}`}
-                onClick={() => { if (b.status !== 'ready') { toast('这本书还在等家长上传'); return; } if (readingBlocked) { toast('今天的课外阅读时间已经用完'); return; } if (b.id !== bookId) setChapterData(null); setBookId(b.id); setReadingOpen(true); }}>
-                <div className="cov" style={{ background: b.color }}>
-                  <b>{b.title}</b>
-                  <span>{b.author}</span>
-                </div>
-                <div className="book-info">
-                  <b>{b.title}</b>
-                  <span>{b.status === 'ready' ? `${b.chapter ? Math.round((b.chapter / Math.max(1, b.total)) * 100) + '%' : '未开始'} · ${b.mode}` : '待家长上传'}</span>
-                </div>
-                <span className="book-progress"><i style={{ width: `${b.status === 'ready' ? Math.round((b.chapter / Math.max(1, b.total)) * 100) : 0}%` }} /></span>
-              </button>
-            ))}
+            {reading.map((b) => {
+              const serverPosition = b.position && Number.isInteger(Number(b.position.chapter))
+                ? Number(b.position.chapter)
+                : null;
+              const started = serverPosition != null || Number(b.chapter) > 0;
+              const progressPercent = b.status === 'ready'
+                ? Math.round((((serverPosition != null ? serverPosition + 1 : Number(b.chapter)) || 0)
+                  / Math.max(1, b.total)) * 100)
+                : 0;
+              return (
+                <button key={b.id} className={`book${b.id === bookId ? ' sel' : ''}${b.status === 'ready' ? '' : ' off'}`}
+                  onClick={() => { if (b.status !== 'ready') { toast('这本书还在等家长上传'); return; } if (readingBlocked) { toast('今天的课外阅读时间已经用完'); return; } if (b.id !== bookId) setChapterData(null); setBookId(b.id); setReadingOpen(true); }}>
+                  <div className="cov" style={{ background: b.color }}>
+                    <b>{b.title}</b>
+                    <span>{b.author}</span>
+                  </div>
+                  <div className="book-info">
+                    <b>{b.title}</b>
+                    <span>{b.status === 'ready' ? `${started ? `${progressPercent}%` : '未开始'} · ${b.mode}` : '待家长上传'}</span>
+                  </div>
+                  <span className="book-progress"><i style={{ width: `${progressPercent}%` }} /></span>
+                </button>
+              );
+            })}
           </div>
 
           {readingOpen && currentReading ? (
@@ -1428,7 +1443,12 @@ export default function Kid() {
               onSelectChapter={openChapter}
               onPrevChapter={() => { if (chapterIdx > 0) openChapter(chapterIdx - 1); }}
               onNextChapter={() => { if (chapterIdx < Math.max(0, (currentReading.total || 1) - 1)) openChapter(chapterIdx + 1); }}
-              onClose={() => setReadingOpen(false)}
+              onClose={() => {
+                setReadingOpen(false);
+                if (learner?.id) {
+                  api.reading(learner.id).then(setReading).catch(() => { /* 下次刷新再同步 */ });
+                }
+              }}
               onActiveChapterChange={handleReadingActive}
               blocked={readingBlocked}
               requesting={requestingUsage === 'reading'}

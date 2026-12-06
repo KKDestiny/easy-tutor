@@ -3,15 +3,47 @@ import ChapterPager from '../ChapterPager.jsx';
 import ChapterFeed from '../ChapterFeed.jsx';
 import MobileReaderMenu from '../MobileReaderMenu.jsx';
 import ReaderStatusBar, { chapterProgress } from '../ReaderStatusBar.jsx';
+import { useToast } from '../components.jsx';
+import { AnnotationEditor, KidReadingLibrary, SelectionToolbar } from '../KidReadingExtras.jsx';
 import { readerTextStyle, themeOf, useReaderPrefs } from '../readerPrefs.js';
+import { readingSessionApi } from '../readingSessionApi.js';
+import { normalizeParagraphText } from '../textPager.js';
 import {
-  IconChevronLeft, IconNotebook, IconPalette, IconToc, IconUsage,
+  IconBookMarked, IconChevronLeft, IconNotebook, IconPalette, IconPencil, IconToc, IconUsage,
 } from '../icons.jsx';
+
+function clampIndex(value, total) {
+  return Math.max(0, Math.min(Math.max(0, Number(total) - 1), Number(value) || 0));
+}
+
+function textLengthOf(value) {
+  return normalizeParagraphText(value || '').length;
+}
+
+function elementOf(node) {
+  if (!node) return null;
+  return node.nodeType === Node.TEXT_NODE ? node.parentElement : node;
+}
+
+function offsetWithin(container, node, offset) {
+  if (!container || !node) return 0;
+  try {
+    const range = document.createRange();
+    range.selectNodeContents(container);
+    range.setEnd(node, offset);
+    return range.toString().length;
+  } catch {
+    return 0;
+  }
+}
 
 /**
  * 孩子端课外书阅读台。
- * 正文默认全屏；轻触屏幕呼出顶部返回/书名/章名和底部「目录 / 进度 / 阅读背景 / 字体 / 学习卡」。
- * Pad 横屏保留目录 + 正文 + 学习卡三栏；窄屏目录/学习卡用抽屉。
+ * 正文默认全屏；轻触屏幕呼出顶部返回/书名/章名和底部工具。
+ * 进度自动保存、书签、划线笔记是三套独立数据：
+ * - reading_progress：系统自动记录最后位置；
+ * - reading_bookmarks：用户手动保存的位置；
+ * - reading_annotations：选中原文后的划线 + 笔记 + 心得。
  */
 export default function KidReadingDesk({
   book,
@@ -28,17 +60,40 @@ export default function KidReadingDesk({
   onRequestMore,
   learningPanel = null,
 }) {
+  const toast = useToast();
   const [prefs, updatePrefs] = useReaderPrefs();
   const [tocOpen, setTocOpen] = useState(false);
   const [sideOpen, setSideOpen] = useState(false);
   const [chromeOpen, setChromeOpen] = useState(false);
   const [hintDone, setHintDone] = useState(false);
   const [panel, setPanel] = useState(null);
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [libraryTab, setLibraryTab] = useState('bookmarks');
+  const [bookmarks, setBookmarks] = useState([]);
+  const [annotations, setAnnotations] = useState([]);
+  const [selection, setSelection] = useState(null);
+  const [editor, setEditor] = useState(null);
+  const [busy, setBusy] = useState('');
+  const [stateReady, setStateReady] = useState(false);
   const [activeIndex, setActiveIndex] = useState(chapterIndex || 0);
   const [feedStart, setFeedStart] = useState(chapterIndex || 0);
+  const [feedStartRatio, setFeedStartRatio] = useState(0);
   const [feedSession, setFeedSession] = useState(0);
+  const [pagerInitialPage, setPagerInitialPage] = useState(0);
+  const [pagerPage, setPagerPage] = useState(0);
+  const [pagerPageStart, setPagerPageStart] = useState(0);
+  const [pagerPageCount, setPagerPageCount] = useState(1);
+  const [pagerSession, setPagerSession] = useState(0);
   const tocRef = useRef(null);
   const scrollRef = useRef(null);
+  const saveTimerRef = useRef(0);
+  const selectionTimerRef = useRef(0);
+  const latestPositionRef = useRef({
+    chapterIndex: chapterIndex || 0,
+    pageIndex: 0,
+    scrollRatio: 0,
+  });
+  const interactedRef = useRef(false);
   const theme = themeOf(prefs.theme);
   const total = chapterTitles.length || Number(book?.total) || 0;
   const isPdf = String(book?.fileType || '').toLowerCase() === 'pdf';
@@ -48,31 +103,142 @@ export default function KidReadingDesk({
   const chapterText = chapter?.text || '';
   const chapterStatus = hasChapters ? chapterProgress(displayIndex, total) : { label: '', percent: '' };
 
-  const toggleChrome = useCallback((event) => {
-    if (typeof window !== 'undefined' && window.getSelection?.()?.toString?.()) return;
-    if (event?.target?.closest?.('a,button,input,textarea,select,[role="button"]')) return;
-    setChromeOpen((cur) => !cur);
-    setPanel(null);
-    setHintDone(true);
-  }, []);
+  const saveProgress = useCallback((position, { immediate = false } = {}) => {
+    if (!book?.id || !hasChapters) return;
+    latestPositionRef.current = {
+      ...latestPositionRef.current,
+      ...position,
+    };
+    window.clearTimeout(saveTimerRef.current);
+    const run = () => {
+      readingSessionApi.saveProgress(book.id, latestPositionRef.current).catch(() => {
+        /* 阅读不因为进度保存失败而中断 */
+      });
+    };
+    if (immediate) run();
+    else saveTimerRef.current = window.setTimeout(run, 700);
+  }, [book?.id, hasChapters]);
 
-  // 打开新书或切换阅读方式时，从当前章节重新开始连续阅读
+  const flushProgress = useCallback(() => {
+    if (!book?.id || !hasChapters) return;
+    window.clearTimeout(saveTimerRef.current);
+    readingSessionApi.saveProgress(book.id, latestPositionRef.current).catch(() => {});
+  }, [book?.id, hasChapters]);
+
+  function closeAllPanels() {
+    setTocOpen(false);
+    setSideOpen(false);
+    setChromeOpen(false);
+    setPanel(null);
+    setLibraryOpen(false);
+    setSelection(null);
+    setEditor(null);
+  }
+
+  const handleClose = useCallback(() => {
+    flushProgress();
+    onClose?.();
+  }, [flushProgress, onClose]);
+
+  // 打开新书时从服务端位置恢复；同一次会话里也重新取，避免书架缓存旧位置。
   useEffect(() => {
-    setActiveIndex(chapterIndex || 0);
-    setFeedStart(chapterIndex || 0);
+    const pos = book?.position;
+    const posChapter = pos && Number.isInteger(Number(pos.chapter)) ? Number(pos.chapter) : null;
+    const targetChapter = posChapter != null ? clampIndex(posChapter, total) : clampIndex(chapterIndex, total);
+    const targetRatio = posChapter != null && posChapter === targetChapter ? Number(pos.scrollRatio) || 0 : 0;
+    const targetPage = posChapter != null && posChapter === targetChapter ? Number(pos.pageIndex) || 0 : 0;
+    interactedRef.current = false;
+    setStateReady(false);
+    latestPositionRef.current = {
+      chapterIndex: targetChapter, pageIndex: targetPage, scrollRatio: targetRatio,
+    };
+    setActiveIndex(targetChapter);
+    setFeedStart(targetChapter);
+    setFeedStartRatio(targetRatio);
     setFeedSession((cur) => cur + 1);
+    setPagerInitialPage(targetPage);
+    setPagerPage(targetPage);
+    setPagerSession((cur) => cur + 1);
     setChromeOpen(false);
     setPanel(null);
     setTocOpen(false);
     setSideOpen(false);
-  }, [book.id]); // eslint-disable-line react-hooks/exhaustive-deps
+    setLibraryOpen(false);
+    setSelection(null);
+    setEditor(null);
+  }, [book?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 一次性读取服务端最新进度、书签和笔记；页面刷新/重新打开都以服务端为准。
+  useEffect(() => {
+    if (!book?.id) {
+      setStateReady(true);
+      return undefined;
+    }
+    let alive = true;
+    readingSessionApi.state(book.id)
+      .then((out) => {
+        if (!alive) return;
+        setBookmarks(Array.isArray(out.bookmarks) ? out.bookmarks : []);
+        setAnnotations(Array.isArray(out.annotations) ? out.annotations : []);
+        const progress = out.progress;
+        if (interactedRef.current || !progress || !Number.isInteger(Number(progress.chapterIndex))) return;
+        const target = clampIndex(progress.chapterIndex, total);
+        const ratio = Math.max(0, Math.min(1, Number(progress.scrollRatio) || 0));
+        const page = Math.max(0, Number(progress.pageIndex) || 0);
+        latestPositionRef.current = { chapterIndex: target, pageIndex: page, scrollRatio: ratio };
+        if (target !== (chapterIndex || 0)) {
+          setActiveIndex(target);
+          setFeedStart(target);
+          setFeedStartRatio(ratio);
+          setFeedSession((cur) => cur + 1);
+          setPagerInitialPage(page);
+          setPagerPage(page);
+          setPagerSession((cur) => cur + 1);
+          onSelectChapter?.(target);
+          return;
+        }
+        setFeedStartRatio(ratio);
+        setPagerInitialPage(page);
+        setPagerPage(page);
+        if (prefs.pageMode === 'scroll' && ratio > 0.001) setFeedSession((cur) => cur + 1);
+        if (prefs.pageMode === 'paged' && page > 0) setPagerSession((cur) => cur + 1);
+      })
+      .catch(() => {
+        if (alive) {
+          setBookmarks([]);
+          setAnnotations([]);
+        }
+      })
+      .finally(() => {
+        if (alive) setStateReady(true);
+      });
+    return () => { alive = false; };
+  }, [book?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!hasChapters || prefs.pageMode !== 'scroll') return;
     setFeedStart(chapterIndex || 0);
+    setFeedStartRatio(0);
     setFeedSession((cur) => cur + 1);
     setActiveIndex(chapterIndex || 0);
   }, [prefs.pageMode]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 离开阅读台/切到后台时补一次保存，避免最后 700ms 的移动丢失。
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') flushProgress();
+    };
+    const onPageHide = () => flushProgress();
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('pagehide', onPageHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('pagehide', onPageHide);
+      window.clearTimeout(saveTimerRef.current);
+      window.clearTimeout(selectionTimerRef.current);
+      flushProgress();
+    };
+  }, [flushProgress]);
 
   useEffect(() => {
     const box = tocRef.current;
@@ -85,40 +251,309 @@ export default function KidReadingDesk({
   useEffect(() => {
     const onKey = (event) => {
       if (event.key !== 'Escape') return;
+      if (editor) { setEditor(null); return; }
+      if (libraryOpen) { setLibraryOpen(false); return; }
       if (panel) { setPanel(null); return; }
       if (tocOpen) { setTocOpen(false); return; }
       if (sideOpen) { setSideOpen(false); return; }
       if (chromeOpen) { setChromeOpen(false); return; }
-      onClose?.();
+      handleClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [panel, tocOpen, sideOpen, chromeOpen, onClose]);
+  }, [editor, libraryOpen, panel, tocOpen, sideOpen, chromeOpen, handleClose]);
+
+  const toggleChrome = useCallback((event) => {
+    if (typeof window !== 'undefined' && window.getSelection?.()?.toString?.()) return;
+    if (event?.target?.closest?.('a,button,input,textarea,select,[role="button"],mark')) return;
+    setChromeOpen((cur) => !cur);
+    setPanel(null);
+    setHintDone(true);
+  }, []);
 
   function handleActiveChange(index) {
     setActiveIndex(index);
     onActiveChapterChange?.(index);
   }
 
-  function jumpTo(index) {
-    const safe = Math.max(0, Math.min(Math.max(0, total - 1), Number(index) || 0));
+  function handlePositionChange(index, ratio) {
+    interactedRef.current = true;
+    saveProgress({
+      chapterIndex: index,
+      pageIndex: 0,
+      scrollRatio: Math.max(0, Math.min(1, Number(ratio) || 0)),
+    });
+  }
+
+  function handlePageChange({ pageIndex, pageCount, pageStart }) {
+    interactedRef.current = true;
+    setPagerPage(pageIndex);
+    setPagerPageCount(Math.max(1, pageCount || 1));
+    setPagerPageStart(pageStart || 0);
+    const length = textLengthOf(chapterText);
+    saveProgress({
+      chapterIndex: chapterIndex || 0,
+      pageIndex,
+      scrollRatio: length ? Math.min(1, Math.max(0, (pageStart || 0) / length)) : 0,
+    });
+  }
+
+  function jumpTo(index, target = {}) {
+    const safe = clampIndex(index, total);
+    const ratio = Math.max(0, Math.min(1, Number(target.scrollRatio) || 0));
+    const page = Math.max(0, Number(target.pageIndex) || 0);
     setActiveIndex(safe);
     setFeedStart(safe);
+    setFeedStartRatio(ratio);
     setFeedSession((cur) => cur + 1);
+    setPagerInitialPage(page);
+    setPagerPage(page);
+    setPagerSession((cur) => cur + 1);
+    saveProgress({ chapterIndex: safe, pageIndex: page, scrollRatio: ratio }, { immediate: true });
     onSelectChapter?.(safe);
     setTocOpen(false);
     setChromeOpen(false);
     setPanel(null);
+    setLibraryOpen(false);
+    setSelection(null);
+    setEditor(null);
   }
 
-  const actionCount = (hasChapters ? 2 : 0) + 2 + (learningPanel ? 1 : 0);
+  function openLibrary(tab) {
+    setLibraryTab(tab);
+    setLibraryOpen(true);
+    setChromeOpen(false);
+    setPanel(null);
+    setSelection(null);
+  }
+
+  function currentPosition() {
+    if (prefs.pageMode === 'paged') {
+      const length = textLengthOf(chapterText);
+      return {
+        chapterIndex: chapterIndex || 0,
+        pageIndex: pagerPage,
+        scrollRatio: length ? Math.min(1, Math.max(0, pagerPageStart / length)) : 0,
+      };
+    }
+    return {
+      chapterIndex: latestPositionRef.current.chapterIndex ?? activeIndex,
+      pageIndex: 0,
+      scrollRatio: latestPositionRef.current.scrollRatio || 0,
+    };
+  }
+
+  function currentExcerpt(position) {
+    const text = normalizeParagraphText(chapterText).replace(/\s+/g, ' ').trim();
+    if (!text) return '';
+    const at = Math.floor(text.length * (Number(position.scrollRatio) || 0));
+    return text.slice(Math.max(0, at), Math.max(0, at) + 100).trim() || text.slice(0, 100);
+  }
+
+  async function addBookmark() {
+    if (!hasChapters || busy) return;
+    const pos = currentPosition();
+    const idx = clampIndex(pos.chapterIndex, total);
+    setBusy('bookmark');
+    try {
+      const out = await readingSessionApi.createBookmark(book.id, {
+        ...pos,
+        chapterTitle: chapterTitles[idx] || chapter?.title || `第 ${idx + 1} 章`,
+        excerpt: currentExcerpt(pos),
+      });
+      setBookmarks((cur) => [out.bookmark, ...cur]);
+      toast('已添加书签');
+    } catch (e) {
+      toast(e.message || '添加书签失败');
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function removeBookmark(item) {
+    if (!item?.id || busy) return;
+    if (typeof window !== 'undefined' && !window.confirm('删除这个书签？')) return;
+    setBusy('bookmark-delete');
+    try {
+      await readingSessionApi.deleteBookmark(book.id, item.id);
+      setBookmarks((cur) => cur.filter((row) => row.id !== item.id));
+      toast('书签已删除');
+    } catch (e) {
+      toast(e.message || '删除书签失败');
+    } finally {
+      setBusy('');
+    }
+  }
+
+  function jumpToBookmark(item) {
+    jumpTo(item.chapterIndex, { pageIndex: item.pageIndex, scrollRatio: item.scrollRatio });
+  }
+
+  function jumpToAnnotation(item) {
+    jumpTo(item.chapterIndex, { pageIndex: item.pageIndex, scrollRatio: item.scrollRatio });
+  }
+
+  function clearSelection() {
+    setSelection(null);
+    try { window.getSelection()?.removeAllRanges(); } catch { /* ignore */ }
+  }
+
+  // 选中正文后给出“划线 / 写笔记”操作；只接受同一章/同一页内的选择。
+  useEffect(() => {
+    if (!hasChapters || blocked || libraryOpen || editor) return undefined;
+    const onSelectionChange = () => {
+      window.clearTimeout(selectionTimerRef.current);
+      selectionTimerRef.current = window.setTimeout(() => {
+        const sel = window.getSelection();
+        if (!sel || sel.isCollapsed || !sel.rangeCount) {
+          setSelection(null);
+          return;
+        }
+        const range = sel.getRangeAt(0);
+        const quote = sel.toString().replace(/\s+/g, ' ').trim();
+        if (!quote) { setSelection(null); return; }
+        const startEl = elementOf(range.startContainer);
+        const endEl = elementOf(range.endContainer);
+        if (!startEl || !endEl) return;
+
+        const startChapterText = startEl.closest?.('.br-chapter-text');
+        const endChapterText = endEl.closest?.('.br-chapter-text');
+        if (startChapterText && startChapterText === endChapterText) {
+          const section = startChapterText.closest?.('[data-feed-index]');
+          const index = Number(section?.dataset.feedIndex);
+          if (!Number.isInteger(index)) return;
+          const start = offsetWithin(startChapterText, range.startContainer, range.startOffset);
+          const end = offsetWithin(startChapterText, range.endContainer, range.endOffset);
+          if (end <= start) return;
+          const length = startChapterText.textContent?.length || 1;
+          setSelection({
+            chapterIndex: index,
+            chapterTitle: chapterTitles[index] || `第 ${index + 1} 章`,
+            startOffset: start,
+            endOffset: end,
+            quote: quote.slice(0, 4000),
+            pageIndex: 0,
+            scrollRatio: Math.min(1, start / Math.max(1, length)),
+          });
+          return;
+        }
+
+        const startPage = startEl.closest?.('.chapter-pager-page');
+        const endPage = endEl.closest?.('.chapter-pager-page');
+        if (startPage && startPage === endPage) {
+          const start = offsetWithin(startPage, range.startContainer, range.startOffset);
+          const end = offsetWithin(startPage, range.endContainer, range.endOffset);
+          if (end <= start) return;
+          const absStart = pagerPageStart + start;
+          const absEnd = pagerPageStart + end;
+          const length = textLengthOf(chapterText) || 1;
+          setSelection({
+            chapterIndex: chapterIndex || 0,
+            chapterTitle: chapterTitles[chapterIndex || 0] || `第 ${(chapterIndex || 0) + 1} 章`,
+            startOffset: absStart,
+            endOffset: absEnd,
+            quote: quote.slice(0, 4000),
+            pageIndex: pagerPage,
+            scrollRatio: Math.min(1, absStart / Math.max(1, length)),
+          });
+        }
+      }, 220);
+    };
+    document.addEventListener('selectionchange', onSelectionChange);
+    return () => {
+      document.removeEventListener('selectionchange', onSelectionChange);
+      window.clearTimeout(selectionTimerRef.current);
+    };
+  }, [hasChapters, blocked, libraryOpen, editor, chapterIndex, chapterText, chapterTitles, pagerPage, pagerPageStart]);
+
+  async function saveAnnotation(values) {
+    if (!editor || busy) return;
+    setBusy('annotation');
+    try {
+      if (editor.id) {
+        const out = await readingSessionApi.updateAnnotation(book.id, editor.id, values);
+        setAnnotations((cur) => cur.map((row) => (row.id === out.annotation.id ? out.annotation : row)));
+        toast('笔记已更新');
+      } else {
+        const out = await readingSessionApi.createAnnotation(book.id, {
+          ...editor,
+          note: values.note,
+          thought: values.thought,
+        });
+        setAnnotations((cur) => [...cur, out.annotation]);
+        toast('已划线并保存笔记');
+      }
+      setEditor(null);
+      clearSelection();
+    } catch (e) {
+      toast(e.message || '保存笔记失败');
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function removeAnnotation(item) {
+    if (!item?.id || busy) return;
+    if (typeof window !== 'undefined' && !window.confirm('删除这条划线笔记？')) return;
+    setBusy('annotation-delete');
+    try {
+      await readingSessionApi.deleteAnnotation(book.id, item.id);
+      setAnnotations((cur) => cur.filter((row) => row.id !== item.id));
+      setEditor(null);
+      toast('划线笔记已删除');
+    } catch (e) {
+      toast(e.message || '删除笔记失败');
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function highlightSelection() {
+    if (!selection || busy) return;
+    const draft = { ...selection };
+    setBusy('annotation');
+    try {
+      const out = await readingSessionApi.createAnnotation(book.id, {
+        ...draft, note: '', thought: '',
+      });
+      setAnnotations((cur) => [...cur, out.annotation]);
+      toast('已划线');
+      clearSelection();
+    } catch (e) {
+      toast(e.message || '划线失败');
+    } finally {
+      setBusy('');
+    }
+  }
+
+  function noteSelection() {
+    if (!selection) return;
+    setEditor({ ...selection, mode: 'note' });
+    setSelection(null);
+    try { window.getSelection()?.removeAllRanges(); } catch { /* ignore */ }
+  }
+
+  function editAnnotation(item) {
+    setLibraryOpen(false);
+    setEditor({ ...item });
+  }
+
+  function goChapter(delta) {
+    setPagerInitialPage(0);
+    setPagerPage(0);
+    setPagerSession((cur) => cur + 1);
+    if (delta < 0) onPrevChapter?.();
+    else onNextChapter?.();
+  }
+
+  const actionCount = (hasChapters ? 4 : 0) + 2 + (learningPanel ? 1 : 0);
 
   return (
     <div className={`kid-read-mask${chromeOpen ? ' chrome-open' : ''}`}>
       {chromeOpen ? (
         <>
           <header className="kid-chrome-top">
-            <button type="button" className="kid-chrome-back" aria-label="返回书架" onClick={onClose}>
+            <button type="button" className="kid-chrome-back" aria-label="返回书架" onClick={handleClose}>
               <IconChevronLeft size={22} />
             </button>
             <div className="kid-chrome-heading">
@@ -133,7 +568,8 @@ export default function KidReadingDesk({
             ) : null}
           </header>
 
-          <div className="kid-chrome-bottom" style={{ gridTemplateColumns: `repeat(${Math.max(1, actionCount)}, minmax(0, 1fr))` }}>
+          <div className={`kid-chrome-bottom${actionCount > 5 ? ' dense' : ''}`}
+            style={{ gridTemplateColumns: `repeat(${Math.max(1, actionCount)}, minmax(0, 1fr))` }}>
             {hasChapters ? (
               <button type="button" className="kid-chrome-action" onClick={() => setTocOpen(true)}>
                 <IconToc size={19} />
@@ -144,6 +580,18 @@ export default function KidReadingDesk({
               <button type="button" className="kid-chrome-action" onClick={() => setPanel('progress')}>
                 <IconUsage size={19} />
                 <span>进度</span>
+              </button>
+            ) : null}
+            {hasChapters ? (
+              <button type="button" className="kid-chrome-action" onClick={() => openLibrary('bookmarks')}>
+                <IconBookMarked size={19} />
+                <span>书签</span>
+              </button>
+            ) : null}
+            {hasChapters ? (
+              <button type="button" className="kid-chrome-action" onClick={() => openLibrary('notes')}>
+                <IconPencil size={19} />
+                <span>笔记</span>
               </button>
             ) : null}
             <button type="button" className="kid-chrome-action" onClick={() => setPanel('theme')}>
@@ -206,17 +654,29 @@ export default function KidReadingDesk({
             </div>
           ) : null}
 
-          {!blocked && hasChapters ? (
+          {!blocked && hasChapters && !stateReady ? (
+            <div className="kid-read-state">正在恢复阅读位置…</div>
+          ) : null}
+
+          {!blocked && hasChapters && stateReady ? (
             prefs.pageMode === 'paged' ? (
               chapter ? (
                 <ChapterPager
+                  key={`kid-pager-${chapterIndex}-${pagerSession}`}
                   className="kid-read-pager"
                   text={chapterText}
                   prefs={prefs}
+                  initialPage={pagerInitialPage}
+                  annotations={annotations.filter((item) => Number(item.chapterIndex) === Number(chapterIndex))}
+                  onAnnotationClick={(id) => {
+                    const item = annotations.find((row) => row.id === id);
+                    if (item) editAnnotation(item);
+                  }}
+                  onPageChange={handlePageChange}
                   hasPrevChapter={chapterIndex > 0}
                   hasNextChapter={chapterIndex < total - 1}
-                  onPrevChapter={onPrevChapter}
-                  onNextChapter={onNextChapter}
+                  onPrevChapter={() => goChapter(-1)}
+                  onNextChapter={() => goChapter(1)}
                   onTap={toggleChrome}
                 />
               ) : <div className="kid-read-state">正在打开这一章…</div>
@@ -227,9 +687,16 @@ export default function KidReadingDesk({
                     key={`kid-feed-${feedSession}`}
                     bookId={book.id}
                     startIndex={feedStart}
+                    startRatio={feedStartRatio}
                     total={total}
+                    annotations={annotations}
                     scrollRef={scrollRef}
                     onActiveChange={handleActiveChange}
+                    onPositionChange={handlePositionChange}
+                    onAnnotationClick={(id) => {
+                      const item = annotations.find((row) => row.id === id);
+                      if (item) editAnnotation(item);
+                    }}
                   />
                 </div>
               </div>
@@ -280,6 +747,37 @@ export default function KidReadingDesk({
         chapterTotal={hasChapters ? total : 0}
         labelFor={(index) => chapterTitles[index] || `第 ${index + 1} 章`}
         onJump={(index) => jumpTo(index)}
+      />
+
+      <KidReadingLibrary
+        open={libraryOpen}
+        tab={libraryTab}
+        onTabChange={setLibraryTab}
+        onClose={() => setLibraryOpen(false)}
+        bookmarks={bookmarks}
+        annotations={annotations}
+        onAddBookmark={addBookmark}
+        onJumpBookmark={jumpToBookmark}
+        onDeleteBookmark={removeBookmark}
+        onJumpAnnotation={jumpToAnnotation}
+        onEditAnnotation={editAnnotation}
+        onDeleteAnnotation={removeAnnotation}
+        busy={Boolean(busy)}
+      />
+
+      <SelectionToolbar
+        selection={selection}
+        onHighlight={highlightSelection}
+        onNote={noteSelection}
+        onCancel={clearSelection}
+      />
+
+      <AnnotationEditor
+        draft={editor}
+        onClose={() => setEditor(null)}
+        onSave={saveAnnotation}
+        onDelete={removeAnnotation}
+        busy={Boolean(busy)}
       />
 
       {!chromeOpen && !hintDone ? <div className="kid-tap-hint">轻触屏幕显示菜单</div> : null}

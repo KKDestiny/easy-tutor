@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { renderHighlightedText } from './annotationText.jsx';
 import { themeOf, widthOf } from './readerPrefs.js';
 import { paginateTextByLines } from './textPager.js';
 
@@ -23,12 +24,18 @@ export default function ChapterPager({
   className = '',
   emptyText = '这一章还没有内容。',
   onTap,
+  initialPage = 0,
+  annotations = [],
+  onPageChange,
+  onAnnotationClick,
 }) {
   const viewportRef = useRef(null);
   const touchRef = useRef(null);
   const swipedRef = useRef(false);
+  const onPageChangeRef = useRef(onPageChange);
+  onPageChangeRef.current = onPageChange;
   const [box, setBox] = useState({ width: 0, height: 0 });
-  const [pageIndex, setPageIndex] = useState(0);
+  const [pageIndex, setPageIndex] = useState(() => Math.max(0, Number(initialPage) || 0));
   const [direction, setDirection] = useState(1);
   const theme = themeOf(prefs.theme);
   const width = widthOf(prefs.width);
@@ -71,15 +78,32 @@ export default function ChapterPager({
     [text, emptyText, pageSize.charsPerLine, pageSize.linesPerPage],
   );
   const lastPage = pages.length - 1;
+  const pageStarts = useMemo(() => {
+    let cursor = 0;
+    return pages.map((page) => {
+      const start = cursor;
+      cursor += page.length;
+      return start;
+    });
+  }, [pages]);
 
   useEffect(() => {
-    setPageIndex(0);
+    const target = Math.max(0, Math.min(Math.max(0, pages.length - 1), Number(initialPage) || 0));
+    setPageIndex(target);
     setDirection(1);
-  }, [text]);
+  }, [text, initialPage]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     setPageIndex((cur) => Math.min(cur, Math.max(0, pages.length - 1)));
   }, [pages.length]);
+
+  useEffect(() => {
+    onPageChangeRef.current?.({
+      pageIndex,
+      pageCount: pages.length,
+      pageStart: pageStarts[pageIndex] || 0,
+    });
+  }, [pageIndex, pages.length, pageStarts]);
 
   const turn = useCallback((delta) => {
     const next = pageIndex + delta;
@@ -154,7 +178,10 @@ export default function ChapterPager({
             maxWidth: `${width.em}em`,
           }}
         >
-          {pages[pageIndex] || ''}
+          {renderHighlightedText(pages[pageIndex] || '', annotations, {
+            offset: pageStarts[pageIndex] || 0,
+            onAnnotationClick,
+          })}
         </div>
       </div>
       <div className="chapter-pager-foot">

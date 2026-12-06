@@ -7,7 +7,9 @@ export function readingBooksForLearner(learnerId) {
   if (!learner) return [];
   const band = bandForGrade(learner.grade);
   return db.prepare(
-    `SELECT b.*, COALESCE(p.chapter,0) AS progress_chapter, p.status AS progress_status
+    `SELECT b.*, COALESCE(p.chapter,0) AS progress_chapter, p.status AS progress_status,
+            p.position_chapter AS position_chapter, p.page_index AS position_page,
+            p.scroll_ratio AS position_ratio
        FROM reading_library b
        LEFT JOIN reading_progress p ON p.book_id=b.id AND p.learner_id=?
       WHERE b.band=?
@@ -36,6 +38,13 @@ export function publicReadingBook(b) {
     fileType: b.file_type || '',
     fileName: b.file_name || '',
     hasFile: Boolean(b.file_path),
+    // 自动保存的最后停留位置；与“已完成章数” chapter 分开。
+    position: b.position_chapter !== null && b.position_chapter !== undefined
+      && Number(b.position_chapter) >= 0 ? {
+        chapter: Number(b.position_chapter),
+        pageIndex: Number(b.position_page) || 0,
+        scrollRatio: Number(b.position_ratio) || 0,
+      } : null,
   };
 }
 
