@@ -24,7 +24,7 @@ import { ErrBox, LearnerAvatar, Loading, Meter, Modal, ThemeToggle, useToast } f
 import {
   IconArrowRight, IconArrowUpRight, IconAlert, IconAsk, IconBookOpen, IconBooks, IconCalendar, IconCheck, IconChevronDown, IconChevronLeft,
   IconCheckCircle, IconChevronRight, IconClock, IconClose, IconFile, IconFolder, IconHomework, IconHome, IconKey, IconLogout,
-  IconMail, IconMedal, IconMessages, IconPencil, IconPlay, IconRefresh, IconSearch, IconSend, IconTarget, IconTeacher, IconSparkles, IconMusic, IconUpload, IconVideo, IconGrid, IconList, IconPalette, IconVolume, TaskIcon, SubjectIcon, SpecialIcon,
+  IconMail, IconMedal, IconMessages, IconPencil, IconPlay, IconRefresh, IconSearch, IconSend, IconTarget, IconTeacher, IconSparkles, IconMusic, IconUpload, IconVideo, IconGrid, IconList, IconPalette, IconVolume, IconSettings, TaskIcon, SubjectIcon, SpecialIcon,
 } from '../icons.jsx';
 
 const TABS = [
@@ -1967,6 +1967,13 @@ export default function Kid() {
           <button type="button" className="kid-more-shade" aria-label="关闭更多菜单"
             onClick={() => setMoreOpen(false)} />
           <div className="kid-more-pop" role="menu" aria-label="更多功能">
+            <div className="kid-more-head">
+              <span>更多</span>
+              <button type="button" className="kid-more-gear" aria-label="导航设置" title="导航设置"
+                onClick={() => { setMoreOpen(false); openNavSettings(); }}>
+                <IconSettings size={16} />
+              </button>
+            </div>
             {moreTabs.map((t) => {
               const Icon = t.icon;
               return (

@@ -791,6 +791,19 @@ html[data-theme='dark'] .admin[data-mode='family'] {
   width: 11px; height: 11px; transform: rotate(45deg);
   background: var(--card); border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule);
 }
+.kid-more-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 0 2px 4px 10px; margin-bottom: 4px; border-bottom: 1px solid var(--rule);
+}
+.kid-more-head > span { color: var(--ink3); font-size: .64rem; font-weight: 700; }
+.kid-more-gear {
+  width: 30px; height: 30px; flex: none; display: grid; place-items: center;
+  border: 0; border-radius: 8px; background: transparent; color: var(--ink2); cursor: pointer;
+}
+.kid-more-gear:hover { background: var(--paper-2); color: var(--pen-deep); }
+.kid-more-pop .kid-more-gear {
+  width: 30px; height: 30px; min-height: 0; flex: none; padding: 0;
+}
 .kid-more-pop button {
   position: relative; z-index: 1;
   display: flex; align-items: center; gap: 10px; width: 100%;
