@@ -2,8 +2,10 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { api } from '../api.js';
+import { Modal, useToast } from '../components.jsx';
+import { textbookNotesApi } from '../textbookNotesApi.js';
 import {
-  IconBookOpen, IconChevronLeft, IconChevronRight, IconExternal, IconMaximize, IconMinimize,
+  IconBookOpen, IconChevronLeft, IconChevronRight, IconExternal, IconMaximize, IconMinimize, IconNotebook,
 } from '../icons.jsx';
 import { ReadAloudButton, stopReading } from '../readAloud.jsx';
 
@@ -27,6 +29,7 @@ function pageLabel(lesson) {
  * 传入 learnerId 时走孩子端教材接口，否则走后台教材接口。
  */
 export default function TextbookPanel({ lesson, learnerId = '', openInNewTab = true, reader = false }) {
+  const toast = useToast();
   const textbookId = lesson?.textbookId || '';
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -38,12 +41,35 @@ export default function TextbookPanel({ lesson, learnerId = '', openInNewTab = t
   const [pdfLoading, setPdfLoading] = useState(false);
   const [pdfRendering, setPdfRendering] = useState(false);
   const [pdfError, setPdfError] = useState('');
+  const [notes, setNotes] = useState({});
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [noteDraft, setNoteDraft] = useState('');
+  const [noteBusy, setNoteBusy] = useState(false);
   const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
   const cardRef = useRef(null);
   const stageRef = useRef(null);
   const canvasRef = useRef(null);
   const renderTaskRef = useRef(null);
   const canFullscreen = typeof document !== 'undefined' && Boolean(document.documentElement?.requestFullscreen);
+
+  useEffect(() => {
+    if (!learnerId || !textbookId) {
+      setNotes({});
+      return undefined;
+    }
+    let alive = true;
+    textbookNotesApi.list(learnerId, textbookId)
+      .then((out) => {
+        if (!alive) return;
+        const next = {};
+        for (const item of out.items || []) {
+          if (item?.page && item.note) next[item.page] = item.note;
+        }
+        setNotes(next);
+      })
+      .catch(() => { if (alive) setNotes({}); });
+    return () => { alive = false; };
+  }, [learnerId, textbookId]);
 
   useEffect(() => {
     if (!textbookId) {
@@ -75,6 +101,8 @@ export default function TextbookPanel({ lesson, learnerId = '', openInNewTab = t
 
   const pages = data?.pages || [];
   const page = pages[idx];
+  const pageKey = String(page?.page || '');
+  const pageNote = pageKey ? notes[pageKey] || '' : '';
   const hasPdf = Boolean(data?.hasPdf);
   const pdfBase = hasPdf
     ? (learnerId ? api.learnerTextbookPdfUrl(learnerId, textbookId) : api.textbookPdfUrl(textbookId))
@@ -97,6 +125,9 @@ export default function TextbookPanel({ lesson, learnerId = '', openInNewTab = t
   useEffect(() => {
     stopReading();
   }, [textbookId, idx]);
+  useEffect(() => {
+    setNoteOpen(false);
+  }, [idx, textbookId]);
 
   useEffect(() => () => stopReading(), []);
 
@@ -207,6 +238,31 @@ export default function TextbookPanel({ lesson, learnerId = '', openInNewTab = t
     } catch { /* 浏览器不支持或用户拒绝时保持原样 */ }
   }
 
+  function openPageNote() {
+    setNoteDraft(pageNote);
+    setNoteOpen(true);
+  }
+
+  async function savePageNote(note = noteDraft) {
+    if (!learnerId || !textbookId || !pageKey || noteBusy) return;
+    setNoteBusy(true);
+    try {
+      await textbookNotesApi.save(learnerId, textbookId, pageKey, note);
+      setNotes((current) => {
+        const next = { ...current };
+        if (note.trim()) next[pageKey] = note.trim();
+        else delete next[pageKey];
+        return next;
+      });
+      setNoteOpen(false);
+      toast(note.trim() ? '本页笔记已保存' : '本页笔记已删除');
+    } catch (e) {
+      toast(e.message || '保存本页笔记失败');
+    } finally {
+      setNoteBusy(false);
+    }
+  }
+
   function go(delta) {
     stopReading();
     setIdx((current) => Math.max(0, Math.min(pages.length - 1, current + delta)));
@@ -284,6 +340,13 @@ export default function TextbookPanel({ lesson, learnerId = '', openInNewTab = t
             </button>
           </div>
           <div className="textbook-panel-tools">
+            {learnerId && pageKey ? (
+              <button type="button" className={`btn ghost mini textbook-note-btn${pageNote ? ' has-note' : ''}`}
+                onClick={openPageNote} title="写本页笔记">
+                <IconNotebook size={14} />笔记
+                {pageNote ? <span className="textbook-note-dot" aria-label="本页已有笔记" /> : null}
+              </button>
+            ) : null}
             <ReadAloudButton
               id={`textbook-page:${textbookId}:${page?.page || idx}`}
               text={page?.text}
@@ -333,6 +396,38 @@ export default function TextbookPanel({ lesson, learnerId = '', openInNewTab = t
             ) : null}
           </div>
         </div>
+      ) : null}
+
+      {noteOpen ? (
+        <Modal
+          title={`本页笔记 · ${pageKey || `第 ${idx + 1} 页`}`}
+          onClose={() => { if (!noteBusy) setNoteOpen(false); }}
+          footer={(
+            <div className="modal-actions">
+              {pageNote ? (
+                <button type="button" className="btn ghost mini danger-text" disabled={noteBusy}
+                  onClick={() => savePageNote('')}>删除笔记</button>
+              ) : null}
+              <span className="grow" />
+              <button type="button" className="btn ghost mini" disabled={noteBusy}
+                onClick={() => setNoteOpen(false)}>取消</button>
+              <button type="button" className="btn pri mini" disabled={noteBusy}
+                onClick={() => savePageNote()}>{noteBusy ? '保存中…' : '保存'}</button>
+            </div>
+          )}
+        >
+          <div className="textbook-note-page">
+            {data?.title || lesson?.book || '教材'} · {pageKey || `第 ${idx + 1} 页`}
+          </div>
+          <textarea
+            className="textbook-note-input"
+            value={noteDraft}
+            maxLength={8000}
+            rows={7}
+            placeholder="这一页的重点、疑问或自己的想法…"
+            onChange={(event) => setNoteDraft(event.target.value)}
+          />
+        </Modal>
       ) : null}
     </section>
   );

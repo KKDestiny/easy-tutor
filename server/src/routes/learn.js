@@ -213,6 +213,49 @@ r.get('/learners/:id/textbooks/:bookId/pages', (req, res) => {
   });
 });
 
+r.get('/learners/:id/textbooks/:bookId/notes', (req, res) => {
+  const book = learnerTextbook(req, res);
+  if (!book) return;
+  const learnerId = resolveLearner(req, req.params.id);
+  if (!learnerId) return res.status(403).json({ error: 'forbidden' });
+  const items = db.prepare(
+    `SELECT page_key, note, updated_at FROM textbook_notes
+      WHERE learner_id=? AND textbook_id=? ORDER BY updated_at`,
+  ).all(learnerId, book.id).map((row) => ({
+    page: row.page_key,
+    note: row.note || '',
+    updatedAt: row.updated_at,
+  }));
+  res.json({ items });
+});
+
+r.put('/learners/:id/textbooks/:bookId/notes', (req, res) => {
+  const book = learnerTextbook(req, res);
+  if (!book) return;
+  const learnerId = resolveLearner(req, req.params.id);
+  if (!learnerId) return res.status(403).json({ error: 'forbidden' });
+  const pageKey = String(req.body?.page || '').trim().slice(0, 40);
+  if (!pageKey) return res.status(400).json({ error: 'page_required' });
+  const pages = typeof book.pages === 'string' ? JSON.parse(book.pages || '{}') : (book.pages || {});
+  if (!Object.prototype.hasOwnProperty.call(pages, pageKey)) {
+    return res.status(400).json({ error: 'invalid_page', message: '这一页不属于当前教材' });
+  }
+  const note = String(req.body?.note || '').trim().slice(0, 8000);
+  if (!note) {
+    db.prepare('DELETE FROM textbook_notes WHERE learner_id=? AND textbook_id=? AND page_key=?')
+      .run(learnerId, book.id, pageKey);
+    return res.json({ ok: true, page: pageKey, note: '' });
+  }
+  const now = nowIso();
+  db.prepare(
+    `INSERT INTO textbook_notes(id,tenant_id,learner_id,textbook_id,page_key,note,created_at,updated_at)
+     VALUES(?,?,?,?,?,?,?,?)
+     ON CONFLICT(learner_id,textbook_id,page_key) DO UPDATE SET
+       note=excluded.note, updated_at=excluded.updated_at`,
+  ).run(uid('tn_'), req.tenantId || 'default', learnerId, book.id, pageKey, note, now, now);
+  res.json({ ok: true, page: pageKey, note, updatedAt: now });
+});
+
 r.get('/learners/:id/textbooks/:bookId/pdf', (req, res) => {
   const book = learnerTextbook(req, res);
   if (!book) return;

@@ -10,6 +10,7 @@ import { paths, withEachDb } from './db.js';
 import { ensureReadingNotesSchema } from './readingNotesSchema.js';
 import { ensureCoReadingSchema } from './coReadingSchema.js';
 import { ensureReadingAccessSchema } from './readingAccessSchema.js';
+import { ensureTextbookNotesSchema } from './textbookNotesSchema.js';
 import { recordHost } from './network.js';
 import { requireMode } from './auth.js';
 import { isMigrationBusy } from './dataMigration.js';
@@ -90,6 +91,8 @@ withEachDb((conn) => ensureReadingNotesSchema(conn));
 withEachDb((conn) => ensureCoReadingSchema(conn));
 // 课外书文件夹/书籍授权范围。
 withEachDb((conn) => ensureReadingAccessSchema(conn));
+// 孩子端教材逐页笔记。
+withEachDb((conn) => ensureTextbookNotesSchema(conn));
 seedAiTeachers();
 try { backfillLearnerAiTeachers(); } catch (e) { console.warn(`[ai-teachers] 初始化孩子授权失败: ${e.message}`); }
 

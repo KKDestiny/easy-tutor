@@ -1862,6 +1862,19 @@ table.tb { width: 100%; border-collapse: collapse; font-size: .8rem; }
   padding: 8px 12px; border-top: 1px solid var(--rule);
 }
 .textbook-panel-counter { color: var(--ink3); font: .66rem var(--mono); white-space: nowrap; }
+.textbook-note-btn { position: relative; }
+.textbook-note-dot {
+  width: 6px; height: 6px; flex: none; border-radius: 50%;
+  background: var(--pen); box-shadow: 0 0 0 2px var(--card);
+}
+.textbook-note-page { margin: 0 0 9px; color: var(--ink3); font-size: .7rem; }
+.textbook-note-input {
+  width: 100%; min-height: 160px; resize: vertical; padding: 11px 12px;
+  border: 1px solid var(--rule); border-radius: 9px;
+  background: var(--paper); color: var(--ink); font: inherit;
+  font-size: .82rem; line-height: 1.75;
+}
+.textbook-note-input:focus { outline: none; border-color: var(--pen); }
 .textbook-panel-range { color: var(--ink3); font-size: .64rem; white-space: nowrap; }
 @media (max-width: 620px) {
   .textbook-panel-stage { height: 42vh; min-height: 280px; }
