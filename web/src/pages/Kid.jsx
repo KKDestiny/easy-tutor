@@ -230,6 +230,7 @@ export default function Kid() {
 
   const [bookId, setBookId] = useUiState(`${kidScope}:book`, null);
   const [readingOpen, setReadingOpen] = useState(false);
+  const openedReadQueryRef = useRef(false);
   const [chapterIdx, setChapterIdx] = useState(0);
   const chapterRestoredFor = useRef('');
   const [chapterData, setChapterData] = useState(null);
@@ -380,6 +381,25 @@ export default function Kid() {
     }
     api.readingChapter(b.id, idx).then(setChapterData).catch(() => setChapterData(null));
   }, [bookId, reading]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function openReadingTab(book) {
+    if (!book || book.status !== 'ready') {
+      toast('这本书还在等家长上传');
+      return;
+    }
+    if (readingBlocked) {
+      toast('今天的课外阅读时间已经用完');
+      return;
+    }
+    const url = `/kid?read=${encodeURIComponent(book.id)}`;
+    const win = window.open(url, '_blank');
+    if (win) {
+      try { win.opener = null; } catch { /* ignore */ }
+      return;
+    }
+    // 弹窗被拦截时退回当前标签页，仍然进入阅读台。
+    window.location.assign(url);
+  }
 
   function openChapter(i) {
     if (!guardReading()) return;
@@ -647,6 +667,23 @@ export default function Kid() {
   useActiveUsage({ learnerId: learner?.id, category: 'ai', active: aiActive, report: reportUsage });
   useActiveUsage({ learnerId: learner?.id, category: mediaCategory, active: mediaActive, report: reportUsage });
   useActiveUsage({ learnerId: learner?.id, category: 'reading', active: readingActive, report: reportUsage });
+
+  // 从书架卡片打开的新标签页通过 ?read=bookId 直接进入阅读台。
+  useEffect(() => {
+    if (openedReadQueryRef.current || !reading.length) return;
+    const requested = new URLSearchParams(window.location.search).get('read');
+    if (!requested) return;
+    const book = reading.find((item) => item.id === requested && item.status === 'ready');
+    if (!book) return;
+    openedReadQueryRef.current = true;
+    setBookId(book.id);
+    setView('shelf');
+    if (readingBlocked) {
+      toast('今天的课外阅读时间已经用完');
+      return;
+    }
+    setReadingOpen(true);
+  }, [reading, readingBlocked]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function requestMoreTime(category) {
     if (!learner?.id || requestingUsage) return;
@@ -1419,7 +1456,7 @@ export default function Kid() {
                 : 0;
               return (
                 <button key={b.id} className={`book${b.id === bookId ? ' sel' : ''}${b.status === 'ready' ? '' : ' off'}`}
-                  onClick={() => { if (b.status !== 'ready') { toast('这本书还在等家长上传'); return; } if (readingBlocked) { toast('今天的课外阅读时间已经用完'); return; } if (b.id !== bookId) setChapterData(null); setBookId(b.id); setReadingOpen(true); }}>
+                  onClick={() => openReadingTab(b)}>
                   <div className="cov" style={{ background: b.color }}>
                     <b>{b.title}</b>
                     <span>{b.author}</span>

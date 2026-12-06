@@ -4755,11 +4755,6 @@ html[data-theme='dark'] .home-hero h1 em::after { background: color-mix(in srgb,
 .kid-chrome-heading { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .kid-chrome-heading b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .92rem; }
 .kid-chrome-heading span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink3); font-size: .68rem; }
-.kid-chrome-orig {
-  flex: none; min-height: 32px; padding: 0 10px; border: 1px solid var(--rule);
-  border-radius: 999px; background: var(--paper); color: var(--ink2);
-  font: inherit; font-size: .7rem; font-weight: 600; cursor: pointer;
-}
 .kid-chrome-bottom {
   position: absolute; left: 0; right: 0; bottom: 0; z-index: 6;
   display: grid; align-items: stretch; gap: 2px;
