@@ -345,9 +345,42 @@ r.patch('/rewards/contracts/:id', requireParent, upload.fields([{ name: 'gift', 
   if (body.rewardPriceVisible !== undefined) set('reward_price_visible', parseBool(body.rewardPriceVisible) ? 1 : 0);
   if (body.rewardNote !== undefined) set('reward_note', clean(body.rewardNote, 500));
   if (body.childMessage !== undefined) set('child_message', clean(body.childMessage, 1000));
+
+  // 开始/结束日期允许修改；已有打卡时不能把范围改到打卡记录之外，避免历史记录失去归属。
+  let nextStart = fresh.start_date;
+  if (body.startDate !== undefined) {
+    nextStart = cleanDate(body.startDate, fresh.start_date);
+    if (!nextStart) return json(res, 400, { error: 'bad_date', message: '请选择有效的开始日期' });
+  }
+  let nextEnd = fresh.end_date || '';
+  if (body.endDate !== undefined) {
+    nextEnd = cleanDate(body.endDate, '');
+  }
+  if (nextEnd && nextStart && nextEnd < nextStart) {
+    return json(res, 400, { error: 'bad_date', message: '结束日期不能早于开始日期' });
+  }
+  if (hasCheckins) {
+    const range = db.prepare(
+      'SELECT MIN(checkin_date) AS earliest, MAX(checkin_date) AS latest FROM reward_checkins WHERE contract_id=?',
+    ).get(fresh.id);
+    if (range?.earliest && nextStart > range.earliest) {
+      return json(res, 409, {
+        error: 'date_conflict',
+        message: `已有 ${range.earliest} 的打卡记录，开始日期不能晚于这一天。`,
+      });
+    }
+    if (range?.latest && nextEnd && nextEnd < range.latest) {
+      return json(res, 409, {
+        error: 'date_conflict',
+        message: `已有 ${range.latest} 的打卡记录，结束日期不能早于这一天。`,
+      });
+    }
+  }
+  if (body.startDate !== undefined) set('start_date', nextStart);
+  if (body.endDate !== undefined) set('end_date', nextEnd);
+
   if (!hasCheckins) {
     if (body.targetCount !== undefined) set('target_count', clampInt(body.targetCount, 1, 365, fresh.target_count));
-    if (body.endDate !== undefined) set('end_date', cleanDate(body.endDate, ''));
     if (body.goalMode !== undefined) set('goal_mode', clean(body.goalMode, 20) === 'total' ? 'total' : 'consecutive');
     if (body.autoSource !== undefined) {
       set('auto_source', ['manual', 'reading', 'practice', 'homework'].includes(clean(body.autoSource, 20))
