@@ -1373,7 +1373,6 @@ function DownloadModal({ kind, meta, groupOptions, defaultGroup, available, onTo
         playlistChoice: choice,
         ...(choice === 'selected' ? { episodeIndexes } : {}),
       });
-      toast('已开始导入，进度会显示在右下角');
       onDone(created);
     } catch (e) {
       if (e.status === 409 && e.data?.error === 'playlist_detected' && e.data.playlist) {
