@@ -19,13 +19,14 @@ import { AUDIT_PAGE_SIZES, AUDIT_RANGES, AuditPager, AuditRangeBar, auditRangeQu
 import ProviderLogo from '../ProviderLogo.jsx';
 import { fmtInt, shortTokens } from '../usageFormat.js';
 import {
-  IconArrowRight, IconArrowUpRight, IconAudit, IconBookMarked, IconCalendar, IconCheck, IconCheckCircle, IconChevronDown, IconClock,
+  IconArrowRight, IconArrowUpRight, IconAudit, IconBookMarked, IconBookOpen, IconCalendar, IconCheck, IconCheckCircle, IconChevronDown, IconClock,
   IconChevronRight, IconDashboard, IconDatabase, IconEye, IconEyeOff, IconHome, IconKey, IconLibrary, IconLogout, IconMail, IconMessages, IconModel, IconServer, IconShield,
   IconCopy, IconDownload, IconFlask, IconGrip, IconHomework, IconInfo, IconMonitor, IconMusic, IconPlus, IconRefresh, IconReport, IconSchool, IconSettings, IconSparkles, IconTarget, IconTeacher, IconTrash, IconUpload, IconUsage, IconUsers, IconVideo, SubjectIcon,
 } from '../icons.jsx';
 import ModelSettings from './ModelSettings.jsx';
 import Usage from './Usage.jsx';
 import ReadingLib from './ReadingLib.jsx';
+import CoReading from './CoReading.jsx';
 import Specials from './Specials.jsx';
 import AIApps from './AIApps.jsx';
 import Staff from './Staff.jsx';
@@ -129,6 +130,7 @@ const MODES = {
       { key: 'dash', label: '概览', icon: IconDashboard },
       { key: 'child', label: '孩子工作台', icon: IconUsers, group: '__hidden' },
       ...FAMILY_CONTENT_SECTIONS,
+      { key: 'coread', label: '家庭共读', icon: IconBookOpen, group: '内容' },
       ...TEACHING_SECTIONS,
       ...AI_TEACHING_SECTIONS,
       { key: 'messages', label: '站内信', icon: IconMail, group: '管理' },
@@ -684,6 +686,7 @@ export default function Parent() {
           )}
           {section === 'content' && <Content learner={learner} learners={learners} lid={lid} setLid={setLid} />}
           {section === 'readinglib' && <ReadingLib />}
+          {mode === 'family' && section === 'coread' && <CoReading learners={learners} />}
           {section === 'music' && <MediaLibrary kind="music" mode={mode} />}
           {section === 'video' && <MediaLibrary kind="video" mode={mode} />}
           {section === 'specials' && <Specials />}

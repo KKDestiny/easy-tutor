@@ -8,6 +8,7 @@ const { version: APP_VERSION } = createRequire(import.meta.url)('../package.json
 
 import { paths, withEachDb } from './db.js';
 import { ensureReadingNotesSchema } from './readingNotesSchema.js';
+import { ensureCoReadingSchema } from './coReadingSchema.js';
 import { recordHost } from './network.js';
 import { requireMode } from './auth.js';
 import { isMigrationBusy } from './dataMigration.js';
@@ -59,6 +60,7 @@ import homeworkRoutes from './routes/homework.js';
 import semesterRoutes from './routes/semester.js';
 import schoolTeacherRoutes from './routes/schoolTeachers.js';
 import readingNotesRoutes from './routes/readingNotes.js';
+import coReadingRoutes from './routes/coReading.js';
 import appCredentialRoutes from './routes/appCredentials.js';
 import openRoutes from './routes/open.js';
 import aiAppRoutes from './routes/aiApps.js';
@@ -83,6 +85,8 @@ withEachDb(() => {
 });
 // 孩子端阅读自动进度、书签、划线笔记：两个空间库都补齐增量表/列。
 withEachDb((conn) => ensureReadingNotesSchema(conn));
+// 家庭共读：家长身份、共读房间、共享笔记。
+withEachDb((conn) => ensureCoReadingSchema(conn));
 seedAiTeachers();
 try { backfillLearnerAiTeachers(); } catch (e) { console.warn(`[ai-teachers] 初始化孩子授权失败: ${e.message}`); }
 
@@ -148,6 +152,7 @@ app.use('/api', semesterRoutes);
 app.use('/api', homeworkRoutes);
 app.use('/api', learnRoutes);
 app.use('/api', readingNotesRoutes);
+app.use('/api', coReadingRoutes);
 app.use('/api', qaRoutes);
 // 真实科任老师与家校沟通：家庭模式专属，自带全局家长门禁；
 // 必须排在孩子端路由之后，否则会把孩子端接口一并拦成 parent_only。

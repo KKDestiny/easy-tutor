@@ -34,9 +34,11 @@ export function renderHighlightedText(text, annotations = [], { offset = 0, onAn
     parts.push(
       <mark
         key={`${item.id}-${item.start}`}
-        className={`reading-highlight ${item.color || 'yellow'}`}
+        className={`reading-highlight ${item.color || 'yellow'}${item.shared ? ' shared' : ''}`}
         data-annotation-id={item.id}
-        title={item.note || item.thought || item.quote || '查看笔记'}
+        title={item.shared && item.authorName
+          ? `${item.authorName}：${item.note || item.thought || item.quote || '共读笔记'}`
+          : (item.note || item.thought || item.quote || '查看笔记')}
         onClick={(event) => {
           event.stopPropagation();
           onAnnotationClick?.(item.id);

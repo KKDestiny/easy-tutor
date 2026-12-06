@@ -1,0 +1,422 @@
+import { Router } from 'express';
+import { db, nowIso, uid } from '../db.js';
+import { auth, canAccessLearner } from '../auth.js';
+import { readingBookForLearner } from '../reading.js';
+
+const r = Router();
+r.use(auth);
+
+const COLORS = new Set(['blue', 'yellow', 'green', 'pink']);
+
+function clean(value, max = 2000) {
+  return String(value ?? '').replace(/\u0000/g, '').trim().slice(0, max);
+}
+
+function clampInt(value, min, max, fallback = 0) {
+  const n = Math.trunc(Number(value));
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, n));
+}
+
+function clampRatio(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return 0;
+  return Math.max(0, Math.min(1, n));
+}
+
+function isParent(req) {
+  return req.session?.role === 'parent';
+}
+
+function tenantOf(req) {
+  return req.tenantId || 'default';
+}
+
+function parentProfile(req, profileId) {
+  const id = String(profileId || '');
+  if (!id) return null;
+  return db.prepare('SELECT * FROM parent_profiles WHERE id=? AND tenant_id=?').get(id, tenantOf(req)) || null;
+}
+
+function learnerFor(req, explicit) {
+  const id = req.session.role === 'learner' ? req.session.learner_id : String(explicit || '');
+  if (!id || !canAccessLearner(req, id)) return null;
+  return db.prepare('SELECT * FROM learners WHERE id=?').get(id) || null;
+}
+
+function bookForLearner(learnerId, bookId) {
+  const hit = readingBookForLearner(learnerId, bookId);
+  if (!hit || hit.book.status !== 'ready') return null;
+  const chapters = JSON.parse(hit.book.chapters || '[]');
+  if (!chapters.length) return null;
+  return { book: hit.book, chapters };
+}
+
+function roomAccess(req, roomId) {
+  const room = db.prepare('SELECT * FROM reading_co_reads WHERE id=?').get(String(roomId || ''));
+  if (!room) return null;
+  if (req.session.role === 'learner') {
+    return room.learner_id === req.session.learner_id ? room : null;
+  }
+  if (req.session.role === 'parent' && canAccessLearner(req, room.learner_id)) return room;
+  return null;
+}
+
+function mapNote(row) {
+  return {
+    id: row.id,
+    coReadId: row.co_read_id,
+    chapterIndex: Number(row.chapter_index) || 0,
+    chapterTitle: row.chapter_title || '',
+    startOffset: Number(row.start_offset) || 0,
+    endOffset: Number(row.end_offset) || 0,
+    quote: row.quote || '',
+    note: row.note || '',
+    thought: row.thought || '',
+    color: row.color || 'blue',
+    authorKind: row.author_kind || 'parent',
+    parentProfileId: row.parent_profile_id || '',
+    authorName: row.author_name || '',
+    authorAvatar: row.author_avatar || '',
+    pageIndex: Number(row.page_index) || 0,
+    scrollRatio: Number(row.scroll_ratio) || 0,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function listProfiles(req) {
+  return db.prepare(
+    'SELECT * FROM parent_profiles WHERE tenant_id=? ORDER BY created_at, name',
+  ).all(tenantOf(req)).map((row) => ({
+    id: row.id,
+    name: row.name,
+    avatar: row.avatar || '',
+    color: row.color || '',
+  }));
+}
+
+function roomPayload(req, room) {
+  const book = db.prepare('SELECT * FROM reading_library WHERE id=?').get(room.book_id);
+  const learner = db.prepare('SELECT * FROM learners WHERE id=?').get(room.learner_id);
+  if (!book || !learner) return null;
+  const chapters = JSON.parse(book.chapters || '[]');
+  const total = Number(book.total) || chapters.length;
+  const notes = db.prepare(
+    `SELECT * FROM reading_co_read_notes
+      WHERE co_read_id=? ORDER BY chapter_index, start_offset, created_at`,
+  ).all(room.id).map(mapNote);
+  const progress = db.prepare(
+    `SELECT chapter,status,position_chapter FROM reading_progress
+      WHERE learner_id=? AND book_id=?`,
+  ).get(room.learner_id, room.book_id);
+  const positionChapter = progress?.position_chapter;
+  const progressIndex = positionChapter !== null && positionChapter !== undefined
+    && Number(positionChapter) >= 0
+    ? Number(positionChapter)
+    : Math.min(Math.max(0, Number(progress?.chapter) || 0), Math.max(0, total - 1));
+  return {
+    room: {
+      id: room.id,
+      status: room.status,
+      createdByProfileId: room.created_by_profile_id || '',
+      createdAt: room.created_at,
+      updatedAt: room.updated_at,
+    },
+    book: {
+      id: book.id,
+      title: book.title,
+      author: book.author || '',
+      total,
+      chapterTitles: chapters.map((c) => String(c?.title || '')),
+    },
+    learner: {
+      id: learner.id,
+      name: learner.name,
+      avatar: learner.avatar || '',
+      initial: Array.from(learner.name || '')[0] || '学',
+    },
+    childProgress: {
+      chapterIndex: progressIndex,
+      percent: total ? Math.round(((progressIndex + 1) / total) * 100) : 0,
+      status: progress?.status || 'reading',
+    },
+    profiles: listProfiles(req),
+    notes,
+  };
+}
+
+/* ---------- 共读家长身份 ---------- */
+r.get('/parent-profiles', (req, res) => {
+  if (!isParent(req)) return res.status(403).json({ error: 'parent_only' });
+  res.json({ items: listProfiles(req) });
+});
+
+r.post('/parent-profiles', (req, res) => {
+  if (!isParent(req)) return res.status(403).json({ error: 'parent_only' });
+  const name = clean(req.body?.name, 30);
+  if (!name) return res.status(400).json({ error: 'name_required', message: '请填写家长名字' });
+  const id = uid('pp_');
+  const now = nowIso();
+  db.prepare(
+    `INSERT INTO parent_profiles(id,tenant_id,name,avatar,color,created_at,updated_at)
+     VALUES(?,?,?,?,?,?,?)`,
+  ).run(
+    id, tenantOf(req), name, clean(req.body?.avatar, 400000), clean(req.body?.color, 20), now, now,
+  );
+  res.status(201).json({
+    profile: { id, name, avatar: clean(req.body?.avatar, 400000), color: clean(req.body?.color, 20) },
+  });
+});
+
+r.patch('/parent-profiles/:id', (req, res) => {
+  if (!isParent(req)) return res.status(403).json({ error: 'parent_only' });
+  const row = parentProfile(req, req.params.id);
+  if (!row) return res.status(404).json({ error: 'profile_not_found' });
+  const name = req.body?.name === undefined ? row.name : clean(req.body.name, 30);
+  if (!name) return res.status(400).json({ error: 'name_required', message: '请填写家长名字' });
+  const avatar = req.body?.avatar === undefined ? row.avatar : clean(req.body.avatar, 400000);
+  const color = req.body?.color === undefined ? row.color : clean(req.body.color, 20);
+  db.prepare(
+    'UPDATE parent_profiles SET name=?, avatar=?, color=?, updated_at=? WHERE id=? AND tenant_id=?',
+  ).run(name, avatar, color, nowIso(), row.id, tenantOf(req));
+  res.json({ profile: { id: row.id, name, avatar, color } });
+});
+
+r.delete('/parent-profiles/:id', (req, res) => {
+  if (!isParent(req)) return res.status(403).json({ error: 'parent_only' });
+  const row = parentProfile(req, req.params.id);
+  if (!row) return res.status(404).json({ error: 'profile_not_found' });
+  db.prepare('DELETE FROM parent_profiles WHERE id=? AND tenant_id=?').run(row.id, tenantOf(req));
+  db.prepare("UPDATE reading_co_reads SET created_by_profile_id='' WHERE created_by_profile_id=?").run(row.id);
+  res.json({ ok: true });
+});
+
+/* ---------- 共读房间 ---------- */
+r.get('/co-reads', (req, res) => {
+  if (!isParent(req)) return res.status(403).json({ error: 'parent_only' });
+  const learnerId = String(req.query?.learnerId || '');
+  if (learnerId && !canAccessLearner(req, learnerId)) return res.status(403).json({ error: 'forbidden' });
+  const rows = db.prepare(
+    `SELECT r.*, b.title AS book_title, b.author AS book_author, b.total AS book_total,
+            b.file_type AS book_file_type,
+            l.name AS learner_name, l.avatar AS learner_avatar,
+            p.name AS creator_name, p.avatar AS creator_avatar,
+            (SELECT COUNT(*) FROM reading_co_read_notes n WHERE n.co_read_id=r.id) AS note_count,
+            (SELECT MAX(n.created_at) FROM reading_co_read_notes n WHERE n.co_read_id=r.id) AS last_note_at
+       FROM reading_co_reads r
+       JOIN reading_library b ON b.id=r.book_id
+       JOIN learners l ON l.id=r.learner_id
+       LEFT JOIN parent_profiles p ON p.id=r.created_by_profile_id
+      WHERE r.tenant_id=? AND r.status='active'
+        ${learnerId ? 'AND r.learner_id=?' : ''}
+      ORDER BY COALESCE(last_note_at, r.updated_at) DESC`,
+  ).all(...(learnerId ? [tenantOf(req), learnerId] : [tenantOf(req)]));
+  res.json({
+    items: rows.map((row) => ({
+      id: row.id,
+      learnerId: row.learner_id,
+      learnerName: row.learner_name || '',
+      learnerAvatar: row.learner_avatar || '',
+      learnerInitial: Array.from(row.learner_name || '')[0] || '学',
+      bookId: row.book_id,
+      bookTitle: row.book_title || '',
+      bookAuthor: row.book_author || '',
+      total: Number(row.book_total) || 0,
+      noteCount: Number(row.note_count) || 0,
+      lastNoteAt: row.last_note_at || '',
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+      creatorName: row.creator_name || '',
+      creatorAvatar: row.creator_avatar || '',
+      creatorProfileId: row.created_by_profile_id || '',
+    })),
+  });
+});
+
+r.post('/co-reads', (req, res) => {
+  if (!isParent(req)) return res.status(403).json({ error: 'parent_only' });
+  const learner = learnerFor(req, req.body?.learnerId);
+  if (!learner) return res.status(404).json({ error: 'learner_not_found' });
+  const hit = bookForLearner(learner.id, req.body?.bookId);
+  if (!hit) return res.status(404).json({ error: 'book_not_found', message: '这本书不在孩子的可读范围内' });
+  const profile = parentProfile(req, req.body?.parentProfileId);
+  if (!profile) return res.status(400).json({ error: 'parent_profile_required', message: '请先选择共读家长身份' });
+  const existing = db.prepare(
+    'SELECT * FROM reading_co_reads WHERE learner_id=? AND book_id=?',
+  ).get(learner.id, hit.book.id);
+  const now = nowIso();
+  let roomId = existing?.id;
+  if (existing) {
+    db.prepare("UPDATE reading_co_reads SET status='active', updated_at=? WHERE id=?").run(now, existing.id);
+  } else {
+    roomId = uid('cr_');
+    db.prepare(
+      `INSERT INTO reading_co_reads(
+         id,tenant_id,learner_id,book_id,created_by_profile_id,status,created_at,updated_at
+       ) VALUES(?,?,?,?,?,?,?,?)`,
+    ).run(roomId, tenantOf(req), learner.id, hit.book.id, profile.id, 'active', now, now);
+  }
+  const room = db.prepare('SELECT * FROM reading_co_reads WHERE id=?').get(roomId);
+  res.status(existing ? 200 : 201).json({ ...roomPayload(req, room), reused: Boolean(existing) });
+});
+
+r.get('/co-reads/by-book/:bookId', (req, res) => {
+  let learner = null;
+  if (req.session.role === 'learner') {
+    learner = db.prepare('SELECT * FROM learners WHERE id=?').get(req.session.learner_id);
+  } else {
+    learner = learnerFor(req, req.query?.learnerId);
+  }
+  if (!learner) return res.status(403).json({ error: 'forbidden' });
+  const room = db.prepare(
+    "SELECT * FROM reading_co_reads WHERE learner_id=? AND book_id=? AND status='active'",
+  ).get(learner.id, String(req.params.bookId || ''));
+  if (!room) return res.json({ room: null });
+  res.json(roomPayload(req, room));
+});
+
+r.get('/co-reads/:id', (req, res) => {
+  const room = roomAccess(req, req.params.id);
+  if (!room) return res.status(404).json({ error: 'co_read_not_found' });
+  if (room.status !== 'active') return res.status(410).json({ error: 'co_read_archived' });
+  const payload = roomPayload(req, room);
+  if (!payload) return res.status(404).json({ error: 'co_read_not_found' });
+  res.json(payload);
+});
+
+r.delete('/co-reads/:id', (req, res) => {
+  if (!isParent(req)) return res.status(403).json({ error: 'parent_only' });
+  const room = roomAccess(req, req.params.id);
+  if (!room) return res.status(404).json({ error: 'co_read_not_found' });
+  db.prepare("UPDATE reading_co_reads SET status='archived', updated_at=? WHERE id=?").run(nowIso(), room.id);
+  res.json({ ok: true });
+});
+
+/* ---------- 共享笔记 ---------- */
+r.get('/co-reads/:id/notes', (req, res) => {
+  const room = roomAccess(req, req.params.id);
+  if (!room) return res.status(404).json({ error: 'co_read_not_found' });
+  const items = db.prepare(
+    `SELECT * FROM reading_co_read_notes
+      WHERE co_read_id=? ORDER BY chapter_index, start_offset, created_at`,
+  ).all(room.id).map(mapNote);
+  res.json({ items });
+});
+
+r.post('/co-reads/:id/notes', (req, res) => {
+  const room = roomAccess(req, req.params.id);
+  if (!room) return res.status(404).json({ error: 'co_read_not_found' });
+  if (room.status !== 'active') return res.status(410).json({ error: 'co_read_archived' });
+  const hit = bookForLearner(room.learner_id, room.book_id);
+  if (!hit) return res.status(404).json({ error: 'book_not_found' });
+  const chapters = hit.chapters;
+  const total = Number(hit.book.total) || chapters.length;
+  const chapterIndex = clampInt(req.body?.chapterIndex, 0, Math.max(0, total - 1), 0);
+  const quote = clean(req.body?.quote, 4000);
+  const note = clean(req.body?.note, 8000);
+  const thought = clean(req.body?.thought, 8000);
+  if (!quote && !note && !thought) {
+    return res.status(400).json({ error: 'note_required', message: '请先写点内容或选中一段文字' });
+  }
+  let startOffset = clampInt(req.body?.startOffset, 0, 50_000_000, 0);
+  let endOffset = clampInt(req.body?.endOffset, 0, 50_000_000, 0);
+  if (!quote) {
+    startOffset = 0;
+    endOffset = 0;
+  } else if (endOffset <= startOffset) {
+    return res.status(400).json({ error: 'invalid_selection', message: '选中的文字范围不正确' });
+  }
+
+  let authorKind = 'learner';
+  let parentProfileId = '';
+  let authorName = '';
+  let authorAvatar = '';
+  if (req.session.role === 'learner') {
+    const learner = db.prepare('SELECT * FROM learners WHERE id=?').get(room.learner_id);
+    authorName = learner?.name || '孩子';
+    authorAvatar = learner?.avatar || '';
+  } else if (isParent(req)) {
+    const profile = parentProfile(req, req.body?.parentProfileId);
+    if (!profile) return res.status(400).json({ error: 'parent_profile_required', message: '请先选择共读家长身份' });
+    authorKind = 'parent';
+    parentProfileId = profile.id;
+    authorName = profile.name;
+    authorAvatar = profile.avatar || '';
+  } else {
+    return res.status(403).json({ error: 'forbidden' });
+  }
+
+  const id = uid('crn_');
+  const now = nowIso();
+  db.prepare(
+    `INSERT INTO reading_co_read_notes(
+       id,co_read_id,tenant_id,learner_id,book_id,chapter_index,chapter_title,
+       start_offset,end_offset,quote,note,thought,color,author_kind,parent_profile_id,
+       author_name,author_avatar,page_index,scroll_ratio,created_at,updated_at
+     ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+  ).run(
+    id, room.id, tenantOf(req), room.learner_id, room.book_id, chapterIndex,
+    clean(req.body?.chapterTitle, 160) || String(chapters[chapterIndex]?.title || `第 ${chapterIndex + 1} 章`),
+    startOffset, endOffset, quote, note, thought,
+    COLORS.has(req.body?.color) ? req.body.color : 'blue',
+    authorKind, parentProfileId, authorName, authorAvatar,
+    clampInt(req.body?.pageIndex, 0, 100000, 0), clampRatio(req.body?.scrollRatio), now, now,
+  );
+  res.status(201).json({
+    note: mapNote(db.prepare('SELECT * FROM reading_co_read_notes WHERE id=?').get(id)),
+  });
+});
+
+r.patch('/co-reads/:id/notes/:noteId', (req, res) => {
+  const room = roomAccess(req, req.params.id);
+  if (!room) return res.status(404).json({ error: 'co_read_not_found' });
+  const note = db.prepare(
+    'SELECT * FROM reading_co_read_notes WHERE id=? AND co_read_id=?',
+  ).get(String(req.params.noteId || ''), room.id);
+  if (!note) return res.status(404).json({ error: 'note_not_found' });
+  if (req.session.role === 'learner') {
+    if (note.author_kind !== 'learner' || note.learner_id !== req.session.learner_id) {
+      return res.status(403).json({ error: 'not_author' });
+    }
+  } else {
+    const profile = parentProfile(req, req.body?.parentProfileId);
+    if (!profile || note.author_kind !== 'parent' || note.parent_profile_id !== profile.id) {
+      return res.status(403).json({ error: 'not_author' });
+    }
+  }
+  const color = COLORS.has(req.body?.color) ? req.body.color : note.color;
+  db.prepare(
+    'UPDATE reading_co_read_notes SET note=?, thought=?, color=?, updated_at=? WHERE id=?',
+  ).run(
+    req.body?.note === undefined ? note.note : clean(req.body.note, 8000),
+    req.body?.thought === undefined ? note.thought : clean(req.body.thought, 8000),
+    color, nowIso(), note.id,
+  );
+  res.json({
+    note: mapNote(db.prepare('SELECT * FROM reading_co_read_notes WHERE id=?').get(note.id)),
+  });
+});
+
+r.delete('/co-reads/:id/notes/:noteId', (req, res) => {
+  const room = roomAccess(req, req.params.id);
+  if (!room) return res.status(404).json({ error: 'co_read_not_found' });
+  const note = db.prepare(
+    'SELECT * FROM reading_co_read_notes WHERE id=? AND co_read_id=?',
+  ).get(String(req.params.noteId || ''), room.id);
+  if (!note) return res.status(404).json({ error: 'note_not_found' });
+  if (req.session.role === 'learner') {
+    if (note.author_kind !== 'learner' || note.learner_id !== req.session.learner_id) {
+      return res.status(403).json({ error: 'not_author' });
+    }
+  } else {
+    const profile = parentProfile(req, req.query?.parentProfileId);
+    if (!profile || note.author_kind !== 'parent' || note.parent_profile_id !== profile.id) {
+      return res.status(403).json({ error: 'not_author' });
+    }
+  }
+  db.prepare('DELETE FROM reading_co_read_notes WHERE id=?').run(note.id);
+  res.json({ ok: true });
+});
+
+export default r;

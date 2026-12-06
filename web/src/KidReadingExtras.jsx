@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Modal } from './components.jsx';
+import { LearnerAvatar, Modal } from './components.jsx';
 import {
-  IconBookMarked, IconClose, IconPencil, IconTrash,
+  IconBookMarked, IconClose, IconPencil, IconTrash, IconUsers,
 } from './icons.jsx';
 
 function when(value) {
@@ -16,6 +16,25 @@ function when(value) {
 function snippet(value, max = 90) {
   const text = String(value || '').replace(/\s+/g, ' ').trim();
   return text.length > max ? `${text.slice(0, max)}…` : text;
+}
+
+function noteAuthor(note, coRead) {
+  if (note.authorKind === 'learner' || !note.authorKind) {
+    const learner = coRead?.learner;
+    return {
+      name: learner?.name || note.authorName || '孩子',
+      avatar: learner?.avatar || note.authorAvatar || '',
+      initial: learner?.initial || Array.from(note.authorName || '孩子')[0],
+      role: '孩子',
+    };
+  }
+  const profile = (coRead?.profiles || []).find((item) => item.id === note.parentProfileId);
+  return {
+    name: profile?.name || note.authorName || '家长',
+    avatar: profile?.avatar || note.authorAvatar || '',
+    initial: Array.from(profile?.name || note.authorName || '家长')[0],
+    role: '家长',
+  };
 }
 
 /** 书签 / 划线笔记列表。两者是不同东西：书签存位置，笔记存原文和文字。 */
@@ -33,6 +52,13 @@ export function KidReadingLibrary({
   onEditAnnotation,
   onDeleteAnnotation,
   busy = false,
+  coRead = null,
+  coReadNotes = [],
+  onAddCoReadNote,
+  onJumpCoRead,
+  onEditCoRead,
+  onDeleteCoReadNote,
+  onRefreshCoRead,
 }) {
   if (!open) return null;
   return (
@@ -52,6 +78,12 @@ export function KidReadingLibrary({
             onClick={() => onTabChange?.('notes')}>
             <IconPencil size={15} />划线笔记 {annotations.length}
           </button>
+          {coRead?.room ? (
+            <button type="button" className={tab === 'coread' ? 'on' : ''}
+              onClick={() => onTabChange?.('coread')}>
+              <IconUsers size={15} />共读 {coReadNotes.length}
+            </button>
+          ) : null}
         </div>
       )}
     >
@@ -80,6 +112,53 @@ export function KidReadingLibrary({
             </div>
           )) : (
             <p className="kid-reading-empty">还没有书签。读到哪里想记住，点上面的按钮存一下。</p>
+          )}
+        </div>
+      ) : tab === 'coread' ? (
+        <div className="kid-reading-list">
+          <div className="kid-coread-toolbar">
+            <button type="button" className="btn pri mini kid-reading-add" disabled={busy}
+              onClick={onAddCoReadNote}>
+              <IconUsers size={14} />写一条共读笔记
+            </button>
+            <button type="button" className="btn ghost mini" onClick={onRefreshCoRead} disabled={busy}>
+              刷新
+            </button>
+          </div>
+          <p className="kid-coread-hint">
+            共读笔记会同时出现在家长和孩子的阅读记录里；选中正文点「共读」也可以写。
+          </p>
+          {coReadNotes.length ? coReadNotes.map((item) => {
+            const author = noteAuthor(item, coRead);
+            const own = item.authorKind === 'learner';
+            return (
+              <div className="kid-reading-row note kid-coread-note" key={item.id}>
+                <button type="button" className="kid-reading-row-main" onClick={() => onJumpCoRead?.(item)}>
+                  <span className="kid-coread-author">
+                    <LearnerAvatar learner={author} className="xs" />
+                    <b>{author.name}</b>
+                    <em>{author.role}</em>
+                    <span>{item.chapterTitle || `第 ${item.chapterIndex + 1} 章`}</span>
+                  </span>
+                  {item.quote ? <span className="kid-reading-row-quote">“{snippet(item.quote, 120)}”</span> : null}
+                  {item.note ? <span className="kid-reading-row-note">笔记：{snippet(item.note, 120)}</span> : null}
+                  {item.thought ? <span className="kid-reading-row-thought">心得：{snippet(item.thought, 120)}</span> : null}
+                  <span className="kid-reading-row-meta">{when(item.updatedAt || item.createdAt)}</span>
+                </button>
+                {own ? (
+                  <div className="kid-reading-row-tools">
+                    <button type="button" aria-label="编辑共读笔记" onClick={() => onEditCoRead?.(item)}>
+                      <IconPencil size={15} />
+                    </button>
+                    <button type="button" aria-label="删除共读笔记" onClick={() => onDeleteCoReadNote?.(item)}>
+                      <IconTrash size={15} />
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            );
+          }) : (
+            <p className="kid-reading-empty">还没有共读笔记。和家长一起读到有意思的地方，写一条吧。</p>
           )}
         </div>
       ) : (
@@ -112,18 +191,26 @@ export function KidReadingLibrary({
 }
 
 /** 选中文字后的操作条。 */
-export function SelectionToolbar({ selection, onHighlight, onNote, onCancel }) {
+export function SelectionToolbar({
+  selection, onHighlight, onNote, onShare, onCancel,
+  highlightLabel = '划线', noteLabel = '写笔记',
+}) {
   if (!selection) return null;
   return (
     <div className="kid-selection-bar" role="toolbar" aria-label="选中文字操作"
       onMouseDown={(event) => event.preventDefault()}>
       <span className="kid-selection-quote">“{snippet(selection.quote, 60)}”</span>
       <button type="button" className="kid-selection-btn highlight" onClick={onHighlight}>
-        划线
+        {highlightLabel}
       </button>
       <button type="button" className="kid-selection-btn" onClick={onNote}>
-        <IconPencil size={14} />写笔记
+        <IconPencil size={14} />{noteLabel}
       </button>
+      {onShare ? (
+        <button type="button" className="kid-selection-btn coread" onClick={onShare}>
+          <IconUsers size={14} />共读
+        </button>
+      ) : null}
       <button type="button" className="kid-selection-close" aria-label="取消选择" onClick={onCancel}>
         <IconClose size={15} />
       </button>
@@ -144,7 +231,9 @@ export function AnnotationEditor({ draft, onClose, onSave, onDelete, busy = fals
   if (!draft) return null;
   return (
     <Modal
-      title={draft.id ? '划线笔记' : (draft.mode === 'note' ? '写笔记' : '保存划线')}
+      title={draft.coread
+        ? (draft.id ? '共读笔记' : '写共读笔记')
+        : (draft.id ? '划线笔记' : (draft.mode === 'note' ? '写笔记' : '保存划线'))}
       onClose={onClose}
       sheetClassName="kid-annotation-sheet"
       footer={(
@@ -160,7 +249,19 @@ export function AnnotationEditor({ draft, onClose, onSave, onDelete, busy = fals
         </div>
       )}
     >
-      <blockquote className="kid-annotation-quote">“{snippet(draft.quote, 220)}”</blockquote>
+      {draft.authorName ? (
+        <div className="kid-annotation-author">
+          <LearnerAvatar
+            learner={{ name: draft.authorName, avatar: draft.authorAvatar, initial: draft.authorInitial }}
+            className="xs"
+          />
+          <div>
+            <b>{draft.authorName}</b>
+            <span>{draft.coread ? '共读笔记' : '笔记作者'}</span>
+          </div>
+        </div>
+      ) : null}
+      {draft.quote ? <blockquote className="kid-annotation-quote">“{snippet(draft.quote, 220)}”</blockquote> : null}
       <label className="kid-annotation-field">
         <span>笔记</span>
         <textarea value={note} onChange={(e) => setNote(e.target.value)}

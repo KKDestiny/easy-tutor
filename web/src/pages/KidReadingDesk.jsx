@@ -7,9 +7,11 @@ import { useToast } from '../components.jsx';
 import { AnnotationEditor, KidReadingLibrary, SelectionToolbar } from '../KidReadingExtras.jsx';
 import { readerTextStyle, themeOf, useReaderPrefs } from '../readerPrefs.js';
 import { readingSessionApi } from '../readingSessionApi.js';
+import { coReadingApi } from '../coReadingApi.js';
+import '../coReading.css';
 import { normalizeParagraphText } from '../textPager.js';
 import {
-  IconBookMarked, IconChevronLeft, IconNotebook, IconPalette, IconPencil, IconToc, IconUsage,
+  IconBookMarked, IconChevronLeft, IconNotebook, IconPalette, IconPencil, IconToc, IconUsage, IconUsers,
 } from '../icons.jsx';
 
 function clampIndex(value, total) {
@@ -75,6 +77,8 @@ export default function KidReadingDesk({
   const [editor, setEditor] = useState(null);
   const [busy, setBusy] = useState('');
   const [stateReady, setStateReady] = useState(false);
+  const [coRead, setCoRead] = useState(null);
+  const [coReadNotes, setCoReadNotes] = useState([]);
   const [activeIndex, setActiveIndex] = useState(chapterIndex || 0);
   const [feedStart, setFeedStart] = useState(chapterIndex || 0);
   const [feedStartRatio, setFeedStartRatio] = useState(0);
@@ -102,6 +106,17 @@ export default function KidReadingDesk({
   const chapterTitle = chapterTitles[displayIndex] || chapter?.title || `第 ${displayIndex + 1} 章`;
   const chapterText = chapter?.text || '';
   const chapterStatus = hasChapters ? chapterProgress(displayIndex, total) : { label: '', percent: '' };
+  const sharedNoteIds = new Set(coReadNotes.map((note) => note.id));
+  const sharedDisplayNotes = coReadNotes
+    .filter((note) => note.quote && Number(note.endOffset) > Number(note.startOffset))
+    .map((note) => ({ ...note, shared: true }));
+  // 同一段文字既有孩子私密划线又有共读划线的，优先显示共读（否则共读 mark 会被私密 mark 盖住）。
+  const privateDisplayAnnotations = annotations.filter((note) => !sharedDisplayNotes.some((shared) => (
+    Number(note.chapterIndex) === Number(shared.chapterIndex)
+    && Number(note.startOffset) < Number(shared.endOffset)
+    && Number(note.endOffset) > Number(shared.startOffset)
+  )));
+  const displayAnnotations = [...privateDisplayAnnotations, ...sharedDisplayNotes];
 
   const saveProgress = useCallback((position, { immediate = false } = {}) => {
     if (!book?.id || !hasChapters) return;
@@ -214,6 +229,41 @@ export default function KidReadingDesk({
       });
     return () => { alive = false; };
   }, [book?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!book?.id) return undefined;
+    let alive = true;
+    coReadingApi.roomByBook(book.id)
+      .then((out) => {
+        if (!alive) return;
+        if (out?.room) {
+          setCoRead(out);
+          setCoReadNotes(Array.isArray(out.notes) ? out.notes : []);
+        } else {
+          setCoRead(null);
+          setCoReadNotes([]);
+        }
+      })
+      .catch(() => {
+        if (alive) {
+          setCoRead(null);
+          setCoReadNotes([]);
+        }
+      });
+    return () => { alive = false; };
+  }, [book?.id]);
+
+  async function refreshCoRead() {
+    if (!coRead?.room?.id) return;
+    try {
+      const out = await coReadingApi.room(coRead.room.id);
+      setCoRead(out);
+      setCoReadNotes(Array.isArray(out.notes) ? out.notes : []);
+      toast('共读笔记已刷新');
+    } catch (e) {
+      toast(e.message || '刷新共读笔记失败');
+    }
+  }
 
   useEffect(() => {
     if (!hasChapters || prefs.pageMode !== 'scroll') return;
@@ -470,7 +520,22 @@ export default function KidReadingDesk({
     if (!editor || busy) return;
     setBusy('annotation');
     try {
-      if (editor.id) {
+      if (editor.coread) {
+        if (!coRead?.room) throw new Error('共读房间不存在');
+        if (editor.id) {
+          const out = await coReadingApi.updateNote(coRead.room.id, editor.id, values);
+          setCoReadNotes((cur) => cur.map((row) => (row.id === out.note.id ? out.note : row)));
+          toast('共读笔记已更新');
+        } else {
+          const out = await coReadingApi.addNote(coRead.room.id, {
+            ...editor,
+            note: values.note,
+            thought: values.thought,
+          });
+          setCoReadNotes((cur) => [...cur, out.note]);
+          toast('已保存共读笔记');
+        }
+      } else if (editor.id) {
         const out = await readingSessionApi.updateAnnotation(book.id, editor.id, values);
         setAnnotations((cur) => cur.map((row) => (row.id === out.annotation.id ? out.annotation : row)));
         toast('笔记已更新');
@@ -538,6 +603,94 @@ export default function KidReadingDesk({
     setEditor({ ...item });
   }
 
+  function handleAnnotationClick(id) {
+    if (sharedNoteIds.has(id)) {
+      setLibraryTab('coread');
+      setLibraryOpen(true);
+      setChromeOpen(false);
+      return;
+    }
+    const item = annotations.find((row) => row.id === id);
+    if (item) editAnnotation(item);
+  }
+
+  function coReadAuthorFields() {
+    return {
+      authorName: coRead?.learner?.name || '孩子',
+      authorAvatar: coRead?.learner?.avatar || '',
+      authorInitial: coRead?.learner?.initial || '学',
+    };
+  }
+
+  function shareSelection() {
+    if (!selection) return;
+    if (!coRead?.room) {
+      toast('家长还没有开启这本书的共读');
+      return;
+    }
+    setEditor({
+      ...selection,
+      ...coReadAuthorFields(),
+      mode: 'coread',
+      coread: true,
+    });
+    setSelection(null);
+    try { window.getSelection()?.removeAllRanges(); } catch { /* ignore */ }
+  }
+
+  function addCoReadNote() {
+    if (!coRead?.room) {
+      toast('家长还没有开启这本书的共读');
+      return;
+    }
+    setLibraryOpen(false);
+    setEditor({
+      chapterIndex: displayIndex,
+      chapterTitle: chapterTitles[displayIndex] || chapter?.title || `第 ${displayIndex + 1} 章`,
+      startOffset: 0,
+      endOffset: 0,
+      quote: '',
+      pageIndex: prefs.pageMode === 'paged' ? pagerPage : 0,
+      scrollRatio: prefs.pageMode === 'paged'
+        ? (textLengthOf(chapterText) ? Math.min(1, pagerPageStart / textLengthOf(chapterText)) : 0)
+        : (latestPositionRef.current.scrollRatio || 0),
+      ...coReadAuthorFields(),
+      mode: 'coread',
+      coread: true,
+    });
+  }
+
+  function editCoReadNote(item) {
+    if (!item || item.authorKind !== 'learner') return;
+    setLibraryOpen(false);
+    setEditor({
+      ...item,
+      ...coReadAuthorFields(),
+      mode: 'coread',
+      coread: true,
+    });
+  }
+
+  async function removeCoReadNote(item) {
+    if (!item?.id || !coRead?.room || busy) return;
+    if (typeof window !== 'undefined' && !window.confirm('删除这条共读笔记？')) return;
+    setBusy('coread-note');
+    try {
+      await coReadingApi.deleteNote(coRead.room.id, item.id);
+      setCoReadNotes((cur) => cur.filter((row) => row.id !== item.id));
+      setEditor(null);
+      toast('共读笔记已删除');
+    } catch (e) {
+      toast(e.message || '删除共读笔记失败');
+    } finally {
+      setBusy('');
+    }
+  }
+
+  function jumpToCoReadNote(item) {
+    jumpTo(item.chapterIndex, { pageIndex: item.pageIndex, scrollRatio: item.scrollRatio });
+  }
+
   function goChapter(delta) {
     setPagerInitialPage(0);
     setPagerPage(0);
@@ -546,7 +699,7 @@ export default function KidReadingDesk({
     else onNextChapter?.();
   }
 
-  const actionCount = (hasChapters ? 4 : 0) + 2 + (learningPanel ? 1 : 0);
+  const actionCount = (hasChapters ? 4 : 0) + 2 + (coRead?.room ? 1 : 0) + (learningPanel ? 1 : 0);
 
   return (
     <div className={`kid-read-mask${chromeOpen ? ' chrome-open' : ''}`}>
@@ -592,6 +745,12 @@ export default function KidReadingDesk({
               <button type="button" className="kid-chrome-action" onClick={() => openLibrary('notes')}>
                 <IconPencil size={19} />
                 <span>笔记</span>
+              </button>
+            ) : null}
+            {coRead?.room ? (
+              <button type="button" className="kid-chrome-action" onClick={() => { openLibrary('coread'); refreshCoRead(); }}>
+                <IconUsers size={19} />
+                <span>共读</span>
               </button>
             ) : null}
             <button type="button" className="kid-chrome-action" onClick={() => setPanel('theme')}>
@@ -667,11 +826,8 @@ export default function KidReadingDesk({
                   text={chapterText}
                   prefs={prefs}
                   initialPage={pagerInitialPage}
-                  annotations={annotations.filter((item) => Number(item.chapterIndex) === Number(chapterIndex))}
-                  onAnnotationClick={(id) => {
-                    const item = annotations.find((row) => row.id === id);
-                    if (item) editAnnotation(item);
-                  }}
+                  annotations={displayAnnotations.filter((item) => Number(item.chapterIndex) === Number(chapterIndex))}
+                  onAnnotationClick={handleAnnotationClick}
                   onPageChange={handlePageChange}
                   hasPrevChapter={chapterIndex > 0}
                   hasNextChapter={chapterIndex < total - 1}
@@ -689,14 +845,11 @@ export default function KidReadingDesk({
                     startIndex={feedStart}
                     startRatio={feedStartRatio}
                     total={total}
-                    annotations={annotations}
+                    annotations={displayAnnotations}
                     scrollRef={scrollRef}
                     onActiveChange={handleActiveChange}
                     onPositionChange={handlePositionChange}
-                    onAnnotationClick={(id) => {
-                      const item = annotations.find((row) => row.id === id);
-                      if (item) editAnnotation(item);
-                    }}
+                    onAnnotationClick={handleAnnotationClick}
                   />
                 </div>
               </div>
@@ -752,7 +905,10 @@ export default function KidReadingDesk({
       <KidReadingLibrary
         open={libraryOpen}
         tab={libraryTab}
-        onTabChange={setLibraryTab}
+        onTabChange={(tab) => {
+          setLibraryTab(tab);
+          if (tab === 'coread') refreshCoRead();
+        }}
         onClose={() => setLibraryOpen(false)}
         bookmarks={bookmarks}
         annotations={annotations}
@@ -763,12 +919,20 @@ export default function KidReadingDesk({
         onEditAnnotation={editAnnotation}
         onDeleteAnnotation={removeAnnotation}
         busy={Boolean(busy)}
+        coRead={coRead}
+        coReadNotes={coReadNotes}
+        onAddCoReadNote={addCoReadNote}
+        onJumpCoRead={jumpToCoReadNote}
+        onEditCoRead={editCoReadNote}
+        onDeleteCoReadNote={removeCoReadNote}
+        onRefreshCoRead={refreshCoRead}
       />
 
       <SelectionToolbar
         selection={selection}
         onHighlight={highlightSelection}
         onNote={noteSelection}
+        onShare={coRead?.room ? shareSelection : null}
         onCancel={clearSelection}
       />
 
@@ -776,7 +940,7 @@ export default function KidReadingDesk({
         draft={editor}
         onClose={() => setEditor(null)}
         onSave={saveAnnotation}
-        onDelete={removeAnnotation}
+        onDelete={editor?.coread ? removeCoReadNote : removeAnnotation}
         busy={Boolean(busy)}
       />
 
