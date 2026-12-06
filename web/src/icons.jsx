@@ -5,7 +5,7 @@ import {
   ClipboardCheck, ClipboardList, Clock3, Code2, Copy, Dna, Download, Eye, EyeOff, FileText, FlaskConical, Gauge, Globe2, GraduationCap, GripVertical, HeartPulse, Hourglass, RefreshCw, Rocket, Server, ShieldCheck, Lock,
   LayoutGrid, List, Table2, Mail, Folder, Search, Database, Info,
   House, KeyRound, Lamp, Landmark, Languages, Library, LibraryBig, Link2, ListTree, LogOut, School,
-  Medal, MessageCircle, MessagesSquare, Monitor, Moon, Music, NotebookPen, Palette, PencilLine,
+  Medal, MessageCircle, MessagesSquare, Monitor, Moon, Music, NotebookPen, Palette, PencilLine, Star, Gift, Trophy, Crown,
   Plus, Scale, ScrollText, Send, Settings2, SlidersHorizontal, Sparkles, Sun, Target, Trash2, Upload,
   Users, X, Image as ImageIcon, Video as VideoIcon, FolderTree, FolderPlus, Play, Pause, ExternalLink, DownloadCloud, Link2 as LinkIcon, Mic,
   Volume2, Square, Maximize2, Minimize2,
@@ -35,6 +35,10 @@ export const IconBookOpen = wrap(BookOpen);
 export const IconBooks = wrap(LibraryBig);
 export const IconPencil = wrap(PencilLine);
 export const IconMedal = wrap(Medal);
+export const IconStar = wrap(Star);
+export const IconGift = wrap(Gift);
+export const IconTrophy = wrap(Trophy);
+export const IconCrown = wrap(Crown);
 export const IconTarget = wrap(Target);
 export const IconFlask = wrap(FlaskConical);
 

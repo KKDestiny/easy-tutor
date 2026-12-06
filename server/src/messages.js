@@ -4,6 +4,8 @@ export const MESSAGE_CATEGORIES = {
   usage_exhausted: '用量提醒',
   time_request: '加时申请',
   parent_note: '家长留言',
+  reward: '奖励与惩罚',
+  penalty: '奖励与惩罚',
   system: '系统消息',
 };
 

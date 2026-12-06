@@ -146,6 +146,7 @@ export function bearer(req) {
   if ((String(req.path || '').endsWith('/pdf')
     || String(req.path || '').endsWith('/file')
     || String(req.path || '').endsWith('/cover')
+    || String(req.path || '').endsWith('/photo')
     || String(req.originalUrl || '').split('?')[0].endsWith('/migration/export')) && req.query?.token) {
     return String(req.query.token);
   }
