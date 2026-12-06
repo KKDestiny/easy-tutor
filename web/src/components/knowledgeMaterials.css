@@ -66,13 +66,19 @@
 }
 /* 行内操作压成一行图标按钮，避免把表格行高撑开。 */
 .kb-row-actions { display: flex; align-items: center; gap: 1px; flex-wrap: nowrap; }
-.kb-row-actions .media-act { width: 26px; height: 26px; }
+.kb-row-actions .media-act { width: 24px; height: 24px; }
+.kb-materials .ug-table th:last-child,
+.kb-materials .ug-table td:last-child { padding-left: 6px; padding-right: 6px; }
 .kb-row-actions .media-act:disabled { opacity: .45; cursor: default; }
 .kb-row-actions .media-act:hover { background: var(--paper-2); color: var(--pen-deep); }
 .kb-row-actions .media-act.danger:hover { background: var(--mark-tint); color: var(--mark); }
 .kb-materials .kb-raw-list { flex: 1; min-height: 0; overflow: auto; }
 .kb-materials .kb-pager { flex: none; }
-.kb-source-title { font-weight: 650; font-size: .82rem; }
+.kb-source-title {
+  font-weight: 650; font-size: .82rem;
+  /* 标题列定宽，避免长书名把固定列撑宽、挤占中间可滚动内容；完整名称用 title 悬停查看。 */
+  max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 .kb-muted-time { color: var(--ink3); font-size: .68rem; white-space: nowrap; }
 .kb-raw-list { display: flex; flex-direction: column; gap: 8px; }
 .kb-raw-chunk {

@@ -471,7 +471,9 @@ export default function KnowledgeMaterials({ open = false, onClose }) {
                       <tr key={source.id}>
                         <td><span className="pill">{kindLabel(source.kind)}</span></td>
                         <td className="kb-col-title">
-                          <div className="kb-source-title">{source.title || source.refId}</div>
+                          <div className="kb-source-title" title={source.title || source.refId}>
+                            {source.title || source.refId}
+                          </div>
                         </td>
                         <td>{source.subject || '—'}</td>
                         <td>{[source.grade, source.term, source.edition].filter(Boolean).join(' · ') || '—'}</td>
