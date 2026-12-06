@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
+import './ChildWorkspace.css';
 import { LearnerAvatar, Modal, PageHead, Select, useToast } from '../components.jsx';
 import AvatarCrop from '../components/AvatarCrop.jsx';
 import AIAvatar from '../components/AIAvatar.jsx';
@@ -100,16 +101,29 @@ function openChildWorkspace(learnerId) {
   window.open(`/parent?child=${encodeURIComponent(learnerId)}&section=child`, '_blank', 'noopener,noreferrer');
 }
 
-function ChildHero({ learner, teachers, pairCode, onGo, onHomework, onTeacher, onAvatarSaved }) {
+function ChildHero({ learner, teachers, pairCode, onGo, onHomework, onTeacher, onTeacherChat, onAvatarSaved }) {
   const toast = useToast();
   const [pairOpen, setPairOpen] = useState(false);
   const [avatar, setAvatar] = useState(learner.avatar || '');
   const [avatarOpen, setAvatarOpen] = useState(false);
   const [cropOpen, setCropOpen] = useState(false);
   const [avatarBusy, setAvatarBusy] = useState(false);
+  const [hoverTeacherId, setHoverTeacherId] = useState('');
+  const hoverTimer = useRef(null);
   const shownTeachers = teachers.slice(0, 5);
   const pairReady = Boolean(pairCode) && !learner.disabled;
   const pairText = learner.disabled ? '账号已禁用' : (pairReady ? '••••••' : '不可用');
+
+  // 悬浮时展示老师简介卡片；短暂延迟收起，方便把鼠标移进卡片里。
+  function openTeacherPop(id) {
+    window.clearTimeout(hoverTimer.current);
+    setHoverTeacherId(id);
+  }
+  function closeTeacherPop() {
+    window.clearTimeout(hoverTimer.current);
+    hoverTimer.current = window.setTimeout(() => setHoverTeacherId(''), 160);
+  }
+  useEffect(() => () => window.clearTimeout(hoverTimer.current), []);
 
   useEffect(() => { setAvatar(learner.avatar || ''); }, [learner.avatar]);
 
@@ -185,11 +199,35 @@ function ChildHero({ learner, teachers, pairCode, onGo, onHomework, onTeacher, o
           <div className="child-hero-teachers">
             <span className="child-hero-label">已授权老师</span>
             {shownTeachers.map((teacher) => (
-              <button type="button" className="child-hero-teacher" key={`${teacher.id}-${teacher.subject}`}
-                onClick={() => onTeacher?.(teacher)} title={`查看 ${teacher.name} 的老师卡片`}>
-                <AIAvatar name={teacher.name} subject={teacher.subject} stage={teacher.stage} avatar={teacher.avatar} size="xs" />
-                {teacher.name} · {teacher.subject}
-              </button>
+              <span className="child-hero-teacher-wrap" key={`${teacher.id}-${teacher.subject}`}
+                onMouseEnter={() => openTeacherPop(teacher.id)}
+                onMouseLeave={closeTeacherPop}>
+                <button type="button" className="child-hero-teacher"
+                  onClick={() => onTeacher?.(teacher)}
+                  onFocus={() => openTeacherPop(teacher.id)}
+                  onBlur={closeTeacherPop}
+                  aria-expanded={hoverTeacherId === teacher.id}
+                  title={`查看 ${teacher.name} 的老师卡片`}>
+                  <AIAvatar name={teacher.name} subject={teacher.subject} stage={teacher.stage} avatar={teacher.avatar} size="xs" />
+                  {teacher.name} · {teacher.subject}
+                </button>
+                {hoverTeacherId === teacher.id ? (
+                  <span className="child-teacher-pop">
+                    <span className="child-teacher-pop-head">
+                      <AIAvatar name={teacher.name} subject={teacher.subject} stage={teacher.stage} avatar={teacher.avatar} size="sm" />
+                      <span className="child-teacher-pop-copy">
+                        <b>{teacher.name}</b>
+                        <span className="pill-row"><span className="pill pen">{teacher.subject}</span></span>
+                      </span>
+                    </span>
+                    <p className="child-teacher-pop-desc">{teacher.description || teacher.profession || 'AI 辅导教师'}</p>
+                    <button type="button" className="btn pri mini"
+                      onClick={() => { setHoverTeacherId(''); onTeacherChat?.(teacher); }}>
+                      <IconMessages size={13} />与{teacher.name}对话
+                    </button>
+                  </span>
+                ) : null}
+              </span>
             ))}
             {!teachers.length ? <span className="child-hero-empty">还没有授权老师</span> : null}
             <button type="button" className="child-hero-link" onClick={() => onGo('teachers')}>管理授权</button>
@@ -379,7 +417,8 @@ export default function ChildWorkspace({ learner, learners, lid, setLid, onReloa
     <div className={`child-workspace-page${tab === 'audit' ? ' audit-mode' : ''}`}>
       <ChildHero learner={learner} teachers={teachers} pairCode={pairCode} onGo={setTab} onHomework={openHomeworkCreate}
         onAvatarSaved={onReload}
-        onTeacher={(teacher) => setTeacherDetail(teacherCardData(teacher))} />
+        onTeacher={(teacher) => setTeacherDetail(teacherCardData(teacher))}
+        onTeacherChat={startTeacherChat} />
       <div className={`child-workspace${tab === 'teachers' ? ' is-teacher-chat' : ''}`}>
         <aside className="child-subnav" aria-label="孩子工作台导航">
           <nav>

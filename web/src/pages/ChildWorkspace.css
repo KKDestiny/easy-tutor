@@ -1,0 +1,20 @@
+/* 孩子工作台 Hero 上「已授权老师」悬浮简介卡片。 */
+.child-hero-teacher-wrap { position: relative; display: inline-flex; }
+
+.child-teacher-pop {
+  position: absolute; top: calc(100% + 8px); left: 0; z-index: 80;
+  width: 272px; padding: 12px 14px 12px;
+  display: flex; flex-direction: column; gap: 9px;
+  background: var(--card); border: 1px solid var(--rule);
+  border-radius: 14px; box-shadow: 0 14px 36px rgba(9, 24, 34, 0.18);
+  text-align: left;
+}
+.child-teacher-pop-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.child-teacher-pop-copy { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.child-teacher-pop-copy b { font-size: .95rem; line-height: 1.3; }
+.child-teacher-pop-copy .pill-row { display: flex; gap: 4px; flex-wrap: wrap; }
+.child-teacher-pop-desc {
+  margin: 0; color: var(--ink2); font-size: .78rem; line-height: 1.65;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+.child-teacher-pop .btn { align-self: flex-end; }
