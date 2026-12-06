@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { Loading, PageHead, Select, useToast } from '../components.jsx';
+import KnowledgeMaterials from '../components/KnowledgeMaterials.jsx';
 import { IconBookMarked, IconRefresh, IconSparkles } from '../icons.jsx';
 
 const CARD_TYPES = [
@@ -265,6 +266,8 @@ export default function KnowledgeBase() {
             <Stat label="检索次数" value={data?.queries ?? 0} note={data?.lastQuery ? `最近 ${data.lastQuery.usedIn}` : '尚无记录'} />
           </div>
 
+          <KnowledgeMaterials sources={sources} />
+
           <div className="card">
             <div className="card-head"><h3>检索体检</h3><span className="muted">输入课堂里的真实问题，检查是否命中；命中后可把该块引用到知识卡</span></div>
             <div className="teacher-toolbar" style={{ marginBottom: 10 }}>
@@ -433,28 +436,6 @@ export default function KnowledgeBase() {
                   {evalRun.details?.some((item) => !item.hit) ? `；未命中：${evalRun.details.filter((item) => !item.hit).slice(0, 3).map((item) => item.query).join('、')}` : ''}
                 </div>
               ) : null}
-            </div>
-          </div>
-
-          <div className="card">
-            <div className="card-head"><h3>来源</h3><span className="muted">{sources.length} 个</span></div>
-            <div className="table-wrap">
-              <table className="ug-table">
-                <thead><tr><th>类型</th><th>标题</th><th>学科</th><th>年级/册次</th><th className="num">块数</th><th>状态</th></tr></thead>
-                <tbody>
-                  {sources.map((source) => (
-                    <tr key={source.id}>
-                      <td><span className="pill">{source.kind}</span></td>
-                      <td className="strong">{source.title || source.refId}</td>
-                      <td>{source.subject || '—'}</td>
-                      <td>{[source.grade, source.term, source.edition].filter(Boolean).join(' · ') || '—'}</td>
-                      <td className="num">{source.chunkCount}</td>
-                      <td><span className={`pill ${source.status === 'published' ? 'ok' : 'warn'}`}>{source.status}</span></td>
-                    </tr>
-                  ))}
-                  {!sources.length ? <tr><td className="ug-empty" colSpan={6}>还没有来源。导入教材后点「重建索引」。</td></tr> : null}
-                </tbody>
-              </table>
             </div>
           </div>
 

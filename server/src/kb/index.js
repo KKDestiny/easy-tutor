@@ -1,5 +1,5 @@
 export {
-  replaceSourceChunks, listSources, removeSource, textHash, upsertSource,
+  getSourceDetail, listChunks, replaceSourceChunks, listSources, removeSource, textHash, upsertSource,
 } from './indexer.js';
 export {
   CARD_STATUSES, CARD_TYPES, addCardRef, archiveCard, cardStats, createCard, getCard,

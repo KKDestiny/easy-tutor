@@ -117,16 +117,12 @@ export function removeSource(sourceId) {
   return db.prepare('DELETE FROM kb_sources WHERE id=?').run(String(sourceId || '')).changes > 0;
 }
 
-export function listSources({ kind = '', subject = '', grade = '', limit = 100 } = {}) {
-  const clauses = [];
-  const params = [];
-  if (kind) { clauses.push('kind=?'); params.push(String(kind)); }
-  if (subject) { clauses.push('subject=?'); params.push(String(subject)); }
-  if (grade) { clauses.push('grade=?'); params.push(String(grade)); }
-  const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
-  return db.prepare(
-    `SELECT * FROM kb_sources ${where} ORDER BY updated_at DESC LIMIT ?`,
-  ).all(...params, Math.min(500, Math.max(1, Number(limit) || 100))).map((row) => ({
+function parseJson(value, fallback) {
+  try { return JSON.parse(value || ''); } catch { return fallback; }
+}
+
+function sourceView(row) {
+  return {
     id: row.id,
     kind: row.kind,
     refId: row.ref_id,
@@ -137,7 +133,97 @@ export function listSources({ kind = '', subject = '', grade = '', limit = 100 }
     edition: row.edition,
     status: row.status,
     authority: Number(row.authority) || 0,
+    meta: parseJson(row.meta, {}),
     chunkCount: Number(db.prepare('SELECT COUNT(*) AS c FROM kb_chunks WHERE source_id=?').get(row.id).c) || 0,
+    createdAt: row.created_at,
     updatedAt: row.updated_at,
-  }));
+  };
+}
+
+function chunkView(row, source = null) {
+  return {
+    id: row.id,
+    sourceId: row.source_id,
+    sourceTitle: source?.title || row.source_title || '',
+    sourceKind: source?.kind || row.source_kind || '',
+    seq: Number(row.seq) || 0,
+    text: row.text || '',
+    locator: parseJson(row.locator, {}),
+    lessonId: row.lesson_id || '',
+    subject: row.subject || '',
+    grade: row.grade || '',
+    term: row.term || '',
+    edition: row.edition || '',
+    authority: Number(row.authority) || 0,
+    tokenCount: Number(row.token_count) || 0,
+    createdAt: row.created_at,
+  };
+}
+
+export function listSources({ kind = '', subject = '', grade = '', limit = 100 } = {}) {
+  const clauses = [];
+  const params = [];
+  if (kind) { clauses.push('kind=?'); params.push(String(kind)); }
+  if (subject) { clauses.push('subject=?'); params.push(String(subject)); }
+  if (grade) { clauses.push('grade=?'); params.push(String(grade)); }
+  const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+  return db.prepare(
+    `SELECT * FROM kb_sources ${where} ORDER BY updated_at DESC LIMIT ?`,
+  ).all(...params, Math.min(500, Math.max(1, Number(limit) || 100))).map(sourceView);
+}
+
+/** 单个来源的元数据 + 原始分块；分页返回，便于查看整本教材/课外书。 */
+export function getSourceDetail(sourceId, { offset = 0, limit = 40, q = '' } = {}) {
+  const row = db.prepare('SELECT * FROM kb_sources WHERE id=?').get(String(sourceId || ''));
+  if (!row) return null;
+  const pageSize = Math.min(200, Math.max(1, Number(limit) || 40));
+  const start = Math.max(0, Number(offset) || 0);
+  const query = String(q || '').trim();
+  const clauses = ['source_id=?'];
+  const params = [row.id];
+  if (query) {
+    clauses.push('text LIKE ?');
+    params.push(`%${query}%`);
+  }
+  const where = clauses.join(' AND ');
+  const total = Number(db.prepare(`SELECT COUNT(*) AS c FROM kb_chunks WHERE ${where}`).get(...params).c) || 0;
+  const chunks = db.prepare(
+    `SELECT * FROM kb_chunks WHERE ${where} ORDER BY seq, id LIMIT ? OFFSET ?`,
+  ).all(...params, pageSize, start).map((chunk) => chunkView(chunk, row));
+  return {
+    source: sourceView(row),
+    chunks,
+    total,
+    offset: start,
+    limit: pageSize,
+  };
+}
+
+/** 跨来源查看原始分块；用于知识库的「原始数据」视图。 */
+export function listChunks({ sourceId = '', kind = '', q = '', offset = 0, limit = 30 } = {}) {
+  const clauses = [];
+  const params = [];
+  if (sourceId) { clauses.push('c.source_id=?'); params.push(String(sourceId)); }
+  if (kind) { clauses.push('s.kind=?'); params.push(String(kind)); }
+  const query = String(q || '').trim();
+  if (query) { clauses.push('c.text LIKE ?'); params.push(`%${query}%`); }
+  const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+  const pageSize = Math.min(200, Math.max(1, Number(limit) || 30));
+  const start = Math.max(0, Number(offset) || 0);
+  const total = Number(db.prepare(
+    `SELECT COUNT(*) AS c FROM kb_chunks c JOIN kb_sources s ON s.id=c.source_id ${where}`,
+  ).get(...params).c) || 0;
+  const rows = db.prepare(
+    `SELECT c.*, s.title AS source_title, s.kind AS source_kind
+       FROM kb_chunks c JOIN kb_sources s ON s.id=c.source_id
+       ${where}
+      ORDER BY s.title, c.seq, c.id
+      LIMIT ? OFFSET ?`,
+  ).all(...params, pageSize, start);
+  return {
+    items: rows.map((row) => chunkView(row)),
+    total,
+    offset: start,
+    limit: pageSize,
+  };
 }

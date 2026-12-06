@@ -7,7 +7,9 @@ import {
 import {
   coverageReport, createEvalCase, deleteEvalCase, listEvalCases, listEvalRuns, reviewQueue, runEvaluation,
 } from '../kb/quality.js';
-import { kbSearchDebug, kbStats, listSources, syncAllSources } from '../kb/index.js';
+import {
+  getSourceDetail, kbSearchDebug, kbStats, listChunks, listSources, syncAllSources,
+} from '../kb/index.js';
 
 const r = Router();
 r.use(auth, requireParent);
@@ -35,6 +37,37 @@ r.get('/overview', (req, res) => {
     ...cardStats(),
     sources: listSources({ limit: 300 }),
   });
+});
+
+r.get('/sources', (req, res) => {
+  res.json({
+    items: listSources({
+      kind: req.query.kind,
+      subject: req.query.subject,
+      grade: req.query.grade,
+      limit: req.query.limit,
+    }),
+  });
+});
+
+r.get('/sources/:id', (req, res) => {
+  const out = getSourceDetail(req.params.id, {
+    offset: req.query.offset,
+    limit: req.query.limit,
+    q: req.query.q,
+  });
+  if (!out) return res.status(404).json({ error: 'source_not_found', message: '资料不存在或尚未建立索引' });
+  res.json(out);
+});
+
+r.get('/chunks', (req, res) => {
+  res.json(listChunks({
+    sourceId: req.query.sourceId,
+    kind: req.query.kind,
+    q: req.query.q,
+    offset: req.query.offset,
+    limit: req.query.limit,
+  }));
 });
 
 r.post('/rebuild', (req, res) => {

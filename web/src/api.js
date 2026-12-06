@@ -769,6 +769,27 @@ export const api = {
   partnerSend: (id, content, options = {}) => request(`/partners/threads/${id}/messages`, { method: 'POST', body: { content, ...options } }),
   partnerDeleteThread: (id) => request(`/partners/threads/${id}`, { method: 'DELETE' }),
   kbOverview: () => request('/kb/overview'),
+  kbSources: (params = {}) => {
+    const qs = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== '' && value !== undefined && value !== null) qs.set(key, String(value));
+    }
+    return request(`/kb/sources${qs.toString() ? `?${qs}` : ''}`);
+  },
+  kbSource: (id, params = {}) => {
+    const qs = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== '' && value !== undefined && value !== null) qs.set(key, String(value));
+    }
+    return request(`/kb/sources/${encodeURIComponent(id)}${qs.toString() ? `?${qs}` : ''}`);
+  },
+  kbChunks: (params = {}) => {
+    const qs = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== '' && value !== undefined && value !== null) qs.set(key, String(value));
+    }
+    return request(`/kb/chunks${qs.toString() ? `?${qs}` : ''}`);
+  },
   kbRebuild: () => request('/kb/rebuild', { method: 'POST', body: {} }),
   kbSearch: (params = {}) => {
     const qs = new URLSearchParams();

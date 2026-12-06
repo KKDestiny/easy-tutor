@@ -1,0 +1,337 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { api } from '../api.js';
+import { Modal, Select, useToast } from '../components.jsx';
+import { IconBookOpen, IconRefresh } from '../icons.jsx';
+import './knowledgeMaterials.css';
+
+const KIND_LABEL = {
+  textbook: '教材',
+  standard: '课标',
+  reading: '课外书',
+  special: '专项',
+};
+
+function kindLabel(kind) {
+  return KIND_LABEL[kind] || kind || '资料';
+}
+
+function locatorText(locator) {
+  if (!locator || typeof locator !== 'object') return '';
+  if (locator.page) return `第 ${locator.page} 页`;
+  if (locator.chapter) return `第 ${locator.chapter} 章${locator.title ? ` · ${locator.title}` : ''}`;
+  if (locator.module) return String(locator.title || locator.module);
+  if (locator.ref) return String(locator.ref);
+  if (locator.lessonTitle) return String(locator.lessonTitle);
+  return '';
+}
+
+function when(value) {
+  if (!value) return '—';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString('zh-CN', { hour12: false });
+}
+
+const META_LABEL = {
+  version: '版本',
+  totalLessons: '课时数',
+  author: '作者',
+  band: '学段',
+  category: '类别',
+  level: '难度',
+  count: '条数',
+};
+
+function metaText(meta) {
+  if (!meta || typeof meta !== 'object') return '';
+  return Object.entries(meta)
+    .filter(([, value]) => value !== '' && value != null)
+    .slice(0, 3)
+    .map(([key, value]) => `${META_LABEL[key] || key}: ${value}`)
+    .join(' · ');
+}
+
+export default function KnowledgeMaterials({ sources = [] }) {
+  const toast = useToast();
+  const [tab, setTab] = useState('sources');
+  const [kind, setKind] = useState('');
+  const [query, setQuery] = useState('');
+  const [detail, setDetail] = useState(null);
+  const [detailBusy, setDetailBusy] = useState(false);
+  const [detailQuery, setDetailQuery] = useState('');
+  const [rawSourceId, setRawSourceId] = useState('');
+  const [rawKind, setRawKind] = useState('');
+  const [rawQuery, setRawQuery] = useState('');
+  const [rawParams, setRawParams] = useState({ sourceId: '', kind: '', q: '', offset: 0 });
+  const [rawData, setRawData] = useState({ items: [], total: 0, offset: 0, limit: 30 });
+  const [rawBusy, setRawBusy] = useState(false);
+
+  const kindOptions = useMemo(() => {
+    const counts = new Map();
+    for (const source of sources) counts.set(source.kind, (counts.get(source.kind) || 0) + 1);
+    return [...counts.entries()].map(([value, count]) => ({
+      value,
+      label: `${kindLabel(value)}（${count}）`,
+    }));
+  }, [sources]);
+
+  const filteredSources = useMemo(() => {
+    const text = query.trim().toLowerCase();
+    return sources.filter((source) => {
+      if (kind && source.kind !== kind) return false;
+      if (!text) return true;
+      return `${source.title || ''} ${source.subject || ''} ${source.grade || ''} ${source.refId || ''}`
+        .toLowerCase().includes(text);
+    });
+  }, [sources, kind, query]);
+
+  const rawSourceOptions = useMemo(() => [
+    { value: '', label: '全部资料' },
+    ...sources.map((source) => ({
+      value: source.id,
+      label: `${kindLabel(source.kind)} · ${source.title || source.refId}`,
+    })),
+  ], [sources]);
+
+  useEffect(() => {
+    if (tab !== 'raw') return undefined;
+    let alive = true;
+    setRawBusy(true);
+    api.kbChunks({ ...rawParams, limit: 30 })
+      .then((out) => { if (alive) setRawData(out); })
+      .catch((e) => { if (alive) toast(e.message || '读取原始数据失败'); })
+      .finally(() => { if (alive) setRawBusy(false); });
+    return () => { alive = false; };
+  }, [tab, rawParams, toast]);
+
+  async function openSource(source, options = {}) {
+    setDetailBusy(true);
+    try {
+      const out = await api.kbSource(source.id, {
+        q: options.q || '',
+        offset: 0,
+        limit: 40,
+      });
+      setDetail({ ...out, q: options.q || '' });
+      setDetailQuery(options.q || '');
+    } catch (e) {
+      toast(e.message || '读取资料原始数据失败');
+    } finally {
+      setDetailBusy(false);
+    }
+  }
+
+  async function loadMoreDetail() {
+    if (!detail || detail.chunks.length >= detail.total) return;
+    setDetailBusy(true);
+    try {
+      const out = await api.kbSource(detail.source.id, {
+        q: detail.q || '',
+        offset: detail.chunks.length,
+        limit: 40,
+      });
+      setDetail((cur) => ({ ...out, chunks: [...cur.chunks, ...out.chunks] }));
+    } catch (e) {
+      toast(e.message || '继续读取失败');
+    } finally {
+      setDetailBusy(false);
+    }
+  }
+
+  async function searchDetail() {
+    if (!detail) return;
+    setDetailBusy(true);
+    try {
+      const q = detailQuery.trim();
+      const out = await api.kbSource(detail.source.id, { q, offset: 0, limit: 40 });
+      setDetail({ ...out, q });
+    } catch (e) {
+      toast(e.message || '搜索原始数据失败');
+    } finally {
+      setDetailBusy(false);
+    }
+  }
+
+  function searchRaw() {
+    setRawParams((cur) => ({ ...cur, q: rawQuery.trim(), offset: 0 }));
+  }
+
+  const rawPage = Math.floor(rawData.offset / (rawData.limit || 30)) + 1;
+  const rawPages = Math.max(1, Math.ceil(rawData.total / (rawData.limit || 30)));
+
+  return (
+    <section className="card kb-materials">
+      <div className="card-head kb-materials-head">
+        <div>
+          <h3>资料与原始数据</h3>
+          <p className="muted">查看所有已导入资料、原始分块和可打开的教材/课外书原文件。</p>
+        </div>
+        <div className="kb-material-tabs">
+          <button type="button" className={tab === 'sources' ? 'on' : ''} onClick={() => setTab('sources')}>全部资料</button>
+          <button type="button" className={tab === 'raw' ? 'on' : ''} onClick={() => setTab('raw')}>原始数据</button>
+        </div>
+      </div>
+
+      {tab === 'sources' ? (
+        <>
+          <div className="teacher-toolbar kb-material-toolbar">
+            <input className="i" value={query} onChange={(e) => setQuery(e.target.value)}
+              placeholder="搜索资料标题、学科、年级或来源 ID" style={{ flex: 1, minWidth: 220 }} />
+            <Select value={kind} onChange={setKind}
+              options={[{ value: '', label: '全部类型' }, ...kindOptions]}
+              ariaLabel="资料类型" menuWidth={180} />
+            <span className="muted">{filteredSources.length} / {sources.length} 个来源</span>
+          </div>
+          <div className="table-wrap">
+            <table className="ug-table">
+              <thead><tr><th>类型</th><th>标题</th><th>学科</th><th>年级/册次</th><th className="num">块数</th><th>更新时间</th><th>操作</th></tr></thead>
+              <tbody>
+                {filteredSources.map((source) => (
+                  <tr key={source.id}>
+                    <td><span className="pill">{kindLabel(source.kind)}</span></td>
+                    <td>
+                      <div className="kb-source-title">{source.title || source.refId}</div>
+                      <div className="kb-source-ref">{source.refId}</div>
+                    </td>
+                    <td>{source.subject || '—'}</td>
+                    <td>{[source.grade, source.term, source.edition].filter(Boolean).join(' · ') || '—'}</td>
+                    <td className="num">{source.chunkCount}</td>
+                    <td className="kb-muted-time">{when(source.updatedAt)}</td>
+                    <td>
+                      <div className="row" style={{ gap: 4, flexWrap: 'wrap' }}>
+                        <button type="button" className="btn ghost mini" onClick={() => openSource(source)}>
+                          查看原文
+                        </button>
+                        {source.kind === 'textbook' ? (
+                          <a className="btn ghost mini" href={`/textbook/${encodeURIComponent(source.refId)}`} target="_blank" rel="noreferrer">
+                            原文件
+                          </a>
+                        ) : null}
+                        {source.kind === 'reading' ? (
+                          <a className="btn ghost mini" href={`/read-book/${encodeURIComponent(source.refId)}`} target="_blank" rel="noreferrer">
+                            原文件
+                          </a>
+                        ) : null}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+                {!filteredSources.length ? (
+                  <tr><td className="ug-empty" colSpan={7}>没有符合条件的资料。导入教材或课外书后点「重建索引」。</td></tr>
+                ) : null}
+              </tbody>
+            </table>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="teacher-toolbar kb-material-toolbar">
+            <Select value={rawSourceId} onChange={(value) => {
+              setRawSourceId(value);
+              setRawParams((cur) => ({ ...cur, sourceId: value, offset: 0 }));
+            }} options={rawSourceOptions} ariaLabel="原始数据来源" menuWidth={280} />
+            <Select value={rawKind} onChange={(value) => {
+              setRawKind(value);
+              setRawParams((cur) => ({ ...cur, kind: value, offset: 0 }));
+            }} options={[{ value: '', label: '全部类型' }, ...kindOptions]} ariaLabel="原始数据类型" menuWidth={180} />
+            <input className="i" value={rawQuery} onChange={(e) => setRawQuery(e.target.value)}
+              placeholder="搜索原始文本" style={{ flex: 1, minWidth: 180 }}
+              onKeyDown={(e) => { if (e.key === 'Enter') searchRaw(); }} />
+            <button type="button" className="btn pri mini" onClick={searchRaw}>查询</button>
+            <span className="muted">共 {rawData.total} 块</span>
+          </div>
+
+          <div className="kb-raw-list">
+            {rawData.items.map((chunk) => (
+              <article className="kb-raw-chunk" key={chunk.id}>
+                <div className="kb-raw-chunk-head">
+                  <span className="pill">{kindLabel(chunk.sourceKind)}</span>
+                  <b>{chunk.sourceTitle}</b>
+                  <span className="muted">{locatorText(chunk.locator) || `块 ${chunk.seq}`}</span>
+                  <button type="button" className="btn ghost mini"
+                    onClick={() => openSource({ id: chunk.sourceId, kind: chunk.sourceKind, title: chunk.sourceTitle })}>
+                    查看来源
+                  </button>
+                </div>
+                <pre className="kb-raw-text">{chunk.text}</pre>
+              </article>
+            ))}
+            {!rawData.items.length && !rawBusy ? <p className="muted">没有符合条件的原始数据。</p> : null}
+            {rawBusy ? <p className="muted">正在读取原始数据…</p> : null}
+          </div>
+
+          <div className="kb-pager">
+            <button type="button" className="btn ghost mini" disabled={rawBusy || rawPage <= 1}
+              onClick={() => setRawParams((cur) => ({ ...cur, offset: Math.max(0, cur.offset - 30) }))}>上一页</button>
+            <span className="muted">第 {rawPage} / {rawPages} 页</span>
+            <button type="button" className="btn ghost mini" disabled={rawBusy || rawPage >= rawPages}
+              onClick={() => setRawParams((cur) => ({ ...cur, offset: cur.offset + 30 }))}>下一页</button>
+          </div>
+        </>
+      )}
+
+      {detail ? (
+        <Modal
+          title={`${detail.source.title || detail.source.refId} · 原始数据`}
+          onClose={() => setDetail(null)}
+          wide
+          footer={(
+            <div className="modal-actions">
+              <span className="muted" style={{ marginRight: 'auto' }}>
+                已加载 {detail.chunks.length} / {detail.total} 块
+              </span>
+              <button type="button" className="btn ghost mini" onClick={() => setDetail(null)}>关闭</button>
+            </div>
+          )}
+        >
+          <div className="kb-source-meta">
+            <span className="pill">{kindLabel(detail.source.kind)}</span>
+            <span>{[detail.source.subject, detail.source.grade, detail.source.term, detail.source.edition].filter(Boolean).join(' · ') || '未标注学科年级'}</span>
+            <span className="muted">来源 ID：{detail.source.refId}</span>
+            {metaText(detail.source.meta) ? <span className="muted">{metaText(detail.source.meta)}</span> : null}
+            {detail.source.kind === 'textbook' ? (
+              <a className="btn ghost mini" href={`/textbook/${encodeURIComponent(detail.source.refId)}`} target="_blank" rel="noreferrer">
+                <IconBookOpen size={13} />打开教材原文件
+              </a>
+            ) : null}
+            {detail.source.kind === 'reading' ? (
+              <a className="btn ghost mini" href={`/read-book/${encodeURIComponent(detail.source.refId)}`} target="_blank" rel="noreferrer">
+                <IconBookOpen size={13} />打开课外书原文件
+              </a>
+            ) : null}
+          </div>
+
+          <div className="teacher-toolbar kb-material-toolbar">
+            <input className="i" value={detailQuery} onChange={(e) => setDetailQuery(e.target.value)}
+              placeholder="在这份资料里搜索原文" style={{ flex: 1, minWidth: 200 }}
+              onKeyDown={(e) => { if (e.key === 'Enter') searchDetail(); }} />
+            <button type="button" className="btn ghost mini" onClick={searchDetail} disabled={detailBusy}>
+              <IconRefresh size={13} />搜索
+            </button>
+            <span className="muted">{detail.total} 块</span>
+          </div>
+
+          <div className="kb-raw-list">
+            {detail.chunks.map((chunk) => (
+              <article className="kb-raw-chunk" key={chunk.id}>
+                <div className="kb-raw-chunk-head">
+                  <span className="pill">块 {chunk.seq}</span>
+                  <span className="muted">{locatorText(chunk.locator) || '未标注位置'}</span>
+                </div>
+                <pre className="kb-raw-text">{chunk.text}</pre>
+              </article>
+            ))}
+            {!detail.chunks.length && !detailBusy ? <p className="muted">没有匹配的原始数据。</p> : null}
+            {detailBusy ? <p className="muted">正在读取…</p> : null}
+          </div>
+          {detail.chunks.length < detail.total ? (
+            <div className="kb-pager">
+              <button type="button" className="btn ghost mini" onClick={loadMoreDetail} disabled={detailBusy}>
+                加载更多（剩余 {detail.total - detail.chunks.length} 块）
+              </button>
+            </div>
+          ) : null}
+        </Modal>
+      ) : null}
+    </section>
+  );
+}
