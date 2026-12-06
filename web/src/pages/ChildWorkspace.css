@@ -2,7 +2,7 @@
 .child-hero-teacher-wrap { position: relative; display: inline-flex; }
 
 .child-teacher-pop {
-  position: absolute; top: calc(100% + 8px); left: 0; z-index: 80;
+  position: fixed; z-index: 90;
   width: 272px; padding: 12px 14px 12px;
   display: flex; flex-direction: column; gap: 9px;
   background: var(--card); border: 1px solid var(--rule);

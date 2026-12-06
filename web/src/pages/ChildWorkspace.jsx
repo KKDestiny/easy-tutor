@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { api } from '../api.js';
 import './ChildWorkspace.css';
 import { LearnerAvatar, LearnerGenderMark, Modal, PageHead, Select, useToast } from '../components.jsx';
@@ -106,21 +107,38 @@ function ChildHero({ learner, teachers, pairCode, onGo, onHomework, onTeacher, o
   const [avatarOpen, setAvatarOpen] = useState(false);
   const [cropOpen, setCropOpen] = useState(false);
   const [avatarBusy, setAvatarBusy] = useState(false);
-  const [hoverTeacherId, setHoverTeacherId] = useState('');
+  const [hoverTeacher, setHoverTeacher] = useState(null);
   const hoverTimer = useRef(null);
   const shownTeachers = teachers.slice(0, 5);
   const pairReady = Boolean(pairCode) && !learner.disabled;
   const pairText = learner.disabled ? '账号已禁用' : (pairReady ? '••••••' : '不可用');
 
   // 悬浮时展示老师简介卡片；短暂延迟收起，方便把鼠标移进卡片里。
-  function openTeacherPop(id) {
+  // 卡片挂到 body 上（fixed 定位），避免被 Hero 的 overflow:hidden 裁掉。
+  function openTeacherPop(teacher, anchorEl) {
     window.clearTimeout(hoverTimer.current);
-    setHoverTeacherId(id);
+    if (!anchorEl) { setHoverTeacher(teacher); return; }
+    const rect = anchorEl.getBoundingClientRect();
+    const width = 272;
+    const x = Math.max(8, Math.min(rect.left, window.innerWidth - width - 12));
+    const y = Math.max(8, Math.min(rect.bottom + 8, window.innerHeight - 12));
+    setHoverTeacher({ ...teacher, popX: Math.round(x), popY: Math.round(y) });
   }
   function closeTeacherPop() {
     window.clearTimeout(hoverTimer.current);
-    hoverTimer.current = window.setTimeout(() => setHoverTeacherId(''), 160);
+    hoverTimer.current = window.setTimeout(() => setHoverTeacher(null), 160);
   }
+  useEffect(() => {
+    if (!hoverTeacher) return undefined;
+    // 页面滚动或窗口变化时卡片不跟随，直接收起。
+    const hide = () => setHoverTeacher(null);
+    window.addEventListener('scroll', hide, true);
+    window.addEventListener('resize', hide);
+    return () => {
+      window.removeEventListener('scroll', hide, true);
+      window.removeEventListener('resize', hide);
+    };
+  }, [hoverTeacher]);
   useEffect(() => () => window.clearTimeout(hoverTimer.current), []);
 
   useEffect(() => { setAvatar(learner.avatar || ''); }, [learner.avatar]);
@@ -201,33 +219,18 @@ function ChildHero({ learner, teachers, pairCode, onGo, onHomework, onTeacher, o
             <span className="child-hero-label">已授权老师</span>
             {shownTeachers.map((teacher) => (
               <span className="child-hero-teacher-wrap" key={`${teacher.id}-${teacher.subject}`}
-                onMouseEnter={() => openTeacherPop(teacher.id)}
+                onMouseEnter={(event) => openTeacherPop(teacher, event.currentTarget)}
                 onMouseLeave={closeTeacherPop}>
                 <button type="button" className="child-hero-teacher"
                   onClick={() => onTeacher?.(teacher)}
-                  onFocus={() => openTeacherPop(teacher.id)}
+                  onFocus={(event) => openTeacherPop(teacher, event.currentTarget)}
                   onBlur={closeTeacherPop}
-                  aria-expanded={hoverTeacherId === teacher.id}
+                  aria-expanded={hoverTeacher?.id === teacher.id}
+                  aria-haspopup="dialog"
                   title={`查看 ${teacher.name} 的老师卡片`}>
                   <AIAvatar name={teacher.name} subject={teacher.subject} stage={teacher.stage} avatar={teacher.avatar} size="xs" />
                   {teacher.name} · {teacher.subject}
                 </button>
-                {hoverTeacherId === teacher.id ? (
-                  <span className="child-teacher-pop">
-                    <span className="child-teacher-pop-head">
-                      <AIAvatar name={teacher.name} subject={teacher.subject} stage={teacher.stage} avatar={teacher.avatar} size="sm" />
-                      <span className="child-teacher-pop-copy">
-                        <b>{teacher.name}</b>
-                        <span className="pill-row"><span className="pill pen">{teacher.subject}</span></span>
-                      </span>
-                    </span>
-                    <p className="child-teacher-pop-desc">{teacher.description || teacher.profession || 'AI 辅导教师'}</p>
-                    <button type="button" className="btn pri mini"
-                      onClick={() => { setHoverTeacherId(''); onTeacherChat?.(teacher); }}>
-                      <IconMessages size={13} />与{teacher.name}对话
-                    </button>
-                  </span>
-                ) : null}
               </span>
             ))}
             {!teachers.length ? <span className="child-hero-empty">还没有授权老师</span> : null}
@@ -278,6 +281,27 @@ function ChildHero({ learner, teachers, pairCode, onGo, onHomework, onTeacher, o
             </div>
           </div>
         </Modal>
+      ) : null}
+
+      {hoverTeacher ? createPortal(
+        <span className="child-teacher-pop" role="dialog" aria-label={`${hoverTeacher.name} 简介`}
+          style={{ left: hoverTeacher.popX, top: hoverTeacher.popY }}
+          onMouseEnter={() => openTeacherPop(hoverTeacher)}
+          onMouseLeave={closeTeacherPop}>
+          <span className="child-teacher-pop-head">
+            <AIAvatar name={hoverTeacher.name} subject={hoverTeacher.subject} stage={hoverTeacher.stage} avatar={hoverTeacher.avatar} size="sm" />
+            <span className="child-teacher-pop-copy">
+              <b>{hoverTeacher.name}</b>
+              <span className="pill-row"><span className="pill pen">{hoverTeacher.subject}</span></span>
+            </span>
+          </span>
+          <p className="child-teacher-pop-desc">{hoverTeacher.description || hoverTeacher.profession || 'AI 辅导教师'}</p>
+          <button type="button" className="btn pri mini"
+            onClick={() => { setHoverTeacher(null); onTeacherChat?.(hoverTeacher); }}>
+            <IconMessages size={13} />与{hoverTeacher.name}对话
+          </button>
+        </span>,
+        document.body,
       ) : null}
 
       {avatarOpen ? (
