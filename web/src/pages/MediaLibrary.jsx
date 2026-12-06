@@ -1173,8 +1173,25 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
                 <b style={{ fontSize: '.8rem' }}>授权对象</b>
                 {d.grants.learnerNames.length || d.grants.classNames.length ? (
                   <div style={{ marginTop: 6, fontSize: '.8rem' }}>
-                    {d.grants.learnerNames.length ? <p style={{ margin: '2px 0' }}>孩子：{d.grants.learnerNames.join('、')}</p> : null}
-                    {d.grants.classNames.length ? <p style={{ margin: '2px 0' }}>班级：{d.grants.classNames.join('、')}</p> : null}
+                    {d.grants.learnerNames.length ? (
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
+                        {d.grants.learnerNames.map((l) => (
+                          <span key={l.id} style={{
+                            display: 'inline-flex', alignItems: 'center', gap: 5, padding: '3px 10px 3px 4px',
+                            border: '1px solid var(--rule)', borderRadius: 999, background: 'var(--paper-2)', fontSize: '.76rem',
+                          }}>
+                            <span style={{
+                              width: 20, height: 20, borderRadius: '50%', background: 'var(--pen)', color: 'var(--on-pen, #fff)',
+                              display: 'grid', placeItems: 'center', fontSize: '.58rem', flex: 'none', overflow: 'hidden',
+                            }}>
+                              {l.avatar ? <img src={l.avatar} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : l.initial}
+                            </span>
+                            {l.name}
+                          </span>
+                        ))}
+                      </div>
+                    ) : null}
+                    {d.grants.classNames.length ? <p style={{ margin: '4px 0 0' }}>班级：{d.grants.classNames.map((c) => c.name).join('、')}</p> : null}
                   </div>
                 ) : <p className="muted" style={{ margin: '6px 0 0', fontSize: '.78rem' }}>尚未授权给任何孩子或班级。</p>}
               </div>

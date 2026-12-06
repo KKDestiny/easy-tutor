@@ -674,12 +674,12 @@ r.get('/groups/:id/detail', (req, res) => {
   // 授权对象
   const grants = grantsForSource('group', row.id);
   const learnerNames = grants.learnerIds.map((lid) => {
-    const l = db.prepare('SELECT name FROM learners WHERE id=?').get(lid);
-    return l ? l.name : lid;
+    const l = db.prepare('SELECT name, avatar, initial FROM learners WHERE id=?').get(lid);
+    return l ? { id: lid, name: l.name, avatar: l.avatar || '', initial: l.initial } : { id: lid, name: lid, avatar: '', initial: '?' };
   });
   const classNames = grants.classIds.map((cid) => {
     const g = db.prepare('SELECT name FROM learner_groups WHERE id=?').get(cid);
-    return g ? g.name : cid;
+    return g ? { id: cid, name: g.name } : { id: cid, name: cid };
   });
   const parent = row.parent_id
     ? db.prepare('SELECT name FROM media_groups WHERE id=?').get(row.parent_id)
