@@ -27,6 +27,7 @@ export function publicReadingBook(b) {
     author: b.author,
     band: b.band,
     mode: b.mode,
+    groupId: b.group_id || '',
     total,
     chapter: Number(b.progress_chapter) || 0,
     readingStatus: b.progress_status || 'reading',

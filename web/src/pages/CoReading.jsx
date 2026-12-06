@@ -1,7 +1,7 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api.js';
 import {
-  LearnerAvatar, PageHead, Select, useToast,
+  LearnerAvatar, Modal, PageHead, Select, useToast,
 } from '../components.jsx';
 import ChapterFeed from '../ChapterFeed.jsx';
 import ChapterPager from '../ChapterPager.jsx';
@@ -14,7 +14,8 @@ import {
 import { readerTextStyle, themeOf, useReaderPrefs } from '../readerPrefs.js';
 import { readUiState, writeUiState } from '../uiState.js';
 import {
-  IconBookOpen, IconChevronLeft, IconPencil, IconPlus, IconRefresh, IconTrash, IconUsers,
+  IconBookOpen, IconCheck, IconChevronLeft, IconChevronRight, IconFolder, IconFolderTree,
+  IconPencil, IconPlus, IconRefresh, IconTrash, IconUsers,
 } from '../icons.jsx';
 import '../coReading.css';
 
@@ -48,6 +49,157 @@ function profileOf(profiles, id) {
   return (profiles || []).find((item) => item.id === id) || null;
 }
 
+function BookPicker({ books = [], groups = [], value, onClose, onSelect }) {
+  const groupById = useMemo(() => new Map(groups.map((group) => [group.id, group])), [groups]);
+  const folderOf = useCallback((book) => (
+    groupById.has(book?.groupId || '') ? (book.groupId || '') : ''
+  ), [groupById]);
+
+  // 只保留能到达“可共读章节书”的文件夹，以及它们的祖宗文件夹。
+  const visibleGroups = useMemo(() => {
+    const needed = new Set();
+    for (const book of books) {
+      let id = folderOf(book);
+      const guard = new Set();
+      while (id && groupById.has(id) && !guard.has(id)) {
+        guard.add(id);
+        needed.add(id);
+        id = groupById.get(id)?.parentId || '';
+      }
+    }
+    return groups.filter((group) => needed.has(group.id));
+  }, [books, groups, groupById, folderOf]);
+
+  const childrenByParent = useMemo(() => {
+    const map = new Map();
+    for (const group of visibleGroups) {
+      const parentId = group.parentId || '';
+      if (!map.has(parentId)) map.set(parentId, []);
+      map.get(parentId).push(group);
+    }
+    return map;
+  }, [visibleGroups]);
+
+  const booksByFolder = useMemo(() => {
+    const map = new Map();
+    for (const book of books) {
+      const parentId = folderOf(book);
+      if (!map.has(parentId)) map.set(parentId, []);
+      map.get(parentId).push(book);
+    }
+    return map;
+  }, [books, folderOf]);
+
+  const counts = useMemo(() => {
+    const memo = new Map();
+    const visiting = new Set();
+    const count = (id) => {
+      if (memo.has(id)) return memo.get(id);
+      if (visiting.has(id)) return 0;
+      visiting.add(id);
+      let total = (booksByFolder.get(id) || []).length;
+      for (const child of childrenByParent.get(id) || []) total += count(child.id);
+      visiting.delete(id);
+      memo.set(id, total);
+      return total;
+    };
+    for (const group of visibleGroups) count(group.id);
+    return memo;
+  }, [visibleGroups, childrenByParent, booksByFolder]);
+
+  const [folderId, setFolderId] = useState(() => {
+    const current = books.find((book) => book.id === value);
+    return current ? folderOf(current) : '';
+  });
+  const [draftId, setDraftId] = useState(value || '');
+
+  const chain = useMemo(() => {
+    const list = [];
+    let current = folderId ? groupById.get(folderId) : null;
+    const guard = new Set();
+    while (current && !guard.has(current.id)) {
+      guard.add(current.id);
+      list.unshift(current);
+      current = current.parentId ? groupById.get(current.parentId) : null;
+    }
+    return list;
+  }, [folderId, groupById]);
+
+  const childFolders = childrenByParent.get(folderId) || [];
+  const folderBooks = booksByFolder.get(folderId) || [];
+  const currentGroup = folderId ? groupById.get(folderId) : null;
+  const draftBook = books.find((book) => book.id === draftId) || null;
+
+  return (
+    <Modal
+      title="选择共读书籍"
+      onClose={onClose}
+      wide
+      sheetStyle={{ width: 'min(680px, 94vw)' }}
+      bodyStyle={{ padding: 0, overflow: 'hidden' }}
+      footer={(
+        <div className="cr-picker-foot">
+          <span>{draftBook ? `已选：${draftBook.title}` : '请选择一本书'}</span>
+          <div className="modal-actions">
+            <button type="button" className="btn ghost mini" onClick={onClose}>取消</button>
+            <button type="button" className="btn pri mini" disabled={!draftBook}
+              onClick={() => { if (draftId) onSelect(draftId); }}>选择这本书</button>
+          </div>
+        </div>
+      )}
+    >
+      <div className="cr-picker">
+        <div className="cr-picker-bar">
+          <button type="button" className="iconbtn" aria-label="返回上一级"
+            disabled={!folderId} onClick={() => setFolderId(currentGroup?.parentId || '')}>
+            <IconChevronLeft size={15} />
+          </button>
+          <nav className="cr-picker-crumbs" aria-label="书籍文件夹">
+            <button type="button" className={`cr-picker-crumb${!folderId ? ' on' : ''}`}
+              onClick={() => setFolderId('')}>全部书籍</button>
+            {chain.map((group) => (
+              <React.Fragment key={group.id}>
+                <IconChevronRight size={12} className="cr-picker-crumb-sep" />
+                <button type="button" className={`cr-picker-crumb${group.id === folderId ? ' on' : ''}`}
+                  onClick={() => setFolderId(group.id)}>{group.name}</button>
+              </React.Fragment>
+            ))}
+          </nav>
+          <span className="cr-picker-count">{folderBooks.length} 本</span>
+        </div>
+        <div className="cr-picker-list">
+          {childFolders.map((group) => (
+            <button type="button" className="finder-folder" key={group.id} onClick={() => setFolderId(group.id)}>
+              <span className="finder-folder-icon"><IconFolderTree size={19} /></span>
+              <span className="finder-folder-copy">
+                <b>{group.name}</b>
+                <small>{counts.get(group.id) || 0} 本可共读</small>
+              </span>
+              <IconChevronRight size={15} className="finder-folder-go" />
+            </button>
+          ))}
+          {folderBooks.map((book) => (
+            <button type="button" key={book.id}
+              className={`finder-file compact${draftId === book.id ? ' on' : ''}`}
+              onClick={() => setDraftId(book.id)}
+              onDoubleClick={() => onSelect(book.id)}>
+              <span className="media-cover finder-cover"><IconBookOpen size={17} /></span>
+              <span className="finder-file-copy">
+                <b>{book.title}</b>
+                <small>{book.author || '未署作者'} · {book.total} 章</small>
+              </span>
+              {draftId === book.id ? <span className="cr-picker-check"><IconCheck size={16} /></span> : null}
+            </button>
+          ))}
+          {!childFolders.length && !folderBooks.length ? (
+            <p className="cr-picker-empty">这个文件夹里没有可共读的章节书。</p>
+          ) : null}
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 export default function CoReading({ learners = [], currentAdminId = '', onOpenSettings = null }) {
   const toast = useToast();
   const [prefs, updatePrefs] = useReaderPrefs();
@@ -61,7 +213,9 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
   const [roomLoading, setRoomLoading] = useState(false);
   const [selectedLearner, setSelectedLearner] = useState('');
   const [books, setBooks] = useState([]);
+  const [groups, setGroups] = useState([]);
   const [selectedBook, setSelectedBook] = useState('');
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [roomDeleting, setRoomDeleting] = useState(false);
   const [selection, setSelection] = useState(null);
@@ -94,6 +248,24 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
     value: item.id,
     label: `${item.name}${item.grade ? ` · ${item.grade}` : ''}`,
   }));
+  const groupById = useMemo(() => new Map(groups.map((group) => [group.id, group])), [groups]);
+  const selectedBookData = useMemo(
+    () => books.find((book) => book.id === selectedBook) || null,
+    [books, selectedBook],
+  );
+  const selectedBookPath = useMemo(() => {
+    if (!selectedBookData) return '';
+    const chain = [];
+    let id = selectedBookData.groupId || '';
+    const guard = new Set();
+    while (id && groupById.has(id) && !guard.has(id)) {
+      guard.add(id);
+      const group = groupById.get(id);
+      chain.unshift(group.name);
+      id = group.parentId || '';
+    }
+    return chain.length ? chain.join(' / ') : '根目录';
+  }, [selectedBookData, groupById]);
 
   const loadProfiles = useCallback(async () => {
     try {
@@ -127,6 +299,14 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
     loadProfiles();
     loadRooms();
   }, [loadProfiles, loadRooms]);
+
+  useEffect(() => {
+    let alive = true;
+    api.readingGroups()
+      .then((out) => { if (alive) setGroups(Array.isArray(out?.groups) ? out.groups : []); })
+      .catch(() => { if (alive) setGroups([]); });
+    return () => { alive = false; };
+  }, []);
 
   useEffect(() => {
     if (selectedLearner && learners.some((item) => item.id === selectedLearner && !item.disabled)) return;
@@ -659,15 +839,19 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
               placeholder="选择孩子"
               disabled={!learnerOptions.length}
             />
-            <Select
-              value={selectedBook}
-              onChange={setSelectedBook}
-              options={books.map((book) => ({ value: book.id, label: book.title }))}
-              ariaLabel="选择共读书籍"
-              placeholder="选择书籍"
+            <button type="button" className="select-trigger cr-bookpick"
+              onClick={() => setPickerOpen(true)}
               disabled={!books.length}
-              menuWidth={300}
-            />
+              aria-label="选择共读书籍">
+              <span className="cr-bookpick-icon">
+                {selectedBookData ? <IconBookOpen size={16} /> : <IconFolder size={16} />}
+              </span>
+              <span className="cr-bookpick-copy">
+                <b>{selectedBookData?.title || '选择书籍'}</b>
+                <small>{selectedBookData ? selectedBookPath : '按文件夹浏览'}</small>
+              </span>
+              <IconChevronRight size={15} className="select-caret" />
+            </button>
             <button type="button" className="btn pri" onClick={createRoom}
               disabled={creating || !selectedLearner || !selectedBook || !selectedParents.length}>
               <IconPlus size={16} />{creating ? '创建中…' : '开始共读'}
@@ -952,6 +1136,19 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
         labelFor={(index) => chapterTitles[index] || `第 ${index + 1} 章`}
         onJump={jumpToChapter}
       />
+
+      {pickerOpen ? (
+        <BookPicker
+          books={books}
+          groups={groups}
+          value={selectedBook}
+          onClose={() => setPickerOpen(false)}
+          onSelect={(bookId) => {
+            setSelectedBook(bookId);
+            setPickerOpen(false);
+          }}
+        />
+      ) : null}
 
     </div>
   );

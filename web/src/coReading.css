@@ -85,6 +85,38 @@ html[data-theme='dark'] .kid-selection-btn.coread {
 .cr-create-copy span { color: var(--ink3); font-size: .7rem; line-height: 1.6; }
 .cr-create-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 .cr-create-row .select { min-width: 170px; }
+.cr-bookpick { flex: 1 1 240px; min-width: 200px; max-width: 420px; }
+.cr-bookpick-icon { flex: none; display: grid; place-items: center; color: var(--pen-deep); }
+.cr-bookpick-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; text-align: left; }
+.cr-bookpick-copy b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .82rem; font-weight: 600; }
+.cr-bookpick-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink3); font-size: .64rem; font-weight: 400; }
+.cr-picker { display: flex; flex-direction: column; max-height: min(58vh, 520px); }
+.cr-picker-bar { flex: none; display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--rule); }
+.cr-picker-crumbs { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; overflow-x: auto; scrollbar-width: thin; }
+.cr-picker-crumb {
+  flex: none; padding: 3px 6px; border: 0; border-radius: 6px; background: transparent;
+  color: var(--ink2); font: inherit; font-size: .72rem; white-space: nowrap; cursor: pointer;
+}
+.cr-picker-crumb:hover { background: var(--paper-2); }
+.cr-picker-crumb.on { color: var(--ink); font-weight: 600; }
+.cr-picker-crumb-sep { flex: none; color: var(--ink3); }
+.cr-picker-count { flex: none; color: var(--ink3); font-size: .64rem; white-space: nowrap; }
+.cr-picker-list { flex: 1; min-height: 180px; overflow-y: auto; padding: 5px 0 8px; }
+.cr-picker .finder-folder,
+.cr-picker .finder-file {
+  width: calc(100% - 16px);
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+}
+.cr-picker .finder-file.on { background: var(--pen-tint); }
+.cr-picker .finder-file.on .finder-file-copy b { color: var(--pen-deep); }
+.cr-picker-check { flex: none; display: grid; place-items: center; width: 26px; color: var(--pen-deep); }
+.cr-picker-empty { margin: 0; padding: 32px 16px; color: var(--ink3); font-size: .74rem; text-align: center; }
+.cr-picker-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.cr-picker-foot > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink2); font-size: .72rem; }
+.cr-picker-foot .modal-actions { flex: none; }
 .cr-empty-line { margin: 9px 0 0; color: var(--ink3); font-size: .7rem; }
 .cr-room-column { margin-top: 22px; }
 .cr-room-column .cr-rooms { margin-top: 0; }
