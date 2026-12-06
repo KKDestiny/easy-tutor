@@ -211,6 +211,11 @@ export function contractView(row, { forChild = false } = {}) {
     ? db.prepare('SELECT id,name,avatar FROM parent_profiles WHERE id=?').get(row.created_by_profile_id)
     : null;
   const state = effectiveStatus(row);
+  const savedTemplate = !forChild
+    ? db.prepare(
+      "SELECT id FROM reward_templates WHERE tenant_id=? AND source_contract_id=? AND active=1 LIMIT 1",
+    ).get(row.tenant_id, row.id)
+    : null;
   return {
     id: row.id,
     learnerId: row.learner_id,
@@ -257,6 +262,7 @@ export function contractView(row, { forChild = false } = {}) {
     stage: stageOfGrade(row.learner_grade || ''),
     progress,
     fulfillment: fulfillmentView(fulfillmentRow),
+    templateId: savedTemplate?.id || '',
   };
 }
 

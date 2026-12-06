@@ -785,6 +785,7 @@ function templateView(row, tenantId) {
     childMessage: row.child_message || '',
     builtin: row.tenant_id === '*',
     createdByProfileId: row.created_by_profile_id || '',
+    sourceContractId: row.source_contract_id || '',
   };
 }
 
@@ -796,15 +797,15 @@ function createTemplateFromContract(contract, profileId, category = '我的模�
     `INSERT INTO reward_templates(
        id,tenant_id,stage,kind,category,title,description,goal_mode,target_count,checkin_frequency,
        auto_source,points_per_checkin,reward_name,penalty_type,child_message,sort,active,
-       created_by_profile_id,created_at,updated_at
-     ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,1,?,?,?)`,
+       created_by_profile_id,source_contract_id,created_at,updated_at
+     ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,1,?,?,?,?)`,
   ).run(
     id, contract.tenant_id || 'default', stage, contract.kind, category || '我的模板',
     contract.title, contract.description || '', contract.goal_mode,
     Number(contract.target_count) || 1, contract.checkin_frequency,
     contract.auto_source || 'manual', Number(contract.points_per_checkin) || 0,
     contract.reward_name || '', contract.penalty_type || '', contract.child_message || '',
-    profileId, now, now,
+    profileId, contract.id, now, now,
   );
   return db.prepare('SELECT * FROM reward_templates WHERE id=?').get(id);
 }
@@ -830,6 +831,12 @@ r.delete('/rewards/templates/:id', requireParent, (req, res) => {
 r.post('/rewards/contracts/:id/save-template', requireParent, (req, res) => {
   const fresh = contractFor(req, req.params.id, { parentOnly: true });
   if (!fresh) return json(res, 404, { error: 'not_found' });
+  const existing = db.prepare(
+    "SELECT * FROM reward_templates WHERE tenant_id=? AND source_contract_id=? AND active=1",
+  ).get(tenantOf(req), fresh.id);
+  if (existing) {
+    return json(res, 409, { error: 'already_saved', message: '这个约定已经在模板库里了。', template: templateView(existing, tenantOf(req)) });
+  }
   try {
     const template = createTemplateFromContract(fresh, actingProfile(req).id, clean(req.body?.category, 40) || '我的模板');
     res.status(201).json({ template: templateView(template, tenantOf(req)) });

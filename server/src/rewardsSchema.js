@@ -159,6 +159,7 @@ export function ensureRewardsSchema(db) {
       sort            INTEGER NOT NULL DEFAULT 0,
       active          INTEGER NOT NULL DEFAULT 1,
       created_by_profile_id TEXT NOT NULL DEFAULT '',
+      source_contract_id TEXT NOT NULL DEFAULT '',
       created_at      TEXT NOT NULL,
       updated_at      TEXT NOT NULL DEFAULT ''
     );
@@ -182,6 +183,14 @@ function seedTemplates(db) {
   if (!columns.some((column) => column.name === 'updated_at')) {
     db.exec("ALTER TABLE reward_templates ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''");
   }
+  if (!columns.some((column) => column.name === 'source_contract_id')) {
+    db.exec("ALTER TABLE reward_templates ADD COLUMN source_contract_id TEXT NOT NULL DEFAULT ''");
+  }
+  db.exec(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_reward_templates_source
+      ON reward_templates(tenant_id, source_contract_id)
+      WHERE source_contract_id <> '';
+  `);
   db.prepare("DELETE FROM reward_templates WHERE tenant_id='*'").run();
 
   const rows = [

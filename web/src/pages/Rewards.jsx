@@ -73,6 +73,18 @@ function fmtDate(value, withTime = false) {
   }).format(d);
 }
 
+function contractLearner(contract, learners) {
+  const found = learners.find((item) => item.id === contract.learnerId);
+  if (found) return found;
+  const name = contract.learnerName || '孩子';
+  return {
+    id: contract.learnerId,
+    name,
+    avatar: contract.learnerAvatar || '',
+    initial: Array.from(name)[0] || '学',
+  };
+}
+
 function money(cents) {
   if (!cents) return '';
   return `¥${(Number(cents) / 100).toFixed(2).replace(/\.00$/, '')}`;
@@ -86,42 +98,135 @@ function escapeHtml(value) {
 
 function printContract(contract, checkins = []) {
   if (!contract) return;
-  const win = window.open('', '_blank', 'width=820,height=1000');
-  if (!win) return;
-  const reward = contract.kind === 'reward'
-    ? `${escapeHtml(contract.reward?.name || '约定奖励')}${contract.reward?.priceCents ? ` · ${escapeHtml(money(contract.reward.priceCents))}` : ''}`
-    : `${escapeHtml(contract.penalty?.type || '约定后果')}${contract.penalty?.childMessage ? ` · ${escapeHtml(contract.penalty.childMessage)}` : ''}`;
-  const rows = checkins.map((item) => `
-    <tr><td>${escapeHtml(item.date)}</td><td>${escapeHtml(RESULT_LABELS[item.result] || item.result)}</td><td>${escapeHtml(item.note || '')}</td><td>${escapeHtml(item.status === 'pending' ? '待确认' : item.status === 'rejected' ? '已退回' : item.revokedAt ? '已撤销' : '已确认')}</td></tr>
+  const status = STATUS_LABELS[contract.status] || contract.status;
+  const resultLabel = (item) => RESULT_LABELS[item.result] || item.result;
+  const checkinStatus = (item) => item.status === 'pending' ? '待确认' : item.status === 'rejected' ? '已退回' : item.revokedAt ? '已撤销' : '已确认';
+  const rewardLine = contract.kind === 'reward'
+    ? `${escapeHtml(contract.reward?.name || '约定奖励')}${contract.reward?.priceCents ? `（${escapeHtml(money(contract.reward.priceCents))}）` : ''}`
+    : `${escapeHtml(PENALTY_LABELS[contract.penalty?.type] || '约定后果')}`;
+  const headerMeta = [
+    contract.learnerName ? escapeHtml(contract.learnerName) : '',
+    contract.learnerGrade ? escapeHtml(contract.learnerGrade) : '',
+    `${escapeHtml(contract.startDate)}${contract.endDate ? ` 至 ${escapeHtml(contract.endDate)}` : ' 起'}`,
+    status,
+  ].filter(Boolean).join(' · ');
+  const checkinRows = checkins.map((item) => `
+    <tr>
+      <td>${escapeHtml(item.date)}</td>
+      <td>${escapeHtml(resultLabel(item))}</td>
+      <td>${escapeHtml(item.note || '')}</td>
+      <td>${escapeHtml(checkinStatus(item))}</td>
+    </tr>
   `).join('');
-  win.document.write(`<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>${escapeHtml(contract.title)} · 奖励约定</title>
-  <style>
-    body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans SC",sans-serif;color:#26323d;margin:32px;line-height:1.7}
-    h1{font-size:22px;margin:0 0 4px} .muted{color:#6b7785;font-size:12px}
-    .box{border:1px solid #d9dee3;border-radius:10px;padding:14px;margin:16px 0}
-    .big{font-size:20px;font-weight:700} .row{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
-    table{width:100%;border-collapse:collapse;margin-top:8px;font-size:13px} th,td{text-align:left;border-bottom:1px solid #e6eaee;padding:7px 4px} th{color:#6b7785;font-weight:600}
-    .stamp{margin-top:24px;color:#8a96a3;font-size:11px}
-  </style></head><body>
+  const checkinPhotos = checkins.flatMap((item) => (item.photos || []).slice(0, 1).map((photo) => rewardPhotoUrl(photo))).slice(0, 6);
+  const fulfillment = contract.fulfillment;
+  const fulfillmentPhotos = fulfillment?.photos || [];
+  const rewardImage = contract.reward?.image ? rewardPhotoUrl(contract.reward.image) : '';
+  const html = `<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>${escapeHtml(contract.title)} · 家庭约定</title>
+<style>
+  :root { color-scheme: light only; }
+  @page { size: A4 portrait; margin: 14mm 15mm; }
+  * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  html, body { margin: 0; padding: 0; background: #fff !important; color: #1f2a33 !important; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif; font-size: 11pt; line-height: 1.7; }
+  .sheet { width: 100%; max-width: 180mm; margin: 0 auto; }
+  .brand { color: #8a96a3; font-size: 8.5pt; letter-spacing: .18em; }
+  h1 { margin: 5mm 0 1.5mm; font-size: 21pt; line-height: 1.25; font-weight: 700; color: #16232c; }
+  .meta { color: #64717e; font-size: 9.5pt; }
+  .rule { height: 1.5pt; background: #1f2a33; margin: 5mm 0; }
+  .grid { display: flex; gap: 6mm; align-items: flex-start; }
+  .gift { flex: none; width: 34mm; height: 34mm; border-radius: 3mm; overflow: hidden; background: #f7f4eb; display: grid; place-items: center; border: 1px solid #e1ddd2; }
+  .gift img { width: 100%; height: 100%; object-fit: cover; }
+  .gift-empty { color: #9a7b42; font-size: 9pt; }
+  .gift-copy { flex: 1; min-width: 0; }
+  .eyebrow { color: #8a96a3; font-size: 8.5pt; font-weight: 700; }
+  .gift-name { margin: 1mm 0; font-size: 16pt; font-weight: 700; }
+  .gift-note { color: #4c5966; font-size: 10pt; }
+  .box { margin-top: 5mm; padding: 4mm 5mm; border: 1px solid #dce1e6; border-radius: 2.5mm; page-break-inside: avoid; background: #fbfcfd; }
+  .box h2 { margin: 0 0 2mm; font-size: 11pt; color: #1f2a33; }
+  .progress { display: flex; gap: 6mm; flex-wrap: wrap; }
+  .progress div { min-width: 28mm; }
+  .progress b { display: block; font-size: 15pt; }
+  .progress span { color: #64717e; font-size: 9pt; }
+  table { width: 100%; border-collapse: collapse; margin-top: 2mm; font-size: 9.5pt; }
+  th, td { padding: 2.2mm 1.5mm; border-bottom: 1px solid #e3e8ec; text-align: left; vertical-align: top; }
+  th { color: #64717e; font-size: 8.5pt; font-weight: 600; background: #f4f6f8; }
+  tr:last-child td { border-bottom: 0; }
+  .photos { display: flex; gap: 2mm; flex-wrap: wrap; margin-top: 2mm; }
+  .photos img { width: 22mm; height: 22mm; object-fit: cover; border-radius: 1.5mm; border: 1px solid #dce1e6; }
+  .foot { margin-top: 7mm; padding-top: 3mm; border-top: 1px solid #dce1e6; color: #8a96a3; font-size: 8.5pt; }
+  .empty { color: #8a96a3; font-size: 9.5pt; }
+  @media print { .sheet { max-width: none; } .box { break-inside: avoid; } }
+</style>
+</head>
+<body>
+  <main class="sheet">
+    <div class="brand">易生花 · 家庭奖励约定</div>
     <h1>${escapeHtml(contract.title)}</h1>
-    <div class="muted">${escapeHtml(contract.learnerName || '')} ${escapeHtml(contract.learnerGrade || '')} · ${escapeHtml(contract.startDate)}${contract.endDate ? ` – ${escapeHtml(contract.endDate)}` : ''} · ${escapeHtml(STATUS_LABELS[contract.status] || contract.status)}</div>
-    <div class="box"><div class="muted">${contract.kind === 'penalty' ? '约定后果' : '约定奖励'}</div><div class="big">${reward}</div>
-    <div class="muted">进度：${contract.progress?.value || 0} / ${contract.targetCount} · ${contract.goalMode === 'consecutive' ? '连续' : '累计'}</div></div>
-    <table><thead><tr><th>日期</th><th>结果</th><th>备注</th><th>状态</th></tr></thead><tbody>${rows || '<tr><td colspan="4">暂无打卡记录</td></tr>'}</tbody></table>
-    <div class="stamp">打印时间：${escapeHtml(new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date()))} · 易生花家庭约定</div>
-  </body></html>`);
-  win.document.close();
-  win.focus();
-  window.setTimeout(() => win.print(), 250);
-}
+    <div class="meta">${headerMeta}</div>
+    <div class="rule"></div>
 
-function learnerInitial(learner) {
-  return String(learner?.initial || Array.from(learner?.name || '')[0] || '学');
-}
+    <div class="grid">
+      <div class="gift">${rewardImage ? `<img src="${rewardImage}" alt="">` : '<span class="gift-empty">奖励图片</span>'}</div>
+      <div class="gift-copy">
+        <div class="eyebrow">${contract.kind === 'penalty' ? '约定后果' : '约定奖励'}</div>
+        <div class="gift-name">${rewardLine}</div>
+        <div class="gift-note">${escapeHtml(contract.kind === 'penalty' ? (contract.penalty?.childMessage || '') : (contract.description || contract.reward?.note || ''))}</div>
+        ${contract.kind === 'penalty' && contract.penalty?.reason ? `<div class="gift-note">家长记录：${escapeHtml(contract.penalty.reason)}</div>` : ''}
+      </div>
+    </div>
 
-function contractLearner(contract, learners) {
-  return learners.find((item) => item.id === contract.learnerId)
-    || { id: contract.learnerId, name: contract.learnerName || '孩子', avatar: contract.learnerAvatar || '', initial: learnerInitial({ name: contract.learnerName }) };
+    <div class="box">
+      <h2>进度</h2>
+      <div class="progress">
+        <div><b>${contract.progress?.value || 0} / ${contract.targetCount}</b><span>${contract.goalMode === 'consecutive' ? '连续完成' : '累计完成'}</span></div>
+        <div><b>${contract.progress?.streak || 0} 天</b><span>当前连续</span></div>
+        <div><b>${contract.progress?.doneCount || 0} 次</b><span>累计完成</span></div>
+        <div><b>+${contract.pointsPerCheckin || 0}</b><span>每次星星</span></div>
+      </div>
+    </div>
+
+    <div class="box">
+      <h2>打卡记录</h2>
+      ${checkinRows ? `<table><thead><tr><th>日期</th><th>结果</th><th>备注</th><th>状态</th></tr></thead><tbody>${checkinRows}</tbody></table>` : '<p class="empty">暂无打卡记录</p>'}
+      ${checkinPhotos.length ? `<div class="photos">${checkinPhotos.map((src) => `<img src="${src}" alt="">`).join('')}</div>` : ''}
+    </div>
+
+    ${fulfillment ? `<div class="box">
+      <h2>发放记录</h2>
+      <div class="meta">发放时间：${escapeHtml(fulfillment.fulfilledAt || '')}</div>
+      ${fulfillment.note ? `<p>${escapeHtml(fulfillment.note)}</p>` : ''}
+      ${fulfillmentPhotos.length ? `<div class="photos">${fulfillmentPhotos.map((photo) => `<img src="${rewardPhotoUrl(photo)}" alt="">`).join('')}</div>` : ''}
+    </div>` : ''}
+
+    <div class="foot">打印时间：${escapeHtml(new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date()))} · 本页为家庭内部记录</div>
+  </main>
+</body>
+</html>`;
+  const iframe = document.createElement('iframe');
+  iframe.setAttribute('aria-hidden', 'true');
+  iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;';
+  document.body.appendChild(iframe);
+  const win = iframe.contentWindow;
+  const doc = win?.document;
+  if (!win || !doc) { iframe.remove(); return; }
+  doc.open();
+  doc.write(html);
+  doc.close();
+  const run = () => {
+    try {
+      win.focus();
+      win.print();
+    } finally {
+      window.setTimeout(() => iframe.remove(), 2000);
+    }
+  };
+  if (doc.readyState === 'complete') window.setTimeout(run, 350);
+  else iframe.addEventListener('load', () => window.setTimeout(run, 350), { once: true });
 }
 
 function StatusChip({ status, kind }) {
@@ -1239,10 +1344,21 @@ export default function Rewards({ learners = [], learner, lid, setLid, embedded 
                 ) : null}
                 <button type="button" className="btn ghost" onClick={async () => {
                   try {
-                    await rewardsApi.saveContractTemplate(selectedContract.id);
-                    toast('已加入模板库');
-                  } catch (e) { toast(e.message || '保存模板失败'); }
-                }}><IconList size={14} />存为模板</button>
+                    if (selectedContract.templateId) {
+                      if (!window.confirm('从模板库移除这个模板？约定本身不会被删除。')) return;
+                      await rewardsApi.deleteTemplate(selectedContract.templateId);
+                      toast('已从模板库移除');
+                    } else {
+                      await rewardsApi.saveContractTemplate(selectedContract.id);
+                      toast('已设为模板');
+                    }
+                    await load();
+                    const out = await rewardsApi.contract(selectedContract.id);
+                    setDetail(out);
+                  } catch (e) { toast(e.message || '模板操作失败'); }
+                }}>
+                  <IconList size={14} />{selectedContract.templateId ? '从模板库移除' : '设为模板'}
+                </button>
                 <button type="button" className="btn ghost danger-text" onClick={() => setConfirm({
                   type: 'cancel', id: selectedContract.id,
                   title: selectedContract.kind === 'penalty' ? '撤销这个后果？' : '撤销这个奖励？',
