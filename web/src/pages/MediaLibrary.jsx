@@ -1,4 +1,5 @@
 import React, { useRef, useCallback, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { api } from '../api.js';
 import ServiceRestartButton from '../components/ServiceRestart.jsx';
 import { useUiState } from '../uiState.js';
@@ -425,22 +426,6 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
       refresh();
     } catch (e) { toast(e.message); }
     finally { setBusy(false); }
-  }
-
-  /** 右键菜单「移动到其他文件夹」的目标选项；文件夹移动排除自身及后代。 */
-  function folderMoveOptions(id) {
-    const opts = [{ value: '', label: `全部${meta.label}（根目录）` }];
-    const skip = descendantIds(groups, id);
-    skip.add(id);
-    const walk = (parentId, depth) => {
-      for (const g of tree.get(parentId) || []) {
-        if (skip.has(g.id)) continue;
-        opts.push({ value: g.id, label: `${'　'.repeat(depth)}${g.name}` });
-        walk(g.id, depth + 1);
-      }
-    };
-    walk('', 0);
-    return opts;
   }
 
   function handleMoveConfirm(targetGroupId, keepAccess, losing) {
@@ -1295,9 +1280,11 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
       ) : null}
 
       {moveModal ? (
-        <MoveItemModal info={moveModal}
-          options={moveModal.type === 'item' ? groupOptions : folderMoveOptions(moveModal.id)}
-          busy={busy}
+        <MoveItemModal info={moveModal} groups={groups} busy={busy}
+          excludeIds={moveModal.type === 'group'
+            ? (() => { const s = descendantIds(groups, moveModal.id); s.add(moveModal.id); return s; })()
+            : null}
+          rootLabel={`全部${meta.label}（根目录）`}
           onCancel={() => setMoveModal(null)} onConfirm={handleMoveConfirm} />
       ) : null}
 
@@ -1893,8 +1880,139 @@ function MoveCheckModal({ info, busy, onCancel, onConfirm }) {
   );
 }
 
+/** 树形目标文件夹选择：子文件夹可展开/收起，用于移动弹窗。 */
+function FolderTreeSelect({ groups, value, onChange, excludeIds, rootLabel, ariaLabel = '目标文件夹' }) {
+  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState(null);
+  const [expanded, setExpanded] = useState(() => new Set());
+  const btnRef = useRef(null);
+  const menuRef = useRef(null);
+
+  const childrenMap = useMemo(() => {
+    const m = new Map();
+    for (const g of groups) {
+      if (excludeIds?.has(g.id)) continue;
+      const pid = g.parentId || '';
+      if (!m.has(pid)) m.set(pid, []);
+      m.get(pid).push(g);
+    }
+    for (const list of m.values()) {
+      list.sort((a, b) => (Number(a.sort) - Number(b.sort)) || a.name.localeCompare(b.name));
+    }
+    return m;
+  }, [groups, excludeIds]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDown = (e) => {
+      if (menuRef.current?.contains(e.target) || btnRef.current?.contains(e.target)) return;
+      setOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [open]);
+
+  function placeMenu() {
+    const rect = btnRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const width = Math.min(Math.max(rect.width, 240), window.innerWidth - 16, 480);
+    const left = Math.min(Math.max(8, rect.left), window.innerWidth - width - 8);
+    const roomBelow = window.innerHeight - rect.bottom - 12;
+    const roomAbove = rect.top - 12;
+    const up = roomBelow < 200 && roomAbove > roomBelow;
+    setPos(up
+      ? { left, width, bottom: window.innerHeight - rect.top + 6, maxHeight: Math.min(300, roomAbove) }
+      : { left, width, top: rect.bottom + 6, maxHeight: Math.min(300, Math.max(roomBelow, 160)) });
+  }
+
+  function openMenu() {
+    if (open) { setOpen(false); return; }
+    // 首次打开时展开当前值的祖先链，让选中项可见
+    setExpanded((cur) => {
+      const next = new Set(cur);
+      const map = new Map(groups.map((g) => [g.id, g]));
+      let cursor = value || '';
+      let guard = 0;
+      while (cursor && guard < 50) {
+        const g = map.get(cursor);
+        if (!g?.parentId) break;
+        next.add(g.parentId);
+        cursor = g.parentId;
+        guard += 1;
+      }
+      return next;
+    });
+    placeMenu();
+    setOpen(true);
+  }
+
+  const toggle = (id) => {
+    setExpanded((cur) => {
+      const next = new Set(cur);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const renderNode = (g, depth) => {
+    const kids = childrenMap.get(g.id) || [];
+    const isOpen = expanded.has(g.id);
+    const on = g.id === value;
+    return (
+      <div key={g.id}>
+        <div className={`select-option tree-row${on ? ' selected' : ''}`} role="treeitem" aria-selected={on}
+          aria-expanded={kids.length ? isOpen : undefined}
+          style={{ paddingLeft: 9 + depth * 16 }}
+          onClick={() => { onChange(g.id); setOpen(false); }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2, minWidth: 0 }}>
+            {kids.length ? (
+              <button type="button" className={`tree-caret${isOpen ? ' open' : ''}`}
+                aria-label={isOpen ? '收起子文件夹' : '展开子文件夹'}
+                onClick={(e) => { e.stopPropagation(); toggle(g.id); }}>
+                <IconChevronRight size={12} />
+              </button>
+            ) : <span className="tree-caret-space" />}
+            <span>{g.name}</span>
+          </span>
+          {on ? <span className="tree-check" aria-hidden="true">✓</span> : null}
+        </div>
+        {isOpen && kids.length ? kids.map((k) => renderNode(k, depth + 1)) : null}
+      </div>
+    );
+  };
+
+  return (
+    <>
+      <button type="button" ref={btnRef} className="select-trigger" aria-haspopup="tree"
+        aria-label={ariaLabel} aria-expanded={open} onClick={openMenu}>
+        <span className="select-value">
+          {value ? (groups.find((g) => g.id === value)?.name || '') : rootLabel}
+        </span>
+        <IconChevronDown size={15} className="select-caret" />
+      </button>
+      {open && pos ? createPortal(
+        <div ref={menuRef} role="tree" aria-label={ariaLabel} className="select-menu tree-menu"
+          style={pos} tabIndex={-1}>
+          <div className={`select-option tree-row${value === '' ? ' selected' : ''}`} role="treeitem"
+            aria-selected={value === ''}
+            onClick={() => { onChange(''); setOpen(false); }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2, minWidth: 0 }}>
+              <span className="tree-caret-space" />
+              <span>{rootLabel}</span>
+            </span>
+            {value === '' ? <span className="tree-check" aria-hidden="true">✓</span> : null}
+          </div>
+          {(childrenMap.get('') || []).map((g) => renderNode(g, 0))}
+        </div>,
+        document.body,
+      ) : null}
+    </>
+  );
+}
+
 /** 右键菜单「移动到其他文件夹」：选目标 → 授权冲突检查 → 确认移动。 */
-function MoveItemModal({ info, options, busy, onCancel, onConfirm }) {
+function MoveItemModal({ info, groups, excludeIds, rootLabel, busy, onCancel, onConfirm }) {
   const [target, setTarget] = useState('');
   const [conflict, setConflict] = useState(null); // { losing, targetName }
   const [keep, setKeep] = useState(true);
@@ -1906,7 +2024,8 @@ function MoveItemModal({ info, options, busy, onCancel, onConfirm }) {
       const check = await api.mediaMoveCheck({ sourceType: info.type, sourceId: info.id, targetGroupId: target }).catch(() => null);
       if (check?.losing?.length) { setConflict(check); return; }
     }
-    onConfirm(target, keep, conflict?.losing || []);
+    // 无冲突时不需要保留授权；有冲突才按勾选执行。
+    onConfirm(target, conflict ? keep : false, conflict?.losing || []);
   }
 
   return (
@@ -1918,7 +2037,7 @@ function MoveItemModal({ info, options, busy, onCancel, onConfirm }) {
         </button>
       </div>}>
       <label className="f"><span>目标文件夹</span>
-        <Select value={target} ariaLabel="目标文件夹" options={options}
+        <FolderTreeSelect groups={groups} value={target} excludeIds={excludeIds} rootLabel={rootLabel}
           onChange={(v) => { setTarget(v); setConflict(null); }} />
       </label>
       {same ? <p className="hint">已选择当前位置，换个目标才能移动。</p> : null}
