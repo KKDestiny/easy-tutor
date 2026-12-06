@@ -1034,7 +1034,11 @@ export default function ChildLearningPlan({ learner, grade = '', term = '', onGo
           {preview.loading ? <Loading text="正在读取题目…" /> : null}
           {preview.error ? <p className="hint">{preview.error}</p> : null}
           {!preview.loading && !preview.error && !preview.questions?.length ? (
-            <p className="hint">这批题目还没有内容。</p>
+            <p className="hint">
+              {previewTask.completedCount > 0 || previewTask.targetCount > 0
+                ? '这批题目的记录已不在练习库里（可能随历史清理被移除），完成进度仍保留。'
+                : '这批题目还没有内容。'}
+            </p>
           ) : null}
           {(preview.questions || []).map((question, index) => (
             <div className="lp-question" key={question.id}>

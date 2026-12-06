@@ -723,9 +723,18 @@ export function getPracticeTaskQuestions({ tenantId = 'default', planId, taskId 
   if (!plan) throw fail('plan_not_found', '学习计划不存在');
   const task = practiceTaskRow({ tenantId, planId, taskId });
   if (!task) throw fail('task_not_found', '练习任务不存在');
-  const questions = db.prepare(
-    'SELECT * FROM questions WHERE plan_task_id=? AND learner_id=? ORDER BY rowid',
-  ).all(task.id, task.learner_id).map((row) => ({
+  // 任务里的 question_ids 是这批题目的权威清单；plan_task_id 只在出题时回写，
+  // 一旦被其他批次的生成覆盖就会查空，所以优先按清单取。
+  const questionIds = parseJson(task.question_ids, []);
+  const questionRows = questionIds.length
+    ? db.prepare(
+      `SELECT * FROM questions WHERE id IN (${questionIds.map(() => '?').join(',')}) AND learner_id=?`,
+    ).all(...questionIds, task.learner_id)
+      .sort((a, b) => questionIds.indexOf(a.id) - questionIds.indexOf(b.id))
+    : db.prepare(
+      'SELECT * FROM questions WHERE plan_task_id=? AND learner_id=? ORDER BY rowid',
+    ).all(task.id, task.learner_id);
+  const questions = questionRows.map((row) => ({
     id: row.id,
     subject: row.subject,
     tag: row.tag,
