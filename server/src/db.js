@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { repairMojibake } from './textEncoding.js';
 import { ensureAgentPlatformSchema } from './agentPlatform/schema.js';
 import { ensureTenantSchema } from './tenantSchema.js';
-import { GRADES } from './subjects.js';
+import { GRADES, normalizeSubjectsForGrade } from './subjects.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 // 本地直跑与 Docker 共用项目根目录的 data/，避免 server/data 分叉出第二套空库。
@@ -1483,14 +1483,23 @@ for (const row of db.prepare("SELECT id,daily_limit FROM learners WHERE usage_li
     .run(JSON.stringify({ ai: limit, video: limit, audio: limit, reading: limit }), row.id);
 }
 
-// 新课程：为已有小学至高中学习者补上心理健康教育科目。
-// 已经存在该科目（包括家长手动关闭 on:false）时保持原样，只补缺失项。
+// 已有孩子的科目校正：
+// - 初高中按当前课程表重建，保留仍适用科目的 on/off，移除科学、道德与法治等非本学段科目，
+//   并补上思想政治、物理、化学、生物等缺失科目；
+// - 小学阶段继续只补心理健康教育，避免改动家长已有的科目选择。
 for (const row of db.prepare('SELECT id, grade, subjects FROM learners').all()) {
   const grade = GRADES.find((item) => item.key === row.grade);
   if (!grade || grade.n === 0) continue;
   let subjects;
   try { subjects = JSON.parse(row.subjects || '[]'); } catch { continue; }
   if (!Array.isArray(subjects)) continue;
+  if (grade.n >= 7) {
+    const next = normalizeSubjectsForGrade(subjects, grade.n);
+    if (JSON.stringify(subjects) !== JSON.stringify(next)) {
+      db.prepare('UPDATE learners SET subjects=? WHERE id=?').run(JSON.stringify(next), row.id);
+    }
+    continue;
+  }
   if (subjects.some((item) => (item?.key || item?.label || item) === '心理健康教育')) continue;
   subjects.push({ key: '心理健康教育', label: '心理健康教育', icon: '', on: true });
   db.prepare('UPDATE learners SET subjects=? WHERE id=?').run(JSON.stringify(subjects), row.id);

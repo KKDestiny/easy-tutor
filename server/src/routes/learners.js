@@ -14,7 +14,8 @@ import {
 } from '../learnerAiTeachers.js';
 import { currentSchool, schoolById, visibleToAdmin } from '../school.js';
 import {
-  GRADES, SUBJECTS, applies, enabledSubjects, learnerSubjects, textbookVisibleTo,
+  GRADES, SUBJECTS, applies, enabledSubjects, learnerSubjects, normalizeSubjectsForGrade,
+  textbookVisibleTo,
 } from '../subjects.js';
 import { readingBooksForLearner } from '../reading.js';
 import { specialForLearner, specialsForLearner } from '../specials.js';
@@ -446,11 +447,21 @@ r.patch('/:id', requireParent, (req, res) => {
   const nextEdition = nextGradeDef.n === 0
     ? '通用'
     : (crossingPreschool && edition == null ? '人教版' : (edition || cur.edition));
-  const nextSubjects = subjects != null
-    ? JSON.stringify(subjects)
-    : (crossingPreschool
-      ? JSON.stringify(SUBJECTS.filter((item) => applies(item, nextGradeDef.n)).map((item) => ({ key: item.key, label: item.label, icon: '', on: true })))
-      : cur.subjects);
+  let nextSubjects;
+  if (grade != null && grade !== cur.grade && nextGradeDef.n >= 7) {
+    // 升入初中/高中或初高中内部换年级时，按新年级课程表整理科目；
+    // 保留仍适用科目的开关状态，移除科学、道德与法治等非本学段科目。
+    nextSubjects = JSON.stringify(normalizeSubjectsForGrade(
+      subjects != null ? subjects : cur.subjects,
+      nextGradeDef.n,
+    ));
+  } else if (subjects != null) {
+    nextSubjects = JSON.stringify(subjects);
+  } else if (crossingPreschool) {
+    nextSubjects = JSON.stringify(SUBJECTS.filter((item) => applies(item, nextGradeDef.n)).map((item) => ({ key: item.key, label: item.label, icon: '', on: true })));
+  } else {
+    nextSubjects = cur.subjects;
+  }
   // 支持调整学生所属学校；换校后原班级若不属于新学校则自动移出。
   const nextSchool = schoolId != null ? schoolById(schoolId) : null;
   if (schoolId != null && !nextSchool) {

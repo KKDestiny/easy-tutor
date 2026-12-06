@@ -21,9 +21,9 @@ export const SUBJECTS = [
   { key: '思想政治', label: '思想政治', from: 10 },
   { key: '历史', label: '历史', from: 7 },
   { key: '地理', label: '地理', from: 7 },
-  { key: '生物', label: '生物', from: 7 },
   { key: '物理', label: '物理', from: 8 },
   { key: '化学', label: '化学', from: 9 },
+  { key: '生物', label: '生物', from: 7 },
   { key: '心理健康教育', label: '心理健康教育', from: 1 },
 ];
 
@@ -53,6 +53,37 @@ export function bandForGrade(grade) {
 export const gradeOf = (key) => GRADES.find((g) => g.key === key) || null;
 export const applies = (subject, n) =>
   (subject.from == null || n >= subject.from) && (subject.to == null || n <= subject.to);
+
+/**
+ * 按年级整理孩子已保存的科目：
+ * - 保留仍适用的科目及其 on/off 状态；
+ * - 补上当前课程表里缺失的科目（默认开启）；
+ * - 移除不属于当前学段的科目（例如高中不再有科学、道德与法治）。
+ * 学龄前五大领域不使用这套课程表，调用方需自行跳过。
+ */
+export function normalizeSubjectsForGrade(raw, n) {
+  let list = raw;
+  if (!Array.isArray(list)) {
+    try { list = JSON.parse(raw || '[]'); } catch { list = []; }
+  }
+  if (!Array.isArray(list)) list = [];
+  const saved = new Map();
+  for (const item of list) {
+    const key = typeof item === 'string' ? item : item?.key || item?.label;
+    if (key) saved.set(String(key).trim(), item);
+  }
+  return SUBJECTS
+    .filter((subject) => !subject.preschool && applies(subject, n))
+    .map((subject) => {
+      const hit = saved.get(subject.key);
+      return {
+        key: subject.key,
+        label: subject.label,
+        icon: typeof hit?.icon === 'string' ? hit.icon : '',
+        on: hit ? hit.on !== false : true,
+      };
+    });
+}
 
 /** 某科目实际使用的版本:统编科目固定统编版,学前领域使用通用版,其余用学习者/库选择的版本 */
 export const editionFor = (subject, edition) => {

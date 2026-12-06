@@ -37,3 +37,22 @@ export function subjectsForGrade(grade) {
   if (/^(高[一二三]|十[一二三]?年级)/.test(key)) return SENIOR_SUBJECTS;
   return PRIMARY_SUBJECTS;
 }
+
+/**
+ * 换年级时按新年级课程表整理科目：
+ * 保留仍适用科目的开关状态，补上缺失科目，移除不属于新年级的科目。
+ */
+export function mergeSubjectsForGrade(current, grade) {
+  const saved = new Map((Array.isArray(current) ? current : [])
+    .map((item) => [String(item?.key || item?.label || '').trim(), item])
+    .filter(([key]) => key));
+  return subjectsForGrade(grade).map((key) => {
+    const hit = saved.get(key);
+    return {
+      key,
+      label: key,
+      icon: typeof hit?.icon === 'string' ? hit.icon : '',
+      on: hit ? hit.on !== false : true,
+    };
+  });
+}

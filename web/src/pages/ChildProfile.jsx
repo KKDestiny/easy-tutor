@@ -4,7 +4,7 @@ import { ConfirmDialog, GENDER_OPTIONS, LearnerAvatar, Loading, PageHead, Select
 import AvatarCrop from '../components/AvatarCrop.jsx';
 import { GROUPED_GRADE_OPTIONS } from '../semester.js';
 import { isPreschoolGrade } from '../aiStages.js';
-import { subjectsForGrade } from '../subjects.js';
+import { mergeSubjectsForGrade, subjectsForGrade } from '../subjects.js';
 import { IconCopy, IconRefresh, IconShield, IconTrash, IconUpload } from '../icons.jsx';
 
 const EDITION_OPTIONS = ['人教版', '北师大版', '苏教版'];
@@ -71,8 +71,12 @@ export default function ChildProfile({ learner, onSaved, onDeleted }) {
   function chooseGrade(next) {
     const changingStage = isPreschoolGrade(next) !== isPreschoolGrade(grade);
     setGrade(next);
-    if (changingStage) {
+    if (isPreschoolGrade(next)) {
       setSubjects(subjectsForGrade(next).map((key) => ({ key, label: key, on: true })));
+    } else {
+      setSubjects((current) => mergeSubjectsForGrade(current, next));
+    }
+    if (changingStage) {
       setEdition(isPreschoolGrade(next) ? '通用' : '人教版');
     }
   }
