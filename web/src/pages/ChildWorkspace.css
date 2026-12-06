@@ -115,3 +115,6 @@
 .media-progress-entry.downloading .media-progress-entry-ic,
 .media-progress-entry.pending .media-progress-entry-ic { color: var(--ink3); }
 .media-progress-entry-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 继承文件夹授权的文件徽标（虚线边框区分直接授权）。 */
+.cc-inherited { opacity: .65; border: 1px dashed currentColor; }

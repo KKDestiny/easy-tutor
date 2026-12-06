@@ -586,6 +586,8 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
       </span>
       {grantCounts.items[item.id] ? (
         <span className="media-grant-badge media-tile-badge"><IconKey size={10} />{grantCounts.items[item.id]}</span>
+      ) : item.group_id && grantCounts.groups[item.group_id] ? (
+        <span className="media-grant-badge media-tile-badge cc-inherited" title={`继承自文件夹「${groupMap.get(item.group_id)?.name || ''}」的授权`}><IconKey size={10} /></span>
       ) : null}
       <span className="media-tile-actions" onClick={(e) => e.stopPropagation()}>
         <button type="button" className="media-act" title={item.source === 'link' ? '打开链接' : '播放'}
