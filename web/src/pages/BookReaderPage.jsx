@@ -405,9 +405,9 @@ export default function BookReaderPage() {
         />
       ) : null}
 
-      {!isPdf && chromeOpen ? (
+      {!isPdf ? (
         <>
-          <div className="br-chrome-top">
+          <div className={`br-chrome-top${chromeOpen ? ' open' : ''}`} aria-hidden={!chromeOpen}>
             <button type="button" className="br-chrome-back" aria-label="关闭阅读" onClick={closeTab}>
               <IconChevronLeft size={21} />
             </button>
@@ -416,7 +416,8 @@ export default function BookReaderPage() {
               <span>{chromeChapterLabel}</span>
             </div>
           </div>
-          <div className="br-chrome-bottom"
+          <div className={`br-chrome-bottom${chromeOpen ? ' open' : ''}`}
+            aria-hidden={!chromeOpen}
             style={{ gridTemplateColumns: `repeat(${(tocItems.length ? 1 : 0) + ((textChapterMode || isEbook) ? 1 : 0) + 2}, minmax(0, 1fr))` }}>
             {tocItems.length ? (
               <button type="button" className="br-chrome-action" onClick={() => setTocOpen(true)}>

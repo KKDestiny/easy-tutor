@@ -703,9 +703,8 @@ export default function KidReadingDesk({
 
   return (
     <div className={`kid-read-mask${chromeOpen ? ' chrome-open' : ''}`}>
-      {chromeOpen ? (
-        <>
-          <header className="kid-chrome-top">
+      <>
+          <header className={`kid-chrome-top${chromeOpen ? ' open' : ''}`} aria-hidden={!chromeOpen}>
             <button type="button" className="kid-chrome-back" aria-label="返回书架" onClick={handleClose}>
               <IconChevronLeft size={22} />
             </button>
@@ -721,7 +720,8 @@ export default function KidReadingDesk({
             ) : null}
           </header>
 
-          <div className={`kid-chrome-bottom${actionCount > 5 ? ' dense' : ''}`}
+          <div className={`kid-chrome-bottom${actionCount > 5 ? ' dense' : ''}${chromeOpen ? ' open' : ''}`}
+            aria-hidden={!chromeOpen}
             style={{ gridTemplateColumns: `repeat(${Math.max(1, actionCount)}, minmax(0, 1fr))` }}>
             {hasChapters ? (
               <button type="button" className="kid-chrome-action" onClick={() => setTocOpen(true)}>
@@ -769,7 +769,6 @@ export default function KidReadingDesk({
             ) : null}
           </div>
         </>
-      ) : null}
 
       {hasChapters && !blocked ? (
         <ReaderStatusBar

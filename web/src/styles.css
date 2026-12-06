@@ -2152,6 +2152,15 @@ html[data-theme='dark'] .toast div { background: var(--card-2); color: var(--ink
     min-height: calc(52px + env(safe-area-inset-top));
     padding: env(safe-area-inset-top) 10px 0;
     background: var(--card); border-bottom: 1px solid var(--rule);
+    opacity: 0; visibility: hidden; pointer-events: none;
+    transform: translateY(calc(-100% - 12px));
+    will-change: transform, opacity;
+    transition: transform .24s cubic-bezier(.2, .8, .2, 1), opacity .16s ease, visibility 0s linear .24s;
+  }
+  .br-chrome-top.open {
+    opacity: 1; visibility: visible; pointer-events: auto;
+    transform: none; box-shadow: 0 12px 30px -26px rgba(0, 0, 0, .45);
+    transition: transform .24s cubic-bezier(.2, .8, .2, 1), opacity .16s ease, visibility 0s linear 0s;
   }
   .br-chrome-back {
     width: 36px; height: 36px; flex: none; display: grid; place-items: center;
@@ -2167,6 +2176,15 @@ html[data-theme='dark'] .toast div { background: var(--card-2); color: var(--ink
     display: grid; align-items: stretch; gap: 2px;
     padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
     background: var(--card); border-top: 1px solid var(--rule);
+    opacity: 0; visibility: hidden; pointer-events: none;
+    transform: translateY(calc(100% + 12px));
+    will-change: transform, opacity;
+    transition: transform .24s cubic-bezier(.2, .8, .2, 1), opacity .16s ease, visibility 0s linear .24s;
+  }
+  .br-chrome-bottom.open {
+    opacity: 1; visibility: visible; pointer-events: auto;
+    transform: none; box-shadow: 0 -12px 30px -26px rgba(0, 0, 0, .45);
+    transition: transform .24s cubic-bezier(.2, .8, .2, 1), opacity .16s ease, visibility 0s linear 0s;
   }
   .br-chrome-action {
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
@@ -4713,6 +4731,15 @@ html[data-theme='dark'] .home-hero h1 em::after { background: color-mix(in srgb,
   min-height: calc(52px + env(safe-area-inset-top));
   padding: env(safe-area-inset-top) max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left));
   background: var(--card); border-bottom: 1px solid var(--rule);
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transform: translateY(calc(-100% - 12px));
+  will-change: transform, opacity;
+  transition: transform .24s cubic-bezier(.2, .8, .2, 1), opacity .16s ease, visibility 0s linear .24s;
+}
+.kid-chrome-top.open {
+  opacity: 1; visibility: visible; pointer-events: auto;
+  transform: none; box-shadow: 0 12px 30px -26px rgba(0, 0, 0, .45);
+  transition: transform .24s cubic-bezier(.2, .8, .2, 1), opacity .16s ease, visibility 0s linear 0s;
 }
 .kid-chrome-back {
   width: 36px; height: 36px; flex: none; display: grid; place-items: center;
@@ -4732,6 +4759,15 @@ html[data-theme='dark'] .home-hero h1 em::after { background: color-mix(in srgb,
   display: grid; align-items: stretch; gap: 2px;
   padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
   background: var(--card); border-top: 1px solid var(--rule);
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transform: translateY(calc(100% + 12px));
+  will-change: transform, opacity;
+  transition: transform .24s cubic-bezier(.2, .8, .2, 1), opacity .16s ease, visibility 0s linear .24s;
+}
+.kid-chrome-bottom.open {
+  opacity: 1; visibility: visible; pointer-events: auto;
+  transform: none; box-shadow: 0 -12px 30px -26px rgba(0, 0, 0, .45);
+  transition: transform .24s cubic-bezier(.2, .8, .2, 1), opacity .16s ease, visibility 0s linear 0s;
 }
 .kid-chrome-action {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
@@ -8052,3 +8088,12 @@ table.lmx.preschool-lmx { min-width: 1050px; }
 .lr-kpi-copy > span { font-size: .8rem; line-height: 1.7; }
 
 .media-context-label { font-size: .72rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  .br-chrome-top,
+  .br-chrome-bottom,
+  .kid-chrome-top,
+  .kid-chrome-bottom {
+    transition: none;
+  }
+}
