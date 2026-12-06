@@ -638,20 +638,28 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
 
       {error ? <ErrBox error={error} onRetry={refresh} /> : null}
 
+      const lastEntriesRef = React.useRef([]);
       {job ? (() => {
         function deriveEntries(job) {
-          if (Array.isArray(job.entries) && job.entries.length) return job.entries;
-          // 服务端未写入 entries 时，从 message 推导批次列表
+          if (Array.isArray(job.entries) && job.entries.length) {
+            lastEntriesRef.current = job.entries;
+            return job.entries;
+          }
+          // 缓存上一次的 entries，防止 message 格式在下载阶段间切换时列表消失
+          if (lastEntriesRef.current.length) return lastEntriesRef.current;
+          // 首次从 message 推导
           const m = (job.message || '').match(/第 (\d+)\/(\d+) 集/);
           if (!m) return [];
           const total = Number(m[2]);
           if (!total || total < 2) return [];
           const current = Number(m[1]);
-          return Array.from({ length: total }, (_, i) => ({
+          const derived = Array.from({ length: total }, (_, i) => ({
             index: i + 1,
             title: job.title ? `${job.title} · 第 ${i + 1} 集` : `第 ${i + 1} 集`,
             status: i + 1 < current ? 'done' : i + 1 === current ? 'downloading' : 'pending',
           }));
+          lastEntriesRef.current = derived;
+          return derived;
         }
 
         const percent = Math.round(job.progress || 0);
