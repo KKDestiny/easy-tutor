@@ -110,9 +110,54 @@ function dayDiff(fromKey, toKey) {
   return Math.round((to - from) / 86400000);
 }
 
+// 低龄打印版的天空装饰：太阳、云朵和星星，纯 SVG，不依赖字体或外部图片。
+const PLAY_SKY_SVG = `<svg class="play-sky" viewBox="0 0 640 70" aria-hidden="true">
+  <circle cx="42" cy="36" r="14" fill="#FFD166"/>
+  <g stroke="#F4B942" stroke-width="3" stroke-linecap="round">
+    <path d="M42 12v7M42 53v7M18 36h7M59 36h7M25 19l5 5M54 48l5 5M59 19l-5 5M30 43l-5 5"/>
+  </g>
+  <path d="M108 26l4.7 9.5 10.5 1.5-7.6 7.4 1.8 10.5-9.4-5-9.4 5 1.8-10.5-7.6-7.4 10.5-1.5z" fill="#F6C453"/>
+  <path d="M150 45c0-8 6-13 13-13 2-8 18-8 21 0 8-2 14 4 14 12 0 7-6 10-13 10h-26c-6 0-9-4-9-9z" fill="#EAF6FF" stroke="#BEE0F5" stroke-width="2"/>
+  <path d="M232 22l3.6 7.3 8 1.2-5.8 5.7 1.4 8-7.2-3.8-7.2 3.8 1.4-8-5.8-5.7 8-1.2z" fill="#FFB4C6"/>
+  <path d="M290 45c0-8 6-13 13-13 2-8 18-8 21 0 8-2 14 4 14 12 0 7-6 10-13 10h-26c-6 0-9-4-9-9z" fill="#FFF4D6" stroke="#F5DEA2" stroke-width="2"/>
+  <path d="M380 22l3.6 7.3 8 1.2-5.8 5.7 1.4 8-7.2-3.8-7.2 3.8 1.4-8-5.8-5.7 8-1.2z" fill="#B9E6C9"/>
+  <path d="M430 45c0-8 6-13 13-13 2-8 18-8 21 0 8-2 14 4 14 12 0 7-6 10-13 10h-26c-6 0-9-4-9-9z" fill="#EAF6FF" stroke="#BEE0F5" stroke-width="2"/>
+  <path d="M520 22l3.6 7.3 8 1.2-5.8 5.7 1.4 8-7.2-3.8-7.2 3.8 1.4-8-5.8-5.7 8-1.2z" fill="#F6C453"/>
+  <path d="M575 45c0-8 6-13 13-13 2-8 18-8 21 0 8-2 14 4 14 12 0 7-6 10-13 10h-26c-6 0-9-4-9-9z" fill="#FFF4D6" stroke="#F5DEA2" stroke-width="2"/>
+</svg>`;
+
 function printContract(contract, checkins = []) {
   if (!contract) return;
   const status = STATUS_LABELS[contract.status] || contract.status;
+  const stage = contract.stage || stageOfGrade(contract.learnerGrade || '');
+  const playful = contract.kind === 'reward' && (stage === 'pre_k' || stage === 'primary_low');
+  const growth = !playful && (stage === 'pre_k' || stage === 'primary_low' || stage === 'primary_high');
+  const theme = playful ? 'playful' : growth ? 'growth' : 'focus';
+  const goalUnit = contract.goalMode === 'consecutive' ? '天' : '次';
+  const targetCount = Math.max(1, Number(contract.targetCount) || 1);
+  const progressValue = Number(contract.progress?.value) || 0;
+  const progressDone = Number(contract.progress?.doneCount) || 0;
+  const progressStreak = Number(contract.progress?.streak) || 0;
+  const progressPercent = Math.min(100, Math.round((progressValue / targetCount) * 100));
+  const printCopy = playful ? {
+    giftLabel: '完成后可以得到',
+    progress: '我的小星星',
+    checkin: '我的打卡小星星',
+    checkinHint: `完成一${goalUnit === '天' ? '天' : '次'}就涂满一颗星，一共 ${targetCount} ${goalUnit}`,
+    footer: '和爸爸妈妈一起完成，就很棒！',
+  } : growth ? {
+    giftLabel: contract.kind === 'penalty' ? '约定后果' : '挑战奖励',
+    progress: '我的进度',
+    checkin: '打卡记录',
+    checkinHint: '',
+    footer: '本页为家庭内部记录',
+  } : {
+    giftLabel: contract.kind === 'penalty' ? '约定后果' : '约定奖励',
+    progress: '进度',
+    checkin: '打卡记录',
+    checkinHint: '',
+    footer: '本页为家庭内部记录',
+  };
   const resultLabel = (item) => RESULT_LABELS[item.result] || item.result;
   const checkinStatus = (item) => item.status === 'pending' ? '待确认' : item.status === 'rejected' ? '已退回' : item.revokedAt ? '已撤销' : '已确认';
   const rewardLine = contract.kind === 'reward'
@@ -126,7 +171,6 @@ function printContract(contract, checkins = []) {
   ].filter(Boolean).join(' · ');
 
   // 打印出来是贴在墙上勾打的完整表：按目标天数铺满日期，已打卡的填内容，未打卡的留白。
-  const targetCount = Math.max(1, Number(contract.targetCount) || 1);
   const planned = contract.kind !== 'penalty' || contract.penalty?.type === 'repair';
   const byDate = new Map();
   for (const item of checkins) {
@@ -160,16 +204,30 @@ function printContract(contract, checkins = []) {
   } else {
     checkinSlots = checkins.map((item) => ({ date: item.date, item }));
   }
-  const checkinRows = checkinSlots.map((slot, index) => `
+  const checkinRows = checkinSlots.map((slot, index) => {
+    const done = Boolean(
+      slot.item && slot.item.result === 'done' && slot.item.status === 'approved' && !slot.item.revokedAt,
+    );
+    const firstCell = playful
+      ? `<td class="idx star${done ? ' on' : ''}">${done ? '★' : '☆'}</td>`
+      : `<td class="idx">${index + 1}</td>`;
+    return `
     <tr${slot.item ? '' : ' class="blank"'}>
-      <td class="idx">${index + 1}</td>
+      ${firstCell}
       <td>${escapeHtml(slot.date)}</td>
       <td>${slot.item ? escapeHtml(resultLabel(slot.item)) : ''}</td>
       <td>${slot.item ? escapeHtml(slot.item.note || '') : ''}</td>
-      <td>${slot.item ? escapeHtml(checkinStatus(slot.item)) : ''}</td>
+      ${playful ? '' : `<td>${slot.item ? escapeHtml(checkinStatus(slot.item)) : ''}</td>`}
     </tr>
-  `).join('');
+  `;
+  }).join('');
   const checkinPhotos = checkins.flatMap((item) => (item.photos || []).slice(0, 1).map((photo) => rewardPhotoUrl(photo))).slice(0, 6);
+  const filledStars = contract.goalMode === 'consecutive' ? progressStreak : progressDone;
+  const starTrack = playful && targetCount <= 20
+    ? `<div class="star-track">${Array.from({ length: targetCount }).map((_, index) => (
+      `<span class="${index < filledStars ? 'on' : ''}">${index < filledStars ? '★' : '☆'}</span>`
+    )).join('')}</div>`
+    : '';
   const fulfillment = contract.fulfillment;
   const fulfillmentPhotos = fulfillment?.photos || [];
   const rewardImage = contract.reward?.image ? rewardPhotoUrl(contract.reward.image) : '';
@@ -217,50 +275,117 @@ function printContract(contract, checkins = []) {
   .photos img { width: 22mm; height: 22mm; object-fit: cover; border-radius: 1.5mm; border: 1px solid #dce1e6; }
   .foot { margin-top: 7mm; padding-top: 3mm; border-top: 1px solid #dce1e6; color: #8a96a3; font-size: 8.5pt; }
   .empty { color: #8a96a3; font-size: 9.5pt; }
+
+  /* 低龄：圆角、星星、太阳云朵和更大的手写空间 */
+  .theme-playful { --accent: #ef8a2b; --accent-deep: #b96416; --accent-soft: #fff1d9; --gold: #f2a93b; }
+  .theme-playful.stage-primary_low { --accent: #3e8fd3; --accent-deep: #2266a4; --accent-soft: #e8f4ff; }
+  .theme-playful .brand { color: var(--accent-deep); letter-spacing: .12em; }
+  .theme-playful h1, .theme-playful .gift-name, .theme-playful .box h2 {
+    font-family: "Yuanti SC", "YouYuan", "Hiragino Sans GB", "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  .theme-playful h1 { margin: 2.5mm 0 1.5mm; font-size: 23pt; color: #26384a; letter-spacing: .01em; }
+  .theme-playful .meta { color: #6b5a44; font-size: 9.5pt; }
+  .theme-playful .rule { height: 1.2mm; margin: 3mm 0 4mm; background: repeating-linear-gradient(90deg, var(--accent) 0 7mm, transparent 7mm 11mm); border-radius: 999px; }
+  .play-sky { display: block; width: 100%; height: 15mm; margin-top: 2mm; }
+  .play-cheer { display: flex; align-items: center; justify-content: center; gap: 3mm; margin: 3mm 0 0; padding: 2mm 4mm; border-radius: 999px; background: var(--accent-soft); color: var(--accent-deep); font-size: 10.5pt; font-weight: 700; }
+  .play-cheer span { color: var(--gold); font-size: 12pt; }
+  .play-cheer p { margin: 0; }
+  .theme-playful .grid { align-items: center; gap: 7mm; }
+  .theme-playful .gift { width: 34mm; height: 34mm; border-radius: 6mm; border: 2.5px solid var(--accent-soft); background: #fffaf0; transform: rotate(-2deg); }
+  .theme-playful .eyebrow { display: inline-block; padding: .8mm 3mm; border-radius: 999px; background: var(--accent-soft); color: var(--accent-deep); font-size: 9pt; }
+  .theme-playful .gift-name { margin: 1.5mm 0; font-size: 19pt; color: var(--accent-deep); }
+  .theme-playful .gift-note { color: #6b5a44; font-size: 10.5pt; }
+  .theme-playful .box { padding: 3.5mm 4.5mm; border: 1.5px solid var(--accent-soft); border-radius: 6mm; background: #fffdf8; }
+  .theme-playful .box h2 { color: var(--accent-deep); font-size: 13pt; }
+  .theme-playful .box h2 .hint { color: #9a8a73; }
+  .star-track { display: flex; flex-wrap: wrap; gap: 1.2mm; margin: 1mm 0 2mm; }
+  .star-track span { color: #e4dccb; font-size: 17pt; line-height: 1.15; }
+  .star-track span.on { color: var(--gold); }
+  .star-bar { height: 5mm; margin: 3mm 0; border-radius: 999px; background: var(--accent-soft); overflow: hidden; }
+  .star-bar i { display: block; height: 100%; border-radius: 999px; background: var(--gold); }
+  .play-progress-copy { display: flex; align-items: baseline; gap: 4mm; flex-wrap: wrap; }
+  .play-progress-copy b { font-size: 16pt; color: var(--accent-deep); }
+  .play-progress-copy span { color: #7a6a55; font-size: 9.5pt; }
+  .theme-playful table { border-collapse: separate; border-spacing: 0 1.6mm; margin-top: 1.5mm; }
+  .theme-playful th { border: 0; background: transparent; color: var(--accent-deep); padding: 0 2mm .6mm; }
+  .theme-playful td { height: 7mm; padding: 1.8mm 2mm; border-top: 1px solid #ffe6c4; border-bottom: 1px solid #ffe6c4; background: #fff; }
+  .theme-playful td:first-child { border-left: 1px solid #ffe6c4; border-radius: 4mm 0 0 4mm; }
+  .theme-playful td:last-child { border-right: 1px solid #ffe6c4; border-radius: 0 4mm 4mm 0; }
+  .theme-playful tr.blank td { background: #fffaf1; }
+  .theme-playful tr:last-child td { border-bottom: 1px solid #ffe6c4; }
+  .theme-playful td.idx { width: 12mm; text-align: center; color: #c9bca6; font-size: 12pt; }
+  .theme-playful td.idx.star { color: #e4dccb; font-size: 15pt; }
+  .theme-playful td.idx.star.on { color: var(--gold); }
+  .theme-playful .foot { border-top-style: dashed; border-top-color: var(--accent-soft); color: var(--accent-deep); }
+
+  /* 小学中高年级：保留信息密度，用成长蓝和更轻的圆角 */
+  .theme-growth { --accent: #3b7dc4; --accent-deep: #245d94; --accent-soft: #eaf3ff; }
+  .theme-growth .brand { color: #5b7894; }
+  .theme-growth .rule { height: 1pt; background: linear-gradient(90deg, var(--accent), #9cc8ea 65%, #e3f1fb); }
+  .theme-growth .gift { border-radius: 4mm; border-color: #cfe2f4; background: #f5faff; }
+  .theme-growth .eyebrow { display: inline-block; padding: .6mm 2.6mm; border-radius: 999px; background: var(--accent-soft); color: var(--accent-deep); }
+  .theme-growth .gift-name { color: #22384f; }
+  .theme-growth .box { border-color: #d6e6f5; border-radius: 3.5mm; background: #fbfdff; }
+  .theme-growth .box h2 { color: #2b5f92; }
+  .theme-growth .progress b { color: #245d94; }
+  .theme-growth th { background: #eff6fc; color: #46688a; }
+
+  /* 初高中：保留更克制的正式版式 */
+  .theme-focus.stage-senior h1 { font-family: "Songti SC", "STSong", "Noto Serif SC", serif; }
+
   @media print { .sheet { max-width: none; } .box { break-inside: avoid; } .box.rec { break-inside: auto; page-break-inside: auto; } }
 </style>
 </head>
 <body>
-  <main class="sheet">
-    <div class="brand">易生花 · 家庭奖励约定</div>
+  <main class="sheet theme-${theme} stage-${stage}">
+    <div class="brand">${playful ? '易生花 · 我的奖励约定' : '易生花 · 家庭奖励约定'}</div>
+    ${playful ? PLAY_SKY_SVG : ''}
     <h1>${escapeHtml(contract.title)}</h1>
     <div class="meta">${headerMeta}</div>
     <div class="rule"></div>
+    ${playful ? `<div class="play-cheer"><span aria-hidden="true">★</span><p>${escapeHtml(contract.learnerName || '小朋友')}，完成一天就给自己贴一颗小星星吧！</p><span aria-hidden="true">★</span></div>` : ''}
 
     <div class="grid">
       <div class="gift">${rewardImage ? `<img src="${rewardImage}" alt="">` : '<span class="gift-empty">奖励图片</span>'}</div>
       <div class="gift-copy">
-        <div class="eyebrow">${contract.kind === 'penalty' ? '约定后果' : '约定奖励'}</div>
+        <div class="eyebrow">${printCopy.giftLabel}</div>
         <div class="gift-name">${rewardLine}</div>
         <div class="gift-note">${escapeHtml(contract.kind === 'penalty' ? (contract.penalty?.childMessage || '') : (contract.description || contract.reward?.note || ''))}</div>
         ${contract.kind === 'penalty' && contract.penalty?.reason ? `<div class="gift-note">家长记录：${escapeHtml(contract.penalty.reason)}</div>` : ''}
       </div>
     </div>
 
-    <div class="box">
-      <h2>进度</h2>
+    ${playful ? `<div class="box">
+      <h2>${printCopy.progress}</h2>
+      ${starTrack || `<div class="star-bar"><i style="width:${progressPercent}%"></i></div>`}
+      <div class="play-progress-copy">
+        <b>${progressValue} / ${targetCount} ${goalUnit}</b>
+        <span>${contract.goalMode === 'consecutive' ? `已经连续 ${progressStreak} 天啦` : `已经完成 ${progressDone} 次啦`} · 每次 +${contract.pointsPerCheckin || 0} 颗星</span>
+      </div>
+    </div>` : `<div class="box">
+      <h2>${printCopy.progress}</h2>
       <div class="progress">
-        <div><b>${contract.progress?.value || 0} / ${contract.targetCount}</b><span>${contract.goalMode === 'consecutive' ? '连续完成' : '累计完成'}</span></div>
-        <div><b>${contract.progress?.streak || 0} 天</b><span>当前连续</span></div>
-        <div><b>${contract.progress?.doneCount || 0} 次</b><span>累计完成</span></div>
+        <div><b>${progressValue} / ${targetCount}</b><span>${contract.goalMode === 'consecutive' ? '连续完成' : '累计完成'}</span></div>
+        <div><b>${progressStreak} 天</b><span>当前连续</span></div>
+        <div><b>${progressDone} 次</b><span>累计完成</span></div>
         <div><b>+${contract.pointsPerCheckin || 0}</b><span>每次星星</span></div>
       </div>
-    </div>
+    </div>`}
 
     <div class="box rec">
-      <h2>打卡记录${planned ? `<span class="hint">目标 ${targetCount} ${contract.goalMode === 'consecutive' ? '天' : '次'}${contract.goalMode === 'consecutive' ? '，按日期逐天勾打' : '，完成一次勾一格'}</span>` : ''}</h2>
-      ${checkinRows ? `<table><thead><tr><th class="idx">序号</th><th>日期</th><th>结果</th><th>备注</th><th>状态</th></tr></thead><tbody>${checkinRows}</tbody></table>` : '<p class="empty">暂无打卡记录</p>'}
+      <h2>${printCopy.checkin}${planned ? `<span class="hint">${playful ? printCopy.checkinHint : `目标 ${targetCount} ${goalUnit}${contract.goalMode === 'consecutive' ? '，按日期逐天勾打' : '，完成一次勾一格'}`}</span>` : ''}</h2>
+      ${checkinRows ? `<table><thead><tr><th class="idx">${playful ? '星星' : '序号'}</th><th>日期</th><th>结果</th><th>备注</th>${playful ? '' : '<th>状态</th>'}</tr></thead><tbody>${checkinRows}</tbody></table>` : '<p class="empty">暂无打卡记录</p>'}
       ${checkinPhotos.length ? `<div class="photos">${checkinPhotos.map((src) => `<img src="${src}" alt="">`).join('')}</div>` : ''}
     </div>
 
     ${fulfillment ? `<div class="box">
-      <h2>发放记录</h2>
+      <h2>${playful ? '奖励发放' : '发放记录'}</h2>
       <div class="meta">发放时间：${escapeHtml(fulfillment.fulfilledAt || '')}</div>
       ${fulfillment.note ? `<p>${escapeHtml(fulfillment.note)}</p>` : ''}
       ${fulfillmentPhotos.length ? `<div class="photos">${fulfillmentPhotos.map((photo) => `<img src="${rewardPhotoUrl(photo)}" alt="">`).join('')}</div>` : ''}
     </div>` : ''}
 
-    <div class="foot">打印时间：${escapeHtml(new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date()))} · 本页为家庭内部记录</div>
+    <div class="foot">打印时间：${escapeHtml(new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date()))} · ${printCopy.footer}</div>
   </main>
 </body>
 </html>`;
