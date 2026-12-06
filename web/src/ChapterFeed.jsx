@@ -19,12 +19,14 @@ export default function ChapterFeed({
   const [ended, setEnded] = useState(false);
   const startRef = useRef(startIndex);
   const stateRef = useRef({ next: startIndex - 1, loading: false, ended: false, active: startIndex });
+  // StrictMode 会重复执行挂载 effect；用 epoch 作废前一次请求，避免同一章被追加两次。
+  const epochRef = useRef(0);
   const onActiveRef = useRef(onActiveChange);
   onActiveRef.current = onActiveChange;
 
-  const loadNext = useCallback(async () => {
+  const loadNext = useCallback(async (epoch = epochRef.current) => {
     const state = stateRef.current;
-    if (state.loading || state.ended) return;
+    if (epoch !== epochRef.current || state.loading || state.ended) return;
     const next = state.next + 1;
     if (!total || next >= total) {
       state.ended = true;
@@ -36,28 +38,38 @@ export default function ChapterFeed({
     setError('');
     try {
       const chapter = await api.readingChapter(bookId, next);
+      if (epoch !== epochRef.current) return;
       state.next = next;
-      setChapters((current) => [...current, {
-        index: next,
-        title: chapter.title,
-        text: chapter.text,
-      }]);
+      setChapters((current) => (
+        current.some((item) => item.index === next) ? current : [...current, {
+          index: next,
+          title: chapter.title,
+          text: chapter.text,
+        }]
+      ));
     } catch (e) {
-      setError(e.message || '加载下一章失败');
+      if (epoch === epochRef.current) setError(e.message || '加载下一章失败');
     } finally {
-      state.loading = false;
-      setLoading(false);
+      if (epoch === epochRef.current) {
+        state.loading = false;
+        setLoading(false);
+      }
     }
   }, [bookId, total]);
 
   // 只在挂载时使用起始章；滚动过程中父组件更新 startIndex 不能重置正文
   useEffect(() => {
+    const epoch = epochRef.current + 1;
+    epochRef.current = epoch;
     const start = startRef.current;
     stateRef.current = { next: start - 1, loading: false, ended: false, active: start };
     setChapters([]);
     setEnded(false);
     setError('');
-    loadNext();
+    loadNext(epoch);
+    return () => {
+      if (epochRef.current === epoch) epochRef.current += 1;
+    };
   }, [bookId, loadNext]);
 
   // 滚动监听：接近底部自动续章；同时计算当前读到第几章
@@ -113,7 +125,7 @@ export default function ChapterFeed({
       {error ? (
         <div className="chapter-feed-loading">
           <span>{error}</span>
-          <button type="button" className="btn ghost mini" onClick={loadNext}>重试</button>
+          <button type="button" className="btn ghost mini" onClick={() => loadNext()}>重试</button>
         </div>
       ) : null}
       {loading ? <div className="chapter-feed-loading">正在加载下一章…</div> : null}

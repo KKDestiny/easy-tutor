@@ -92,6 +92,11 @@ export default function RichEbookStream({
           const liveDoc = frameRef.current?.contentDocument;
           const stream = liveDoc?.getElementById('et-stream');
           if (!liveDoc || !stream) return;
+          // 重复滚动或 StrictMode 重绑定时，同一章只保留一份。
+          if (liveDoc.querySelector(`[data-spine-index="${next}"]`)) {
+            state.next = Math.max(state.next, next);
+            return;
+          }
           for (const css of chapter?.css || []) {
             if (!liveDoc.head.querySelector(`link[href="${css.href}"]`)) {
               const link = liveDoc.createElement('link');
@@ -105,7 +110,7 @@ export default function RichEbookStream({
           section.dataset.spineIndex = String(next);
           section.innerHTML = stripBody(chapter?.html || '');
           stream.appendChild(section);
-          state.next = next;
+          state.next = Math.max(state.next, next);
         } catch {
           /* 保留当前章，下次滚动重试 */
         } finally {
