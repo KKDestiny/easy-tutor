@@ -677,3 +677,26 @@
   .rw-actionbar-main, .rw-actionbar-tools { display: contents; }
   .rw-actionbar .btn { width: 100%; }
 }
+.rw-template-groups {
+  display: flex; flex-direction: column; gap: 5px;
+  max-height: 220px; overflow-y: auto; padding-right: 4px;
+}
+.rw-template-group { display: flex; align-items: flex-start; gap: 6px; }
+.rw-template-category {
+  flex: none; width: 62px; padding-top: 5px;
+  color: var(--ink3); font-size: .58rem; font-weight: 700; line-height: 1.3;
+}
+.rw-template-group .rw-template-chips { flex: 1; min-width: 0; }
+.rw-template-chip { max-width: 100%; }
+.rw-template-chip b { max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rw-template-more {
+  margin-top: 4px; padding: 0; border: 0; background: transparent;
+  color: var(--pen-deep); font: inherit; font-size: .62rem; font-weight: 700;
+  cursor: pointer;
+}
+.rw-template-more:hover { text-decoration: underline; }
+@media (max-width: 620px) {
+  .rw-template-group { flex-direction: column; gap: 2px; }
+  .rw-template-category { width: auto; padding-top: 0; }
+  .rw-template-chip b { max-width: 150px; }
+}

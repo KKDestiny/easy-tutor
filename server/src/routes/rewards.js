@@ -765,7 +765,7 @@ r.get('/rewards/templates', requireParent, (req, res) => {
        AND (?='' OR stage=? OR stage='all') ORDER BY sort, title`,
   ).all(tenantOf(req), stage, stage);
   res.json({ items: rows.map((row) => ({
-    id: row.id, stage: row.stage, kind: row.kind, title: row.title, description: row.description,
+    id: row.id, stage: row.stage, kind: row.kind, category: row.category || '', title: row.title, description: row.description,
     goalMode: row.goal_mode, targetCount: row.target_count, checkinFrequency: row.checkin_frequency,
     autoSource: row.auto_source, pointsPerCheckin: row.points_per_checkin,
     rewardName: row.reward_name, penaltyType: row.penalty_type, childMessage: row.child_message,

@@ -215,24 +215,58 @@ function PhotoInput({ label = '添加照片', multiple = true, value, onChange, 
   );
 }
 
+function TemplateChip({ item, onPick }) {
+  return (
+    <button type="button" className={`rw-template-chip${item.kind === 'penalty' ? ' penalty' : ''}`} onClick={() => onPick(item)}>
+      {item.kind === 'penalty' ? <IconAlert size={13} /> : <IconStar size={13} />}
+      <b>{item.title}</b>
+      <em>{item.targetCount} {item.goalMode === 'consecutive' ? '天' : '次'}</em>
+    </button>
+  );
+}
+
 function TemplatePicker({ templates, kind = 'reward', onPick }) {
+  const [open, setOpen] = useState(false);
   const items = templates.filter((item) => item.kind === kind);
   if (!items.length) return null;
+  const groups = [];
+  for (const item of items) {
+    const category = item.category || '其他';
+    let group = groups.find((entry) => entry.category === category);
+    if (!group) {
+      group = { category, items: [] };
+      groups.push(group);
+    }
+    group.items.push(item);
+  }
+  const collapsedItems = items.slice(0, 4);
   return (
     <div className="rw-templates">
       <div className="rw-templates-head">
-        <span>快速填充</span>
-        <small>可选 · 填入后仍可修改</small>
+        <span>从模板库里选一个（可选）</span>
+        <small>{items.length} 个适合当前学段的模板</small>
       </div>
-      <div className="rw-template-chips">
-        {items.map((item) => (
-          <button key={item.id} type="button" className={`rw-template-chip${item.kind === 'penalty' ? ' penalty' : ''}`} onClick={() => onPick(item)}>
-            {item.kind === 'penalty' ? <IconAlert size={13} /> : <IconStar size={13} />}
-            <b>{item.title}</b>
-            <em>{item.targetCount} {item.goalMode === 'consecutive' ? '天' : '次'}</em>
-          </button>
-        ))}
-      </div>
+      {open ? (
+        <div className="rw-template-groups">
+          {groups.map((group) => (
+            <div className="rw-template-group" key={group.category}>
+              <span className="rw-template-category">{group.category}</span>
+              <div className="rw-template-chips">
+                {group.items.map((item) => <TemplateChip key={item.id} item={item} onPick={onPick} />)}
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="rw-template-chips">
+          {collapsedItems.map((item) => <TemplateChip key={item.id} item={item} onPick={onPick} />)}
+        </div>
+      )}
+      {items.length > 4 ? (
+        <button type="button" className="rw-template-more" onClick={() => setOpen((value) => !value)}>
+          {open ? '收起模板库' : `查看更多模板（${items.length - 4}）`}
+        </button>
+      ) : null}
     </div>
   );
 }
