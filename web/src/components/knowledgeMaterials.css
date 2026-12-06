@@ -48,16 +48,21 @@
   background: var(--card);
   box-shadow: 1px 0 0 var(--rule);
 }
-.kb-materials .ug-table tbody tr:hover td.kb-col-title {
-  background: color-mix(in srgb, var(--pen-tint) 55%, var(--card));
-}
 .kb-materials .ug-table tbody td:last-child {
   position: sticky; right: 0; z-index: 2;
   background: var(--card);
   box-shadow: -1px 0 0 var(--rule);
 }
+/* 固定列必须保持不透明：深色家庭主题的 --pen-tint 是半透明色，
+   直接 color-mix 会保留 alpha，横向滚动时底层文字会透出来。
+   先铺 var(--card) 实色，再把高亮作为背景图叠上去。 */
+.kb-materials .ug-table tbody tr:hover td.kb-col-title,
 .kb-materials .ug-table tbody tr:hover td:last-child {
-  background: color-mix(in srgb, var(--pen-tint) 55%, var(--card));
+  background-color: var(--card);
+  background-image: linear-gradient(
+    color-mix(in srgb, var(--pen-tint) 55%, var(--card)),
+    color-mix(in srgb, var(--pen-tint) 55%, var(--card))
+  );
 }
 .kb-materials .kb-raw-list { flex: 1; min-height: 0; overflow: auto; }
 .kb-materials .kb-pager { flex: none; }
