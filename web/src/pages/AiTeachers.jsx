@@ -197,7 +197,7 @@ export default function AiTeachers({ initialLearnerId = '', onManageAll = null, 
         {embedded ? (
           <div className="ai-teacher-manage" ref={manageRef}>
             {onExitManage ? (
-              <button type="button" className="btn ghost mini" onClick={onExitManage}>
+              <button type="button" className="btn ghost mini ai-teacher-back" onClick={onExitManage}>
                 <IconChevronLeft size={14} />返回老师协作
               </button>
             ) : null}

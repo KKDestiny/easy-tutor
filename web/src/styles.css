@@ -3816,7 +3816,19 @@ html[data-theme='dark'] .app-summary .mcp-summary-icon { color: #5fd4c8; }
 .homework-chat p { margin: 0; }
 
 /* AI 老师 */
-.ai-teacher-manage { position: relative; }
+.ai-teacher-manage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  width: 100%;
+}
+.ai-teacher-back { margin-right: auto; }
+.child-main .pagehead:has(.ai-teacher-manage) .pagehead-actions {
+  flex: 1 1 100%;
+  width: 100%;
+}
 .ai-teacher-manage-menu {
   position: absolute; top: calc(100% + 6px); right: 0; z-index: 80;
   width: min(224px, calc(100vw - 32px)); padding: 6px;
