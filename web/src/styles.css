@@ -5708,7 +5708,11 @@ html[data-theme='dark'] .kid-wrap[data-kid-style='midnight'] {
 .kid-nav-eye:disabled { opacity: .3; cursor: not-allowed; }
 .kid-nav-footer { justify-content: flex-end; }
 @media (max-width: 620px) {
-  .kid-style-grid { grid-template-columns: 1fr; }
+  .kid-style-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .kid-style-card { gap: 6px; padding: 8px; }
+  .kid-style-swatch { width: 28px; height: 28px; }
+  .kid-style-copy b { font-size: .74rem; }
+  .kid-style-copy small { font-size: .6rem; line-height: 1.35; }
   .kid-account-menu { width: min(280px, calc(100vw - 20px)); }
 }
 

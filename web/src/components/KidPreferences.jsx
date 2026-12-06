@@ -113,7 +113,6 @@ export function KidStyleModal({ open, stage, uiStyle, saving, onChoose, onClose 
       wide
       title="界面风格"
       onClose={onClose}
-      footer={<button type="button" className="btn pri" onClick={onClose}>完成</button>}
     >
       <p className="kid-style-intro">
         选一个你喜欢的学习台配色，会保存到你的账号。现在是 <b>{stageLabel(stage)}</b>。
