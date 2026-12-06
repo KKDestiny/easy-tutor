@@ -14,6 +14,8 @@ import {
   IconBookMarked, IconChevronLeft, IconNotebook, IconPalette, IconPencil, IconToc, IconUsage, IconUsers,
 } from '../icons.jsx';
 
+const ORIGINAL_LAYOUT_TYPES = new Set(['epub', 'mobi', 'azw', 'azw3', 'pdf']);
+
 function clampIndex(value, total) {
   return Math.max(0, Math.min(Math.max(0, Number(total) - 1), Number(value) || 0));
 }
@@ -102,6 +104,8 @@ export default function KidReadingDesk({
   const total = chapterTitles.length || Number(book?.total) || 0;
   const isPdf = String(book?.fileType || '').toLowerCase() === 'pdf';
   const hasChapters = Boolean(book?.hasChapters && total) && !isPdf;
+  const showOriginalLayout = Boolean(book?.hasFile)
+    && ORIGINAL_LAYOUT_TYPES.has(String(book?.fileType || '').toLowerCase());
   const displayIndex = prefs.pageMode === 'paged' ? chapterIndex : activeIndex;
   const chapterTitle = chapterTitles[displayIndex] || chapter?.title || `第 ${displayIndex + 1} 章`;
   const chapterText = chapter?.text || '';
@@ -714,9 +718,11 @@ export default function KidReadingDesk({
                 ? `${chapterTitle}${chapterStatus.percent ? ` · ${chapterStatus.percent}` : ''}`
                 : (book?.mode || '')}</span>
             </div>
-            {book?.hasFile ? (
+            {showOriginalLayout ? (
               <button type="button" className="kid-chrome-orig"
-                onClick={() => window.location.assign(`/read-book/${book.id}`)}>原版</button>
+                title="用原版排版阅读（打开全页阅读器）"
+                aria-label="用原版排版阅读"
+                onClick={() => window.location.assign(`/read-book/${book.id}`)}>原版排版</button>
             ) : null}
           </header>
 
