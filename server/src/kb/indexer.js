@@ -117,6 +117,12 @@ export function removeSource(sourceId) {
   return db.prepare('DELETE FROM kb_sources WHERE id=?').run(String(sourceId || '')).changes > 0;
 }
 
+/** 按业务来源（教材/课外书/专项）删除索引；原资料被删除或归档后调用。 */
+export function removeSourceByRef(kind, refId) {
+  return db.prepare('DELETE FROM kb_sources WHERE kind=? AND ref_id=?')
+    .run(clean(kind, 40), clean(refId, 160)).changes > 0;
+}
+
 function parseJson(value, fallback) {
   try { return JSON.parse(value || ''); } catch { return fallback; }
 }

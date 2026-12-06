@@ -3,6 +3,7 @@ import { db, logEvent, nowIso, uid } from '../db.js';
 import { auth, requireParent } from '../auth.js';
 import { READING_BANDS } from '../subjects.js';
 import { SPECIAL_LEVELS, publicSpecial } from '../specials.js';
+import { scheduleSourceRemoval, scheduleSourceSync } from '../kb/index.js';
 
 const r = Router();
 r.use(auth);
@@ -51,6 +52,7 @@ r.post('/', requireParent, (req, res, next) => {
       JSON.stringify(data.goals), data.content, data.practice, sort, nowIso(),
     );
     logEvent({ actor: 'parent', type: 'special.create', payload: { moduleId: id, title: data.title, band: data.band } });
+    scheduleSourceSync('special', id);
     res.status(201).json(publicSpecial(db.prepare('SELECT * FROM special_modules WHERE id=?').get(id)));
   } catch (e) { next(e); }
 });
@@ -68,6 +70,7 @@ r.patch('/:id', requireParent, (req, res, next) => {
       JSON.stringify(data.goals), data.content, data.practice, cur.id,
     );
     logEvent({ actor: 'parent', type: 'special.update', payload: { moduleId: cur.id, title: data.title } });
+    scheduleSourceSync('special', cur.id);
     res.json(publicSpecial(db.prepare('SELECT * FROM special_modules WHERE id=?').get(cur.id)));
   } catch (e) { next(e); }
 });
@@ -77,6 +80,7 @@ r.delete('/:id', requireParent, (req, res) => {
   if (!row) return res.status(404).json({ error: 'not_found', message: '专项不存在' });
   db.prepare('DELETE FROM special_modules WHERE id=?').run(row.id);
   logEvent({ actor: 'parent', type: 'special.delete', payload: { moduleId: row.id, title: row.title } });
+  scheduleSourceRemoval('special', row.id);
   res.json({ ok: true });
 });
 

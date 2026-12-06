@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
 import { Modal, useToast } from '../components.jsx';
 import { IconBookOpen, IconRefresh } from '../icons.jsx';
@@ -54,6 +54,7 @@ export default function KnowledgeMaterials({ open = false, onClose }) {
   const toast = useToast();
   const [sources, setSources] = useState([]);
   const [sourcesBusy, setSourcesBusy] = useState(false);
+  const [reindexingId, setReindexingId] = useState('');
   const [tab, setTab] = useState('sources');
   const [kind, setKind] = useState('');
   const [query, setQuery] = useState('');
@@ -67,16 +68,35 @@ export default function KnowledgeMaterials({ open = false, onClose }) {
   const [rawData, setRawData] = useState({ items: [], total: 0, offset: 0, limit: 30 });
   const [rawBusy, setRawBusy] = useState(false);
 
-  useEffect(() => {
-    if (!open) { setDetail(null); return undefined; }
-    let alive = true;
+  const loadSources = useCallback(async () => {
     setSourcesBusy(true);
-    api.kbSources({ limit: 500 })
-      .then((out) => { if (alive) setSources(Array.isArray(out.items) ? out.items : []); })
-      .catch((e) => { if (alive) toast(e.message || '读取资料失败'); })
-      .finally(() => { if (alive) setSourcesBusy(false); });
-    return () => { alive = false; };
-  }, [open, toast]);
+    try {
+      const out = await api.kbSources({ limit: 500 });
+      setSources(Array.isArray(out.items) ? out.items : []);
+    } catch (e) {
+      toast(e.message || '读取资料失败');
+    } finally {
+      setSourcesBusy(false);
+    }
+  }, [toast]);
+
+  useEffect(() => {
+    if (!open) { setDetail(null); return; }
+    loadSources();
+  }, [open, loadSources]);
+
+  async function reindexSource(source) {
+    setReindexingId(source.id);
+    try {
+      const out = await api.kbSourceReindex(source.id);
+      toast(out.removed ? '原资料已不在资料库，已移出知识库' : `已更新索引：${out.chunks} 个块`);
+      await loadSources();
+    } catch (e) {
+      toast(e.message || '更新索引失败');
+    } finally {
+      setReindexingId('');
+    }
+  }
 
   const kindOptions = useMemo(() => {
     const counts = new Map();
@@ -227,6 +247,9 @@ export default function KnowledgeMaterials({ open = false, onClose }) {
                   placeholder="搜索资料标题、学科或年级" style={{ flex: 1, minWidth: 220 }} />
                 <span className="muted">{filteredSources.length} / {sources.length} 个来源</span>
               </div>
+              <p className="hint" style={{ margin: '0 0 8px' }}>
+                资料本体在「教材」「课外阅读」「专项训练」里：新增、修改、删除都去对应资料库；改完在这里点「更新索引」，全量刷新用页面上的「重建索引」。
+              </p>
               {sourcesBusy ? <p className="muted">正在读取资料…</p> : null}
               <div className="table-wrap">
                 <table className="ug-table">
@@ -257,6 +280,11 @@ export default function KnowledgeMaterials({ open = false, onClose }) {
                                 原文件
                               </a>
                             ) : null}
+                            <button type="button" className="btn ghost mini"
+                              disabled={reindexingId === source.id}
+                              onClick={() => reindexSource(source)}>
+                              {reindexingId === source.id ? '更新中…' : '更新索引'}
+                            </button>
                           </div>
                         </td>
                       </tr>

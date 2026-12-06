@@ -13,7 +13,7 @@ import { resolveSmeduLink } from '../smedu.js';
 import { uploadFileName } from '../textEncoding.js';
 import { parseTextbookTocSmart } from '../tocAi.js';
 import { syncTextbookLessons } from '../textbookLessons.js';
-import { syncAllSources } from '../kb/index.js';
+import { scheduleSourceRemoval, scheduleSourceSync, syncAllSources } from '../kb/index.js';
 import { deleteReadingAccessForSource, readingAccessDetails, readingAccessSummary, saveReadingAccess } from '../readingAccess.js';
 import {
   cleanupImportFiles, detectFileType, EBOOK_EXTS, extOf, isPdfBuffer, promoteImportFile, promoteImportPdf,
@@ -448,6 +448,7 @@ r.post('/textbooks/:id/restore', (req, res) => {
   }
   db.prepare("UPDATE textbooks SET archived=0, archived_at='' WHERE id=?").run(t.id);
   logEvent({ actor: 'parent', type: 'textbook.restore', payload: { bookId: t.id, title: t.title } });
+  scheduleSourceSync('textbook', t.id);
   res.json({ ok: true });
 });
 
@@ -483,6 +484,7 @@ r.post('/textbooks/:id/reparse-toc', async (req, res, next) => {
       actor: 'parent', type: 'textbook.reparse_toc',
       payload: { bookId: t.id, title: t.title, totalLessons, resolver: parsed.ai ? 'ai' : 'local' },
     });
+    scheduleSourceSync('textbook', t.id);
     res.json({
       ok: true, totalLessons, toc: parsed.toc,
       resolver: parsed.ai ? 'ai' : 'local', aiError: parsed.aiError || '',
@@ -558,6 +560,7 @@ r.delete('/textbooks/:id', (req, res) => {
   if (!t) return res.status(404).json({ error: 'not_found' });
   db.prepare('UPDATE textbooks SET archived=1, archived_at=? WHERE id=?').run(nowIso(), t.id);
   logEvent({ actor: 'parent', type: 'textbook.archive', payload: { bookId: t.id, grade: t.grade, term: t.term, subject: t.subject } });
+  scheduleSourceRemoval('textbook', t.id);
   res.json({ ok: true, archived: true });
 });
 
@@ -568,6 +571,7 @@ r.delete('/reading-library/:id', (req, res) => {
   deleteReadingAccessForSource(tenantOf(req), 'book', book.id);
   db.prepare('DELETE FROM reading_library WHERE id=?').run(book.id);
   logEvent({ actor: 'parent', type: 'reading.delete', payload: { bookId: book.id, band: book.band } });
+  scheduleSourceRemoval('reading', book.id);
   res.json({ ok: true });
 });
 
@@ -579,6 +583,7 @@ r.delete('/reading/:id', (req, res) => {
   deleteReadingAccessForSource(tenantOf(req), 'book', book.id);
   db.prepare('DELETE FROM reading_library WHERE id=?').run(book.id);
   logEvent({ actor: 'parent', type: 'reading.delete', payload: { bookId: book.id, band: book.band } });
+  scheduleSourceRemoval('reading', book.id);
   res.json({ ok: true });
 });
 
@@ -613,6 +618,7 @@ r.post('/reading/:id/reparse', async (req, res) => {
       actor: 'parent', type: 'reading.reparse',
       payload: { bookId: book.id, chapters: total, method: parsed.method, encoding: parsed.encoding },
     });
+    scheduleSourceSync('reading', book.id);
     res.json({ ok: true, chapters: total, method: parsed.method, encoding: parsed.encoding });
   } catch (e) {
     console.warn('[reading reparse]', e);
@@ -717,12 +723,14 @@ r.delete('/reading-library/groups/:id', (req, res) => {
   const cur = readingGroupOr404(req.params.id, tenantOf(req));
   if (!cur) return res.status(404).json({ error: 'not_found' });
   const mode = req.query.mode === 'purge' ? 'purge' : 'keep';
+  let purgedBooks = [];
   try {
     db.exec('BEGIN');
     if (mode === 'purge') {
       const ids = readingSubtreeIds(cur.id, tenantOf(req));
       const marks = ids.map(() => '?').join(',');
       const books = db.prepare(`SELECT * FROM reading_library WHERE group_id IN (${marks})`).all(...ids);
+      purgedBooks = books;
       for (const book of books) removeReadingFile(book.file_path);
       if (books.length) db.prepare(`DELETE FROM reading_library WHERE group_id IN (${marks})`).run(...ids);
       for (const groupId of ids) deleteReadingAccessForSource(tenantOf(req), 'group', groupId);
@@ -735,6 +743,7 @@ r.delete('/reading-library/groups/:id', (req, res) => {
       db.prepare('DELETE FROM media_groups WHERE id=?').run(cur.id);
     }
     db.exec('COMMIT');
+    for (const book of purgedBooks) scheduleSourceRemoval('reading', book.id);
     logEvent({
       actor: 'parent', type: 'reading.group.delete',
       payload: { id: cur.id, name: cur.name, band: cur.stage, mode },

@@ -1,5 +1,5 @@
 export {
-  getSourceDetail, listChunks, replaceSourceChunks, listSources, removeSource, textHash, upsertSource,
+  getSourceDetail, listChunks, replaceSourceChunks, listSources, removeSource, removeSourceByRef, textHash, upsertSource,
 } from './indexer.js';
 export {
   CARD_STATUSES, CARD_TYPES, addCardRef, archiveCard, cardStats, createCard, getCard,
@@ -11,5 +11,8 @@ export {
   reviewQueue, runEvaluation,
 } from './quality.js';
 export { kbRetrieve, kbSearchDebug } from './retrieval.js';
-export { kbStats, syncAllSources, syncAllSourcesIfNeeded } from './sources.js';
+export {
+  kbStats, reindexSource, scheduleSourceRemoval, scheduleSourceSync,
+  syncAllSources, syncAllSourcesIfNeeded, syncSourceByRef,
+} from './sources.js';
 export { termsOf, tokenCount, tokenize } from './segmenter.js';

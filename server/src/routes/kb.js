@@ -8,7 +8,7 @@ import {
   coverageReport, createEvalCase, deleteEvalCase, listEvalCases, listEvalRuns, reviewQueue, runEvaluation,
 } from '../kb/quality.js';
 import {
-  getSourceDetail, kbSearchDebug, kbStats, listChunks, listSources, syncAllSources,
+  getSourceDetail, kbSearchDebug, kbStats, listChunks, listSources, reindexSource, syncAllSources,
 } from '../kb/index.js';
 
 const r = Router();
@@ -57,6 +57,16 @@ r.get('/sources/:id', (req, res) => {
   });
   if (!out) return res.status(404).json({ error: 'source_not_found', message: '资料不存在或尚未建立索引' });
   res.json(out);
+});
+
+/** 只重建这一条来源的块与倒排；资料库改完后不必全量重建。 */
+r.post('/sources/:id/reindex', (req, res) => {
+  const out = reindexSource(req.params.id);
+  if (!out) return res.status(404).json({ error: 'source_not_found', message: '资料不存在或尚未建立索引' });
+  if (out.unsupported) {
+    return res.status(400).json({ error: 'source_kind_unsupported', message: '这类资料暂不支持单独更新索引' });
+  }
+  res.json({ ok: true, ...out });
 });
 
 r.get('/chunks', (req, res) => {

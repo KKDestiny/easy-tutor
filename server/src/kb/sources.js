@@ -1,5 +1,5 @@
 import { db } from '../db.js';
-import { listSources, removeSource, replaceSourceChunks, upsertSource } from './indexer.js';
+import { listSources, removeSource, removeSourceByRef, replaceSourceChunks, upsertSource } from './indexer.js';
 
 function pageNumber(value) {
   const match = String(value || '').match(/\d+/);
@@ -91,36 +91,73 @@ function chapterText(chapter) {
   return '';
 }
 
-function syncReadingBooks() {
-  const books = db.prepare("SELECT * FROM reading_library WHERE status='ready'").all();
-  let chunks = 0;
-  for (const book of books) {
-    const chapters = parseJson(book.chapters, []);
-    const sourceId = upsertSource({
-      kind: 'reading',
-      refId: book.id,
-      title: book.title,
+function syncReadingBook(book) {
+  const chapters = parseJson(book.chapters, []);
+  const sourceId = upsertSource({
+    kind: 'reading',
+    refId: book.id,
+    title: book.title,
+    subject: '语文',
+    grade: book.band || '',
+    authority: 60,
+    meta: { author: book.author || '', band: book.band || '' },
+  });
+  const rows = [];
+  chapters.forEach((chapter, index) => {
+    const text = chapterText(chapter).trim();
+    if (text.length < 20) return;
+    rows.push({
+      text,
+      locator: { chapter: index + 1, title: chapter?.title || '' },
       subject: '语文',
       grade: book.band || '',
       authority: 60,
-      meta: { author: book.author || '', band: book.band || '' },
     });
-    const rows = [];
-    chapters.forEach((chapter, index) => {
-      const text = chapterText(chapter).trim();
-      if (text.length < 20) return;
-      rows.push({
-        text,
-        locator: { chapter: index + 1, title: chapter?.title || '' },
-        subject: '语文',
-        grade: book.band || '',
-        authority: 60,
-      });
-    });
-    const out = replaceSourceChunks(sourceId, rows);
-    chunks += out.chunks;
+  });
+  return replaceSourceChunks(sourceId, rows);
+}
+
+function syncReadingBooks() {
+  const books = db.prepare("SELECT * FROM reading_library WHERE status='ready'").all();
+  const active = new Set(books.map((book) => book.id));
+  // 删书 / 退回未就绪后，旧索引必须一起消失，否则 AI 仍会引用已经删掉的书。
+  for (const source of db.prepare("SELECT id,ref_id FROM kb_sources WHERE kind='reading'").all()) {
+    if (!active.has(source.ref_id)) removeSource(source.id);
   }
+  let chunks = 0;
+  for (const book of books) chunks += syncReadingBook(book).chunks;
   return chunks;
+}
+
+function syncSpecialModule(row) {
+  const goals = parseJson(row.goals, []);
+  const text = [
+    row.summary,
+    Array.isArray(goals) && goals.length ? `目标：${goals.join('、')}` : '',
+    row.content,
+    row.practice ? `练习：${row.practice}` : '',
+  ].filter(Boolean).join('\n\n').trim();
+  if (text.length < 20) {
+    // 正文被清空后不能再保留可检索的旧副本。
+    removeSourceByRef('special', row.id);
+    return { sourceId: '', chunks: 0 };
+  }
+  const sourceId = upsertSource({
+    kind: 'special',
+    refId: row.id,
+    title: row.title,
+    subject: row.category || '',
+    grade: row.band || '',
+    authority: 70,
+    meta: { level: row.level || '', band: row.band || '', category: row.category || '' },
+  });
+  return replaceSourceChunks(sourceId, [{
+    text: text.slice(0, 20_000),
+    locator: { module: row.id, title: row.title, category: row.category || '' },
+    subject: row.category || '',
+    grade: row.band || '',
+    authority: 70,
+  }]);
 }
 
 function syncSpecialModules() {
@@ -130,33 +167,7 @@ function syncSpecialModules() {
     if (!active.has(source.ref_id)) removeSource(source.id);
   }
   let chunks = 0;
-  for (const row of modules) {
-    const goals = parseJson(row.goals, []);
-    const text = [
-      row.summary,
-      Array.isArray(goals) && goals.length ? `目标：${goals.join('、')}` : '',
-      row.content,
-      row.practice ? `练习：${row.practice}` : '',
-    ].filter(Boolean).join('\n\n').trim();
-    if (text.length < 20) continue;
-    const sourceId = upsertSource({
-      kind: 'special',
-      refId: row.id,
-      title: row.title,
-      subject: row.category || '',
-      grade: row.band || '',
-      authority: 70,
-      meta: { level: row.level || '', band: row.band || '', category: row.category || '' },
-    });
-    const out = replaceSourceChunks(sourceId, [{
-      text: text.slice(0, 20_000),
-      locator: { module: row.id, title: row.title, category: row.category || '' },
-      subject: row.category || '',
-      grade: row.band || '',
-      authority: 70,
-    }]);
-    chunks += out.chunks;
-  }
+  for (const row of modules) chunks += syncSpecialModule(row).chunks;
   return chunks;
 }
 
@@ -193,6 +204,85 @@ export function syncAllSourcesIfNeeded() {
   ).get().c) || 0;
   if (count > 0 && missing === 0) return { skipped: true, sources: count };
   return syncAllSources();
+}
+
+/**
+ * 按业务来源重建单个索引：只动这一本书/这一份专项，不触碰其他来源。
+ * 原资料已删除或归档时顺手把索引移出，避免检索到已经不存在的书。
+ */
+export function syncSourceByRef(kind, refId) {
+  const sourceKind = String(kind || '').trim();
+  const ref = String(refId || '').trim();
+  if (!sourceKind || !ref) return { kind: sourceKind, refId: ref, chunks: 0, removed: false };
+
+  if (sourceKind === 'textbook') {
+    const book = db.prepare('SELECT * FROM textbooks WHERE id=? AND archived=0').get(ref);
+    if (!book) {
+      removeSourceByRef('textbook', ref);
+      return { kind: sourceKind, refId: ref, chunks: 0, removed: true };
+    }
+    return { kind: sourceKind, refId: ref, removed: false, ...syncTextbook(book) };
+  }
+
+  if (sourceKind === 'reading') {
+    const book = db.prepare('SELECT * FROM reading_library WHERE id=?').get(ref);
+    if (!book || book.status !== 'ready') {
+      removeSourceByRef('reading', ref);
+      return { kind: sourceKind, refId: ref, chunks: 0, removed: true };
+    }
+    return { kind: sourceKind, refId: ref, removed: false, ...syncReadingBook(book) };
+  }
+
+  if (sourceKind === 'special') {
+    const row = db.prepare('SELECT * FROM special_modules WHERE id=?').get(ref);
+    if (!row) {
+      removeSourceByRef('special', ref);
+      return { kind: sourceKind, refId: ref, chunks: 0, removed: true };
+    }
+    const out = syncSpecialModule(row);
+    const still = db.prepare('SELECT 1 FROM kb_sources WHERE kind=? AND ref_id=?').get('special', ref);
+    return { kind: sourceKind, refId: ref, chunks: out.chunks, removed: !still };
+  }
+
+  if (sourceKind === 'standard') {
+    return { kind: sourceKind, refId: ref, removed: false, ...syncStandards() };
+  }
+
+  return { kind: sourceKind, refId: ref, chunks: 0, removed: false, unsupported: true };
+}
+
+/** 从面板点「更新索引」：按来源 ID 找到业务来源后重建。 */
+export function reindexSource(sourceId) {
+  const source = db.prepare('SELECT * FROM kb_sources WHERE id=?').get(String(sourceId || ''));
+  if (!source) return null;
+  return {
+    sourceId: source.id,
+    title: source.title,
+    ...syncSourceByRef(source.kind, source.ref_id),
+  };
+}
+
+/** 资料内容变化后异步重建这一条来源，避免请求里等分词。 */
+export function scheduleSourceSync(kind, refId) {
+  setImmediate(() => {
+    try {
+      const out = syncSourceByRef(kind, refId);
+      console.log(`[kb] 已更新来源 ${kind}:${refId} / ${out.chunks} 个块`);
+    } catch (e) {
+      console.warn(`[kb] 更新来源失败 ${kind}:${refId}: ${e.message}`);
+    }
+  });
+}
+
+/** 资料删除/归档后异步移出索引，避免几百万倒排行的级联删除拖慢请求。 */
+export function scheduleSourceRemoval(kind, refId) {
+  setImmediate(() => {
+    try {
+      if (removeSourceByRef(kind, refId)) console.log(`[kb] 已移出来源 ${kind}:${refId}`);
+    } catch (e) {
+      console.warn(`[kb] 移出来源失败 ${kind}:${refId}: ${e.message}`);
+    }
+  });
 }
 
 export function kbStats() {
