@@ -18,6 +18,7 @@ import ServiceRestartButton from '../components/ServiceRestart.jsx';
 import { AUDIT_PAGE_SIZES, AUDIT_RANGES, AuditPager, AuditRangeBar, auditRangeQuery, ymd } from '../auditUi.jsx';
 import ProviderLogo from '../ProviderLogo.jsx';
 import { fmtInt, shortTokens } from '../usageFormat.js';
+import './parentSidebar.css';
 import {
   IconArrowRight, IconArrowUpRight, IconAudit, IconBookMarked, IconCalendar, IconCheck, IconCheckCircle, IconChevronDown, IconClock,
   IconChevronRight, IconDashboard, IconDatabase, IconEye, IconEyeOff, IconHome, IconKey, IconLibrary, IconLogout, IconMail, IconMessages, IconModel, IconServer, IconShield,
@@ -209,6 +210,7 @@ function SortableChildEntry({ learner, active, onPick }) {
     attributes, listeners, setNodeRef, transform, transition, isDragging,
   } = useSortable({ id: learner.id });
   const style = { transform: CSS.Transform.toString(transform), transition };
+  const genderMark = learner.gender === '男' ? '♂' : learner.gender === '女' ? '♀' : '';
   return (
     <div ref={setNodeRef} style={style}
       className={`side-child-entry${active ? ' on' : ''}${isDragging ? ' is-dragging' : ''}`}>
@@ -216,7 +218,15 @@ function SortableChildEntry({ learner, active, onPick }) {
         onClick={() => onPick(learner.id)} title={`${learner.name} · ${learner.grade}`}>
         <LearnerAvatar learner={learner} className="sm" />
         <span className="side-child-copy">
-          <b>{learner.name}</b>
+          <b>
+            {learner.name}
+            {genderMark ? (
+              <span className={`side-child-gender ${learner.gender === '男' ? 'male' : 'female'}`}
+                title={learner.gender} aria-label={learner.gender}>
+                {genderMark}
+              </span>
+            ) : null}
+          </b>
           <small>{learner.grade} · {learner.term}学期</small>
         </span>
         {learner.disabled ? <span className="pill warn">禁用</span> : null}
