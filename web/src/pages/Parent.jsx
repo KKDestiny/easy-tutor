@@ -131,7 +131,7 @@ const MODES = {
       { key: 'dash', label: '概览', icon: IconDashboard },
       { key: 'child', label: '孩子工作台', icon: IconUsers, group: '__hidden' },
       ...FAMILY_CONTENT_SECTIONS,
-      { key: 'coread', label: '家庭共读', icon: IconBookOpen, group: '内容' },
+      { key: 'coread', label: '家庭共读', icon: IconBookOpen, group: '活动' },
       ...TEACHING_SECTIONS,
       ...AI_TEACHING_SECTIONS,
       { key: 'messages', label: '站内信', icon: IconMail, group: '管理' },
@@ -140,7 +140,7 @@ const MODES = {
       ...SYSTEM_SECTIONS,
       ABOUT_SECTION,
     ],
-    groups: ['内容', 'AI教研', '管理', '系统'],
+    groups: ['内容', '活动', 'AI教研', '管理', '系统'],
   },
   school: {
     key: 'school',
