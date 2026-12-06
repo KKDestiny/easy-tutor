@@ -102,7 +102,7 @@ export default function KidReadingDesk({
   const total = chapterTitles.length || Number(book?.total) || 0;
   const isPdf = String(book?.fileType || '').toLowerCase() === 'pdf';
   const hasChapters = Boolean(book?.hasChapters && total) && !isPdf;
-  const canOpenStandalone = Boolean(book?.hasChapters || book?.hasFile);
+  const canOpenFullPage = Boolean(book?.hasChapters || book?.hasFile);
   const displayIndex = prefs.pageMode === 'paged' ? chapterIndex : activeIndex;
   const chapterTitle = chapterTitles[displayIndex] || chapter?.title || `第 ${displayIndex + 1} 章`;
   const chapterText = chapter?.text || '';
@@ -716,11 +716,11 @@ export default function KidReadingDesk({
                 ? `${chapterTitle}${chapterStatus.percent ? ` · ${chapterStatus.percent}` : ''}`
                 : (book?.mode || '')}</span>
             </div>
-            {canOpenStandalone ? (
+            {canOpenFullPage ? (
               <button type="button" className="kid-chrome-orig"
-                title="在当前标签页打开独立阅读页，返回时回到书架"
-                aria-label="打开独立阅读页"
-                onClick={() => window.location.assign(`/read-book/${book.id}`)}>独立阅读</button>
+                title="在当前标签页打开整本书的全页阅读器，返回时回到书架"
+                aria-label="打开全页阅读"
+                onClick={() => window.location.assign(`/read-book/${book.id}`)}>全页阅读</button>
             ) : null}
           </header>
 
