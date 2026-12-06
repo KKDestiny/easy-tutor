@@ -108,13 +108,7 @@ html[data-theme='dark'] .kid-selection-btn.coread {
 .cr-create-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 .cr-home { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; margin-top: 12px; }
 .cr-home-main { min-width: 0; }
-.cr-home-side {
-  min-width: 0; padding: 12px 12px 10px;
-  border: 1px solid var(--rule); border-radius: var(--radius); background: var(--card);
-}
-.cr-home-side .cr-section-head { align-items: flex-start; }
-.cr-home-side .cr-section-head h3 { font-size: .86rem; }
-.cr-home-side .cr-section-head p { font-size: .64rem; }
+.cr-home-side { min-width: 0; }
 .cr-history-mini { display: flex; flex-direction: column; gap: 5px; margin-top: 9px; }
 .cr-history-card {
   display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 8px;
