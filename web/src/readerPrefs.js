@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { fontFamilyOf, normalizeFontFamily } from './readerFonts.js';
 
 const STORAGE_KEY = 'et_reader_prefs_v1';
 const CHANGE_EVENT = 'et-reader-prefs-change';
@@ -48,6 +49,7 @@ export const DEFAULT_PREFS = {
   fontSize: 19,
   width: 'medium',
   theme: 'paper',
+  fontFamily: '',
   lineHeight: 1.95,
   paragraphSpacing: 0.9,
   pageMode: 'scroll',
@@ -69,6 +71,7 @@ export function normalizePrefs(raw) {
     width,
     theme,
     pageMode,
+    fontFamily: normalizeFontFamily(data.fontFamily),
     lineHeight: Number.isFinite(lineHeight) ? Math.max(1.5, Math.min(2.4, lineHeight)) : DEFAULT_PREFS.lineHeight,
     paragraphSpacing: Number.isFinite(Number(data.paragraphSpacing))
       ? Math.max(0.2, Math.min(2.2, Number(data.paragraphSpacing)))
@@ -138,6 +141,7 @@ export function buildReaderCss(prefs) {
   const p = normalizePrefs(prefs);
   const theme = themeOf(p.theme);
   const width = widthOf(p.width);
+  const fontStack = fontFamilyOf(p.fontFamily);
   return `
     html, body {
       margin: 0 !important;
@@ -152,7 +156,7 @@ export function buildReaderCss(prefs) {
       max-width: ${width.em}em !important;
       margin: 0 auto !important;
       padding: clamp(18px, 4vw, 42px) clamp(16px, 3vw, 34px) 90px !important;
-      font-family: "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", "SimSun", Georgia, serif !important;
+      font-family: ${fontStack} !important;
       font-size: ${p.fontSize}px !important;
       line-height: ${p.lineHeight} !important;
       overflow-wrap: break-word !important;
@@ -163,12 +167,15 @@ export function buildReaderCss(prefs) {
       box-sizing: border-box !important;
     }
     p, li, dd, dt, div, span, td, th, blockquote {
+      font-family: ${fontStack} !important;
       font-size: 1em !important;
       line-height: ${p.lineHeight} !important;
       color: inherit !important;
     }
+    pre, code, kbd, samp { font-family: monospace !important; }
     p { margin: 0 0 ${p.paragraphSpacing}em !important; }
     h1, h2, h3, h4, h5, h6 {
+      font-family: ${fontStack} !important;
       line-height: 1.45 !important;
       margin: 1.5em 0 .7em !important;
       color: ${theme.ink} !important;
@@ -215,6 +222,7 @@ export function readerTextStyle(prefs) {
   return {
     fontSize: `${p.fontSize}px`,
     lineHeight: String(p.lineHeight),
+    fontFamily: fontFamilyOf(p.fontFamily),
     '--reader-paragraph-gap': `${p.paragraphSpacing}em`,
     maxWidth: `${width.em}em`,
     background: theme.bg,

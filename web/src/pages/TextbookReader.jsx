@@ -2,6 +2,9 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { api, auth } from '../api.js';
 import { readUiState, writeUiState } from '../uiState.js';
 import { Select } from '../components.jsx';
+import ReaderFontPicker from '../ReaderFontPicker.jsx';
+import { fontFamilyOf } from '../readerFonts.js';
+import { useReaderPrefs } from '../readerPrefs.js';
 
 function pageNum(p) {
   const m = String(p || '').match(/\d+/);
@@ -24,6 +27,7 @@ export default function TextbookReader({ book, onClose }) {
     const saved = readUiState(`textbook:${auth.mode}:${book.id}:mode`, 'pdf');
     return ['pdf', 'text'].includes(saved) ? saved : 'pdf';
   }); // pdf | text
+  const [prefs, updatePrefs] = useReaderPrefs();
 
   useEffect(() => {
     let alive = true;
@@ -168,6 +172,10 @@ export default function TextbookReader({ book, onClose }) {
                   />
                 ) : null}
                 {currentLesson ? <span className="tr-current">{currentLesson.unit} · {currentLesson.lesson.no} {currentLesson.lesson.t}</span> : null}
+                {mode === 'text' ? (
+                  <ReaderFontPicker compact value={prefs.fontFamily}
+                    onChange={(fontFamily) => updatePrefs({ fontFamily })} />
+                ) : null}
               </div>
 
               {mode === 'pdf' && hasPdf ? (
@@ -189,7 +197,7 @@ export default function TextbookReader({ book, onClose }) {
                   ) : null}
                   <article className="tr-paper">
                     <div className="tr-page-mark">{page?.page || '1'}</div>
-                    <div className="tr-page-text">
+                    <div className="tr-page-text" style={{ fontFamily: fontFamilyOf(prefs.fontFamily) }}>
                       {page?.text?.trim()
                         ? page.text
                         : '此页没有可提取的文字（可能是封面、插图或扫描页）。'}

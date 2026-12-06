@@ -6,6 +6,7 @@ import ReaderControls from '../ReaderControls.jsx';
 import {
   buildReaderCss, clampFont, readerTextStyle, themeOf, useReaderPrefs,
 } from '../readerPrefs.js';
+import { READER_FONT_STYLESHEET } from '../readerFonts.js';
 import {
   IconArrowUpRight, IconChevronLeft, IconChevronRight, IconPencil, IconRefresh, IconTrash, IconUpload,
 } from '../icons.jsx';
@@ -271,6 +272,7 @@ export default function ReadingBookDetail({
       ? '<div class="et-chapter-end">继续滚动或上滑进入下一章 ↓</div>'
       : '<div class="et-chapter-end">已经是最后一章</div>';
     return `<!doctype html><html><head><meta charset="utf-8">${css}
+      <link rel="stylesheet" href="${READER_FONT_STYLESHEET}">
       <style id="et-reader-style">${buildReaderCss(prefsRef.current)}</style>
       </head><body>${ebookDoc.html || ''}${endHint}</body></html>`;
   }, [ebookDoc, ebookIndex, ebookSpine.length]);

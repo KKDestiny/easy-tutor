@@ -4,6 +4,9 @@ import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { api } from '../api.js';
 import { Modal, useToast } from '../components.jsx';
 import { textbookNotesApi } from '../textbookNotesApi.js';
+import ReaderFontPicker from '../ReaderFontPicker.jsx';
+import { fontFamilyOf } from '../readerFonts.js';
+import { useReaderPrefs } from '../readerPrefs.js';
 import {
   IconBookOpen, IconChevronLeft, IconChevronRight, IconExternal, IconList, IconMaximize, IconMinimize, IconNotebook,
 } from '../icons.jsx';
@@ -30,6 +33,7 @@ function pageLabel(lesson) {
  */
 export default function TextbookPanel({ lesson, learnerId = '', openInNewTab = true, reader = false }) {
   const toast = useToast();
+  const [prefs, updatePrefs] = useReaderPrefs();
   const textbookId = lesson?.textbookId || '';
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -352,7 +356,7 @@ export default function TextbookPanel({ lesson, learnerId = '', openInNewTab = t
         {!loading && !error && !hasPdf && page ? (
           <article className="textbook-panel-paper">
             <div className="textbook-panel-page-mark">{page.page}</div>
-            <div className="textbook-panel-page-text">
+            <div className="textbook-panel-page-text" style={{ fontFamily: fontFamilyOf(prefs.fontFamily) }}>
               {page.text?.trim() || '此页没有可提取的文字（可能是封面、插图或扫描页）。'}
             </div>
           </article>
@@ -392,6 +396,10 @@ export default function TextbookPanel({ lesson, learnerId = '', openInNewTab = t
               disabled={!page?.text?.trim()}
               title="听老师讲解这一页（这一页没有可讲解文字时不可用）"
             />
+            {!hasPdf ? (
+              <ReaderFontPicker compact value={prefs.fontFamily}
+                onChange={(fontFamily) => updatePrefs({ fontFamily })} />
+            ) : null}
             <button type="button" className={`btn ghost mini textbook-more-btn${toolsOpen ? ' on' : ''}`}
               onClick={() => setToolsOpen((cur) => !cur)} aria-haspopup="menu" aria-expanded={toolsOpen}>
               <IconList size={14} />更多

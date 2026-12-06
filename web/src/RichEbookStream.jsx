@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { buildReaderCss, themeOf } from './readerPrefs.js';
+import { READER_FONT_STYLESHEET } from './readerFonts.js';
 
 const STREAM_CSS = `
   #et-stream .et-chapter-block + .et-chapter-block {
@@ -53,6 +54,7 @@ export default function RichEbookStream({
       if (!alive) return;
       const css = (chapter?.css || []).map((item) => `<link rel="stylesheet" href="${item.href}">`).join('');
       setDoc(`<!doctype html><html><head><meta charset="utf-8">${css}
+        <link rel="stylesheet" href="${READER_FONT_STYLESHEET}">
         <style id="et-reader-style">${buildReaderCss(prefsRef.current)}</style>
         <style>${STREAM_CSS}</style>
         </head><body><div id="et-stream"><section class="et-chapter-block" data-spine-index="${startRef.current}">${stripBody(chapter?.html || '')}</section></div>

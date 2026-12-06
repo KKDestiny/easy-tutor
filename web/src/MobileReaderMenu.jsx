@@ -3,6 +3,7 @@ import {
   FONT_MAX, FONT_MIN, READER_PAGE_MODES, READER_PARAGRAPH_SPACINGS, READER_THEMES, READER_WIDTHS,
   clampFont, themeOf, widthOf,
 } from './readerPrefs.js';
+import ReaderFontPicker from './ReaderFontPicker.jsx';
 
 const PANEL_TITLES = {
   progress: '阅读进度',
@@ -86,6 +87,11 @@ export default function MobileReaderMenu({
 
           {panel === 'font' ? (
             <>
+              <ReaderFontPicker
+                value={prefs.fontFamily}
+                onChange={(fontFamily) => onChange({ fontFamily })}
+              />
+
               <section className="reader-panel-sec">
                 <div className="reader-panel-label">字号<span>{prefs.fontSize}px</span></div>
                 <div className="reader-panel-row">

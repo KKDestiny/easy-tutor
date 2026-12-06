@@ -3,6 +3,7 @@ import {
   DEFAULT_PREFS, FONT_MAX, FONT_MIN, READER_PAGE_MODES, READER_PARAGRAPH_SPACINGS, READER_THEMES, READER_WIDTHS,
   clampFont, pageModeOf, themeOf, widthOf,
 } from './readerPrefs.js';
+import ReaderFontPicker from './ReaderFontPicker.jsx';
 
 /**
  * 阅读设置：字号、版心、背景主题、翻页方式。
@@ -56,6 +57,11 @@ export default function ReaderControls({
               <button type="button" className="reader-panel-close" aria-label="关闭"
                 onClick={() => setOpen(false)}>×</button>
             </div>
+
+            <ReaderFontPicker
+              value={prefs.fontFamily}
+              onChange={(fontFamily) => onChange({ fontFamily })}
+            />
 
             <section className="reader-panel-sec">
               <div className="reader-panel-label">字号<span>{prefs.fontSize}px</span></div>
