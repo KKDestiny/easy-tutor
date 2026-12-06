@@ -40,6 +40,8 @@ const TABS = [
   { key: 'me', icon: IconMedal, label: '我的' },
 ];
 const TAB_KEYS = TABS.map((tab) => tab.key);
+// 手机底部只保留 5 个高频入口，其余收进「更多」，避免 10 个图标挤成一条。
+const PRIMARY_TAB_KEYS = new Set(['today', 'book', 'homework', 'shelf']);
 
 const USAGE_ICONS = {
   ai: IconAsk,
@@ -93,6 +95,7 @@ export default function Kid() {
   const tabVisible = (tab) => mode === 'family' || !['homework', 'semester'].includes(tab.key);
   const [prefs, setPrefs] = useState(() => normalizeKidPrefs(learner?.flags, stageOfGrade(learner?.grade), TAB_KEYS));
   const [accountOpen, setAccountOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [styleOpen, setStyleOpen] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
   const [prefsSaving, setPrefsSaving] = useState(false);
@@ -103,11 +106,14 @@ export default function Kid() {
     .filter(tabVisible);
   const visibleTabs = orderedTabs.filter((tab) => !prefs.navHidden.includes(tab.key));
   const navTabs = visibleTabs.length ? visibleTabs : orderedTabs.slice(0, 1);
+  const primaryTabs = navTabs.filter((tab) => PRIMARY_TAB_KEYS.has(tab.key));
+  const moreTabs = navTabs.filter((tab) => !PRIMARY_TAB_KEYS.has(tab.key));
   const navKeySignature = navTabs.map((tab) => tab.key).join('|');
   const allowedViews = navTabs.map((t) => t.key);
   const [view, setView] = useUiState(`${kidScope}:view`, 'today', {
     validate: (value) => allowedViews.includes(value),
   });
+  const moreActive = moreTabs.some((tab) => tab.key === view);
 
   useEffect(() => {
     setPrefs(normalizeKidPrefs(learner?.flags, stageOfGrade(learner?.grade), TAB_KEYS));
@@ -1939,7 +1945,7 @@ export default function Kid() {
       )}
 
       <div className="tabbar">
-        {navTabs.map((t) => {
+        {primaryTabs.map((t) => {
           const Icon = t.icon;
           return (
             <button key={t.key} className={view === t.key ? 'on' : ''} aria-current={view === t.key ? 'page' : undefined} onClick={() => setView(t.key)}>
@@ -1947,7 +1953,30 @@ export default function Kid() {
             </button>
           );
         })}
+        {moreTabs.length ? (
+          <button type="button" className={moreActive ? 'on' : ''} onClick={() => setMoreOpen(true)}
+            aria-haspopup="dialog" aria-expanded={moreOpen}>
+            <IconGrid size={20} />更多
+          </button>
+        ) : null}
       </div>
+
+      {moreOpen ? (
+        <Modal title="更多功能" onClose={() => setMoreOpen(false)} sheetClassName="kid-more-sheet">
+          <div className="kid-more-grid">
+            {moreTabs.map((t) => {
+              const Icon = t.icon;
+              return (
+                <button type="button" key={t.key} className={view === t.key ? 'on' : ''}
+                  onClick={() => { setView(t.key); setMoreOpen(false); }}>
+                  <Icon size={23} />
+                  <span>{t.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </Modal>
+      ) : null}
 
       {feedbackTarget ? (
         <Modal

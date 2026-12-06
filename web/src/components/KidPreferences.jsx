@@ -248,7 +248,7 @@ export function KidNavModal({ open, tabs, prefs, saving, onSave, onClose }) {
         </div>
       )}
     >
-      <p className="kid-nav-intro">按住右侧手柄拖动排序；也可以隐藏不常用的入口。至少保留 1 个入口，隐藏后随时可以在这里恢复。</p>
+      <p className="kid-nav-intro">底部导航只保留「今天 / 课本 / 作业 / 书架」四个高频入口，其余收进「更多」。可以拖动排序，也可以隐藏不常用的入口；隐藏后随时可以在这里恢复。</p>
       <DndContext sensors={sensors} collisionDetection={closestCenter}
         onDragStart={({ active }) => setActiveKey(String(active.id))}
         onDragEnd={handleDragEnd}
