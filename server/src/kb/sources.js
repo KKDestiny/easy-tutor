@@ -200,7 +200,9 @@ export function kbStats() {
     `SELECT kind, COUNT(*) AS c, COALESCE(SUM(authority),0) AS a FROM kb_sources GROUP BY kind ORDER BY kind`,
   ).all().map((row) => ({ kind: row.kind, count: Number(row.c) || 0 }));
   const chunks = Number(db.prepare('SELECT COUNT(*) AS c FROM kb_chunks').get().c) || 0;
-  const postings = Number(db.prepare('SELECT COUNT(*) AS c FROM kb_postings').get().c) || 0;
+  // 不要在这里统计 kb_postings：倒排按「块 × 词」展开，教材一多就是几百万行，
+  // 每次打开知识库都 COUNT(*) 要扫完整棵索引树（实测冷读 2–3 秒），
+  // 而这个数字前端并不使用。需要诊断时单独查库，不要放进页面接口。
   const embeddings = Number(db.prepare('SELECT COUNT(*) AS c FROM kb_embeddings').get().c) || 0;
   const queries = Number(db.prepare('SELECT COUNT(*) AS c FROM kb_queries').get().c) || 0;
   const last = db.prepare('SELECT * FROM kb_queries ORDER BY created_at DESC LIMIT 1').get();
@@ -208,7 +210,6 @@ export function kbStats() {
     sources,
     sourcesTotal: sources.reduce((sum, row) => sum + row.count, 0),
     chunks,
-    postings,
     embeddings,
     queries,
     lastQuery: last ? {
