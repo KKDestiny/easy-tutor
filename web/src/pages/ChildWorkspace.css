@@ -39,3 +39,60 @@
 .thread-ctx-menu button:hover:not(:disabled) { background: var(--paper-2); }
 .thread-ctx-menu button.danger { color: var(--mark); }
 .thread-ctx-menu button:disabled { opacity: .5; cursor: default; }
+
+/* 孩子页「可学内容」：教材年级分组、书目卡片、文件夹浏览与视图切换。 */
+.child-msg-list-head { flex-wrap: wrap; }
+.child-msg-list-head > .row { margin-left: auto; }
+.cc-viewtoggle {
+  display: inline-flex; border: 1px solid var(--rule); border-radius: 999px; overflow: hidden;
+}
+.cc-viewtoggle button {
+  display: inline-flex; align-items: center; gap: 3px; padding: 3px 9px;
+  border: 0; background: transparent; color: var(--ink2);
+  font-family: inherit; font-size: .7rem; cursor: pointer;
+}
+.cc-viewtoggle button.on { background: var(--pen-tint); color: var(--pen-deep); font-weight: 600; }
+.cc-crumbs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.cc-crumbs button {
+  padding: 2px 8px; border: 1px solid var(--rule); border-radius: 999px;
+  background: transparent; color: var(--ink2); font-family: inherit; font-size: .72rem; cursor: pointer;
+}
+.cc-crumbs button.on { border-color: var(--pen); color: var(--pen-deep); background: var(--pen-tint); font-weight: 600; }
+.cc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 10px; }
+.cc-list { display: flex; flex-direction: column; }
+.cc-row {
+  display: flex; align-items: center; gap: 8px; padding: 8px 10px;
+  border: 0; border-radius: 10px; background: transparent; text-align: left; cursor: pointer;
+  color: var(--ink); font-family: inherit; font-size: .8rem;
+}
+.cc-row:hover { background: var(--paper-2); }
+.cc-row .grow { min-width: 0; }
+.cc-row b { font-size: .8rem; }
+.cc-folder-card, .cc-book-card, .cc-media-card, .cc-textbook-card {
+  display: flex; flex-direction: column; gap: 4px; padding: 12px;
+  border: 1px solid var(--rule); border-radius: 12px; background: var(--card);
+  text-align: left; cursor: pointer; color: var(--ink);
+  font-family: inherit; font-size: .78rem;
+}
+.cc-folder-card { align-items: center; text-align: center; }
+.cc-folder-card:hover, .cc-book-card:hover, .cc-media-card:hover { border-color: var(--pen); background: var(--pen-tint); }
+.cc-folder-ic { color: var(--pen); }
+.cc-book-card b, .cc-media-card b, .cc-textbook-card b {
+  font-size: .82rem; line-height: 1.4;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.cc-book-card .cc-book-band {
+  width: 100%; height: 52px; border-radius: 8px;
+  display: grid; place-items: center; color: var(--ink2);
+}
+.cc-media-ic.music { color: #8a5fb8; }
+.cc-media-ic.video { color: #2b6cb0; }
+.cc-textbook-card span.muted { font-size: .7rem; }
+.cc-progress { color: var(--pen-deep); font-weight: 600; font-size: .72rem; }
+.cc-grade-head {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  padding: 8px 10px; border: 0; border-radius: 10px; background: var(--paper-2);
+  color: var(--ink); font-family: inherit; font-size: .82rem; text-align: left; cursor: pointer;
+}
+.cc-grade-head:hover { background: var(--pen-tint); }
+.cc-grade-head b { font-size: .88rem; }

@@ -728,35 +728,59 @@ r.get('/:id/content-overview', (req, res) => {
   const learner = db.prepare('SELECT * FROM learners WHERE id = ?').get(req.params.id);
   if (!learner) return res.status(404).json({ error: 'not_found' });
 
-  const textbooks = textbooksFor(learner).map((t) => {
-    const done = db.prepare(
-      'SELECT COUNT(*) AS c FROM progress WHERE learner_id=? AND lesson_id IN (SELECT id FROM lessons WHERE textbook_id=?)',
-    ).get(learner.id, t.id).c;
-    return {
-      id: t.id, subject: t.subject, title: t.title, edition: t.edition,
-      grade: t.grade, term: t.term, totalLessons: t.total_lessons, doneLessons: done,
-    };
-  });
+  const textbooks = (() => {
+    // 内容总览按「全部年级」收集：孩子年龄越大积累越多，高三后可见学龄前到高三的全部教材。
+    const enabledSet = new Set(enabledSubjects(learner));
+    return db.prepare('SELECT * FROM textbooks WHERE archived=0 ORDER BY grade, subject, term').all()
+      .filter((t) => enabledSet.has(t.subject))
+      .map((t) => {
+        const done = db.prepare(
+          'SELECT COUNT(*) AS c FROM progress WHERE learner_id=? AND lesson_id IN (SELECT id FROM lessons WHERE textbook_id=?)',
+        ).get(learner.id, t.id).c;
+        return {
+          id: t.id, subject: t.subject, title: t.title, edition: t.edition,
+          grade: t.grade, term: t.term, totalLessons: t.total_lessons, doneLessons: done,
+        };
+      });
+  })();
 
   const books = readingBooksForLearner(learner.id).map((b) => {
     const chapters = JSON.parse(b.chapters || '[]');
     return {
       id: b.id, title: b.title, author: b.author || '', band: b.band,
+      groupId: b.group_id || '',
       totalChapters: Number(b.total) || chapters.length,
       progressChapter: Number(b.progress_chapter) || 0,
     };
   });
 
+  const readingGroups = db.prepare("SELECT id, name, parent_id, stage FROM media_groups WHERE kind='reading'").all()
+    .map((g) => ({ id: g.id, name: g.name, parentId: g.parent_id || '', band: g.stage || '' }));
+
   const scope = learnerMediaScope(learner.id);
-  const groupNames = new Map(db.prepare('SELECT id, name FROM media_groups').all().map((g) => [g.id, g.name]));
-  const mediaItems = db.prepare("SELECT id, kind, title, group_id, duration FROM media_items WHERE kind IN ('music','video') ORDER BY created_at DESC").all()
-    .filter((row) => scope.itemIds.has(row.id) || (row.group_id && scope.groupIds.has(row.group_id)));
+  const mediaGroupRows = db.prepare("SELECT id, kind, name, parent_id FROM media_groups WHERE kind IN ('music','video') ORDER BY kind, name").all();
+  const mediaGroupMap = new Map(mediaGroupRows.map((g) => [g.id, g]));
+  const visibleGroupIds = new Set(scope.groupIds);
+  for (const gid of scope.grantedGroupIds) {
+    let cur = gid;
+    let guard = 0;
+    while (cur && mediaGroupMap.has(cur) && guard < 50) {
+      visibleGroupIds.add(cur);
+      cur = mediaGroupMap.get(cur).parent_id;
+      guard += 1;
+    }
+  }
+  const mediaItems = db.prepare("SELECT id, kind, title, group_id, duration FROM media_items WHERE kind IN ('music','video') ORDER BY title").all()
+    .filter((row) => scope.itemIds.has(row.id) || (row.group_id && visibleGroupIds.has(row.group_id)));
   const media = { music: [], video: [] };
   for (const row of mediaItems) {
-    const item = { id: row.id, title: row.title, group: groupNames.get(row.group_id) || '', duration: row.duration || 0 };
+    const item = { id: row.id, title: row.title, groupId: row.group_id || '', duration: row.duration || 0 };
     if (row.kind === 'music') media.music.push(item);
     else media.video.push(item);
   }
+  const mediaGroups = mediaGroupRows
+    .filter((g) => visibleGroupIds.has(g.id))
+    .map((g) => ({ id: g.id, kind: g.kind, name: g.name, parentId: g.parent_id || '' }));
 
   const specials = specialsForLearner(learner.id).map((m) => ({
     id: m.id, title: m.title, category: m.category, level: m.level, done: Boolean(m.done),
@@ -764,7 +788,7 @@ r.get('/:id/content-overview', (req, res) => {
 
   res.json({
     learner: { id: learner.id, grade: learner.grade, term: learner.term, edition: learner.edition },
-    textbooks, books, media, specials,
+    textbooks, books, readingGroups, mediaGroups, media, specials,
   });
 });
 
