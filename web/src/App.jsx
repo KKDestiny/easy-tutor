@@ -90,10 +90,12 @@ function GuardianGate() {
 export default function App() {
   const [status, setStatus] = useState(null);
   const [statusError, setStatusError] = useState('');
+  const [showErrorDetail, setShowErrorDetail] = useState(false);
 
   const loadStatus = useCallback(() => {
     setStatus(null);
     setStatusError('');
+    setShowErrorDetail(false);
     api.setupStatus()
       .then(setStatus)
       .catch((e) => setStatusError(e.message || '无法连接学习台'));
@@ -105,10 +107,20 @@ export default function App() {
     return (
       <div className="center">
         <div className="gatecard">
-          <div className="logo" style={{ justifyContent: 'center' }}><BrandLockup size={34} /></div>
+          <div className="logo" style={{ justifyContent: 'center' }}><BrandLockup size={34 } /></div>
           <h1>暂时连不上学习台</h1>
-          <p>{statusError}</p>
-          <button className="btn pri" onClick={loadStatus}>重试</button>
+          <p>请联系管理员检查学习台服务是否正常运行。</p>
+          <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}>
+            <button className="btn pri" onClick={loadStatus}>重试</button>
+            <button className="btn ghost" onClick={() => setShowErrorDetail((open) => !open)}>
+              {showErrorDetail ? '收起报错详情' : '查看报错详情'}
+            </button>
+          </div>
+          {showErrorDetail ? (
+            <pre className="err" style={{ marginTop: 12, textAlign: 'left', whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>
+              {statusError}
+            </pre>
+          ) : null}
         </div>
       </div>
     );
