@@ -42,7 +42,7 @@ html[data-theme='dark'] .kid-selection-btn.coread {
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 
-.cr-page { max-width: 1180px; }
+.cr-page { width: 100%; }
 .cr-identity {
   display: flex; align-items: center; justify-content: space-between; gap: 16px;
   flex-wrap: wrap; padding: 16px 18px;
@@ -182,6 +182,19 @@ html[data-theme='dark'] .kid-selection-btn.coread {
 .cr-note-thought { color: var(--pen-deep); }
 .cr-note-actions { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin-top: 7px; }
 .cr-notes-empty { margin: 12px 3px; color: var(--ink3); font-size: .7rem; line-height: 1.7; }
+
+@media (min-width: 1440px) {
+  .cr-page {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr);
+    gap: 14px 18px;
+    align-items: start;
+  }
+  .cr-page > .pagehead { grid-column: 1 / -1; }
+  .cr-page > .cr-parents-card { grid-column: 1; }
+  .cr-page > .cr-create { grid-column: 1; margin-top: 0; }
+  .cr-page > .cr-rooms { grid-column: 2; grid-row: 2 / span 2; margin-top: 0; align-self: stretch; }
+}
 
 @media (max-width: 980px) {
   .cr-room-body { grid-template-columns: minmax(0, 1fr) 320px; }
