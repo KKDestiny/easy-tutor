@@ -612,47 +612,49 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
           ) : null}
         </section>
 
-        <section className="cr-rooms">
-          <div className="cr-section-head">
-            <div>
-              <h3>正在共读</h3>
-              <p>家长和孩子共享的阅读房间</p>
+        <div className="cr-room-column">
+          <section className="cr-rooms">
+            <div className="cr-section-head">
+              <div>
+                <h3>正在共读</h3>
+                <p>家长和孩子共享的阅读房间</p>
+              </div>
+              <span className="pill pen">{activeRooms.length} 个进行中</span>
             </div>
-            <span className="pill pen">{activeRooms.length} 个进行中</span>
-          </div>
-          {activeRooms.length ? (
-            <div className="cr-room-grid">
-              {activeRooms.map(renderRoomCard)}
-            </div>
-          ) : (
-            <div className="card cr-empty">
-              <IconUsers size={24} />
-              <b>没有进行中的共读</b>
-              <p>选好孩子和书后，点「开始共读」。已结束的共读会保留在下方历史共读里。</p>
-            </div>
-          )}
-        </section>
+            {activeRooms.length ? (
+              <div className="cr-room-grid">
+                {activeRooms.map(renderRoomCard)}
+              </div>
+            ) : (
+              <div className="card cr-empty">
+                <IconUsers size={24} />
+                <b>没有进行中的共读</b>
+                <p>选好孩子和书后，点「开始共读」。已结束的共读会保留在下方历史共读里。</p>
+              </div>
+            )}
+          </section>
 
-        <section className="cr-rooms cr-history">
-          <div className="cr-section-head">
-            <div>
-              <h3>历史共读</h3>
-              <p>已结束的共读，家长和孩子仍可查看和修改笔记</p>
+          <section className="cr-rooms cr-history">
+            <div className="cr-section-head">
+              <div>
+                <h3>历史共读</h3>
+                <p>已结束的共读，家长和孩子仍可查看和修改笔记</p>
+              </div>
+              <span className="pill">{archivedRooms.length} 个已结束</span>
             </div>
-            <span className="pill">{archivedRooms.length} 个已结束</span>
-          </div>
-          {archivedRooms.length ? (
-            <div className="cr-room-grid">
-              {archivedRooms.map(renderRoomCard)}
-            </div>
-          ) : (
-            <div className="card cr-empty">
-              <IconUsers size={24} />
-              <b>还没有历史共读</b>
-              <p>结束一次共读后，它会出现在这里。</p>
-            </div>
-          )}
-        </section>
+            {archivedRooms.length ? (
+              <div className="cr-room-grid">
+                {archivedRooms.map(renderRoomCard)}
+              </div>
+            ) : (
+              <div className="card cr-empty">
+                <IconUsers size={24} />
+                <b>还没有历史共读</b>
+                <p>结束一次共读后，它会出现在这里。</p>
+              </div>
+            )}
+          </section>
+        </div>
 
       </div>
     );
