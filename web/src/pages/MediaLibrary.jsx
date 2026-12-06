@@ -150,6 +150,7 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
   const [dragItemId, setDragItemId] = useState('');
   const [dropTarget, setDropTarget] = useState('');
   const [moveCheck, setMoveCheck] = useState(null); // { sourceType, sourceId, sourceName, targetGroupId, targetName, losing }
+  const [moveModal, setMoveModal] = useState(null); // { type: 'item'|'group', id, name, groupId }
 
   const groupMap = useMemo(() => new Map(groups.map((g) => [g.id, g])), [groups]);
   const tree = useMemo(() => buildTree(groups), [groups]);
@@ -420,9 +421,31 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
         toast(info.sourceType === 'group' ? '文件夹已移动' : '文件已移动');
       }
       setMoveCheck(null);
+      setMoveModal(null);
       refresh();
     } catch (e) { toast(e.message); }
     finally { setBusy(false); }
+  }
+
+  /** 右键菜单「移动到其他文件夹」的目标选项；文件夹移动排除自身及后代。 */
+  function folderMoveOptions(id) {
+    const opts = [{ value: '', label: `全部${meta.label}（根目录）` }];
+    const skip = descendantIds(groups, id);
+    skip.add(id);
+    const walk = (parentId, depth) => {
+      for (const g of tree.get(parentId) || []) {
+        if (skip.has(g.id)) continue;
+        opts.push({ value: g.id, label: `${'　'.repeat(depth)}${g.name}` });
+        walk(g.id, depth + 1);
+      }
+    };
+    walk('', 0);
+    return opts;
+  }
+
+  function handleMoveConfirm(targetGroupId, keepAccess, losing) {
+    if (!moveModal) return;
+    applyMove({ sourceType: moveModal.type, sourceId: moveModal.id, targetGroupId, losing: losing || [] }, keepAccess);
   }
 
   function onDropTo(e, targetId) {
@@ -1017,6 +1040,10 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
 
               <div className="media-context-label">管理</div>
               <button type="button" role="menuitem"
+                onClick={() => { setMoveModal({ type: 'group', id: contextMenu.folder.id, name: contextMenu.folder.name, groupId: contextMenu.folder.parentId || '' }); setContextMenu(null); }}>
+                <IconFolderTree size={15} />移动到其他文件夹
+              </button>
+              <button type="button" role="menuitem"
                 onClick={() => { setGroupModal({ mode: 'edit', id: contextMenu.folder.id, name: contextMenu.folder.name, parentId: contextMenu.folder.parentId, stages: groupStages(contextMenu.folder) }); setContextMenu(null); }}>
                 <IconPencil size={15} />重命名文件夹
               </button>
@@ -1041,6 +1068,10 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
               </button>
 
               <div className="media-context-label">管理</div>
+              <button type="button" role="menuitem"
+                onClick={() => { setMoveModal({ type: 'item', id: contextMenu.item.id, name: contextMenu.item.title, groupId: contextMenu.item.groupId || '' }); setContextMenu(null); }}>
+                <IconFolderTree size={15} />移动到其他文件夹
+              </button>
               <button type="button" role="menuitem"
                 onClick={() => { setEditItem(contextMenu.item); setContextMenu(null); }}>
                 <IconPencil size={15} />编辑信息
@@ -1261,6 +1292,13 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
       {moveCheck ? (
         <MoveCheckModal info={moveCheck} busy={busy}
           onCancel={() => setMoveCheck(null)} onConfirm={(keep) => applyMove(moveCheck, keep)} />
+      ) : null}
+
+      {moveModal ? (
+        <MoveItemModal info={moveModal}
+          options={moveModal.type === 'item' ? groupOptions : folderMoveOptions(moveModal.id)}
+          busy={busy}
+          onCancel={() => setMoveModal(null)} onConfirm={handleMoveConfirm} />
       ) : null}
 
       {player ? (
@@ -1850,6 +1888,68 @@ function MoveCheckModal({ info, busy, onCancel, onConfirm }) {
         <p style={{ margin: '8px 0 0', fontSize: '.78rem', color: 'var(--danger, #c0392b)' }}>
           取消勾选后，这些孩子将立即失去对「{info.sourceName}」的访问。
         </p>
+      ) : null}
+    </Modal>
+  );
+}
+
+/** 右键菜单「移动到其他文件夹」：选目标 → 授权冲突检查 → 确认移动。 */
+function MoveItemModal({ info, options, busy, onCancel, onConfirm }) {
+  const [target, setTarget] = useState('');
+  const [conflict, setConflict] = useState(null); // { losing, targetName }
+  const [keep, setKeep] = useState(true);
+  const same = target === (info.groupId || '');
+
+  async function go() {
+    if (same || busy) return;
+    if (!conflict) {
+      const check = await api.mediaMoveCheck({ sourceType: info.type, sourceId: info.id, targetGroupId: target }).catch(() => null);
+      if (check?.losing?.length) { setConflict(check); return; }
+    }
+    onConfirm(target, keep, conflict?.losing || []);
+  }
+
+  return (
+    <Modal title={`移动到其他文件夹 · ${info.name}`} onClose={onCancel}
+      footer={<div className="modal-actions">
+        <button type="button" className="btn ghost mini" onClick={onCancel}>取消</button>
+        <button type="button" className="btn pri mini" disabled={same || busy} onClick={go}>
+          {busy ? '移动中…' : (conflict ? '确认移动' : '移动')}
+        </button>
+      </div>}>
+      <label className="f"><span>目标文件夹</span>
+        <Select value={target} ariaLabel="目标文件夹" options={options}
+          onChange={(v) => { setTarget(v); setConflict(null); }} />
+      </label>
+      {same ? <p className="hint">已选择当前位置，换个目标才能移动。</p> : null}
+      {conflict ? (
+        <div style={{
+          border: '1px solid var(--rule)', borderRadius: 8, padding: '10px 12px',
+          display: 'grid', gap: 8, fontSize: '.8rem', background: 'var(--paper-2)',
+        }}>
+          <b>移动会改变孩子的访问范围</b>
+          <span>移动到「{conflict.targetName}」后，以下孩子将看不到「{info.name}」：</span>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {conflict.losing.map((l) => (
+              <span key={l.id} style={{
+                display: 'inline-flex', alignItems: 'center', gap: 5, padding: '3px 10px 3px 4px',
+                border: '1px solid var(--rule)', borderRadius: 999, background: 'var(--paper)', fontSize: '.76rem',
+              }}>
+                <span style={{
+                  width: 20, height: 20, borderRadius: '50%', background: 'var(--pen)', color: 'var(--on-pen, #fff)',
+                  display: 'grid', placeItems: 'center', fontSize: '.58rem', flex: 'none', overflow: 'hidden',
+                }}>
+                  {l.avatar ? <img src={l.avatar} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : l.initial}
+                </span>
+                {l.name}
+              </span>
+            ))}
+          </div>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', cursor: 'pointer' }}>
+            <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} style={{ marginTop: 3 }} />
+            <span>保留这些孩子的访问权限（移动后在「{info.name}」上单独授权，不影响目标文件夹里的其他内容）</span>
+          </label>
+        </div>
       ) : null}
     </Modal>
   );
