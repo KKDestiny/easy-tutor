@@ -9,6 +9,7 @@ const { version: APP_VERSION } = createRequire(import.meta.url)('../package.json
 import { paths, withEachDb } from './db.js';
 import { ensureReadingNotesSchema } from './readingNotesSchema.js';
 import { ensureCoReadingSchema } from './coReadingSchema.js';
+import { ensureReadingAccessSchema } from './readingAccessSchema.js';
 import { recordHost } from './network.js';
 import { requireMode } from './auth.js';
 import { isMigrationBusy } from './dataMigration.js';
@@ -87,6 +88,8 @@ withEachDb(() => {
 withEachDb((conn) => ensureReadingNotesSchema(conn));
 // 家庭共读：家长身份、共读房间、共享笔记。
 withEachDb((conn) => ensureCoReadingSchema(conn));
+// 课外书文件夹/书籍授权范围。
+withEachDb((conn) => ensureReadingAccessSchema(conn));
 seedAiTeachers();
 try { backfillLearnerAiTeachers(); } catch (e) { console.warn(`[ai-teachers] 初始化孩子授权失败: ${e.message}`); }
 

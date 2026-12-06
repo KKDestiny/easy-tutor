@@ -1,20 +1,21 @@
 import { db } from './db.js';
-import { bandForGrade } from './subjects.js';
+import { loadReadingAccessContext, canLearnerAccessBook } from './readingAccess.js';
 
 /** 某个孩子所在学段的公共书库 + 这个孩子的独立进度 */
 export function readingBooksForLearner(learnerId) {
   const learner = db.prepare('SELECT * FROM learners WHERE id=?').get(learnerId);
   if (!learner) return [];
-  const band = bandForGrade(learner.grade);
+  const tenantId = learner.tenant_id || 'default';
+  const ctx = loadReadingAccessContext(tenantId);
   return db.prepare(
     `SELECT b.*, COALESCE(p.chapter,0) AS progress_chapter, p.status AS progress_status,
             p.position_chapter AS position_chapter, p.page_index AS position_page,
             p.scroll_ratio AS position_ratio
        FROM reading_library b
        LEFT JOIN reading_progress p ON p.book_id=b.id AND p.learner_id=?
-      WHERE b.band=?
-      ORDER BY b.sort, b.title`,
-  ).all(learnerId, band);
+      WHERE b.tenant_id=?
+      ORDER BY b.band, b.sort, b.title`,
+  ).all(learnerId, tenantId).filter((book) => canLearnerAccessBook(learner, book, ctx));
 }
 
 export function publicReadingBook(b) {
@@ -54,7 +55,8 @@ export function readingBookForLearner(learnerId, bookId) {
   if (!learner) return null;
   const book = db.prepare('SELECT * FROM reading_library WHERE id=?').get(bookId);
   if (!book) return null;
-  if (book.band !== bandForGrade(learner.grade)) return null;
+  if ((book.tenant_id || 'default') !== (learner.tenant_id || 'default')) return null;
+  if (!canLearnerAccessBook(learner, book)) return null;
   return { learner, book };
 }
 

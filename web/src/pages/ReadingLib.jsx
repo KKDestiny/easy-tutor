@@ -5,10 +5,12 @@ import { ConfirmDialog, Modal, PageHead, Select, useToast } from '../components.
 import {
   IconAlert, IconArrowUpRight, IconBookOpen, IconChevronLeft, IconChevronRight, IconDetails,
   IconDownload, IconFolder, IconFolderPlus, IconFolderTree, IconGrid, IconLibrary, IconList,
-  IconPencil, IconRefresh, IconSparkles, IconTrash, IconUpload,
+  IconKey, IconPencil, IconRefresh, IconSparkles, IconTrash, IconUpload,
 } from '../icons.jsx';
 import { ExportPackageModal, ImportPackageModal } from './ContentPackageUI.jsx';
 import ReadingBookDetail from './ReadingBookDetail.jsx';
+import ReadingAccessModal from '../ReadingAccessModal.jsx';
+import { readingAccessApi } from '../readingAccessApi.js';
 import { READING_BANDS } from '../readingBands.js';
 
 const BANDS = READING_BANDS;
@@ -298,13 +300,20 @@ export default function ReadingLib() {
   });
   const [recOpen, setRecOpen] = useState(false);
   const [detailBook, setDetailBook] = useState(null);
+  const [accessSource, setAccessSource] = useState(null);
+  const [accessSummary, setAccessSummary] = useState({ books: {}, groups: {} });
 
   const loadLibrary = useCallback(async () => {
     setLoading(true);
     try {
-      const [groupOut, bookOut] = await Promise.all([api.readingGroups(), api.readingLibrary()]);
+      const [groupOut, bookOut, accessOut] = await Promise.all([
+        api.readingGroups(),
+        api.readingLibrary(),
+        readingAccessApi.summary().catch(() => ({ books: {}, groups: {} })),
+      ]);
       setGroups(groupOut?.groups || []);
       setBooks(bookOut || []);
+      setAccessSummary({ books: accessOut?.books || {}, groups: accessOut?.groups || {} });
     } catch (e) {
       toast(e.message);
       setGroups([]);
@@ -644,9 +653,12 @@ export default function ReadingLib() {
         <b title={g.name}>{g.name}</b>
         <small>{folderCounts.get(g.id) || 0} 本书</small>
       </span>
+      {accessBadge(groupAccess(g), 'media-tile-badge')}
       <span className="media-tile-actions" onClick={(e) => e.stopPropagation()}>
         <button type="button" className="media-act" title="新建子文件夹"
           onClick={() => setGroupModal({ mode: 'create', name: '', parentId: g.id })}><IconFolderPlus size={13} /></button>
+        <button type="button" className="media-act" title={accessTitle(groupAccess(g)) || '授权'}
+          onClick={() => setAccessSource({ type: 'group', id: g.id, name: g.name })}><IconKey size={13} /></button>
         <button type="button" className="media-act" title="重命名"
           onClick={() => setGroupModal({ mode: 'edit', id: g.id, name: g.name, parentId: g.parentId })}><IconPencil size={13} /></button>
         <button type="button" className="media-act danger" title="删除文件夹"
@@ -669,6 +681,22 @@ export default function ReadingLib() {
     setDetailBook(b);
   }
 
+  const bookAccess = (book) => accessSummary.books?.[book.id] || null;
+  const groupAccess = (group) => accessSummary.groups?.[group.id] || null;
+  const accessTitle = (info) => {
+    if (!info) return '';
+    if (info.restricted) {
+      return `${info.inherited ? `继承自「${info.sourceName || '上级'}」：` : ''}仅 ${info.count} 个孩子/班级可见`;
+    }
+    if (info.explicit && info.defaultOpen) return '单独设置为按学段默认可见';
+    return '未限制：按学段默认可见';
+  };
+  const accessBadge = (info, className = '') => (info?.restricted ? (
+    <span className={`media-grant-badge ${className}`.trim()} title={accessTitle(info)}>
+      <IconKey size={10} />{info.count}
+    </span>
+  ) : null);
+
   const bookActions = (b) => (
     <>
       {b.hasFile ? (
@@ -680,6 +708,10 @@ export default function ReadingLib() {
       <button type="button" className="media-act" title={b.status === 'ready' ? '替换文件' : '上传正文'}
         onClick={(e) => { e.stopPropagation(); openUpload(bookSeed(b)); }}>
         <IconUpload size={14} />
+      </button>
+      <button type="button" className="media-act" title={accessTitle(bookAccess(b)) || '授权'}
+        onClick={(e) => { e.stopPropagation(); setAccessSource({ type: 'book', id: b.id, name: b.title }); }}>
+        <IconKey size={14} />
       </button>
       <button type="button" className="media-act" title="移动到文件夹"
         onClick={(e) => { e.stopPropagation(); openMove(b); }}>
@@ -708,6 +740,7 @@ export default function ReadingLib() {
         <b title={b.title}>{b.title}</b>
         <small>{b.author || '未署作者'} · {(b.fileType || '文本').toUpperCase()} · {b.chapterCount ? `${b.chapterCount} 章` : (b.hasFile ? '原文' : '待上传')}</small>
       </span>
+      {accessBadge(bookAccess(b), 'media-tile-badge')}
       <span className={`media-tile-badge pill ${b.status === 'ready' ? 'ok' : 'warn'}`}>{b.status === 'ready' ? '可读' : '待上传'}</span>
       <span className="media-tile-actions" onClick={(e) => e.stopPropagation()}>{bookActions(b)}</span>
     </div>
@@ -729,6 +762,7 @@ export default function ReadingLib() {
       <span className="finder-file-copy">
         <b title={b.title}>{b.title}</b>
         <small>{b.author || '未署作者'} · {b.band} · {b.status === 'ready' ? '可读' : '待上传'}</small>
+        {accessBadge(bookAccess(b))}
       </span>
       <span className="finder-cell">{(b.fileType || '文本').toUpperCase()}</span>
       <span className="finder-cell">{b.mode}</span>
@@ -753,10 +787,12 @@ export default function ReadingLib() {
       onClick={() => openFolder(g.id)}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openFolder(g.id); } }}>
       <span className="finder-folder-icon"><IconFolderTree size={21} /></span>
-      <span className="finder-folder-copy"><b>{g.name}</b><small>{folderCounts.get(g.id) || 0} 本书 · {g.stage || '通用'}</small></span>
+      <span className="finder-folder-copy"><b>{g.name}</b><small>{folderCounts.get(g.id) || 0} 本书 · {g.stage || '通用'}</small>{accessBadge(groupAccess(g))}</span>
       <span className="finder-actions" onClick={(e) => e.stopPropagation()}>
         <button type="button" className="media-act" title="新建子文件夹"
           onClick={() => setGroupModal({ mode: 'create', name: '', parentId: g.id })}><IconFolderPlus size={14} /></button>
+        <button type="button" className="media-act" title={accessTitle(groupAccess(g)) || '授权'}
+          onClick={() => setAccessSource({ type: 'group', id: g.id, name: g.name })}><IconKey size={14} /></button>
         <button type="button" className="media-act" title="重命名"
           onClick={() => setGroupModal({ mode: 'edit', id: g.id, name: g.name, parentId: g.parentId })}><IconPencil size={14} /></button>
         <button type="button" className="media-act danger" title="删除文件夹"
@@ -1214,6 +1250,14 @@ export default function ReadingLib() {
             onDelete={(book) => { setDetailBook(null); setDeleteTarget(book); }}
           />
         </Modal>
+      ) : null}
+
+      {accessSource ? (
+        <ReadingAccessModal
+          source={accessSource}
+          onClose={() => setAccessSource(null)}
+          onDone={loadLibrary}
+        />
       ) : null}
 
       {deleteTarget ? (

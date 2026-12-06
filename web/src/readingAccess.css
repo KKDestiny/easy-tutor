@@ -1,0 +1,46 @@
+.reading-access-sheet { width: min(680px, 96vw) !important; }
+.ra-modal { display: flex; flex-direction: column; gap: 14px; }
+.ra-current {
+  display: flex; align-items: flex-start; gap: 8px;
+  padding: 10px 12px; border: 1px solid var(--rule); border-radius: 9px;
+  background: var(--paper-2); color: var(--ink2); font-size: .72rem; line-height: 1.7;
+}
+.ra-current svg { flex: none; margin-top: 2px; color: var(--pen-deep); }
+.ra-scope-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.ra-scope {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 5px;
+  padding: 12px; text-align: left; color: var(--ink);
+  border: 1px solid var(--rule); border-radius: 10px; background: var(--paper);
+  font: inherit; cursor: pointer;
+}
+.ra-scope:hover { border-color: var(--pen); }
+.ra-scope.on { border-color: var(--pen); background: var(--pen-tint); }
+.ra-scope b { font-size: .8rem; }
+.ra-scope > span:last-child { color: var(--ink2); font-size: .68rem; line-height: 1.6; }
+.ra-radio {
+  width: 16px; height: 16px; flex: none; display: grid; place-items: center;
+  border: 1px solid var(--rule); border-radius: 50%; background: var(--card); color: var(--on-pen);
+}
+.ra-scope.on .ra-radio, .ra-mode.on .ra-radio { border-color: var(--pen); background: var(--pen); color: var(--on-pen); }
+.ra-learners { display: flex; flex-direction: column; gap: 8px; }
+.ra-learners-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ra-learners-head > span { margin-right: auto; color: var(--ink2); font-size: .72rem; font-weight: 700; }
+.ra-note { margin: 0; color: var(--ink3); font-size: .66rem; }
+.ra-propagate { display: flex; flex-direction: column; gap: 8px; }
+.ra-propagate-head { display: flex; align-items: center; gap: 6px; color: var(--ink2); }
+.ra-propagate-head b { font-size: .76rem; }
+.ra-propagate-head svg { color: var(--warn); }
+.ra-mode {
+  display: flex; align-items: flex-start; gap: 9px; width: 100%;
+  padding: 11px 12px; text-align: left; color: var(--ink);
+  border: 1px solid var(--rule); border-radius: 10px; background: var(--paper);
+  font: inherit; cursor: pointer;
+}
+.ra-mode:hover { border-color: var(--pen); }
+.ra-mode.on { border-color: var(--pen); background: var(--pen-tint); }
+.ra-mode > span:last-child { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.ra-mode b { font-size: .78rem; }
+.ra-mode em { color: var(--ink2); font-size: .68rem; font-style: normal; line-height: 1.65; }
+@media (max-width: 560px) {
+  .ra-scope-grid { grid-template-columns: 1fr; }
+}

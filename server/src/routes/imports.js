@@ -14,6 +14,7 @@ import { uploadFileName } from '../textEncoding.js';
 import { parseTextbookTocSmart } from '../tocAi.js';
 import { syncTextbookLessons } from '../textbookLessons.js';
 import { syncAllSources } from '../kb/index.js';
+import { deleteReadingAccessForSource, readingAccessDetails, readingAccessSummary, saveReadingAccess } from '../readingAccess.js';
 import {
   cleanupImportFiles, detectFileType, EBOOK_EXTS, extOf, isPdfBuffer, promoteImportFile, promoteImportPdf,
   removeBookPdf, removeReadingFile, resolvePdfPath, resolveReadingPath, saveImportFile, saveImportPdf,
@@ -564,6 +565,7 @@ r.delete('/reading-library/:id', (req, res) => {
   const book = db.prepare('SELECT * FROM reading_library WHERE id=?').get(req.params.id);
   if (!book) return res.status(404).json({ error: 'not_found' });
   removeReadingFile(book.file_path);
+  deleteReadingAccessForSource(tenantOf(req), 'book', book.id);
   db.prepare('DELETE FROM reading_library WHERE id=?').run(book.id);
   logEvent({ actor: 'parent', type: 'reading.delete', payload: { bookId: book.id, band: book.band } });
   res.json({ ok: true });
@@ -574,6 +576,7 @@ r.delete('/reading/:id', (req, res) => {
   const book = db.prepare('SELECT * FROM reading_library WHERE id=?').get(req.params.id);
   if (!book) return res.status(404).json({ error: 'not_found' });
   removeReadingFile(book.file_path);
+  deleteReadingAccessForSource(tenantOf(req), 'book', book.id);
   db.prepare('DELETE FROM reading_library WHERE id=?').run(book.id);
   logEvent({ actor: 'parent', type: 'reading.delete', payload: { bookId: book.id, band: book.band } });
   res.json({ ok: true });
@@ -722,10 +725,13 @@ r.delete('/reading-library/groups/:id', (req, res) => {
       const books = db.prepare(`SELECT * FROM reading_library WHERE group_id IN (${marks})`).all(...ids);
       for (const book of books) removeReadingFile(book.file_path);
       if (books.length) db.prepare(`DELETE FROM reading_library WHERE group_id IN (${marks})`).run(...ids);
+      for (const groupId of ids) deleteReadingAccessForSource(tenantOf(req), 'group', groupId);
+      for (const book of books) deleteReadingAccessForSource(tenantOf(req), 'book', book.id);
       db.prepare(`DELETE FROM media_groups WHERE id IN (${marks})`).run(...ids);
     } else {
       db.prepare('UPDATE media_groups SET parent_id=? WHERE parent_id=?').run(cur.parent_id || '', cur.id);
       db.prepare('UPDATE reading_library SET group_id=? WHERE group_id=?').run(cur.parent_id || '', cur.id);
+      deleteReadingAccessForSource(tenantOf(req), 'group', cur.id);
       db.prepare('DELETE FROM media_groups WHERE id=?').run(cur.id);
     }
     db.exec('COMMIT');
@@ -738,6 +744,43 @@ r.delete('/reading-library/groups/:id', (req, res) => {
     try { db.exec('ROLLBACK'); } catch { /* ignore */ }
     res.status(500).json({ error: 'delete_failed', message: e.message || '删除文件夹失败' });
   }
+});
+
+/* ---------- 课外书授权范围 ---------- */
+r.get('/reading-library/access-summary', (req, res) => {
+  res.json(readingAccessSummary(tenantOf(req)));
+});
+
+r.get('/reading-library/access', (req, res) => {
+  const sourceType = req.query.sourceType === 'group' ? 'group' : 'book';
+  const sourceId = String(req.query.sourceId || '');
+  const details = readingAccessDetails(tenantOf(req), sourceType, sourceId);
+  if (!details) return res.status(404).json({ error: 'not_found' });
+  res.json(details);
+});
+
+r.put('/reading-library/access', (req, res) => {
+  const sourceType = req.body?.sourceType === 'group' ? 'group' : 'book';
+  const sourceId = String(req.body?.sourceId || '');
+  const scope = ['default', 'restricted', 'inherit'].includes(req.body?.scope)
+    ? req.body.scope
+    : 'restricted';
+  const mode = req.body?.mode === 'propagate' ? 'propagate' : 'preserve';
+  const learnerIds = Array.isArray(req.body?.learnerIds) ? req.body.learnerIds : [];
+  const classIds = Array.isArray(req.body?.classIds) ? req.body.classIds : [];
+  const result = saveReadingAccess({
+    tenantId: tenantOf(req), sourceType, sourceId, scope, learnerIds, classIds, mode,
+  });
+  if (!result) return res.status(404).json({ error: 'not_found' });
+  logEvent({
+    actor: 'parent', type: 'reading.access.update',
+    payload: { sourceType, sourceId, scope, mode: result.mode, learners: learnerIds.length, classes: classIds.length },
+  });
+  res.json({
+    ok: true,
+    ...result,
+    access: readingAccessDetails(tenantOf(req), sourceType, sourceId),
+  });
 });
 
 r.patch('/reading-library/:id', (req, res) => {
