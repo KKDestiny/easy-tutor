@@ -191,6 +191,8 @@ export default function KnowledgeMaterials({ open = false, onClose }) {
         onClose={onClose}
         wide
         bodyClassName="kb-materials-body"
+        sheetStyle={{ height: 'min(86vh, 820px)' }}
+        bodyStyle={{ display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'hidden' }}
         footer={(
           <div className="modal-actions">
             <span className="muted" style={{ marginRight: 'auto' }}>

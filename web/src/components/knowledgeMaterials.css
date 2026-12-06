@@ -27,6 +27,15 @@
   margin-left: 4px; color: var(--ink3); font: .6rem var(--mono); font-style: normal;
 }
 .kb-material-toolbar { align-items: center; margin: 4px 0 10px; }
+.kb-materials { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.kb-materials .table-wrap { flex: 1; min-height: 0; overflow: auto; max-width: 100%; }
+.kb-materials .ug-table thead th {
+  position: sticky; top: 0; z-index: 2;
+  background: var(--paper-2);
+  box-shadow: inset 0 -1px 0 var(--rule);
+}
+.kb-materials .kb-raw-list { flex: 1; min-height: 0; overflow: auto; }
+.kb-materials .kb-pager { flex: none; }
 .kb-source-title { font-weight: 650; font-size: .82rem; }
 .kb-source-ref { margin-top: 2px; color: var(--ink3); font: .62rem var(--mono); overflow-wrap: anywhere; }
 .kb-muted-time { color: var(--ink3); font-size: .68rem; white-space: nowrap; }
