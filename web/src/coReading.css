@@ -402,19 +402,6 @@ html[data-theme='dark'] .kid-selection-btn.coread {
   .cr-room-page .br-sheet-hint { margin: 12px 0 0; color: var(--ink3); font-size: .7rem; line-height: 1.6; }
 }
 
-@media (min-width: 1440px) {
-  .cr-page {
-    display: grid;
-    grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr);
-    gap: 14px 18px;
-    align-items: start;
-  }
-  .cr-page > .pagehead { grid-column: 1 / -1; }
-  .cr-page > .cr-parents-card { grid-column: 1; }
-  .cr-page > .cr-create { grid-column: 1; margin-top: 0; }
-  .cr-page > .cr-room-column { grid-column: 2; grid-row: 2 / span 2; margin-top: 0; align-self: stretch; }
-}
-
 @media (max-width: 980px) {
   .cr-room-body { grid-template-columns: minmax(0, 1fr) 320px; }
   .cr-home { grid-template-columns: 1fr; }
