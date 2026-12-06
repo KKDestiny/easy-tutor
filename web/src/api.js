@@ -794,6 +794,7 @@ export const api = {
   },
   kbRebuild: () => request('/kb/rebuild', { method: 'POST', body: {} }),
   kbSourceReindex: (id) => request(`/kb/sources/${encodeURIComponent(id)}/reindex`, { method: 'POST', body: {} }),
+  kbSourceRemove: (id) => request(`/kb/sources/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   kbSearch: (params = {}) => {
     const qs = new URLSearchParams();
     for (const [key, value] of Object.entries(params)) if (value) qs.set(key, value);

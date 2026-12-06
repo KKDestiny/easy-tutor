@@ -8,7 +8,7 @@ import {
   coverageReport, createEvalCase, deleteEvalCase, listEvalCases, listEvalRuns, reviewQueue, runEvaluation,
 } from '../kb/quality.js';
 import {
-  getSourceDetail, kbSearchDebug, kbStats, listChunks, listSources, reindexSource, syncAllSources,
+  getSourceDetail, kbSearchDebug, kbStats, listChunks, listSources, removeSource, reindexSource, syncAllSources,
 } from '../kb/index.js';
 
 const r = Router();
@@ -67,6 +67,14 @@ r.post('/sources/:id/reindex', (req, res) => {
     return res.status(400).json({ error: 'source_kind_unsupported', message: '这类资料暂不支持单独更新索引' });
   }
   res.json({ ok: true, ...out });
+});
+
+/** 移出索引。资料本体由各资料库接口删除，这里只做索引侧清理（可重复调用）。 */
+r.delete('/sources/:id', (req, res) => {
+  if (!removeSource(req.params.id)) {
+    return res.status(404).json({ error: 'source_not_found', message: '资料索引不存在' });
+  }
+  res.json({ ok: true });
 });
 
 r.get('/chunks', (req, res) => {
