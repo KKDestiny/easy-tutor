@@ -265,6 +265,25 @@ export default function KidReadingDesk({
     }
   }
 
+  async function openCoRead() {
+    if (coRead?.room) {
+      openLibrary('coread');
+      refreshCoRead();
+      return;
+    }
+    if (!book?.id) return;
+    try {
+      const out = await coReadingApi.roomByBook(book.id);
+      if (out?.room) {
+        setCoRead(out);
+        setCoReadNotes(Array.isArray(out.notes) ? out.notes : []);
+        openLibrary('coread');
+        return;
+      }
+    } catch { /* 下面统一提示 */ }
+    toast('家长还没有开启这本书的共读');
+  }
+
   useEffect(() => {
     if (!hasChapters || prefs.pageMode !== 'scroll') return;
     setFeedStart(chapterIndex || 0);
@@ -700,7 +719,7 @@ export default function KidReadingDesk({
     else onNextChapter?.();
   }
 
-  const actionCount = (hasChapters ? 4 : 0) + 2 + (coRead?.room ? 1 : 0) + (learningPanel ? 1 : 0);
+  const actionCount = (hasChapters ? 5 : 0) + 2 + (learningPanel ? 1 : 0);
 
   return (
     <div className={`kid-read-mask${chromeOpen ? ' chrome-open' : ''}`}>
@@ -744,10 +763,10 @@ export default function KidReadingDesk({
                 <span>笔记</span>
               </button>
             ) : null}
-            {coRead?.room ? (
-              <button type="button" className="kid-chrome-action" onClick={() => { openLibrary('coread'); refreshCoRead(); }}>
+            {hasChapters ? (
+              <button type="button" className="kid-chrome-action" onClick={openCoRead}>
                 <IconUsers size={19} />
-                <span>{coRead.room.status === 'archived' ? '历史共读' : '共读'}</span>
+                <span>{coRead?.room?.status === 'archived' ? '历史共读' : '共读'}</span>
               </button>
             ) : null}
             <button type="button" className="kid-chrome-action" onClick={() => setPanel('theme')}>

@@ -25,7 +25,7 @@ import { ErrBox, LearnerAvatar, Loading, Meter, Modal, ThemeToggle, useToast } f
 import {
   IconArrowRight, IconArrowUpRight, IconAlert, IconAsk, IconBookOpen, IconBooks, IconCalendar, IconCheck, IconChevronDown, IconChevronLeft,
   IconCheckCircle, IconChevronRight, IconClock, IconClose, IconFile, IconFolder, IconHomework, IconHome, IconKey, IconLogout,
-  IconMail, IconMedal, IconMessages, IconPencil, IconPlay, IconRefresh, IconSearch, IconSend, IconTarget, IconTeacher, IconSparkles, IconMusic, IconUpload, IconVideo, IconGrid, IconList, IconPalette, IconVolume, IconSettings, TaskIcon, SubjectIcon, SpecialIcon,
+  IconMail, IconMedal, IconMessages, IconPencil, IconPlay, IconRefresh, IconSearch, IconSend, IconTarget, IconTeacher, IconSparkles, IconMusic, IconUpload, IconVideo, IconGrid, IconList, IconPalette, IconVolume, IconSettings, IconUsers, TaskIcon, SubjectIcon, SpecialIcon,
 } from '../icons.jsx';
 
 const TABS = [
@@ -1489,15 +1489,15 @@ export default function Kid() {
             })}
           </div>
 
-          {coReadHistory.length ? (
-            <section className="kid-cohistory">
-              <div className="section-head">
-                <div>
-                  <h2>共读</h2>
-                  <p>进行中和已结束的共读，打开对应的书即可查看和修改笔记</p>
-                </div>
-                <span className="pill pen">{coReadHistory.length} 个</span>
+          <section className="kid-cohistory">
+            <div className="section-head">
+              <div>
+                <h2>共读</h2>
+                <p>进行中和已结束的共读，打开对应的书即可查看和修改笔记</p>
               </div>
+              <span className="pill pen">{coReadHistory.length} 个</span>
+            </div>
+            {coReadHistory.length ? (
               <div className="kid-cohistory-list">
                 {coReadHistory.map((item) => {
                   const book = reading.find((row) => row.id === item.bookId);
@@ -1522,8 +1522,14 @@ export default function Kid() {
                   );
                 })}
               </div>
-            </section>
-          ) : null}
+            ) : (
+              <div className="card kid-cohistory-empty">
+                <IconUsers size={22} />
+                <b>还没有共读</b>
+                <p>家长开启共读后，会在书架这里出现；打开对应的书也能看到共读笔记。</p>
+              </div>
+            )}
+          </section>
 
           {readingOpen && currentReading ? (
             <KidReadingDesk

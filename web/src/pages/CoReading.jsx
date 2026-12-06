@@ -4,12 +4,14 @@ import {
   LearnerAvatar, PageHead, Select, useToast,
 } from '../components.jsx';
 import ChapterFeed from '../ChapterFeed.jsx';
+import ChapterPager from '../ChapterPager.jsx';
+import MobileReaderMenu from '../MobileReaderMenu.jsx';
 import { AnnotationEditor, SelectionToolbar } from '../KidReadingExtras.jsx';
 import {
   coReadingApi, profileInitial, readActiveParentProfileId, readSelectedParentIds,
   writeActiveParentProfileId, writeSelectedParentIds,
 } from '../coReadingApi.js';
-import { readerTextStyle, useReaderPrefs } from '../readerPrefs.js';
+import { readerTextStyle, themeOf, useReaderPrefs } from '../readerPrefs.js';
 import { readUiState, writeUiState } from '../uiState.js';
 import {
   IconBookOpen, IconChevronLeft, IconPencil, IconPlus, IconRefresh, IconTrash, IconUsers,
@@ -53,7 +55,8 @@ function profileOf(profiles, id) {
 
 export default function CoReading({ learners = [], currentAdminId = '', onOpenSettings = null }) {
   const toast = useToast();
-  const [prefs] = useReaderPrefs();
+  const [prefs, updatePrefs] = useReaderPrefs();
+  const [readerPanel, setReaderPanel] = useState(null);
   const [profiles, setProfiles] = useState([]);
   const [selectedParentIds, setSelectedParentIds] = useState(readSelectedParentIds);
   const [activeAuthorId, setActiveAuthorId] = useState(readActiveParentProfileId);
@@ -74,6 +77,9 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
   const [feedStartRatio, setFeedStartRatio] = useState(0);
   const [feedSession, setFeedSession] = useState(0);
   const [activeChapter, setActiveChapter] = useState(0);
+  const [chapterText, setChapterText] = useState('');
+  const [chapterLoading, setChapterLoading] = useState(false);
+  const [pagerPageStart, setPagerPageStart] = useState(0);
   const scrollRef = useRef(null);
   const selectionTimerRef = useRef(0);
 
@@ -85,6 +91,7 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
     || roomParents[0]
     || null;
   const roomArchived = roomData?.room?.status === 'archived';
+  const readerTheme = themeOf(prefs.theme);
   const total = Number(roomData?.book?.total) || 0;
   const chapterTitles = roomData?.book?.chapterTitles || [];
   const learnerOptions = learners.filter((item) => !item.disabled).map((item) => ({
@@ -217,6 +224,7 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
       writeSelectedParentIds(ids);
     }
     setRoomData({ ...out, notes: Array.isArray(out.notes) ? out.notes : [] });
+    setReaderPanel(null);
     setActiveChapter(idx);
     setFeedStart(idx);
     setFeedStartRatio(Number(saved?.scrollRatio) || 0);
@@ -319,6 +327,25 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
         const startEl = elementOf(range.startContainer);
         const endEl = elementOf(range.endContainer);
         if (!startEl || !endEl) return;
+        if (prefs.pageMode === 'paged') {
+          const startPage = startEl.closest?.('.chapter-pager-page');
+          const endPage = endEl.closest?.('.chapter-pager-page');
+          if (!startPage || startPage !== endPage) return;
+          const start = pagerPageStart + offsetWithin(startPage, range.startContainer, range.startOffset);
+          const end = pagerPageStart + offsetWithin(endPage, range.endContainer, range.endOffset);
+          const quote = sel.toString().replace(/\s+/g, ' ').trim();
+          if (end <= start || !quote) return;
+          setSelection({
+            chapterIndex: activeChapter,
+            chapterTitle: chapterTitles[activeChapter] || `第 ${activeChapter + 1} 章`,
+            startOffset: start,
+            endOffset: end,
+            quote: quote.slice(0, 4000),
+            pageIndex: 0,
+            scrollRatio: 0,
+          });
+          return;
+        }
         const startText = startEl.closest?.('.br-chapter-text');
         const endText = endEl.closest?.('.br-chapter-text');
         if (!startText || startText !== endText) return;
@@ -346,7 +373,32 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
       document.removeEventListener('selectionchange', onSelectionChange);
       window.clearTimeout(selectionTimerRef.current);
     };
-  }, [roomData?.room?.id, noteEditor, chapterTitles]);
+  }, [roomData?.room?.id, noteEditor, chapterTitles, activeChapter, pagerPageStart, prefs.pageMode]);
+
+  useEffect(() => {
+    if (!roomData?.book?.id || prefs.pageMode !== 'paged') return undefined;
+    let alive = true;
+    setChapterLoading(true);
+    setChapterText('');
+    api.readingChapter(roomData.book.id, activeChapter)
+      .then((out) => { if (alive) setChapterText(out?.text || ''); })
+      .catch(() => { if (alive) setChapterText(''); })
+      .finally(() => { if (alive) setChapterLoading(false); });
+    return () => { alive = false; };
+  }, [roomData?.book?.id, activeChapter, prefs.pageMode]);
+
+  function jumpToChapter(index) {
+    const count = Number(roomData?.book?.total) || 0;
+    if (!count) return;
+    const next = Math.max(0, Math.min(count - 1, Number(index) || 0));
+    setActiveChapter(next);
+    setFeedStart(next);
+    setFeedStartRatio(0);
+    setFeedSession((cur) => cur + 1);
+    setPagerPageStart(0);
+    setNotesOpen(false);
+    setFocusNoteId('');
+  }
 
   function clearSelection() {
     setSelection(null);
@@ -663,7 +715,7 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
   return (
     <div className="cr-room-page">
       <header className="cr-room-head">
-        <button type="button" className="cr-back" onClick={() => setRoomData(null)}>
+        <button type="button" className="cr-back" onClick={() => { setRoomData(null); setReaderPanel(null); }}>
           <IconChevronLeft size={17} />共读列表
         </button>
         <div className="cr-room-heading">
@@ -713,31 +765,61 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
       ) : null}
 
       <div className="cr-room-body">
-        <section className="cr-reader" aria-label="共读正文">
-          <div className="cr-reader-scroll" ref={scrollRef}>
-            <div className="cr-reader-text" style={readerTextStyle(prefs)}>
-              <ChapterFeed
-                key={`coread-feed-${feedSession}`}
-                bookId={roomData.book.id}
-                startIndex={feedStart}
-                startRatio={feedStartRatio}
-                total={total}
-                annotations={sharedAnnotations}
-                scrollRef={scrollRef}
-                onActiveChange={(index) => {
-                  setActiveChapter(index);
-                  writeUiState(`coread:${roomData.room.id}:pos`, { chapterIndex: index });
-                }}
-                onPositionChange={(index, ratio) => {
-                  writeUiState(`coread:${roomData.room.id}:pos`, { chapterIndex: index, scrollRatio: ratio });
-                }}
+        <section className="cr-reader" style={{ background: readerTheme.bg }} aria-label="共读正文">
+          <div className="cr-reader-toolbar"
+            style={{ background: readerTheme.bg, color: readerTheme.ink, borderColor: readerTheme.rule }}>
+            <button type="button" className="cr-reader-tool" onClick={() => setReaderPanel('progress')}>进度</button>
+            <button type="button" className="cr-reader-tool" onClick={() => setReaderPanel('theme')}>阅读背景</button>
+            <button type="button" className="cr-reader-tool" onClick={() => setReaderPanel('font')}>字体</button>
+            <span className="cr-reader-mode">{prefs.pageMode === 'paged' ? '左右翻页' : '上下滚动'}</span>
+          </div>
+          {prefs.pageMode === 'paged' ? (
+            chapterLoading ? (
+              <div className="cr-reader-state">正在打开这一章…</div>
+            ) : (
+              <ChapterPager
+                key={`coread-pager-${roomData.room.id}-${activeChapter}`}
+                className="cr-reader-pager"
+                text={chapterText}
+                prefs={prefs}
+                hasPrevChapter={activeChapter > 0}
+                hasNextChapter={activeChapter < Math.max(0, total - 1)}
+                onPrevChapter={() => jumpToChapter(activeChapter - 1)}
+                onNextChapter={() => jumpToChapter(activeChapter + 1)}
+                onPageChange={(info) => setPagerPageStart(Number(info?.pageStart) || 0)}
+                annotations={sharedAnnotations.filter((note) => Number(note.chapterIndex) === Number(activeChapter))}
                 onAnnotationClick={(id) => {
                   setNotesOpen(true);
                   setFocusNoteId(id);
                 }}
               />
+            )
+          ) : (
+            <div className="cr-reader-scroll" ref={scrollRef}>
+              <div className="cr-reader-text" style={readerTextStyle(prefs)}>
+                <ChapterFeed
+                  key={`coread-feed-${feedSession}`}
+                  bookId={roomData.book.id}
+                  startIndex={feedStart}
+                  startRatio={feedStartRatio}
+                  total={total}
+                  annotations={sharedAnnotations}
+                  scrollRef={scrollRef}
+                  onActiveChange={(index) => {
+                    setActiveChapter(index);
+                    writeUiState(`coread:${roomData.room.id}:pos`, { chapterIndex: index });
+                  }}
+                  onPositionChange={(index, ratio) => {
+                    writeUiState(`coread:${roomData.room.id}:pos`, { chapterIndex: index, scrollRatio: ratio });
+                  }}
+                  onAnnotationClick={(id) => {
+                    setNotesOpen(true);
+                    setFocusNoteId(id);
+                  }}
+                />
+              </div>
             </div>
-          </div>
+          )}
         </section>
 
         <aside className={`cr-notes${notesOpen ? ' open' : ''}`}>
@@ -816,6 +898,17 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
         onSave={saveNote}
         onDelete={removeNote}
         busy={noteBusy}
+      />
+
+      <MobileReaderMenu
+        panel={readerPanel}
+        onClose={() => setReaderPanel(null)}
+        prefs={prefs}
+        onChange={updatePrefs}
+        chapterIndex={activeChapter}
+        chapterTotal={chapterTitles.length}
+        labelFor={(index) => chapterTitles[index] || `第 ${index + 1} 章`}
+        onJump={jumpToChapter}
       />
 
     </div>
