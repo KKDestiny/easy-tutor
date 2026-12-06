@@ -207,6 +207,11 @@ html[data-theme='dark'] .kid-selection-btn.coread {
 .cr-note-actions { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin-top: 7px; }
 .cr-notes-empty { margin: 12px 3px; color: var(--ink3); font-size: .7rem; line-height: 1.7; }
 
+@media (min-width: 761px) {
+  .admin-content:has(> .cr-room-page) { padding-top: 0; padding-bottom: 0; }
+  .admin-content:has(> .cr-room-page) .cr-room-page { height: calc(100dvh - 64px); }
+}
+
 @media (min-width: 1440px) {
   .cr-page {
     display: grid;
