@@ -2051,10 +2051,9 @@ html[data-theme='dark'] .toast div { background: var(--card-2); color: var(--ink
 .br-chapter-title { margin: 0 0 16px; font-family: var(--sans); font-size: 1.08rem; line-height: 1.5; }
 .br-chapter-text { white-space: pre-wrap; word-break: break-word; }
 .br-toc-toggle { display: none; }
-.br-mini-top, .br-mini-bottom { display: none; }
-.br-mini-back, .br-mini-btn, .br-mini-nav, .br-mini-progress {
-  font: inherit; cursor: pointer;
-}
+.br-mini-top { display: none; }
+.br-tap-hint { display: none; }
+.br-mini-back, .br-mini-btn { font: inherit; cursor: pointer; }
 .br-toc-shade { position: fixed; inset: 0; z-index: 244; border: 0; background: rgba(8, 12, 18, .42); }
 .br-toc-panel {
   position: fixed; top: 0; bottom: 0; left: 0; z-index: 245;
@@ -2103,11 +2102,25 @@ html[data-theme='dark'] .toast div { background: var(--card-2); color: var(--ink
   .br-chapter-title { margin-bottom: 12px; font-size: 1.16rem; }
 
   .br-mini-top {
-    position: relative; flex: none;
+    position: absolute; top: 0; left: 0; right: 0; z-index: 7;
     display: flex; align-items: center; gap: 6px;
     min-height: calc(42px + env(safe-area-inset-top));
     padding: env(safe-area-inset-top) 10px 0;
     background: var(--card); border-bottom: 1px solid var(--rule);
+    box-shadow: 0 8px 24px -20px rgba(0, 0, 0, .5);
+  }
+
+  .br-tap-hint {
+    display: block; position: absolute; left: 50%;
+    bottom: calc(24px + env(safe-area-inset-bottom));
+    transform: translateX(-50%); z-index: 5; padding: 6px 12px;
+    border-radius: 999px; background: rgba(8, 12, 18, .58); color: #fff;
+    font-size: .7rem; white-space: nowrap; pointer-events: none;
+    animation: br-hint-fade 3.2s ease forwards;
+  }
+  @keyframes br-hint-fade {
+    0%, 60% { opacity: 1; }
+    100% { opacity: 0; }
   }
   .br-mini-back {
     width: 34px; height: 34px; flex: none; border: 0; border-radius: 8px;
@@ -2122,23 +2135,11 @@ html[data-theme='dark'] .toast div { background: var(--card-2); color: var(--ink
     min-height: 32px; padding: 0 9px; border: 1px solid var(--rule); border-radius: 999px;
     background: var(--paper); color: var(--ink2); font-size: .68rem; font-weight: 600;
   }
-  .br-mini-bottom {
-    position: relative; flex: none;
-    display: flex; align-items: center; gap: 8px;
-    padding: 6px 12px calc(6px + env(safe-area-inset-bottom));
-    background: var(--card); border-top: 1px solid var(--rule);
-  }
-  .br-mini-nav {
-    min-height: 36px; padding: 0 12px; border: 1px solid var(--rule); border-radius: 8px;
-    background: var(--paper); color: var(--ink2); font-size: .72rem; font-weight: 600;
-  }
-  .br-mini-nav:disabled { opacity: .35; cursor: default; }
-  .br-mini-progress {
-    flex: 1; min-height: 36px; border: 0; background: transparent;
-    color: var(--ink3); font-family: var(--mono); font-size: .68rem;
-  }
 }
+
 .chapter-end { margin: 26px auto 4px; padding-top: 14px; border-top: 1px dashed currentColor; text-align: center; font-size: .72rem; opacity: .55; }
+.chapter-feed-section + .chapter-feed-section { margin-top: 30px; padding-top: 26px; border-top: 1px dashed rgba(128, 128, 128, .32); }
+.chapter-feed-loading { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 22px 0; font-size: .74rem; opacity: .65; }
 
 /* ------------------------------ 响应式 ------------------------------ */
 @media (min-width: 700px) {

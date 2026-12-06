@@ -4,13 +4,13 @@ import { api, auth } from '../api.js';
 import { readUiState, writeUiState } from '../uiState.js';
 import { Select } from '../components.jsx';
 import ChapterPager from '../ChapterPager.jsx';
+import ChapterFeed from '../ChapterFeed.jsx';
+import RichEbookStream from '../RichEbookStream.jsx';
 import ReaderControls from '../ReaderControls.jsx';
 import {
-  buildReaderCss, clampFont, readerTextStyle, themeOf, useReaderPrefs,
+  clampFont, readerTextStyle, themeOf, useReaderPrefs,
 } from '../readerPrefs.js';
 import { EBOOK_TYPES, flattenToc, initEbookParser } from '../ebookReader.js';
-import { normalizeParagraphText } from '../textPager.js';
-import { bindChapterGestures, useChapterGestures } from '../chapterGestures.js';
 import {
   useActiveUsage, useLearnerUsage, usePageVisible, useReadingActivity, usageBlocked,
 } from '../screenTime.js';
@@ -42,8 +42,6 @@ export default function BookReaderPage() {
   const parserRef = useRef(null);
   const [spine, setSpine] = useState([]);
   const [labels, setLabels] = useState(new Map());
-  const [chapterIdx, setChapterIdx] = useState(0);
-  const [chapter, setChapter] = useState(null);
   const [bookChapter, setBookChapter] = useState(null);
   const [bookChapterIndex, setBookChapterIndex] = useState(0);
   const [bookChapterLoading, setBookChapterLoading] = useState(false);
@@ -51,11 +49,18 @@ export default function BookReaderPage() {
   const [requestingMore, setRequestingMore] = useState(false);
   const [requestMsg, setRequestMsg] = useState('');
   const [tocOpen, setTocOpen] = useState(false);
+  const [chromeOpen, setChromeOpen] = useState(false);
+  const [hintDone, setHintDone] = useState(false);
+  const [feedStartIndex, setFeedStartIndex] = useState(0);
+  const [feedActiveIndex, setFeedActiveIndex] = useState(0);
+  const [feedSession, setFeedSession] = useState(0);
+  const [chapterSelectionReady, setChapterSelectionReady] = useState(false);
+  const [richStartIndex, setRichStartIndex] = useState(0);
+  const [richActiveIndex, setRichActiveIndex] = useState(0);
+  const [richSession, setRichSession] = useState(0);
+  const [richInitialized, setRichInitialized] = useState(false);
   const [prefs, updatePrefs] = useReaderPrefs();
-  const prefsRef = useRef(prefs);
-  prefsRef.current = prefs;
   const textRef = useRef(null);
-  const ebookFrameRef = useRef(null);
   const tocListRef = useRef(null);
 
   const learnerId = auth.role === 'learner' ? auth.learner?.id || '' : '';
@@ -88,12 +93,20 @@ export default function BookReaderPage() {
     label: title || `第 ${index + 1} 章`,
   })), [chapterTitles]);
 
-  useChapterGestures(textRef, {
-    canNext: textChapterMode && bookChapterIndex < chapterCount - 1,
-    canPrev: textChapterMode && bookChapterIndex > 0,
-    onNext: () => setBookChapterIndex((cur) => Math.min(chapterCount - 1, cur + 1)),
-    onPrev: () => setBookChapterIndex((cur) => Math.max(0, cur - 1)),
-  }, textChapterMode && prefs.pageMode === 'scroll' && Boolean(bookChapter));
+  const handleFeedActive = useCallback((index) => {
+    const safe = Math.max(0, Math.min(Math.max(0, chapterCount - 1), Number(index) || 0));
+    setFeedActiveIndex(safe);
+    setFeedStartIndex(safe);
+    setBookChapterIndex(safe);
+    writeUiState(`bookreader:${auth.mode}:${id}:chap`, safe);
+  }, [auth.mode, id, chapterCount]);
+
+  const handleReadingTap = useCallback((event) => {
+    if (typeof window !== 'undefined' && window.getSelection?.()?.toString?.()) return;
+    if (event?.target?.closest?.('a,button,input,textarea,select,[role="button"]')) return;
+    setChromeOpen((cur) => !cur);
+    setHintDone(true);
+  }, []);
 
   useEffect(() => {
     if (!authed) return undefined;
@@ -128,11 +141,20 @@ export default function BookReaderPage() {
     const saved = readUiState(`bookreader:${auth.mode}:${id}:chap`, 0);
     const idx = Number.isInteger(saved) ? Math.max(0, Math.min(chapterCount - 1, saved)) : 0;
     setBookChapterIndex(idx);
+    setFeedStartIndex(idx);
+    setFeedActiveIndex(idx);
+    setFeedSession((cur) => cur + 1);
+    setChapterSelectionReady(true);
     return () => { alive = false; };
   }, [authed, id, info, textChapterMode, chapterCount, auth.mode]);
 
   useEffect(() => {
-    if (!textChapterMode) return undefined;
+    if (!textChapterMode || prefs.pageMode !== 'scroll') return;
+    if (textRef.current) textRef.current.scrollTop = 0;
+  }, [feedSession, textChapterMode, prefs.pageMode]);
+
+  useEffect(() => {
+    if (!textChapterMode || prefs.pageMode !== 'paged') return undefined;
     let alive = true;
     setBookChapterLoading(true);
     setBookChapterError('');
@@ -141,12 +163,13 @@ export default function BookReaderPage() {
         if (!alive) return;
         setBookChapter(out);
         writeUiState(`bookreader:${auth.mode}:${id}:chap`, bookChapterIndex);
+        if (isEbook) writeUiState(`bookreader:${auth.mode}:${id}:chapter`, bookChapterIndex);
       })
       .catch((e) => { if (alive) setBookChapterError(e.message || '读取章节失败'); })
       .finally(() => { if (alive) setBookChapterLoading(false); });
     if (textRef.current) textRef.current.scrollTop = 0;
     return () => { alive = false; };
-  }, [textChapterMode, id, bookChapterIndex, auth.mode]);
+  }, [textChapterMode, prefs.pageMode, id, bookChapterIndex, auth.mode, isEbook]);
 
   // EPUB / MOBI / AZW3 原书解析（左右翻页模式改用章节文本，不再加载原版解析器）
   useEffect(() => {
@@ -155,8 +178,8 @@ export default function BookReaderPage() {
     setLoading(true);
     setError('');
     setParser(null);
-    setChapter(null);
     setSpine([]);
+    setRichInitialized(false);
 
     (async () => {
       const res = await fetch(fileUrl);
@@ -180,8 +203,12 @@ export default function BookReaderPage() {
       if (sp.length) {
         const saved = readUiState(`bookreader:${auth.mode}:${id}:chapter`, 0);
         const idx = Number.isInteger(saved) && saved >= 0 && saved < sp.length ? saved : 0;
-        const ch = await p.loadChapter(sp[idx].id);
-        if (alive) { setChapterIdx(idx); setChapter(ch || null); }
+        if (alive) {
+          setRichStartIndex(idx);
+          setRichActiveIndex(idx);
+          setRichSession((cur) => cur + 1);
+          setRichInitialized(true);
+        }
       }
       setLoading(false);
     })().catch((e) => {
@@ -198,13 +225,31 @@ export default function BookReaderPage() {
     };
   }, [authed, fileUrl, type, id, info, textChapterMode]);
 
-  const loadChapter = useCallback(async (i) => {
-    if (!parser || !spine[i]) return;
-    const ch = await parser.loadChapter(spine[i].id);
-    setChapterIdx(i);
-    writeUiState(`bookreader:${auth.mode}:${id}:chapter`, i);
-    setChapter(ch || null);
-  }, [parser, spine, auth.mode, id]);
+  const syncTextIndex = useCallback((index) => {
+    if (!chapterCount) return;
+    const safe = Math.max(0, Math.min(chapterCount - 1, Number(index) || 0));
+    setBookChapterIndex(safe);
+    setFeedActiveIndex(safe);
+    setFeedStartIndex(safe);
+    writeUiState(`bookreader:${auth.mode}:${id}:chap`, safe);
+  }, [auth.mode, id, chapterCount]);
+
+  const handleRichActive = useCallback((index) => {
+    const safe = Math.max(0, Math.min(Math.max(0, spine.length - 1), Number(index) || 0));
+    setRichActiveIndex(safe);
+    setRichStartIndex(safe);
+    writeUiState(`bookreader:${auth.mode}:${id}:chapter`, safe);
+    syncTextIndex(safe);
+  }, [auth.mode, id, spine.length, syncTextIndex]);
+
+  const jumpToSpine = useCallback((index) => {
+    const safe = Math.max(0, Math.min(Math.max(0, spine.length - 1), Number(index) || 0));
+    setRichStartIndex(safe);
+    setRichActiveIndex(safe);
+    setRichSession((cur) => cur + 1);
+    writeUiState(`bookreader:${auth.mode}:${id}:chapter`, safe);
+    syncTextIndex(safe);
+  }, [auth.mode, id, spine.length, syncTextIndex]);
 
   const onReaderKey = useCallback((event) => {
     if (!event || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
@@ -221,25 +266,8 @@ export default function BookReaderPage() {
     }
     // 左右翻页由 ChapterPager 自己处理键盘和触摸手势。
     if (prefs.pageMode === 'paged' && (textChapterMode || rawTextMode)) return;
-    if (textChapterMode) {
-      if (event.key === 'ArrowLeft' && bookChapterIndex > 0) {
-        event.preventDefault();
-        setBookChapterIndex((cur) => Math.max(0, cur - 1));
-      } else if (event.key === 'ArrowRight' && bookChapterIndex < chapterCount - 1) {
-        event.preventDefault();
-        setBookChapterIndex((cur) => Math.min(chapterCount - 1, cur + 1));
-      }
-      return;
-    }
-    if (!isEbook || !spine.length) return;
-    if (event.key === 'ArrowLeft' && chapterIdx > 0) {
-      event.preventDefault();
-      loadChapter(chapterIdx - 1);
-    } else if (event.key === 'ArrowRight' && chapterIdx < spine.length - 1) {
-      event.preventDefault();
-      loadChapter(chapterIdx + 1);
-    }
-  }, [textChapterMode, chapterCount, bookChapterIndex, rawTextMode, isEbook, spine.length, chapterIdx, loadChapter, prefs.fontSize, prefs.pageMode, updatePrefs]);
+    // 连续滚动由 ChapterFeed / RichEbookStream 处理，方向键交给浏览器滚动。
+  }, [textChapterMode, rawTextMode, prefs.fontSize, prefs.pageMode, updatePrefs]);
 
   useEffect(() => {
     window.addEventListener('keydown', onReaderKey);
@@ -264,26 +292,15 @@ export default function BookReaderPage() {
     }
     return [];
   }, [textChapterMode, chapterTitles, isEbook, spine, labels]);
+  const textDisplayIndex = prefs.pageMode === 'paged' ? bookChapterIndex : feedActiveIndex;
   const activeTocKey = textChapterMode
-    ? `c${bookChapterIndex}`
-    : (isEbook ? (spine[chapterIdx]?.id || '') : '');
+    ? `c${textDisplayIndex}`
+    : (isEbook ? (spine[richActiveIndex]?.id || '') : '');
   const currentChapterLabel = textChapterMode
-    ? (chapterTitles[bookChapterIndex] || bookChapter?.title || `第 ${bookChapterIndex + 1} 章`)
+    ? (chapterTitles[textDisplayIndex] || bookChapter?.title || `第 ${textDisplayIndex + 1} 章`)
     : (isEbook
-      ? (labels.get(spine[chapterIdx]?.id) || `第 ${chapterIdx + 1} 章`)
+      ? (labels.get(spine[richActiveIndex]?.id) || `第 ${richActiveIndex + 1} 章`)
       : (info?.title || '正在打开…'));
-  const canPrevChapter = textChapterMode ? bookChapterIndex > 0 : (isEbook && chapterIdx > 0);
-  const canNextChapter = textChapterMode
-    ? bookChapterIndex < chapterCount - 1
-    : (isEbook && chapterIdx < spine.length - 1);
-  const goPrevChapter = () => {
-    if (textChapterMode) setBookChapterIndex((cur) => Math.max(0, cur - 1));
-    else if (isEbook && chapterIdx > 0) loadChapter(chapterIdx - 1);
-  };
-  const goNextChapter = () => {
-    if (textChapterMode) setBookChapterIndex((cur) => Math.min(chapterCount - 1, cur + 1));
-    else if (isEbook && chapterIdx < spine.length - 1) loadChapter(chapterIdx + 1);
-  };
 
   useEffect(() => {
     if (!tocOpen) return;
@@ -293,59 +310,23 @@ export default function BookReaderPage() {
     box.scrollTop = Math.max(0, active.offsetTop - box.clientHeight / 2 + active.clientHeight / 2);
   }, [tocOpen, activeTocKey]);
 
-  function pickToc(item) {
-    setTocOpen(false);
-    if (textChapterMode) setBookChapterIndex(item.index);
-    else if (isEbook) loadChapter(item.index);
+  function jumpToChapter(index) {
+    const safe = Math.max(0, Math.min(chapterCount - 1, Number(index) || 0));
+    setBookChapterIndex(safe);
+    setFeedActiveIndex(safe);
+    setFeedStartIndex(safe);
+    setFeedSession((cur) => cur + 1);
+    writeUiState(`bookreader:${auth.mode}:${id}:chap`, safe);
   }
 
-  const doc = useMemo(() => {
-    if (!chapter) return '';
-    const css = (chapter.css || []).map((c) => `<link rel="stylesheet" href="${c.href}">`).join('');
-    const endHint = chapterIdx < spine.length - 1
-      ? '<div class="et-chapter-end">继续滚动或上滑进入下一章 ↓</div>'
-      : '<div class="et-chapter-end">已经是最后一章</div>';
-    return `<!doctype html><html><head><meta charset="utf-8">${css}
-      <style id="et-reader-style">${buildReaderCss(prefsRef.current)}</style>
-      <style>@media (max-width:720px){body{padding-top:24px !important;padding-bottom:32px !important;}}</style>
-      </head><body>${chapter.html || ''}${endHint}</body></html>`;
-  }, [chapter, chapterIdx, spine.length]);
-
-  // 调整字号/版心/主题时原地更新 iframe 样式，不重载章节、不丢滚动位置。
-  useEffect(() => {
-    const style = ebookFrameRef.current?.contentDocument?.getElementById('et-reader-style');
-    if (style) style.textContent = buildReaderCss(prefs);
-  }, [prefs, doc]);
-
-  // iframe 内的按键不会冒泡到父页面，章节文档加载后直接挂到同源文档上。
-  useEffect(() => {
-    const frame = ebookFrameRef.current;
-    if (!frame || !isEbook || textChapterMode) return undefined;
-    let boundDoc = null;
-    let cleanupGestures = null;
-    const bind = () => {
-      const next = frame.contentDocument;
-      if (!next || next === boundDoc) return;
-      try { boundDoc?.removeEventListener('keydown', onReaderKey); } catch { /* ignore */ }
-      cleanupGestures?.();
-      boundDoc = next;
-      boundDoc.addEventListener('keydown', onReaderKey);
-      cleanupGestures = bindChapterGestures(next, {
-        getScroller: () => next.scrollingElement || next.documentElement,
-        canNext: () => chapterIdx < spine.length - 1,
-        canPrev: () => chapterIdx > 0,
-        onNext: () => loadChapter(chapterIdx + 1),
-        onPrev: () => loadChapter(chapterIdx - 1),
-      });
-    };
-    bind();
-    frame.addEventListener('load', bind);
-    return () => {
-      frame.removeEventListener('load', bind);
-      try { boundDoc?.removeEventListener('keydown', onReaderKey); } catch { /* ignore */ }
-      cleanupGestures?.();
-    };
-  }, [doc, isEbook, textChapterMode, onReaderKey, chapterIdx, spine.length, loadChapter]);
+  function pickToc(item) {
+    setTocOpen(false);
+    if (textChapterMode) {
+      jumpToChapter(item.index);
+    } else if (isEbook) {
+      jumpToSpine(item.index);
+    }
+  }
 
   async function requestReadingMore() {
     if (!learnerId || requestingMore) return;
@@ -400,7 +381,7 @@ export default function BookReaderPage() {
         <button type="button" className="btn ghost mini" onClick={closeTab}>关闭</button>
       </header>
 
-      {!isPdf ? (
+      {!isPdf && chromeOpen ? (
         <div className="br-mini-top">
           <button type="button" className="br-mini-back" aria-label="关闭阅读" onClick={closeTab}>←</button>
           <span className="br-mini-title" title={currentChapterLabel}>{currentChapterLabel}</span>
@@ -455,58 +436,56 @@ export default function BookReaderPage() {
       {!loading && !error && textChapterMode ? (
         <>
           <div className="br-toolbar">
-            <button type="button" className="btn ghost mini"
-              disabled={bookChapterIndex <= 0 || bookChapterLoading}
-              onClick={() => setBookChapterIndex((cur) => Math.max(0, cur - 1))}>
-              ← 上一章
-            </button>
             <Select
               className="tr-jump"
               ariaLabel="选择章节"
-              value={bookChapterIndex}
-              onChange={(v) => setBookChapterIndex(Number(v))}
+              value={textDisplayIndex}
+              onChange={(v) => jumpToChapter(Number(v))}
               options={textChapterOptions}
               menuWidth={320}
             />
-            <span className="tr-counter">{bookChapterIndex + 1} / {Math.max(1, chapterCount)}</span>
-            <button type="button" className="btn ghost mini"
-              disabled={bookChapterIndex >= chapterCount - 1 || bookChapterLoading}
-              onClick={() => setBookChapterIndex((cur) => Math.min(chapterCount - 1, cur + 1))}>
-              下一章 →
-            </button>
+            <span className="tr-counter">{textDisplayIndex + 1} / {Math.max(1, chapterCount)}</span>
             <span className="grow" />
             <span className="muted br-keyhint">
-              {prefs.pageMode === 'paged' ? '← → 翻页 · 支持左右滑动' : '← → 切换章节 · +/- 字号'}
+              {prefs.pageMode === 'paged' ? '← → 翻页 · 支持左右滑动' : '连续滚动 · 自动续章'}
             </span>
           </div>
-          {bookChapterError ? <div className="br-center"><p className="ug-error">{bookChapterError}</p></div> : null}
-          {!bookChapterError && bookChapter && prefs.pageMode === 'paged' ? (
-            <ChapterPager
-              className="br-chapter-pager"
-              text={bookChapter.text || ''}
-              prefs={prefs}
-              hasPrevChapter={bookChapterIndex > 0}
-              hasNextChapter={bookChapterIndex < chapterCount - 1}
-              onPrevChapter={() => setBookChapterIndex((cur) => Math.max(0, cur - 1))}
-              onNextChapter={() => setBookChapterIndex((cur) => Math.min(chapterCount - 1, cur + 1))}
-            />
-          ) : null}
-          {!bookChapterError && bookChapter && prefs.pageMode !== 'paged' ? (
-            <div className="br-text-wrap" ref={textRef} style={{ background: readerTheme.bg }}>
+          {prefs.pageMode === 'paged' ? (
+            <>
+              {bookChapterError ? <div className="br-center"><p className="ug-error">{bookChapterError}</p></div> : null}
+              {!bookChapterError && bookChapter ? (
+                <ChapterPager
+                  className="br-chapter-pager"
+                  text={bookChapter.text || ''}
+                  prefs={prefs}
+                  hasPrevChapter={bookChapterIndex > 0}
+                  hasNextChapter={bookChapterIndex < chapterCount - 1}
+                  onPrevChapter={() => jumpToChapter(bookChapterIndex - 1)}
+                  onNextChapter={() => jumpToChapter(bookChapterIndex + 1)}
+                  onTap={handleReadingTap}
+                />
+              ) : null}
+              {!bookChapterError && !bookChapter && bookChapterLoading ? (
+                <div className="br-center muted">正在读取章节…</div>
+              ) : null}
+            </>
+          ) : (
+            <div className="br-text-wrap" ref={textRef} style={{ background: readerTheme.bg }}
+              onClick={handleReadingTap}>
               <div className="br-text" style={textStyle}>
-                <h2 className="br-chapter-title">{bookChapter.title || `第 ${bookChapterIndex + 1} 章`}</h2>
-                <div className="br-chapter-text">{normalizeParagraphText(bookChapter.text) || '这一章还没有内容。'}</div>
-                <div className="chapter-end">
-                  {bookChapterIndex < chapterCount - 1
-                    ? '继续滚动或上滑进入下一章 ↓'
-                    : '已经是最后一章'}
-                </div>
+                {chapterSelectionReady ? (
+                  <ChapterFeed
+                    key={`feed-${feedSession}`}
+                    bookId={id}
+                    startIndex={feedStartIndex}
+                    total={chapterCount}
+                    scrollRef={textRef}
+                    onActiveChange={handleFeedActive}
+                  />
+                ) : <div className="br-center muted">正在读取章节…</div>}
               </div>
             </div>
-          ) : null}
-          {!bookChapterError && !bookChapter && bookChapterLoading ? (
-            <div className="br-center muted">正在读取章节…</div>
-          ) : null}
+          )}
         </>
       ) : null}
 
@@ -520,9 +499,9 @@ export default function BookReaderPage() {
             </span>
           </div>
           {prefs.pageMode === 'paged' ? (
-            <ChapterPager className="br-chapter-pager" text={text} prefs={prefs} />
+            <ChapterPager className="br-chapter-pager" text={text} prefs={prefs} onTap={handleReadingTap} />
           ) : (
-            <div className="br-text-wrap" ref={textRef} style={{ background: readerTheme.bg }}>
+            <div className="br-text-wrap" ref={textRef} style={{ background: readerTheme.bg }} onClick={handleReadingTap}>
               <pre className="br-text" style={textStyle}>{text}</pre>
             </div>
           )}
@@ -532,28 +511,28 @@ export default function BookReaderPage() {
       {!loading && !error && fileUrl && isEbook && !textChapterMode ? (
         <>
           <div className="br-toolbar">
-            <button className="btn ghost mini" disabled={chapterIdx <= 0} onClick={() => loadChapter(chapterIdx - 1)}>← 上一章</button>
             <Select
               className="tr-jump"
               ariaLabel="选择章节"
-              value={chapterIdx}
-              onChange={(v) => loadChapter(Number(v))}
+              value={richActiveIndex}
+              onChange={(v) => jumpToSpine(Number(v))}
               options={chapterOptions.map((c, i) => ({ value: String(i), label: c.label }))}
               menuWidth={300}
             />
-            <span className="tr-counter">{chapterIdx + 1} / {Math.max(1, spine.length)}</span>
-            <button className="btn ghost mini" disabled={chapterIdx >= spine.length - 1} onClick={() => loadChapter(chapterIdx + 1)}>下一章 →</button>
+            <span className="tr-counter">{richActiveIndex + 1} / {Math.max(1, spine.length)}</span>
             <span className="grow" />
-            <span className="muted br-keyhint">← → 切换章节 · +/- 字号</span>
+            <span className="muted br-keyhint">连续滚动 · 自动续章 · +/- 字号</span>
           </div>
-          {doc ? (
-            <iframe
-              className="br-ebook"
-              title="电子书原文"
-              sandbox="allow-same-origin"
-              srcDoc={doc}
-              ref={ebookFrameRef}
-              style={{ background: readerTheme.bg }}
+          {richInitialized && parser && spine.length ? (
+            <RichEbookStream
+              key={`rich-${richSession}`}
+              parser={parser}
+              spine={spine}
+              startIndex={richStartIndex}
+              prefs={prefs}
+              onActiveChange={handleRichActive}
+              onTap={handleReadingTap}
+              onReaderKey={onReaderKey}
             />
           ) : <div className="br-center muted">正在解析章节…</div>}
         </>
@@ -567,23 +546,10 @@ export default function BookReaderPage() {
           </div>
         </div>
       ) : null}
-      {!isPdf && !rawTextMode && (textChapterMode || isEbook) && !(prefs.pageMode === 'paged' && textChapterMode) ? (
-        <div className="br-mini-bottom">
-          <button type="button" className="br-mini-nav" disabled={!canPrevChapter} onClick={goPrevChapter}>
-            ‹ 上一章
-          </button>
-          <button type="button" className="br-mini-progress"
-            onClick={() => { if (tocItems.length) setTocOpen(true); }}>
-            {textChapterMode
-              ? `${bookChapterIndex + 1} / ${Math.max(1, chapterCount)}`
-              : `${chapterIdx + 1} / ${Math.max(1, spine.length)}`}
-          </button>
-          <button type="button" className="br-mini-nav" disabled={!canNextChapter} onClick={goNextChapter}>
-            下一章 ›
-          </button>
-        </div>
-      ) : null}
 
+      {!isPdf && !chromeOpen && !hintDone ? (
+        <div className="br-tap-hint">轻触屏幕显示菜单</div>
+      ) : null}
     </div>
   );
 }

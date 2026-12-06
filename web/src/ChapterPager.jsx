@@ -22,9 +22,11 @@ export default function ChapterPager({
   footExtra = null,
   className = '',
   emptyText = '这一章还没有内容。',
+  onTap,
 }) {
   const viewportRef = useRef(null);
   const touchRef = useRef(null);
+  const swipedRef = useRef(false);
   const [box, setBox] = useState({ width: 0, height: 0 });
   const [pageIndex, setPageIndex] = useState(0);
   const [direction, setDirection] = useState(1);
@@ -124,6 +126,8 @@ export default function ChapterPager({
     const dx = touch.clientX - start.x;
     const dy = touch.clientY - start.y;
     if (Math.abs(dx) < 44 || Math.abs(dx) < Math.abs(dy) * 1.15) return;
+    swipedRef.current = true;
+    window.setTimeout(() => { swipedRef.current = false; }, 400);
     turn(dx < 0 ? 1 : -1);
   }
 
@@ -134,7 +138,13 @@ export default function ChapterPager({
     <div className={`chapter-pager${className ? ` ${className}` : ''}`}
       style={{ background: theme.bg, color: theme.ink, '--pager-rule': theme.rule, '--pager-muted': theme.muted }}>
       <div className="chapter-pager-viewport" ref={viewportRef}
-        onTouchStart={onTouchStart} onTouchEnd={onTouchEnd} onTouchCancel={() => { touchRef.current = null; }}>
+        onTouchStart={onTouchStart} onTouchEnd={onTouchEnd} onTouchCancel={() => { touchRef.current = null; }}
+        onClick={(event) => {
+          if (swipedRef.current) { swipedRef.current = false; return; }
+          if (typeof window !== 'undefined' && window.getSelection?.()?.toString?.()) return;
+          if (event.target?.closest?.('a,button,input,textarea,select,[role="button"]')) return;
+          onTap?.();
+        }}>
         <div
           key={pageIndex}
           className={`chapter-pager-page ${direction > 0 ? 'turn-next' : 'turn-prev'}`}
