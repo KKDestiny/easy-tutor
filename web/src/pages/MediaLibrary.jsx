@@ -7,7 +7,7 @@ import {
 } from '../components.jsx';
 import {
   IconChevronDown, IconChevronLeft, IconChevronRight, IconCloudDownload, IconExternal, IconFolder, IconFolderPlus, IconKey,
-  IconFolderTree, IconGrid, IconLink, IconList, IconDetails, IconMusic, IconPencil, IconPlay, IconRefresh, IconTrash, IconUpload, IconAlert,
+  IconFolderTree, IconGrid, IconLibrary, IconLink, IconList, IconDetails, IconMusic, IconPencil, IconPlay, IconRefresh, IconTrash, IconUpload, IconAlert,
   IconVideo,
 } from '../icons.jsx';
 import { READING_BANDS, STAGE_FILTERS } from '../readingBands.js';
