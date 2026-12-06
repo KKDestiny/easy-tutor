@@ -107,10 +107,8 @@ function BookPicker({ books = [], groups = [], value, onClose, onSelect }) {
     return memo;
   }, [visibleGroups, childrenByParent, booksByFolder]);
 
-  const [folderId, setFolderId] = useState(() => {
-    const current = books.find((book) => book.id === value);
-    return current ? folderOf(current) : '';
-  });
+  // 默认从根目录进入：先看到文件夹，再逐级进入选书。
+  const [folderId, setFolderId] = useState('');
   const [draftId, setDraftId] = useState(value || '');
 
   const chain = useMemo(() => {
@@ -334,7 +332,7 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
           .filter((book) => book.status === 'ready' && book.hasChapters && String(book.fileType || '').toLowerCase() !== 'pdf')
           .map((book) => ({ ...book, groupId: book.groupId || groupOf.get(book.id) || '' }));
         setBooks(items);
-        setSelectedBook((cur) => (items.some((book) => book.id === cur) ? cur : (items[0]?.id || '')));
+        setSelectedBook((cur) => (items.some((book) => book.id === cur) ? cur : ''));
       })
       .catch(() => {
         if (alive) {
@@ -407,6 +405,7 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
     }
     setRoomData({ ...out, notes: Array.isArray(out.notes) ? out.notes : [] });
     setReaderPanel(null);
+    setPickerOpen(false);
     setActiveChapter(idx);
     setFeedStart(idx);
     setFeedStartRatio(Number(saved?.scrollRatio) || 0);
@@ -912,6 +911,18 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
           </section>
         </div>
 
+        {pickerOpen ? (
+          <BookPicker
+            books={books}
+            groups={groups}
+            value={selectedBook}
+            onClose={() => setPickerOpen(false)}
+            onSelect={(bookId) => {
+              setSelectedBook(bookId);
+              setPickerOpen(false);
+            }}
+          />
+        ) : null}
       </div>
     );
   }
@@ -1142,19 +1153,6 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
         labelFor={(index) => chapterTitles[index] || `第 ${index + 1} 章`}
         onJump={jumpToChapter}
       />
-
-      {pickerOpen ? (
-        <BookPicker
-          books={books}
-          groups={groups}
-          value={selectedBook}
-          onClose={() => setPickerOpen(false)}
-          onSelect={(bookId) => {
-            setSelectedBook(bookId);
-            setPickerOpen(false);
-          }}
-        />
-      ) : null}
 
     </div>
   );
