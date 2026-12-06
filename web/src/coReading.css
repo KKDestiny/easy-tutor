@@ -41,6 +41,12 @@ html[data-theme='dark'] .kid-selection-btn.coread {
 .kid-coread-author > span:last-child {
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+.kid-reading-row-quote em, .kid-annotation-quote em {
+  display: inline-block; margin-right: 5px; padding: 0 5px;
+  border-radius: 4px; background: var(--pen-tint); color: var(--pen-deep);
+  font-family: var(--sans); font-size: .58rem; font-style: normal; font-weight: 700;
+  vertical-align: 1px;
+}
 .kid-cohistory { margin-top: 22px; }
 .kid-cohistory-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; margin-top: 10px; }
 .kid-cohistory-card {
@@ -247,7 +253,12 @@ html[data-theme='dark'] .kid-selection-btn.coread {
 .cr-note blockquote {
   margin: 8px 0 5px; padding: 7px 9px; border-left: 2px solid var(--pen);
   background: var(--paper-2); color: var(--ink2); font-family: var(--serif);
-  font-size: .74rem; line-height: 1.65;
+  font-size: .74rem; line-height: 1.65; overflow-wrap: anywhere;
+}
+.cr-note-quote-label {
+  display: inline-block; margin-right: 5px; padding: 0 5px;
+  border-radius: 4px; background: var(--pen-tint); color: var(--pen-deep);
+  font-family: var(--sans); font-size: .58rem; font-weight: 700; vertical-align: 1px;
 }
 .cr-note-text, .cr-note-thought { margin: 5px 0 0; color: var(--ink2); font-size: .7rem; line-height: 1.65; overflow-wrap: anywhere; }
 .cr-note-text b, .cr-note-thought b { margin-right: 5px; color: var(--ink); font-size: .66rem; }

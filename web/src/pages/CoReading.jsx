@@ -27,11 +27,6 @@ function when(value) {
   }).format(date);
 }
 
-function snippet(value, max = 120) {
-  const text = String(value || '').replace(/\s+/g, ' ').trim();
-  return text.length > max ? `${text.slice(0, max)}…` : text;
-}
-
 function elementOf(node) {
   if (!node) return null;
   return node.nodeType === Node.TEXT_NODE ? node.parentElement : node;
@@ -874,7 +869,12 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
                     </div>
                     <time>{when(note.updatedAt || note.createdAt)}</time>
                   </div>
-                  {note.quote ? <blockquote>“{snippet(note.quote, 180)}”</blockquote> : null}
+                  {note.quote ? (
+                    <blockquote className="cr-note-quote">
+                      <span className="cr-note-quote-label">原文</span>
+                      “{note.quote}”
+                    </blockquote>
+                  ) : null}
                   {note.note ? <p className="cr-note-text"><b>笔记</b>{note.note}</p> : null}
                   {note.thought ? <p className="cr-note-thought"><b>心得</b>{note.thought}</p> : null}
                   <div className="cr-note-actions">

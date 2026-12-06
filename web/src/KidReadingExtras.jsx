@@ -142,7 +142,11 @@ export function KidReadingLibrary({
                     <em>{author.role}</em>
                     <span>{item.chapterTitle || `第 ${item.chapterIndex + 1} 章`}</span>
                   </span>
-                  {item.quote ? <span className="kid-reading-row-quote">“{snippet(item.quote, 120)}”</span> : null}
+                  {item.quote ? (
+                    <span className="kid-reading-row-quote">
+                      <em>原文</em>“{item.quote}”
+                    </span>
+                  ) : null}
                   {item.note ? <span className="kid-reading-row-note">笔记：{snippet(item.note, 120)}</span> : null}
                   {item.thought ? <span className="kid-reading-row-thought">心得：{snippet(item.thought, 120)}</span> : null}
                   <span className="kid-reading-row-meta">{when(item.updatedAt || item.createdAt)}</span>
@@ -169,7 +173,9 @@ export function KidReadingLibrary({
             <div className="kid-reading-row note" key={item.id}>
               <button type="button" className="kid-reading-row-main" onClick={() => onJumpAnnotation?.(item)}>
                 <span className="kid-reading-row-title">{item.chapterTitle || `第 ${item.chapterIndex + 1} 章`}</span>
-                <span className="kid-reading-row-quote">“{snippet(item.quote, 120)}”</span>
+                <span className="kid-reading-row-quote">
+                  <em>原文</em>“{item.quote}”
+                </span>
                 {item.note ? <span className="kid-reading-row-note">笔记：{snippet(item.note, 120)}</span> : null}
                 {item.thought ? <span className="kid-reading-row-thought">心得：{snippet(item.thought, 120)}</span> : null}
                 <span className="kid-reading-row-meta">{when(item.updatedAt || item.createdAt)}</span>
@@ -263,7 +269,11 @@ export function AnnotationEditor({ draft, onClose, onSave, onDelete, busy = fals
           </div>
         </div>
       ) : null}
-      {draft.quote ? <blockquote className="kid-annotation-quote">“{snippet(draft.quote, 220)}”</blockquote> : null}
+      {draft.quote ? (
+        <blockquote className="kid-annotation-quote">
+          <em>原文</em>“{draft.quote}”
+        </blockquote>
+      ) : null}
       <label className="kid-annotation-field">
         <span>笔记</span>
         <textarea value={note} onChange={(e) => setNote(e.target.value)}
