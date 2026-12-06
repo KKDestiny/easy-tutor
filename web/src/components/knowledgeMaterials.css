@@ -62,7 +62,6 @@
 .kb-materials .kb-raw-list { flex: 1; min-height: 0; overflow: auto; }
 .kb-materials .kb-pager { flex: none; }
 .kb-source-title { font-weight: 650; font-size: .82rem; }
-.kb-source-ref { margin-top: 2px; color: var(--ink3); font: .62rem var(--mono); overflow-wrap: anywhere; }
 .kb-muted-time { color: var(--ink3); font-size: .68rem; white-space: nowrap; }
 .kb-raw-list { display: flex; flex-direction: column; gap: 8px; }
 .kb-raw-chunk {

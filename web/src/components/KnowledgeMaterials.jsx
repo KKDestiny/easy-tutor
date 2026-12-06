@@ -224,7 +224,7 @@ export default function KnowledgeMaterials({ open = false, onClose }) {
               </div>
               <div className="teacher-toolbar kb-material-toolbar">
                 <input className="i" value={query} onChange={(event) => setQuery(event.target.value)}
-                  placeholder="搜索资料标题、学科、年级或来源 ID" style={{ flex: 1, minWidth: 220 }} />
+                  placeholder="搜索资料标题、学科或年级" style={{ flex: 1, minWidth: 220 }} />
                 <span className="muted">{filteredSources.length} / {sources.length} 个来源</span>
               </div>
               {sourcesBusy ? <p className="muted">正在读取资料…</p> : null}
@@ -237,7 +237,6 @@ export default function KnowledgeMaterials({ open = false, onClose }) {
                         <td><span className="pill">{kindLabel(source.kind)}</span></td>
                         <td className="kb-col-title">
                           <div className="kb-source-title">{source.title || source.refId}</div>
-                          <div className="kb-source-ref">{source.refId}</div>
                         </td>
                         <td>{source.subject || '—'}</td>
                         <td>{[source.grade, source.term, source.edition].filter(Boolean).join(' · ') || '—'}</td>
@@ -352,7 +351,6 @@ export default function KnowledgeMaterials({ open = false, onClose }) {
           <div className="kb-source-meta">
             <span className="pill">{kindLabel(detail.source.kind)}</span>
             <span>{[detail.source.subject, detail.source.grade, detail.source.term, detail.source.edition].filter(Boolean).join(' · ') || '未标注学科年级'}</span>
-            <span className="muted">来源 ID：{detail.source.refId}</span>
             {metaText(detail.source.meta) ? <span className="muted">{metaText(detail.source.meta)}</span> : null}
             {detail.source.kind === 'textbook' ? (
               <a className="btn ghost mini" href={`/textbook/${encodeURIComponent(detail.source.refId)}`} target="_blank" rel="noreferrer">
