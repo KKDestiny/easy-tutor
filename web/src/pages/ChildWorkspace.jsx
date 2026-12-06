@@ -100,7 +100,7 @@ function openChildWorkspace(learnerId) {
   window.open(`/parent?child=${encodeURIComponent(learnerId)}&section=child`, '_blank', 'noopener,noreferrer');
 }
 
-function ChildHero({ learner, teachers, pairCode, onGo, onHomework, onTeacher, onTeacherChat, onAvatarSaved }) {
+function ChildHero({ learner, teachers, pairCode, onGo, onHomework, onTeacher, onTeacherChat, onManageAuth, onAvatarSaved }) {
   const toast = useToast();
   const [pairOpen, setPairOpen] = useState(false);
   const [avatar, setAvatar] = useState(learner.avatar || '');
@@ -234,7 +234,7 @@ function ChildHero({ learner, teachers, pairCode, onGo, onHomework, onTeacher, o
               </span>
             ))}
             {!teachers.length ? <span className="child-hero-empty">还没有授权老师</span> : null}
-            <button type="button" className="child-hero-link" onClick={() => onGo('teachers')}>管理授权</button>
+            <button type="button" className="child-hero-link" onClick={() => onManageAuth?.() || onGo('teachers')}>管理授权</button>
           </div>
         </div>
       </div>
@@ -374,6 +374,7 @@ export default function ChildWorkspace({ learner, learners, lid, setLid, onReloa
   const [teachers, setTeachers] = useState([]);
   const [teacherDetail, setTeacherDetail] = useState(null);
   const [teacherChatRequest, setTeacherChatRequest] = useState(null);
+  const [teacherManageRequest, setTeacherManageRequest] = useState(null);
   const [teacherEdit, setTeacherEdit] = useState(null);
   const [teacherTick, setTeacherTick] = useState(0);
   const [pairCode, setPairCode] = useState('');
@@ -393,6 +394,12 @@ export default function ChildWorkspace({ learner, learners, lid, setLid, onReloa
       subject: teacher.subject,
       nonce: Date.now(),
     });
+    setTab('teachers');
+  }
+
+  // Hero 点「管理授权」：打开 AI 老师页并直接进入授权管理视图。
+  function openTeacherManage() {
+    setTeacherManageRequest({ nonce: Date.now() });
     setTab('teachers');
   }
 
@@ -444,7 +451,8 @@ export default function ChildWorkspace({ learner, learners, lid, setLid, onReloa
       <ChildHero learner={learner} teachers={teachers} pairCode={pairCode} onGo={setTab} onHomework={openHomeworkCreate}
         onAvatarSaved={onReload}
         onTeacher={(teacher) => setTeacherDetail(teacherCardData(teacher))}
-        onTeacherChat={startTeacherChat} />
+        onTeacherChat={startTeacherChat}
+        onManageAuth={openTeacherManage} />
       <div className={`child-workspace${tab === 'teachers' ? ' is-teacher-chat' : ''}`}>
         <aside className="child-subnav" aria-label="孩子工作台导航">
           <nav>
@@ -547,6 +555,8 @@ export default function ChildWorkspace({ learner, learners, lid, setLid, onReloa
               onManageAll={() => onOpenSection?.('aiteachers')}
               chatRequest={teacherChatRequest}
               onChatHandled={() => setTeacherChatRequest(null)}
+              manageRequest={teacherManageRequest}
+              onManageHandled={() => setTeacherManageRequest(null)}
             />
           ) : null}
           {tab === 'expert' ? <ChildExperts learner={learner} /> : null}
