@@ -139,9 +139,7 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
   const [deleteItem, setDeleteItem] = useState(null);
   const [player, setPlayer] = useState(null);
   const [job, setJob] = useState(null);
-  const [jobCollapsed, setJobCollapsed] = useUiState(uiKey('jobCollapsed'), false, {
-    validate: (value) => typeof value === 'boolean',
-  });
+  const [jobCollapsed, setJobCollapsed] = useState(false);
   const [grantSource, setGrantSource] = useState(null);
   const [grantCounts, setGrantCounts] = useState({ items: {}, groups: {} });
   const [busy, setBusy] = useState(false);
