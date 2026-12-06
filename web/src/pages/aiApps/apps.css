@@ -163,11 +163,15 @@ body.apps-resizing iframe { pointer-events: none; }
 .apps-appitem-status .pill { font-size: .54rem; padding: 1px 5px; }
 .apps-appitem-flag { color: var(--ink3); font-size: .54rem; }
 .apps-appitem-ai {
-  padding: 0 4px; border-radius: 4px; font-size: .5rem; font-weight: 700; letter-spacing: .04em;
-  background: var(--rule); color: var(--ink3);
+  display: inline-grid; place-items: center;
+  width: 16px; height: 16px; border-radius: 4px;
+  background: var(--ok-tint); color: var(--ok);
 }
-.apps-appitem-ai.is-on { background: var(--ok-tint); color: var(--ok); }
-.apps-appitem-ai.is-off { opacity: .65; text-decoration: line-through; }
+.apps-appitem-ai.is-off { position: relative; background: var(--rule); color: var(--ink3); }
+.apps-appitem-ai.is-off::after {
+  content: ""; position: absolute; left: 2px; right: 2px; top: 50%; height: 1px;
+  background: currentColor; transform: rotate(-45deg);
+}
 .apps-appitem-tail { margin-left: auto; display: inline-flex; align-items: center; }
 .apps-appitem-ver { color: var(--ink3); font-family: var(--mono); font-size: .56rem; }
 .apps-appitem-busy { display: inline-flex; align-items: center; gap: 3px; color: var(--pen-deep); font-size: .56rem; }

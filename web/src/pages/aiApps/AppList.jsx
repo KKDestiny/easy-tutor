@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
   IconChevronDown, IconChevronRight, IconClock, IconFolderPlus, IconGrid,
-  IconList, IconPlus, IconSparkles,
+  IconList, IconModel, IconPlus, IconSparkles,
 } from '../../icons.jsx';
 import ContextMenu from './ContextMenu.jsx';
 import { statusMeta, thumbUrl } from './format.js';
@@ -208,8 +208,9 @@ export default function AppList({
             {app.learnerVisible ? <span className="apps-appitem-flag">孩子可见</span> : null}
             {app.access?.locked ? <span className="apps-appitem-flag">已加锁</span> : null}
             <span className={`apps-appitem-ai${app.aiEnabled !== false ? ' is-on' : ' is-off'}`}
-              title={app.aiEnabled !== false ? 'AI 能力：已开启' : 'AI 能力：已关闭'}>
-              AI
+              title={app.aiEnabled !== false ? 'AI 能力：已开启' : 'AI 能力：已关闭'}
+              aria-label={app.aiEnabled !== false ? 'AI 能力已开启' : 'AI 能力已关闭'}>
+              <IconModel size={11} />
             </span>
             <span className="apps-appitem-tail">
               {generating ? (
