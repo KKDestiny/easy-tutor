@@ -9,6 +9,11 @@ r.use(requireMode('family'));
 r.use(requireParent);
 
 const GENDERS = new Set(['男', '女']);
+const PRESCHOOL_HEAD_ROLES = new Set(['主班教师', '班主任']);
+
+function isPreschoolGrade(grade) {
+  return GRADES.find((item) => item.key === grade)?.n === 0;
+}
 
 function cleanText(value, max = 2000) {
   return String(value ?? '').trim().slice(0, max);
@@ -158,6 +163,7 @@ r.post('/learners/:id/school-teachers', (req, res) => {
   const id = uid('st_');
   const now = nowIso();
   const v = parsed.values;
+  if (isPreschoolGrade(semester.grade)) v.isHeadTeacher = PRESCHOOL_HEAD_ROLES.has(v.subject);
   db.exec('BEGIN');
   try {
     if (v.isHeadTeacher) {
@@ -194,6 +200,7 @@ r.patch('/school-teachers/:id', (req, res) => {
   const parsed = parseTeacher(req.body || {}, current);
   if (parsed.error) return res.status(400).json({ error: 'bad_request', message: parsed.error });
   const v = parsed.values;
+  if (isPreschoolGrade(current.grade)) v.isHeadTeacher = PRESCHOOL_HEAD_ROLES.has(v.subject);
   db.exec('BEGIN');
   try {
     if (v.isHeadTeacher) {

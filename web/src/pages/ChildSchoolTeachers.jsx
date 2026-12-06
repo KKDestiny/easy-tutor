@@ -4,11 +4,24 @@ import {
   Checkbox, ConfirmDialog, ErrBox, LearnerGenderMark, Loading, Modal, PageHead, Select, useToast,
 } from '../components.jsx';
 import { subjectsForGrade } from '../subjects.js';
+import { isPreschoolGrade } from '../aiStages.js';
 import { semesterLabel } from '../semester.js';
 import { IconMessages, IconPencil, IconPlus, IconSchool, IconTrash } from '../icons.jsx';
 import './schoolTeachers.css';
 
 const CHANNELS = ['微信', '电话', '家长会', '面谈', '其他'];
+const PRESCHOOL_HEAD_ROLES = new Set(['主班教师', '班主任']);
+const PRESCHOOL_TEACHER_ROLE_OPTIONS = [
+  { value: '主班教师', label: '主班教师（班主任）', group: '班级教师' },
+  { value: '配班教师', label: '配班教师', group: '班级教师' },
+  { value: '保育员', label: '保育员', group: '班级教师' },
+  { value: '助教', label: '助教 / 实习教师', group: '班级教师' },
+  { value: '园长', label: '园长', group: '园所其他岗位' },
+  { value: '副园长', label: '副园长', group: '园所其他岗位' },
+  { value: '保教主任', label: '保教主任 / 教研组长', group: '园所其他岗位' },
+  { value: '保健医', label: '保健医 / 保健员', group: '园所其他岗位' },
+  { value: '其他', label: '其他岗位', group: '园所其他岗位' },
+];
 
 function todayLocal() {
   const d = new Date();
@@ -80,6 +93,7 @@ export default function ChildSchoolTeachers({ learner, grade = '', term = '' }) 
   const targetGrade = grade || learner.grade;
   const targetTerm = term || learner.term || '上';
   const currentSemesterLabel = semesterLabel(targetGrade, targetTerm);
+  const isPreschool = isPreschoolGrade(targetGrade);
   const [teachers, setTeachers] = useState([]);
   const [previous, setPrevious] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -91,12 +105,13 @@ export default function ChildSchoolTeachers({ learner, grade = '', term = '' }) 
   const [importAsk, setImportAsk] = useState(false);
 
   const subjectOptions = useMemo(() => {
+    if (isPreschool) return PRESCHOOL_TEACHER_ROLE_OPTIONS;
     const names = subjectsForGrade(targetGrade);
     if (!names.length) return ['语文', '数学', '英语', '科学', '道德与法治'].map((value) => ({ value, label: value }));
     return names.map((value) => ({ value, label: value }));
-  }, [targetGrade]);
+  }, [isPreschool, targetGrade]);
 
-  const defaultSubject = subjectOptions[0]?.value || '语文';
+  const defaultSubject = isPreschool ? '主班教师' : (subjectOptions[0]?.value || '语文');
 
   const load = useCallback(async ({ silent = false } = {}) => {
     if (!silent) setLoading(true);
@@ -156,7 +171,7 @@ export default function ChildSchoolTeachers({ learner, grade = '', term = '' }) 
       name: form.name.trim(),
       gender: form.gender,
       teachYears: Number(form.teachYears) || 0,
-      isHeadTeacher: Boolean(form.isHeadTeacher),
+      isHeadTeacher: isPreschool ? PRESCHOOL_HEAD_ROLES.has(form.subject) : Boolean(form.isHeadTeacher),
       traits: form.traits.trim(),
       contact: form.contact.trim(),
       comment: form.comment.trim(),
@@ -232,7 +247,9 @@ export default function ChildSchoolTeachers({ learner, grade = '', term = '' }) 
 
   return (
     <>
-      <PageHead icon={IconSchool} title="科任老师" desc="按学期记录学校里的真实任课老师、评语建议和家校沟通；与 AI 老师分开管理。">
+      <PageHead icon={IconSchool} title={isPreschool ? '班级老师' : '科任老师'} desc={isPreschool
+        ? '按学期记录幼儿园的主班教师、配班教师、保育员及园所其他岗位，以及评语建议和家校沟通。'
+        : '按学期记录学校里的真实任课老师、评语建议和家校沟通；与 AI 老师分开管理。'}>
         <span className="pill">{currentSemesterLabel}</span>
         <button className="btn pri mini" type="button" onClick={openCreateTeacher}>
           <IconPlus size={14} />添加老师
@@ -244,8 +261,12 @@ export default function ChildSchoolTeachers({ learner, grade = '', term = '' }) 
       {!loading && !error && !teachers.length ? (
         <div className="card st-empty">
           <span className="empty-icon"><IconSchool size={22} /></span>
-          <b>{currentSemesterLabel}还没有科任老师</b>
-          <p className="muted">先录入孩子在这个学期的真实任课老师，之后可以持续补充评语、建议和每次沟通记录。</p>
+          <b>{currentSemesterLabel}还没有{isPreschool ? '班级老师' : '科任老师'}</b>
+          <p className="muted">
+            {isPreschool
+              ? '幼儿园班级通常按「两教一保」配置：主班教师（班主任）、配班教师、保育员；园所其他岗位也可录入。'
+              : '先录入孩子在这个学期的真实任课老师，之后可以持续补充评语、建议和每次沟通记录。'}
+          </p>
           {previous?.count ? (
             <p className="hint" style={{ margin: 0 }}>
               {semesterLabel(previous.grade, previous.term)}有 {previous.count} 位老师，可以导入基本资料；评语、建议和沟通记录不会一起导入。
@@ -276,7 +297,7 @@ export default function ChildSchoolTeachers({ learner, grade = '', term = '' }) 
                     <b>{teacher.name}</b>
                     <LearnerGenderMark gender={teacher.gender} />
                     {teacher.teachYears ? <span className="st-years">任教 {teacher.teachYears} 年</span> : null}
-                    {teacher.isHeadTeacher ? <span className="pill ok st-homeroom">班主任</span> : null}
+                    {teacher.isHeadTeacher && !isPreschool ? <span className="pill ok st-homeroom">班主任</span> : null}
                   </div>
                   <div className="st-actions">
                     <button type="button" className="iconbtn" title="编辑老师" aria-label="编辑老师" onClick={() => openEditTeacher(teacher)}>
@@ -358,13 +379,14 @@ export default function ChildSchoolTeachers({ learner, grade = '', term = '' }) 
         >
           <div className="st-form">
             <p className="hint" style={{ marginTop: 0 }}>
-              当前孩子：{learner.name} · 当前学期：{currentSemesterLabel}，学科清单按该学期学段提供。
+              当前孩子：{learner.name} · 当前学期：{currentSemesterLabel}
+              {isPreschool ? '，岗位按幼儿园班级配置提供。' : '，学科清单按该学期学段提供。'}
             </p>
             <div className="grid2">
               <label className="f">
-                <span>学科</span>
+                <span>{isPreschool ? '岗位' : '学科'}</span>
                 <Select value={editor.form.subject} onChange={(value) => patchForm({ subject: value })}
-                  options={editorSubjectOptions} ariaLabel="学科" />
+                  options={editorSubjectOptions} ariaLabel={isPreschool ? '岗位' : '学科'} />
               </label>
               <label className="f">
                 <span>姓名</span>
@@ -387,12 +409,18 @@ export default function ChildSchoolTeachers({ learner, grade = '', term = '' }) 
                   onChange={(event) => patchForm({ teachYears: event.target.value })} />
               </label>
             </div>
-            <div className="st-head-toggle">
-              <Checkbox checked={editor.form.isHeadTeacher} onChange={(value) => patchForm({ isHeadTeacher: value })}>
-                设为班主任
-              </Checkbox>
-              <span className="hint">每学期只保留一位班主任，通常是其中一位科任老师。</span>
-            </div>
+            {isPreschool ? (
+              <p className="hint" style={{ margin: 0 }}>
+                幼儿园班级通常按「两教一保」配置：主班教师（班主任）、配班教师、保育员；园长、保健医等园所其他岗位也可录入。选择「主班教师」即设为本学期班主任。
+              </p>
+            ) : (
+              <div className="st-head-toggle">
+                <Checkbox checked={editor.form.isHeadTeacher} onChange={(value) => patchForm({ isHeadTeacher: value })}>
+                  设为班主任
+                </Checkbox>
+                <span className="hint">每学期只保留一位班主任，通常是其中一位科任老师。</span>
+              </div>
+            )}
             <label className="f">
               <span>特点</span>
               <textarea className="i" rows={2} value={editor.form.traits} maxLength={1000}
