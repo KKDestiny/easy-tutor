@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import ChapterPager from '../ChapterPager.jsx';
 import ChapterFeed from '../ChapterFeed.jsx';
 import MobileReaderMenu from '../MobileReaderMenu.jsx';
+import ReaderStatusBar, { chapterProgress } from '../ReaderStatusBar.jsx';
 import { readerTextStyle, themeOf, useReaderPrefs } from '../readerPrefs.js';
 import {
   IconChevronLeft, IconNotebook, IconPalette, IconToc, IconUsage,
@@ -45,6 +46,7 @@ export default function KidReadingDesk({
   const displayIndex = prefs.pageMode === 'paged' ? chapterIndex : activeIndex;
   const chapterTitle = chapterTitles[displayIndex] || chapter?.title || `第 ${displayIndex + 1} 章`;
   const chapterText = chapter?.text || '';
+  const chapterStatus = hasChapters ? chapterProgress(displayIndex, total) : { label: '', percent: '' };
 
   const toggleChrome = useCallback((event) => {
     if (typeof window !== 'undefined' && window.getSelection?.()?.toString?.()) return;
@@ -121,7 +123,9 @@ export default function KidReadingDesk({
             </button>
             <div className="kid-chrome-heading">
               <b title={book?.title || ''}>{book?.title || '正在打开…'}</b>
-              <span>{hasChapters ? chapterTitle : (book?.mode || '')}</span>
+              <span>{hasChapters
+                ? `${chapterTitle}${chapterStatus.percent ? ` · ${chapterStatus.percent}` : ''}`
+                : (book?.mode || '')}</span>
             </div>
             {book?.hasFile ? (
               <button type="button" className="kid-chrome-orig"
@@ -158,6 +162,15 @@ export default function KidReadingDesk({
             ) : null}
           </div>
         </>
+      ) : null}
+
+      {hasChapters && !blocked ? (
+        <ReaderStatusBar
+          className="kid-statusbar"
+          title={book?.title || ''}
+          progress={chapterStatus.label}
+          prefs={prefs}
+        />
       ) : null}
 
       <div className="kid-read-body">

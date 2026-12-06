@@ -230,6 +230,19 @@ export default function TextbookPanel({ lesson, learnerId = '', openInNewTab = t
         </div>
       ) : null}
 
+      {reader && fullscreen ? (
+        <div className="textbook-panel-status">
+          <span className="textbook-panel-status-title" title={data?.title || lesson?.book || '教材'}>
+            {data?.title || lesson?.book || '教材'}
+          </span>
+          {pages.length ? (
+            <span className="textbook-panel-status-progress">
+              第 {pageNumber(page?.page) || idx + 1} 页 · {idx + 1}/{pages.length}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+
       <div ref={stageRef} className="textbook-panel-stage">
         {loading || (hasPdf && pdfLoading && !pdfDoc) ? (
           <div className="textbook-panel-empty">正在打开教材…</div>

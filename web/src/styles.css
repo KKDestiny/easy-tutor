@@ -1766,6 +1766,21 @@ table.tb { width: 100%; border-collapse: collapse; font-size: .8rem; }
 .textbook-panel-copy b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .82rem; }
 .textbook-panel-copy span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink3); font-size: .66rem; }
 .textbook-panel-open { flex: none; margin-left: auto; }
+.textbook-panel-status {
+  flex: none; display: flex; align-items: center; gap: 10px; box-sizing: border-box;
+  min-height: calc(28px + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) 12px 0;
+  background: var(--card); border-bottom: 1px solid var(--rule);
+  color: var(--ink2); font-size: .68rem; line-height: 1.2;
+}
+.textbook-panel-status-title {
+  flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; font-weight: 600;
+}
+.textbook-panel-status-progress {
+  flex: none; color: var(--ink3); font-family: var(--mono); font-size: .64rem;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
 .textbook-panel-stage {
   position: relative; height: min(46vh, 520px); min-height: 300px;
   background: var(--paper-2); overflow-y: auto; overflow-x: hidden; padding: 10px;
@@ -2068,6 +2083,21 @@ html[data-theme='dark'] .toast div { background: var(--card-2); color: var(--ink
 .br-chrome-top, .br-chrome-bottom, .br-sheet-mask { display: none; }
 .br-sheet-mask.force { display: flex; }
 .br-tap-hint { display: none; }
+.reader-statusbar {
+  flex: none; display: flex; align-items: center; gap: 10px; box-sizing: border-box;
+  min-height: calc(30px + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left));
+  font-family: var(--sans); font-size: .7rem; line-height: 1.2;
+}
+.reader-statusbar-title {
+  flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; font-weight: 600;
+}
+.reader-statusbar-progress {
+  flex: none; margin-left: auto; white-space: nowrap;
+  font-family: var(--mono); font-size: .64rem; font-variant-numeric: tabular-nums;
+}
+.br-statusbar { display: none; }
 .br-toc-shade { position: fixed; inset: 0; z-index: 244; border: 0; background: rgba(8, 12, 18, .42); }
 .br-toc-panel {
   position: fixed; top: 0; bottom: 0; left: 0; z-index: 245;
@@ -2111,6 +2141,7 @@ html[data-theme='dark'] .toast div { background: var(--card-2); color: var(--ink
   .br-head .btn.mini { min-height: 34px; padding: 0 10px; font-size: .7rem; }
   .br-toc-toggle { display: none; }
   .br-toolbar { flex-wrap: nowrap; gap: 4px; padding: 5px 8px; }
+  .br-statusbar { display: flex; }
   .br-text-wrap { padding: 0 0 16px; }
   .br-text { padding: 16px 18px 24px; border: 0; border-radius: 0; }
   .br-chapter-title { margin-bottom: 12px; font-size: 1.16rem; }

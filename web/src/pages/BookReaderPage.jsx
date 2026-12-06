@@ -7,6 +7,7 @@ import ChapterPager from '../ChapterPager.jsx';
 import ChapterFeed from '../ChapterFeed.jsx';
 import RichEbookStream from '../RichEbookStream.jsx';
 import MobileReaderMenu from '../MobileReaderMenu.jsx';
+import ReaderStatusBar, { chapterProgress } from '../ReaderStatusBar.jsx';
 import { IconChevronLeft, IconPalette, IconToc, IconUsage } from '../icons.jsx';
 import ReaderControls from '../ReaderControls.jsx';
 import {
@@ -305,6 +306,13 @@ export default function BookReaderPage() {
     : (isEbook
       ? (labels.get(spine[richActiveIndex]?.id) || `第 ${richActiveIndex + 1} 章`)
       : (info?.title || '正在打开…'));
+  const chapterStatus = textChapterMode
+    ? chapterProgress(textDisplayIndex, chapterCount)
+    : (isEbook ? chapterProgress(richActiveIndex, spine.length) : { label: '', percent: '' });
+  const showReaderStatus = Boolean(info && !isPdf && (textChapterMode || isEbook || rawTextMode));
+  const chromeChapterLabel = chapterStatus.percent
+    ? `${currentChapterLabel} · ${chapterStatus.percent}`
+    : currentChapterLabel;
 
   useEffect(() => {
     if (!tocOpen) return;
@@ -387,6 +395,16 @@ export default function BookReaderPage() {
         <button type="button" className="btn ghost mini" onClick={closeTab}>关闭</button>
       </header>
 
+      {showReaderStatus ? (
+        <ReaderStatusBar
+          className="br-statusbar"
+          title={info?.title || ''}
+          progress={chapterStatus.label}
+          prefs={prefs}
+          scrollRef={rawTextMode ? textRef : null}
+        />
+      ) : null}
+
       {!isPdf && chromeOpen ? (
         <>
           <div className="br-chrome-top">
@@ -395,7 +413,7 @@ export default function BookReaderPage() {
             </button>
             <div className="br-chrome-heading">
               <b title={info?.title || ''}>{info?.title || '正在打开…'}</b>
-              <span>{currentChapterLabel}</span>
+              <span>{chromeChapterLabel}</span>
             </div>
           </div>
           <div className="br-chrome-bottom"
