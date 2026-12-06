@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useRef, useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
 import ServiceRestartButton from '../components/ServiceRestart.jsx';
 import { useUiState } from '../uiState.js';
@@ -141,6 +141,7 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
   const [job, setJob] = useState(null);
   const [jobCollapsed, setJobCollapsed] = useState(false);
   const [grantSource, setGrantSource] = useState(null);
+  const lastEntriesRef = useRef([]);
   const [folderDetail, setFolderDetail] = useState(null);
   const [folderDetailData, setFolderDetailData] = useState(null);
   const [grantCounts, setGrantCounts] = useState({ items: {}, groups: {} });
@@ -640,7 +641,6 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
 
       {error ? <ErrBox error={error} onRetry={refresh} /> : null}
 
-      const lastEntriesRef = React.useRef([]);
       {job ? (() => {
         function deriveEntries(job) {
           if (Array.isArray(job.entries) && job.entries.length) {
