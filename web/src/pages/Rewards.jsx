@@ -233,7 +233,7 @@ function TemplatePicker({ templates, onPick }) {
   );
 }
 
-function CreateForm({ learners, defaultLearnerId, defaultKind = 'reward', initial, mode = 'create', onClose, onSaved, toast }) {
+function CreateForm({ learners, defaultLearnerId, defaultKind = 'reward', initial, mode = 'create', locked = false, onClose, onSaved, toast }) {
   const isEdit = mode === 'edit';
   const initialKind = initial?.kind || defaultKind;
   const [kind, setKind] = useState(initialKind);
@@ -361,19 +361,28 @@ function CreateForm({ learners, defaultLearnerId, defaultKind = 'reward', initia
       {!isEdit ? <TemplatePicker templates={templates} onPick={pickTemplate} /> : null}
 
       <div className="rw-form-grid">
-        <label className="f">
-          <span>孩子</span>
-          <Select
-            value={learnerId}
-            onChange={(value) => setLearnerId(value)}
-            options={learners.map((item) => ({
-              value: item.id,
-              label: `${item.name}${item.grade ? ` · ${item.grade}` : ''}`,
-            }))}
-            ariaLabel="选择孩子"
-            disabled={isEdit}
-          />
-        </label>
+        {locked ? (
+          <div className="rw-bound-child">
+            <LearnerAvatar learner={learner} />
+            <span>当前孩子</span>
+            <b>{learner?.name || '当前孩子'}</b>
+            {learner?.grade ? <small>{learner.grade}</small> : null}
+          </div>
+        ) : (
+          <label className="f">
+            <span>孩子</span>
+            <Select
+              value={learnerId}
+              onChange={(value) => setLearnerId(value)}
+              options={learners.map((item) => ({
+                value: item.id,
+                label: `${item.name}${item.grade ? ` · ${item.grade}` : ''}`,
+              }))}
+              ariaLabel="选择孩子"
+              disabled={isEdit}
+            />
+          </label>
+        )}
         <label className="f">
           <span>目标方式</span>
           <Select
@@ -770,9 +779,10 @@ function StoreModal({ learner, onClose, toast }) {
   );
 }
 
-export default function Rewards({ learners = [], learner, lid, setLid }) {
+export default function Rewards({ learners = [], learner, lid, setLid, embedded = false, locked = false }) {
   const toast = useToast();
   const [learnerId, setLearnerId] = useState(learner?.id || lid || learners[0]?.id || '');
+  const fixedLearnerId = learner?.id || '';
   const [kind, setKind] = useState('all');
   const [status, setStatus] = useState('open');
   const [data, setData] = useState({ items: [], summary: null });
@@ -789,10 +799,11 @@ export default function Rewards({ learners = [], learner, lid, setLid }) {
   const currentLearner = learners.find((item) => item.id === learnerId) || learner || null;
 
   useEffect(() => {
-    if (learner?.id && learner.id !== learnerId) setLearnerId(learner.id);
-  }, [learner?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (fixedLearnerId && fixedLearnerId !== learnerId) setLearnerId(fixedLearnerId);
+  }, [fixedLearnerId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function selectLearner(id) {
+    if (locked) return;
     setLearnerId(id);
     setLid?.(id);
     setSelectedId('');
@@ -867,7 +878,7 @@ export default function Rewards({ learners = [], learner, lid, setLid }) {
   }
 
   return (
-    <div className={`rewards-page${selectedId ? ' has-selection' : ''}`}>
+    <div className={`rewards-page${selectedId ? ' has-selection' : ''}${embedded ? ' embedded' : ''}`}>
       <PageHead icon={IconMedal} title="奖励与惩罚" desc="把口头约定变成孩子看得见的进度，完成后记得兑现。">
         <button type="button" className="btn ghost mini" onClick={() => setStoreOpen(true)}>
           <IconGift size={14} />奖励商店
@@ -891,15 +902,23 @@ export default function Rewards({ learners = [], learner, lid, setLid }) {
       </div>
 
       <div className="rw-toolbar">
-        <div className="rw-learner-select">
-          <LearnerAvatar learner={currentLearner} />
-          <Select
-            value={learnerId}
-            onChange={selectLearner}
-            options={learners.map((item) => ({ value: item.id, label: `${item.name}${item.grade ? ` · ${item.grade}` : ''}` }))}
-            ariaLabel="选择孩子"
-          />
-        </div>
+        {locked ? (
+          <div className="rw-bound-chip">
+            <LearnerAvatar learner={currentLearner} />
+            <span>{currentLearner?.name || '当前孩子'}</span>
+            {currentLearner?.grade ? <small>{currentLearner.grade}</small> : null}
+          </div>
+        ) : (
+          <div className="rw-learner-select">
+            <LearnerAvatar learner={currentLearner} />
+            <Select
+              value={learnerId}
+              onChange={selectLearner}
+              options={learners.map((item) => ({ value: item.id, label: `${item.name}${item.grade ? ` · ${item.grade}` : ''}` }))}
+              ariaLabel="选择孩子"
+            />
+          </div>
+        )}
         <div className="rw-seg" role="tablist" aria-label="约定类型">
           {[['all', '全部'], ['reward', '奖励任务'], ['penalty', '惩罚记录']].map(([value, label]) => (
             <button key={value} type="button" className={kind === value ? 'on' : ''} onClick={() => setKind(value)}>{label}</button>
@@ -1156,6 +1175,7 @@ export default function Rewards({ learners = [], learner, lid, setLid }) {
           defaultKind={create.kind}
           initial={create.initial || null}
           mode={create.mode}
+          locked={locked}
           onClose={() => setCreate(null)}
           onSaved={async (id) => {
             await load();

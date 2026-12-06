@@ -11,7 +11,7 @@ import { isAiRunning, useAiActivity } from '../aiActivity.js';
 import { GROUPED_SEMESTER_OPTIONS, SEMESTER_GRADES } from '../semester.js';
 import {
   IconArrowUpRight, IconAudit, IconBookOpen, IconCalendar, IconChevronLeft, IconChevronRight, IconClock, IconDashboard, IconEye,
-  IconHomework, IconMail, IconMessages, IconNotebook, IconPencil, IconReport, IconSchool, IconSparkles, IconTarget, IconTeacher, IconTrash, IconUpload, IconUsers,
+  IconHomework, IconMail, IconMedal, IconMessages, IconNotebook, IconPencil, IconReport, IconSchool, IconSparkles, IconTarget, IconTeacher, IconTrash, IconUpload, IconUsers,
 } from '../icons.jsx';
 import { USAGE_CATEGORIES, fmtSeconds, usageCategory, useLearnerUsage } from '../screenTime.js';
 import ChildPlanning from './ChildPlanning.jsx';
@@ -32,6 +32,7 @@ import CreativeStudio from './CreativeStudio.jsx';
 import AiTeachers, { TeacherEditModal, TeacherExpertiseModal } from './AiTeachers.jsx';
 import ChildExperts from './ChildExperts.jsx';
 import ChildSchoolTeachers from './ChildSchoolTeachers.jsx';
+import Rewards from './Rewards.jsx';
 
 const NAV_GROUPS = [
   {
@@ -45,6 +46,7 @@ const NAV_GROUPS = [
       { key: 'plan', label: '学习计划', icon: IconTarget },
       { key: 'planning', label: '备课', icon: IconNotebook },
       { key: 'homework', label: '作业', icon: IconHomework },
+      { key: 'rewards', label: '奖励与惩罚', icon: IconMedal },
       { key: 'schoolteachers', label: '科任老师', icon: IconSchool },
     ],
   },
@@ -546,6 +548,9 @@ export default function ChildWorkspace({ learner, learners, lid, setLid, onReloa
               grade={semesterGrade} term={semesterTerm}
               autoCreate={homeworkCreate}
               onAutoCreateHandled={() => setHomeworkCreate(false)} />
+          ) : null}
+          {tab === 'rewards' ? (
+            <Rewards learners={[learner]} learner={learner} embedded locked />
           ) : null}
           {tab === 'qa' ? <ChildQA learner={learner} grade={semesterGrade} term={semesterTerm} /> : null}
           {tab === 'schoolteachers' ? <ChildSchoolTeachers learner={learner} grade={semesterGrade} term={semesterTerm} /> : null}
