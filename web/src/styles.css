@@ -763,7 +763,10 @@ html[data-theme='dark'] .admin[data-mode='family'] {
   color: var(--ink2); font-size: .74rem; text-decoration: none; white-space: nowrap;
 }
 .parent-link:hover { border-color: var(--pen); color: var(--pen-deep); }
-.nav { display: flex; gap: 4px; padding: 10px 0 6px; overflow-x: auto; scrollbar-width: none; }
+.nav {
+  display: flex; gap: 4px; padding: 10px 0 9px; overflow-x: auto; scrollbar-width: none;
+  border-bottom: 1px solid var(--rule); margin-bottom: 12px;
+}
 .nav::-webkit-scrollbar { display: none; }
 .nav button {
   display: inline-flex; align-items: center; gap: 6px;
