@@ -63,7 +63,7 @@
 .cc-row {
   display: flex; align-items: center; gap: 8px; padding: 8px 10px;
   border: 0; border-radius: 10px; background: transparent; text-align: left; cursor: pointer;
-  color: var(--ink); font-family: inherit; font-size: .8rem;
+  color: var(--ink); font-family: inherit; font-size: .8rem; text-decoration: none;
 }
 .cc-row:hover { background: var(--paper-2); }
 .cc-row .grow { min-width: 0; }
@@ -72,7 +72,7 @@
   display: flex; flex-direction: column; gap: 4px; padding: 12px;
   border: 1px solid var(--rule); border-radius: 12px; background: var(--card);
   text-align: left; cursor: pointer; color: var(--ink);
-  font-family: inherit; font-size: .78rem;
+  font-family: inherit; font-size: .78rem; text-decoration: none;
 }
 .cc-folder-card { align-items: center; text-align: center; }
 .cc-folder-card:hover, .cc-book-card:hover, .cc-media-card:hover { border-color: var(--pen); background: var(--pen-tint); }
