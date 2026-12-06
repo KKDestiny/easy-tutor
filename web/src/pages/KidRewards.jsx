@@ -88,6 +88,11 @@ const STATUS_LABELS = {
 
 const RESULT_LABELS = { done: '完成', missed: '未完成', excused: '请假' };
 
+function todayDate() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 function fmtDate(value, withTime = false) {
   if (!value) return '';
   const d = new Date(value);
@@ -156,8 +161,12 @@ function Progress({ stage, value, target, penalty = false }) {
   );
 }
 
-function StatusPill({ status, kind }) {
-  return <span className={`kid-rw-status status-${status}${kind === 'penalty' ? ' penalty' : ''}`}>{STATUS_LABELS[status] || status}</span>;
+function StatusPill({ status, kind, upcoming = false }) {
+  return (
+    <span className={`kid-rw-status ${upcoming ? 'status-upcoming' : `status-${status}`}${kind === 'penalty' ? ' penalty' : ''}`}>
+      {upcoming ? '未开始' : (STATUS_LABELS[status] || status)}
+    </span>
+  );
 }
 
 function GiftArt({ contract, stage = 'primary_high', large = false }) {
@@ -179,14 +188,29 @@ function ContractCard({ contract, stage, onOpen }) {
   const today = contract.progress?.today;
   const todayPending = today?.status === 'pending';
   const todayRejected = today?.status === 'rejected';
+  const upcoming = contract.status === 'active' && contract.startDate && contract.startDate > todayDate();
+  function open() {
+    onOpen(contract.id);
+  }
   return (
-    <article className={`kid-rw-contract${penalty ? ' penalty' : ''}${contract.status === 'achieved' ? ' achieved' : ''}`}>
-      <button type="button" className="kid-rw-contract-main" onClick={() => onOpen(contract.id)}>
+    <article
+      className={`kid-rw-contract${penalty ? ' penalty' : ''}${contract.status === 'achieved' ? ' achieved' : ''}`}
+      role="button"
+      tabIndex={0}
+      onClick={open}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          open();
+        }
+      }}
+    >
+      <div className="kid-rw-contract-main">
         <GiftArt contract={contract} stage={stage} />
         <span className="kid-rw-contract-copy">
           <span className="kid-rw-contract-top">
             <b>{contract.title}</b>
-            <StatusPill status={contract.status} kind={contract.kind} />
+            <StatusPill status={contract.status} kind={contract.kind} upcoming={upcoming} />
           </span>
           <span className="kid-rw-contract-sub">
             {penalty ? (contract.penalty?.childMessage || copy.consequence) : contract.description || copy.reward}
@@ -201,11 +225,11 @@ function ContractCard({ contract, stage, onOpen }) {
           )}
         </span>
         <span className="kid-rw-contract-arrow"><IconArrowRight size={16} /></span>
-      </button>
+      </div>
       {contract.status === 'active' && !penalty ? (
         <div className="kid-rw-contract-foot">
           <span>{contract.reward?.name ? `${copy.reward}：${contract.reward.name}` : copy.reward}</span>
-          {todayPending ? <span className="kid-rw-await">等家长确认</span> : todayRejected ? <span className="kid-rw-await">今天被退回了</span> : today ? <span className="kid-rw-done"><IconCheck size={13} />今天已完成</span> : <span className="kid-rw-await">可以提交完成</span>}
+          {upcoming ? <span className="kid-rw-await">{contract.startDate} 开始</span> : todayPending ? <span className="kid-rw-await">等家长确认</span> : todayRejected ? <span className="kid-rw-await">今天被退回了</span> : today ? <span className="kid-rw-done"><IconCheck size={13} />今天已完成</span> : <span className="kid-rw-await">可以提交完成</span>}
         </div>
       ) : null}
       {contract.status === 'achieved' ? (
@@ -243,7 +267,8 @@ function ContractDetail({ learner, stage, contractId, onBack, toast }) {
   const contract = detail.contract;
   const penalty = contract.kind === 'penalty';
   const today = contract.progress?.today;
-  const canSubmit = contract.status === 'active' && !today?.id;
+  const upcoming = contract.status === 'active' && contract.startDate && contract.startDate > todayDate();
+  const canSubmit = contract.status === 'active' && !upcoming && !today?.id;
 
   async function requestDone() {
     setBusy(true);
@@ -271,8 +296,15 @@ function ContractDetail({ learner, stage, contractId, onBack, toast }) {
             {contract.createdByName ? ` · ${contract.createdByName}` : ''}
           </span>
         </div>
-        <StatusPill status={contract.status} kind={contract.kind} />
+        <StatusPill status={contract.status} kind={contract.kind} upcoming={upcoming} />
       </header>
+
+      {upcoming ? (
+        <div className="kid-rw-upcoming-banner">
+          <IconCalendar size={17} />
+          <div><b>还没有开始</b><span>这个约定从 {contract.startDate} 开始，到时候再来看看。</span></div>
+        </div>
+      ) : null}
 
       <section className="kid-rw-detail-hero">
         <GiftArt contract={contract} stage={stage} large />
@@ -427,8 +459,11 @@ export default function KidRewards({ learner }) {
   if (error) return <div className="card empty-state"><b>奖励读取失败</b><p className="muted">{error}</p><button className="btn ghost mini" onClick={load}>重试</button></div>;
 
   const balance = data?.balance || 0;
-  const topReward = activeRewards[0] || null;
-  const listedRewards = isYoung(stage) && topReward ? activeRewards.slice(1) : activeRewards;
+  const today = todayDate();
+  const topReward = activeRewards.find((item) => item.status === 'achieved' || !item.startDate || item.startDate <= today) || null;
+  const listedRewards = isYoung(stage) && topReward
+    ? activeRewards.filter((item) => item.id !== topReward.id)
+    : activeRewards;
   const className = `kid-rw stage-${stage}`;
 
   if (view === 'contract' && contractId) {
@@ -463,13 +498,27 @@ export default function KidRewards({ learner }) {
       {view === 'home' ? (
         <>
           {topReward && isYoung(stage) ? (
-            <section className={`kid-rw-hero-card${topReward.status === 'achieved' ? ' achieved' : ''}`}>
+            <section
+              className={`kid-rw-hero-card${topReward.status === 'achieved' ? ' achieved' : ''}`}
+              role="button"
+              tabIndex={0}
+              aria-label={`查看 ${topReward.title} 的详情`}
+              onClick={() => { setContractId(topReward.id); setView('contract'); }}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  setContractId(topReward.id);
+                  setView('contract');
+                }
+              }}
+            >
               <GiftArt contract={topReward} stage={stage} large />
               <div>
                 <span className="kid-rw-kicker"><IconSparkles size={14} />{topReward.status === 'achieved' ? copy.pending : copy.current}</span>
                 <h2>{topReward.title}</h2>
                 <Progress stage={stage} value={topReward.progress?.value || 0} target={topReward.targetCount} />
                 <p>{topReward.status === 'achieved' ? '已经完成啦，等家长发放。' : `还差 ${Math.max(0, topReward.targetCount - (topReward.progress?.value || 0))} ${topReward.goalMode === 'consecutive' ? '天' : '次'}`}</p>
+                <span className="kid-rw-hero-hint">点开看打卡记录 <IconArrowRight size={13} /></span>
               </div>
             </section>
           ) : null}

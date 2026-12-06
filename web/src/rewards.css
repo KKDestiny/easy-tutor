@@ -348,13 +348,14 @@
 
 /* ============================== 孩子端奖励 ============================== */
 .kid-rw {
+  width: 100%; max-width: none;
   --rw-accent: var(--pen);
   --rw-accent-deep: var(--pen-deep);
   --rw-soft: var(--pen-tint);
   --rw-gold: #d08a22;
   --rw-gold-soft: #fff4d6;
   display: flex; flex-direction: column; gap: 12px;
-  max-width: 920px; margin: 0 auto; padding-bottom: 18px;
+  margin: 0 auto; padding-bottom: 18px;
 }
 .kid-rw.stage-pre_k, .kid-rw.stage-primary_low { --rw-gold: #d39027; }
 .kid-rw.stage-primary_high { --rw-gold: #c28a2c; }
@@ -393,6 +394,10 @@
 .kid-rw-contract {
   border: 1px solid var(--rule); border-radius: var(--radius);
   background: var(--card); box-shadow: var(--shadow); overflow: hidden;
+  cursor: pointer;
+}
+.kid-rw-contract:focus-visible, .kid-rw-hero-card:focus-visible {
+  outline: 2px solid var(--rw-accent); outline-offset: 2px;
 }
 .kid-rw-contract.penalty { border-left: 3px solid var(--warn); }
 .kid-rw-contract.achieved { border-color: #ecd9a6; background: linear-gradient(135deg, #fffaf0, var(--card)); }
@@ -448,10 +453,16 @@
 .kid-rw-ring small { color: var(--ink3); font-size: .54rem; }
 .kid-rw-ring.penalty { color: var(--warn); }
 .kid-rw-hero-card {
-  display: flex; align-items: center; gap: 14px; padding: 15px;
+  width: 100%; display: flex; align-items: center; gap: 14px; padding: 15px;
   border: 1px solid color-mix(in srgb, var(--rw-accent) 18%, var(--rule));
   border-radius: calc(var(--radius) + 3px);
   background: radial-gradient(circle at 90% 0%, var(--rw-soft), transparent 58%), var(--card);
+  color: var(--ink); text-align: left; font: inherit; cursor: pointer;
+}
+.kid-rw-hero-card:hover { border-color: var(--rw-accent); }
+.kid-rw-hero-hint {
+  display: inline-flex; align-items: center; gap: 3px; margin-top: 2px;
+  color: var(--rw-accent-deep); font-size: .62rem; font-weight: 700;
 }
 .kid-rw-hero-card.achieved { border-color: #ecd9a6; background: radial-gradient(circle at 90% 0%, #fff3cf, transparent 58%), var(--card); }
 .kid-rw-hero-card > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
@@ -584,6 +595,10 @@
 .kid-rw.stage-senior .kid-rw-contract-main { padding: 11px; }
 .kid-rw.stage-pre_k .kid-rw-tabs button, .kid-rw.stage-primary_low .kid-rw-tabs button { font-size: .74rem; min-height: 35px; }
 
+@media (min-width: 900px) {
+  .kid-rw-contracts { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
+  .kid-rw-store-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
 @media (max-width: 620px) {
   .kid-rw { gap: 10px; }
   .kid-rw-head { align-items: flex-start; }
@@ -624,3 +639,12 @@
 .kid-rw-today-note.rejected { color: var(--warn); }
 .kid-rw-history-photos { display: flex; gap: 4px; margin-top: 3px; }
 .kid-rw-history-photos img { width: 36px; height: 36px; border-radius: 6px; object-fit: cover; border: 1px solid var(--rule); }
+.kid-rw-status.status-upcoming { background: var(--paper-2); color: var(--ink3); border: 1px dashed var(--rule-strong); }
+.kid-rw-upcoming-banner {
+  display: flex; align-items: flex-start; gap: 8px; padding: 10px 11px;
+  border: 1px dashed var(--rule-strong); border-radius: var(--radius); background: var(--paper-2); color: var(--ink2);
+}
+.kid-rw-upcoming-banner > svg { flex: none; color: var(--ink3); margin-top: 1px; }
+.kid-rw-upcoming-banner > div { display: flex; flex-direction: column; gap: 2px; }
+.kid-rw-upcoming-banner b { font-size: .74rem; }
+.kid-rw-upcoming-banner span { color: var(--ink3); font-size: .64rem; }
