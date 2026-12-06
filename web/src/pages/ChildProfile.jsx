@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
-import { ConfirmDialog, LearnerAvatar, Loading, PageHead, Select, useToast } from '../components.jsx';
+import { ConfirmDialog, GENDER_OPTIONS, LearnerAvatar, Loading, PageHead, Select, useToast } from '../components.jsx';
 import AvatarCrop from '../components/AvatarCrop.jsx';
 import { GROUPED_GRADE_OPTIONS } from '../semester.js';
 import { isPreschoolGrade } from '../aiStages.js';
@@ -221,7 +221,7 @@ export default function ChildProfile({ learner, onSaved, onDeleted }) {
             <p className="hint">头像支持 PNG、JPG、WebP、GIF，上传时可拖拽裁剪为正方形，孩子端会同步更新。</p>
             <label className="f"><span>姓名</span><input className="i" value={name} onChange={(e) => setName(e.target.value)} /></label>
             <div className="grid2">
-              <label className="f"><span>性别</span><Select value={gender} onChange={setGender} options={[{ value: '', label: '未填写' }, { value: '男', label: '男' }, { value: '女', label: '女' }]} ariaLabel="性别" /></label>
+              <label className="f"><span>性别</span><Select value={gender} onChange={setGender} options={GENDER_OPTIONS} ariaLabel="性别" /></label>
               <label className="f"><span>出生日期</span><input className="i" type="date" value={birthday} onChange={(e) => setBirthday(e.target.value)} /></label>
             </div>
             <label className="f"><span>籍贯</span><input className="i" value={nativePlace} maxLength={40} placeholder="选填，如：广东梅州" onChange={(e) => setNativePlace(e.target.value)} /></label>

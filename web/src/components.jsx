@@ -78,6 +78,13 @@ export function LearnerAvatar({ learner, className = '', title }) {
   );
 }
 
+/** 所有性别选择框统一选项：值与存储保持一致，标签带 ♂/♀。 */
+export const GENDER_OPTIONS = [
+  { value: '', label: '未填写' },
+  { value: '男', label: '男 ♂' },
+  { value: '女', label: '女 ♀' },
+];
+
 /** 孩子性别符号：男 ♂ 蓝、女 ♀ 粉；未填写时不渲染。 */
 export function LearnerGenderMark({ gender, className = '' }) {
   const mark = gender === '男' ? '♂' : gender === '女' ? '♀' : '';

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
 import {
-  Checkbox, ConfirmDialog, ErrBox, LearnerGenderMark, Loading, Modal, PageHead, Select, useToast,
+  Checkbox, ConfirmDialog, ErrBox, GENDER_OPTIONS, LearnerGenderMark, Loading, Modal, PageHead, Select, useToast,
 } from '../components.jsx';
 import { subjectsForGrade } from '../subjects.js';
 import { isPreschoolGrade } from '../aiStages.js';
@@ -419,7 +419,7 @@ export default function ChildSchoolTeachers({ learner, grade = '', term = '' }) 
               <label className="f">
                 <span>性别</span>
                 <Select value={editor.form.gender} onChange={(value) => patchForm({ gender: value })}
-                  options={[{ value: '', label: '未填写' }, { value: '男', label: '男' }, { value: '女', label: '女' }]}
+                  options={GENDER_OPTIONS}
                   ariaLabel="性别" />
               </label>
               <label className="f">
