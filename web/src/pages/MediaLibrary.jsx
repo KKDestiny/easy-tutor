@@ -641,8 +641,23 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
       {error ? <ErrBox error={error} onRetry={refresh} /> : null}
 
       {job ? (() => {
+        function deriveEntries(job) {
+          if (Array.isArray(job.entries) && job.entries.length) return job.entries;
+          // 服务端未写入 entries 时，从 message 推导批次列表
+          const m = (job.message || '').match(/第 (\d+)\/(\d+) 集/);
+          if (!m) return [];
+          const total = Number(m[2]);
+          if (!total || total < 2) return [];
+          const current = Number(m[1]);
+          return Array.from({ length: total }, (_, i) => ({
+            index: i + 1,
+            title: job.title ? `${job.title} · 第 ${i + 1} 集` : `第 ${i + 1} 集`,
+            status: i + 1 < current ? 'done' : i + 1 === current ? 'downloading' : 'pending',
+          }));
+        }
+
         const percent = Math.round(job.progress || 0);
-        const entries = Array.isArray(job.entries) ? job.entries : [];
+        const entries = deriveEntries(job);
         return (
           <aside className={`media-progress${jobCollapsed ? ' collapsed' : ''}`}
             aria-label="智能导入进度" aria-live="polite">
@@ -1635,6 +1650,10 @@ function GrantModal({ source, mode, onClose, onDone }) {
           </p>
           <div className="f">
             <span>{isSchool ? '按学生授权' : '按孩子授权'}</span>
+            <button type="button" className="btn ghost mini" style={{ marginLeft: 'auto' }}
+              onClick={() => setLearnerIds(learnerIds.length === learners.length ? [] : learners.map((l) => l.id))}>
+              {learnerIds.length === learners.length ? '取消全选' : '全选'}
+            </button>
             <div className="check-list">
               {learners.map((l) => {
                 const cls = l.groupId ? classOptions.get(l.groupId) : null;
