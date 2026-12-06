@@ -43,7 +43,6 @@ const NAV_GROUPS = [
       { key: 'plan', label: '学习计划', icon: IconTarget },
       { key: 'planning', label: '备课', icon: IconNotebook },
       { key: 'homework', label: '作业', icon: IconHomework },
-      { key: 'qa', label: '问答记录', icon: IconMessages },
       { key: 'schoolteachers', label: '科任老师', icon: IconSchool },
     ],
   },
@@ -59,6 +58,7 @@ const NAV_GROUPS = [
     items: [
       { key: 'teachers', label: 'AI 老师', icon: IconTeacher },
       { key: 'expert', label: 'AI 教育专家', icon: IconUsers },
+      { key: 'qa', label: '问答记录', icon: IconMessages },
     ],
   },
   {
