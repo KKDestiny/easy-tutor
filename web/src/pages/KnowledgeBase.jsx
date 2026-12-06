@@ -65,6 +65,7 @@ export default function KnowledgeBase() {
   const [evalRun, setEvalRun] = useState(null);
   const [evalForm, setEvalForm] = useState({ query: '', lessonId: '', expectedPage: '' });
   const [qualityBusy, setQualityBusy] = useState(false);
+  const [materialsOpen, setMaterialsOpen] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -248,11 +249,12 @@ export default function KnowledgeBase() {
     }
   }
 
-  const sources = data?.sources || [];
-
   return (
     <>
       <PageHead icon={IconBookMarked} title="知识库" desc="教材、课标、课外书与专项的统一检索底座；知识卡必须引用可回查原文，审核通过后才参与教学。">
+        <button className="btn ghost mini" onClick={() => setMaterialsOpen(true)}>
+          <IconBookMarked size={14} />资料与原始数据
+        </button>
         <button className="btn ghost mini" onClick={load} disabled={loading}><IconRefresh size={14} />刷新</button>
         <button className="btn pri mini" onClick={rebuild} disabled={busy}>{busy ? '重建中…' : '重建索引'}</button>
       </PageHead>
@@ -265,8 +267,6 @@ export default function KnowledgeBase() {
             <Stat label="知识卡" value={data?.cards ?? cards.length} note={`已发布 ${data?.cardsByStatus?.published || 0}`} />
             <Stat label="检索次数" value={data?.queries ?? 0} note={data?.lastQuery ? `最近 ${data.lastQuery.usedIn}` : '尚无记录'} />
           </div>
-
-          <KnowledgeMaterials sources={sources} />
 
           <div className="card">
             <div className="card-head"><h3>检索体检</h3><span className="muted">输入课堂里的真实问题，检查是否命中；命中后可把该块引用到知识卡</span></div>
@@ -444,6 +444,8 @@ export default function KnowledgeBase() {
           </p>
         </>
       )}
+
+      <KnowledgeMaterials open={materialsOpen} onClose={() => setMaterialsOpen(false)} />
     </>
   );
 }

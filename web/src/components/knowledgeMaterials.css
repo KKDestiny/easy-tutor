@@ -1,5 +1,4 @@
-.kb-materials-head { align-items: flex-start; }
-.kb-materials-head p { margin: 3px 0 0; font-size: .72rem; }
+.kb-materials-body { padding-top: 10px !important; }
 .kb-material-tabs {
   display: inline-flex; gap: 4px; padding: 3px; border: 1px solid var(--rule);
   border-radius: 9px; background: var(--paper-2);
@@ -10,7 +9,24 @@
   font-weight: 600; cursor: pointer;
 }
 .kb-material-tabs button.on { background: var(--card); color: var(--pen-deep); box-shadow: var(--shadow-sm); }
-.kb-material-toolbar { align-items: center; margin: 10px 0; }
+.kb-filter-row {
+  display: flex; align-items: center; gap: 6px; overflow-x: auto;
+  padding: 10px 1px 8px; scrollbar-width: thin;
+}
+.kb-filter-row.kb-filter-scroll { padding-bottom: 10px; border-bottom: 1px dashed var(--rule); }
+.kb-filter-row button {
+  flex: none; max-width: 240px; min-height: 30px; padding: 0 10px;
+  border: 1px solid var(--rule); border-radius: 999px;
+  background: var(--paper); color: var(--ink2); font: inherit;
+  font-size: .7rem; font-weight: 600; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; cursor: pointer;
+}
+.kb-filter-row button:hover { border-color: var(--pen); color: var(--pen-deep); }
+.kb-filter-row button.on { border-color: var(--pen); background: var(--pen-tint); color: var(--pen-deep); font-weight: 700; }
+.kb-filter-row button em {
+  margin-left: 4px; color: var(--ink3); font: .6rem var(--mono); font-style: normal;
+}
+.kb-material-toolbar { align-items: center; margin: 4px 0 10px; }
 .kb-source-title { font-weight: 650; font-size: .82rem; }
 .kb-source-ref { margin-top: 2px; color: var(--ink3); font: .62rem var(--mono); overflow-wrap: anywhere; }
 .kb-muted-time { color: var(--ink3); font-size: .68rem; white-space: nowrap; }

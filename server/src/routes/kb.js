@@ -35,7 +35,6 @@ r.get('/overview', (req, res) => {
   res.json({
     ...kbStats(),
     ...cardStats(),
-    sources: listSources({ limit: 300 }),
   });
 });
 
