@@ -403,6 +403,14 @@ export function listThreads({ tenantId = DEFAULT_TENANT_ID, learnerId = '', stat
   }));
 }
 
+export function deleteThread({ tenantId = DEFAULT_TENANT_ID, threadId } = {}) {
+  const row = threadRow({ tenantId, threadId });
+  if (!row) throw Object.assign(new Error('对话不存在'), { code: 'thread_not_found' });
+  // 消息与摘要带 ON DELETE CASCADE，会随主行一起删除。
+  db.prepare('DELETE FROM agent_threads WHERE id=? AND tenant_id=?').run(row.id, tenantId);
+  return { ok: true, id: row.id };
+}
+
 export function createThread({
   tenantId = DEFAULT_TENANT_ID, learnerId, subject, definitionId = '', title = '',
 }) {

@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
-import { Loading, useToast } from '../components.jsx';
+import { ConfirmDialog, Loading, useToast } from '../components.jsx';
 import AIAvatar from '../components/AIAvatar.jsx';
 import AIAppComposer from '../components/AIAppComposer.jsx';
 import ChatMessages from '../components/ChatMessages.jsx';
 import { stageLabel } from '../aiStages.js';
-import { IconPlus, IconRefresh, IconSettings, IconSparkles, IconTeacher } from '../icons.jsx';
+import { IconPlus, IconRefresh, IconSettings, IconSparkles, IconTeacher, IconTrash } from '../icons.jsx';
 
 function fmtTime(value) {
   if (!value) return '';
@@ -35,6 +35,9 @@ export default function ChildAgentChat({ learner, onManageTeachers = null, chatR
   const [memoryBusy, setMemoryBusy] = useState(false);
   const [focusSignal, setFocusSignal] = useState(0);
   const [scrollSignal, setScrollSignal] = useState(0);
+  const [threadMenu, setThreadMenu] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const scrollRef = useRef(null);
   const layoutRef = useRef(null);
   const chatHandledRef = useRef(0);
@@ -192,7 +195,7 @@ export default function ChildAgentChat({ learner, onManageTeachers = null, chatR
         learnerId: learner.id,
         subject: target.subject,
         definitionId: target.definitionId,
-        title: `${target.name} · 老师协作`,
+        title: '老师协作',
       });
       setThread(created);
       setActiveId(created.id);
@@ -257,11 +260,11 @@ export default function ChildAgentChat({ learner, onManageTeachers = null, chatR
     }
   }
 
-  async function extractMemory() {
-    if (!thread || memoryBusy) return;
+  async function extractMemory(id = thread?.id) {
+    if (!id || memoryBusy) return;
     setMemoryBusy(true);
     try {
-      const out = await api.agentPlatformMemoryCandidates(thread.id);
+      const out = await api.agentPlatformMemoryCandidates(id);
       if (out?.created) {
         toast(`已生成 ${out.created} 条记忆候选，请到「学习画像」确认`);
       } else if (out?.reason === 'no_focus_signal') {
@@ -276,12 +279,12 @@ export default function ChildAgentChat({ learner, onManageTeachers = null, chatR
     }
   }
 
-  async function summarize() {
-    if (!thread || summarizing) return;
+  async function summarize(id = thread?.id) {
+    if (!id || summarizing) return;
     setSummarizing(true);
     try {
-      await api.agentPlatformSummarize(thread.id);
-      setThread(await api.agentPlatformThread(thread.id));
+      await api.agentPlatformSummarize(id);
+      if (thread?.id === id) setThread(await api.agentPlatformThread(id));
       toast('当前对话已压缩为摘要');
     } catch (e) {
       toast(e.message);
@@ -289,6 +292,52 @@ export default function ChildAgentChat({ learner, onManageTeachers = null, chatR
       setSummarizing(false);
     }
   }
+
+  function openThreadMenu(event, item) {
+    event.preventDefault();
+    event.stopPropagation();
+    const pad = 8;
+    const menuWidth = 152;
+    const menuHeight = 132;
+    setThreadMenu({
+      id: item.id,
+      title: item.title,
+      x: Math.min(event.clientX, window.innerWidth - menuWidth - pad),
+      y: Math.min(event.clientY, window.innerHeight - menuHeight - pad),
+    });
+  }
+
+  async function removeThread(item) {
+    if (deleteBusy) return;
+    setDeleteBusy(true);
+    try {
+      await api.agentPlatformDeleteThread(item.id);
+      setDeleteTarget(null);
+      setThreadMenu(null);
+      if (thread?.id === item.id) { setThread(null); setActiveId(''); }
+      await loadThreads();
+      toast('对话已删除');
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      setDeleteBusy(false);
+    }
+  }
+
+  // 右键菜单：点页面任意处或按 Esc 关闭。
+  useEffect(() => {
+    if (!threadMenu) return undefined;
+    const close = () => setThreadMenu(null);
+    const onKey = (event) => { if (event.key === 'Escape') close(); };
+    window.addEventListener('click', close);
+    window.addEventListener('contextmenu', close);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('click', close);
+      window.removeEventListener('contextmenu', close);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [threadMenu]);
 
   return (
     <>
@@ -370,26 +419,35 @@ export default function ChildAgentChat({ learner, onManageTeachers = null, chatR
             ) : null}
             {visibleThreads.length ? (
               <div className="msg-list child-msg-list">
-                {visibleThreads.map((item) => (
-                  <button type="button" key={item.id}
-                    className={`msg-card${item.id === activeId ? ' selected' : ''}`}
-                    onClick={() => openThread(item.id)}>
-                    <span className="msg-card-dot" aria-hidden="true" />
-                    <span className="msg-card-main">
-                      <span className="msg-card-top">
-                        <span className="pill">{item.subject}</span>
-                        <b>{item.title}</b>
-                        <span className="spacer" />
-                        <span className="msg-time">{fmtTime(item.lastMessageAt || item.updatedAt)}</span>
+                {visibleThreads.map((item) => {
+                  // 左侧已按老师分组，标题里再带老师名是重复信息；旧数据兼容去掉名字前缀。
+                  const titleParts = item.title.split(' · ').filter((part) => part && part !== selectedTeacher?.name);
+                  const displayTitle = titleParts.join(' · ') || '老师协作';
+                  return (
+                    <button type="button" key={item.id}
+                      className={`msg-card${item.id === activeId ? ' selected' : ''}`}
+                      onClick={() => openThread(item.id)}
+                      onContextMenu={(event) => openThreadMenu(event, item)}
+                      title={`${displayTitle}（右键：删除 / 压缩上下文 / 整理记忆）`}>
+                      <span className="msg-card-dot" aria-hidden="true" />
+                      <span className="msg-card-main">
+                        <span className="msg-card-top">
+                          <span className="pill">{item.subject}</span>
+                          <b>{displayTitle}</b>
+                        </span>
+                        <span className="msg-card-meta">
+                          <span>{fmtTime(item.lastMessageAt || item.updatedAt)}</span>
+                          {item.definitionVersion ? (
+                            <>
+                              <span>·</span>
+                              <span>定义 v{item.definitionVersion}</span>
+                            </>
+                          ) : null}
+                        </span>
                       </span>
-                      <span className="msg-card-meta">
-                        <span>{item.definitionName || 'AI 老师'}</span>
-                        <span>·</span>
-                        <span>定义 v{item.definitionVersion}</span>
-                      </span>
-                    </span>
-                  </button>
-                ))}
+                    </button>
+                  );
+                })}
               </div>
             ) : null}
           </div>
@@ -411,11 +469,11 @@ export default function ChildAgentChat({ learner, onManageTeachers = null, chatR
               <span className="pill">{thread.subject}</span>
               <span className={`pill ${thread.status === 'open' ? 'ok' : ''}`}>{thread.status === 'open' ? '进行中' : thread.status}</span>
               <span className="spacer" />
-              <button type="button" className="btn ghost mini" onClick={summarize}
+              <button type="button" className="btn ghost mini" onClick={() => summarize()}
                 disabled={summarizing || !thread.messages.length}>
                 <IconSparkles size={13} />{summarizing ? '压缩中…' : '压缩上下文'}
               </button>
-              <button type="button" className="btn ghost mini" onClick={extractMemory}
+              <button type="button" className="btn ghost mini" onClick={() => extractMemory()}
                 disabled={memoryBusy || !thread.messages.length}>
                 <IconSparkles size={13} />{memoryBusy ? '整理中…' : '整理记忆'}
               </button>
@@ -482,6 +540,28 @@ export default function ChildAgentChat({ learner, onManageTeachers = null, chatR
         ) : null}
       </section>
       </div>
+      {threadMenu ? (
+        <div className="thread-ctx-menu" style={{ left: threadMenu.x, top: threadMenu.y }} role="menu">
+          <button type="button" role="menuitem" onClick={() => { const id = threadMenu.id; setThreadMenu(null); summarize(id); }} disabled={summarizing}>
+            <IconSparkles size={13} />{summarizing ? '压缩中…' : '压缩上下文'}
+          </button>
+          <button type="button" role="menuitem" onClick={() => { const id = threadMenu.id; setThreadMenu(null); extractMemory(id); }} disabled={memoryBusy}>
+            <IconSparkles size={13} />{memoryBusy ? '整理中…' : '整理记忆'}
+          </button>
+          <button type="button" role="menuitem" className="danger" onClick={() => { setDeleteTarget(threadMenu); setThreadMenu(null); }}>
+            <IconTrash size={13} />删除对话
+          </button>
+        </div>
+      ) : null}
+      {deleteTarget ? (
+        <ConfirmDialog
+          title="删除这段对话？"
+          message={`「${deleteTarget.title || '老师协作'}」的聊天记录、压缩摘要都会一并删除，删除后无法恢复。`}
+          confirmText="删除" danger busy={deleteBusy}
+          onCancel={() => { if (!deleteBusy) setDeleteTarget(null); }}
+          onConfirm={() => removeThread(deleteTarget)}
+        />
+      ) : null}
     </>
   );
 }

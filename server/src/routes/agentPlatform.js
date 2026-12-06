@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { auth, requireMode, requireParent } from '../auth.js';
 import {
-  approveDirective, buildTeacherReview, createDirective, createThread, draftDirective, ensureInstance, getLearnerQuota, getThread,
+  approveDirective, buildTeacherReview, createDirective, createThread, deleteThread, draftDirective, ensureInstance, getLearnerQuota, getThread,
   listDefinitions, listDirectives, listInstances, listThreads, revokeDirective,
   sendThreadMessage, summarizeThread, syncDefinitionsFromTeachers, tenantOf, updateThreadModel,
 } from '../agentPlatform/service.js';
@@ -128,6 +128,12 @@ r.get('/threads/:id', (req, res) => {
     const thread = getThread({ tenantId: tenantOf(req), threadId: req.params.id });
     if (!thread) return res.status(404).json({ error: 'thread_not_found', message: '对话不存在' });
     res.json(thread);
+  } catch (e) { fail(res, e); }
+});
+
+r.delete('/threads/:id', (req, res) => {
+  try {
+    res.json(deleteThread({ tenantId: tenantOf(req), threadId: req.params.id }));
   } catch (e) { fail(res, e); }
 });
 
