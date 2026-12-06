@@ -3,7 +3,7 @@ import { api } from '../api.js';
 import { ConfirmDialog, ErrBox, Loading, Modal, Select, useToast } from '../components.jsx';
 import {
   IconCheck, IconCheckCircle, IconChevronDown, IconEye, IconFlask, IconInfo, IconPlay,
-  IconRefresh, IconSparkles, IconStop, IconTarget, IconTrash,
+  IconRefresh, IconSparkles, IconStop, IconTrash,
 } from '../icons.jsx';
 import './learningPlan.css';
 
@@ -942,19 +942,6 @@ export default function ChildLearningPlan({ learner, grade = '', term = '', onGo
 
   return (
     <div className="lp-redesign">
-      <div className="lp-pagehead">
-        <span className="lp-pagehead-icon"><IconTarget size={19} /></span>
-        <div className="lp-pagehead-copy">
-          <div className="lp-pagehead-title">
-            <h2>学习计划</h2>
-            <button className="btn ghost mini" type="button" onClick={() => setHelpOpen(true)}>
-              <IconInfo size={14} />怎么用
-            </button>
-          </div>
-          <p>把薄弱点排成每周 3 个环节；题目默认逐批确认后进入孩子的「每日练习」。</p>
-        </div>
-      </div>
-
       <div className="lp-toolbar">
         <span className="lp-toolbar-label">学科</span>
         <div className="chips" role="group" aria-label="学习计划学科">
@@ -971,6 +958,9 @@ export default function ChildLearningPlan({ learner, grade = '', term = '', onGo
             </button>
           ))}
         </div>
+        <button className="btn ghost mini lp-toolbar-help" type="button" onClick={() => setHelpOpen(true)}>
+          <IconInfo size={14} />怎么用
+        </button>
       </div>
 
       {loading ? <Loading text="正在读取学习计划…" /> : null}

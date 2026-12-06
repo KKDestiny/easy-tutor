@@ -2,6 +2,10 @@
 
 .lp-redesign { display: contents; }
 
+/* 页头已并入孩子工作台，这里只保留学科筛选与帮助入口 */
+.lp-redesign .lp-toolbar { margin-bottom: 0; }
+.lp-redesign .lp-toolbar-help { flex: none; }
+
 /* 主状态卡 */
 .lp-redesign .lp-focus-card {
   display: block;
