@@ -349,11 +349,11 @@ function CreateForm({ learners, defaultLearnerId, defaultKind = 'reward', initia
     >
       {!isEdit ? (
         <div className="rw-kind-switch" role="tablist" aria-label="约定类型">
-          <button type="button" className={kind === 'reward' ? 'on' : ''} onClick={() => { setKind('reward'); if (!Number(form.pointsPerCheckin)) patch('pointsPerCheckin', 1); }}>
-            <IconGift size={16} />奖励
+          <button type="button" role="tab" aria-selected={kind === 'reward'} className={kind === 'reward' ? 'on' : ''} onClick={() => { setKind('reward'); if (!Number(form.pointsPerCheckin)) patch('pointsPerCheckin', 1); }}>
+            <IconGift size={15} />奖励
           </button>
-          <button type="button" className={kind === 'penalty' ? 'on penalty' : ''} onClick={() => { setKind('penalty'); patch('pointsPerCheckin', 0); }}>
-            <IconAlert size={16} />后果
+          <button type="button" role="tab" aria-selected={kind === 'penalty'} className={kind === 'penalty' ? 'on penalty' : ''} onClick={() => { setKind('penalty'); patch('pointsPerCheckin', 0); }}>
+            <IconAlert size={15} />后果
           </button>
         </div>
       ) : null}

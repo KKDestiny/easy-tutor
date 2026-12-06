@@ -203,14 +203,18 @@
 .rw-drawer-actions { display: flex; justify-content: flex-end; gap: 7px; }
 @keyframes rw-drawer-in { from { transform: translateX(18px); opacity: .5; } to { transform: none; opacity: 1; } }
 
-.rw-kind-switch { display: flex; gap: 6px; margin-bottom: 12px; }
-.rw-kind-switch button {
-  flex: 1; min-height: 38px; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
-  border: 1px solid var(--rule); border-radius: 10px; background: var(--card); color: var(--ink2);
-  font: inherit; font-size: .74rem; font-weight: 700; cursor: pointer;
+.rw-kind-switch {
+  display: inline-flex; gap: 2px; padding: 3px; margin-bottom: 12px;
+  border: 1px solid var(--rule); border-radius: 999px; background: var(--paper-2);
 }
-.rw-kind-switch button.on { border-color: var(--pen); background: var(--pen-tint); color: var(--pen-deep); }
-.rw-kind-switch button.on.penalty { border-color: var(--warn); background: var(--warn-tint); color: var(--warn); }
+.rw-kind-switch button {
+  min-width: 108px; min-height: 30px; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  padding: 0 16px; border: 0; border-radius: 999px; background: transparent; color: var(--ink2);
+  font: inherit; font-size: .7rem; font-weight: 700; cursor: pointer;
+}
+.rw-kind-switch button:hover { color: var(--ink); }
+.rw-kind-switch button.on { background: var(--card); color: var(--pen-deep); box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+.rw-kind-switch button.on.penalty { background: var(--warn-tint); color: var(--warn); }
 .rw-templates { margin-bottom: 13px; }
 .rw-template-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .rw-template {
