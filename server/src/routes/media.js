@@ -640,6 +640,59 @@ r.get('/grant-summary', (req, res) => {
   res.json(grantSummary(kind));
 });
 
+/** 某文件夹祖先链（不含自身）授权覆盖到的孩子集合。 */
+function chainLearnerScope(groupId, tenantId) {
+  const ids = new Set();
+  let cursor = groupId || '';
+  const seen = new Set();
+  while (cursor && !seen.has(cursor)) {
+    seen.add(cursor);
+    const row = db.prepare('SELECT id, parent_id FROM media_groups WHERE id=? AND tenant_id=?').get(cursor, tenantId);
+    if (!row) break;
+    const grants = grantsForSource('group', row.id);
+    for (const lid of grants.learnerIds) ids.add(lid);
+    for (const cid of grants.classIds) {
+      for (const l of db.prepare('SELECT id FROM learners WHERE group_id=?').all(cid)) ids.add(l.id);
+    }
+    cursor = row.parent_id || '';
+  }
+  return ids;
+}
+
+/** 移动冲突检查：对比来源/目标文件夹祖先链的授权覆盖，找出移动后会失去访问的孩子。 */
+r.post('/move-check', (req, res) => {
+  const tenantId = tenantOf(req);
+  const sourceType = req.body?.sourceType === 'group' ? 'group' : 'item';
+  const sourceId = String(req.body?.sourceId || '');
+  const targetGroupId = String(req.body?.targetGroupId || '').trim();
+  const source = sourceType === 'group' ? groupOr404(sourceId, tenantId) : itemOr404(sourceId, tenantId);
+  if (!source) return res.status(404).json({ error: 'not_found' });
+  let target = null;
+  if (targetGroupId) {
+    target = groupOr404(targetGroupId, tenantId);
+    if (!target || target.kind !== source.kind) {
+      return res.status(400).json({ error: 'bad_group', message: '目标文件夹不存在' });
+    }
+    if (sourceType === 'group') {
+      // 防环：目标不能是自身或自己的后代（与 PATCH /groups/:id 一致）
+      let cursor = target;
+      while (cursor) {
+        if (cursor.id === sourceId) return res.status(409).json({ error: 'cycle', message: '不能移动到自身或其子文件夹' });
+        cursor = cursor.parent_id ? groupOr404(cursor.parent_id, tenantId) : null;
+      }
+    }
+  }
+  const fromGroupId = sourceType === 'item' ? (source.group_id || '') : (source.parent_id || '');
+  const before = chainLearnerScope(fromGroupId, tenantId);
+  const after = chainLearnerScope(targetGroupId, tenantId);
+  const losing = [...before].filter((id) => !after.has(id)).map((lid) => {
+    const l = db.prepare('SELECT name, avatar, initial FROM learners WHERE id=?').get(lid);
+    return l ? { id: lid, name: l.name, avatar: l.avatar || '', initial: l.initial } : { id: lid, name: lid, avatar: '', initial: '?' };
+  });
+  losing.sort((a, b) => a.name.localeCompare(b.name));
+  res.json({ losing, targetName: target ? target.name : '根目录' });
+});
+
 /** 文件夹详情：基本信息 + 授权对象 + 子级统计 + 总容量（含子文件夹）。 */
 r.get('/groups/:id/detail', (req, res) => {
   const tenantId = tenantOf(req);

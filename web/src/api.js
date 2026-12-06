@@ -325,6 +325,7 @@ export const api = {
   mediaGrants: (sourceType, sourceId) => request(`/media/grants?sourceType=${encodeURIComponent(sourceType)}&sourceId=${encodeURIComponent(sourceId)}`),
   saveMediaGrants: (body) => request('/media/grants', { method: 'PUT', body }),
   mediaGrantSummary: (kind) => request(`/media/grant-summary?kind=${encodeURIComponent(kind)}`),
+  mediaMoveCheck: (body) => request('/media/move-check', { method: 'POST', body }),
   regenerateMediaCover: (id) => request(`/media/items/${id}/cover`, { method: 'POST', body: {} }),
 
   mcpClients: () => request('/mcp-clients'),

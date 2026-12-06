@@ -149,6 +149,7 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
   const [dragGroupId, setDragGroupId] = useState('');
   const [dragItemId, setDragItemId] = useState('');
   const [dropTarget, setDropTarget] = useState('');
+  const [moveCheck, setMoveCheck] = useState(null); // { sourceType, sourceId, sourceName, targetGroupId, targetName, losing }
 
   const groupMap = useMemo(() => new Map(groups.map((g) => [g.id, g])), [groups]);
   const tree = useMemo(() => buildTree(groups), [groups]);
@@ -366,12 +367,21 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
     if (selectedGroup) openFolder(selected?.parentId || '');
   }
 
+  // 移动前检查授权范围冲突：目标文件夹没授权给的孩子会失去访问，先弹窗确认。
   async function moveGroup(id, parentId) {
     if (!id || id === parentId) return;
     if (parentId) {
       const bad = descendantIds(groups, id);
       if (bad.has(parentId)) { toast('不能移动到自身或其子文件夹'); return; }
     }
+    const g = groupMap.get(id);
+    try {
+      const check = await api.mediaMoveCheck({ sourceType: 'group', sourceId: id, targetGroupId: parentId || '' });
+      if (check.losing?.length) {
+        setMoveCheck({ sourceType: 'group', sourceId: id, sourceName: g?.name || '该文件夹', targetGroupId: parentId || '', targetName: check.targetName, losing: check.losing });
+        return;
+      }
+    } catch { /* 检查失败不阻塞移动 */ }
     try {
       await api.patchMediaGroup(id, { parentId: parentId || '' });
       toast('文件夹已移动');
@@ -380,11 +390,39 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
   }
 
   async function moveItem(id, groupId) {
+    const it = items.find((x) => x.id === id);
+    try {
+      const check = await api.mediaMoveCheck({ sourceType: 'item', sourceId: id, targetGroupId: groupId || '' });
+      if (check.losing?.length) {
+        setMoveCheck({ sourceType: 'item', sourceId: id, sourceName: it?.title || '该内容', targetGroupId: groupId || '', targetName: check.targetName, losing: check.losing });
+        return;
+      }
+    } catch { /* 检查失败不阻塞移动 */ }
     try {
       await api.patchMediaItem(id, { groupId: groupId || '' });
       toast('文件已移动');
       refresh();
     } catch (e) { toast(e.message); }
+  }
+
+  async function applyMove(info, keepAccess) {
+    setBusy(true);
+    try {
+      if (info.sourceType === 'group') await api.patchMediaGroup(info.sourceId, { parentId: info.targetGroupId || '' });
+      else await api.patchMediaItem(info.sourceId, { groupId: info.targetGroupId || '' });
+      if (keepAccess) {
+        // 在移动后的内容上补授权：孩子不受影响，也不会扩大目标文件夹里其他内容的可见范围。
+        const cur = await api.mediaGrants(info.sourceType, info.sourceId).catch(() => ({ learnerIds: [], classIds: [] }));
+        const learnerIds = Array.from(new Set([...(cur.learnerIds || []), ...info.losing.map((l) => l.id)]));
+        await api.saveMediaGrants({ sourceType: info.sourceType, sourceId: info.sourceId, learnerIds, classIds: cur.classIds || [] });
+        toast('已移动，并保留了这些孩子的访问权限');
+      } else {
+        toast(info.sourceType === 'group' ? '文件夹已移动' : '文件已移动');
+      }
+      setMoveCheck(null);
+      refresh();
+    } catch (e) { toast(e.message); }
+    finally { setBusy(false); }
   }
 
   function onDropTo(e, targetId) {
@@ -1220,6 +1258,11 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
           onCancel={() => setDeleteItem(null)} onConfirm={removeItem} />
       ) : null}
 
+      {moveCheck ? (
+        <MoveCheckModal info={moveCheck} busy={busy}
+          onCancel={() => setMoveCheck(null)} onConfirm={(keep) => applyMove(moveCheck, keep)} />
+      ) : null}
+
       {player ? (
         <Modal wide title={player.title} onClose={() => setPlayer(null)}>
           <div className="media-player">
@@ -1770,6 +1813,48 @@ function GrantModal({ source, mode, onClose, onDone }) {
   );
 }
 
+/** 移动授权冲突确认：列出会失去访问的孩子，可选择在移动后的内容上保留授权。 */
+function MoveCheckModal({ info, busy, onCancel, onConfirm }) {
+  const [keep, setKeep] = useState(true);
+  return (
+    <Modal title="移动会影响孩子的访问范围" onClose={onCancel}
+      footer={<div className="modal-actions">
+        <button type="button" className="btn ghost mini" onClick={onCancel}>取消</button>
+        <button type="button" className="btn pri mini" disabled={busy}
+          onClick={() => onConfirm(keep)}>{busy ? '移动中…' : '确认移动'}</button>
+      </div>}>
+      <p className="hint">
+        「<b>{info.sourceName}</b>」移动到「{info.targetName}」后，目标文件夹没有授权给以下孩子，他们将看不到它：
+      </p>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '8px 0 12px' }}>
+        {info.losing.map((l) => (
+          <span key={l.id} style={{
+            display: 'inline-flex', alignItems: 'center', gap: 5, padding: '3px 10px 3px 4px',
+            border: '1px solid var(--rule)', borderRadius: 999, background: 'var(--paper-2)', fontSize: '.76rem',
+          }}>
+            <span style={{
+              width: 20, height: 20, borderRadius: '50%', background: 'var(--pen)', color: 'var(--on-pen, #fff)',
+              display: 'grid', placeItems: 'center', fontSize: '.58rem', flex: 'none', overflow: 'hidden',
+            }}>
+              {l.avatar ? <img src={l.avatar} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : l.initial}
+            </span>
+            {l.name}
+          </span>
+        ))}
+      </div>
+      <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', cursor: 'pointer', fontSize: '.82rem' }}>
+        <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} style={{ marginTop: 3 }} />
+        <span>保留这些孩子的访问权限（移动后在「{info.sourceName}」上单独授权，不影响目标文件夹里的其他内容）</span>
+      </label>
+      {!keep ? (
+        <p style={{ margin: '8px 0 0', fontSize: '.78rem', color: 'var(--danger, #c0392b)' }}>
+          取消勾选后，这些孩子将立即失去对「{info.sourceName}」的访问。
+        </p>
+      ) : null}
+    </Modal>
+  );
+}
+
 function EditItemModal({ item, groupOptions, onClose, onDone }) {
   const toast = useToast();
   const [title, setTitle] = useState(item.title);
@@ -1778,16 +1863,30 @@ function EditItemModal({ item, groupOptions, onClose, onDone }) {
   const [url, setUrl] = useState(item.url || '');
   const [busy, setBusy] = useState(false);
   const [coverBusy, setCoverBusy] = useState(false);
+  const [conflict, setConflict] = useState(null); // { losing, targetName }
+  const [keep, setKeep] = useState(true);
 
   async function submit() {
     if (!title.trim()) { toast('标题不能为空'); return; }
     setBusy(true);
     try {
+      // 换了分组且目标授权范围更小时，先确认再移动，避免孩子突然看不到。
+      if (!conflict && groupId !== (item.groupId || '')) {
+        const check = await api.mediaMoveCheck({ sourceType: 'item', sourceId: item.id, targetGroupId: groupId || '' }).catch(() => null);
+        if (check?.losing?.length) { setConflict(check); setBusy(false); return; }
+      }
       await api.patchMediaItem(item.id, {
         title: title.trim(), groupId, description: description.trim(),
         ...(item.source === 'link' ? { url: url.trim() } : {}),
       });
-      toast('已保存');
+      if (conflict && keep) {
+        const cur = await api.mediaGrants('item', item.id).catch(() => ({ learnerIds: [], classIds: [] }));
+        const learnerIds = Array.from(new Set([...(cur.learnerIds || []), ...conflict.losing.map((l) => l.id)]));
+        await api.saveMediaGrants({ sourceType: 'item', sourceId: item.id, learnerIds, classIds: cur.classIds || [] });
+        toast('已保存，并保留了这些孩子的访问权限');
+      } else {
+        toast('已保存');
+      }
       onDone();
     } catch (e) { toast(e.message); }
     finally { setBusy(false); }
@@ -1797,7 +1896,9 @@ function EditItemModal({ item, groupOptions, onClose, onDone }) {
     <Modal title="编辑内容" onClose={onClose}
       footer={<div className="modal-actions">
         <button type="button" className="btn ghost mini" onClick={onClose}>取消</button>
-        <button type="button" className="btn pri mini" onClick={submit} disabled={busy}>{busy ? '保存中…' : '保存'}</button>
+        <button type="button" className="btn pri mini" onClick={submit} disabled={busy}>
+          {busy ? '保存中…' : (conflict ? '确认移动' : '保存')}
+        </button>
       </div>}>
       <label className="f"><span>标题</span>
         <input className="i" value={title} maxLength={160} onChange={(e) => setTitle(e.target.value)} />
@@ -1808,8 +1909,38 @@ function EditItemModal({ item, groupOptions, onClose, onDone }) {
         </label>
       ) : null}
       <label className="f"><span>分组</span>
-        <Select value={groupId} onChange={setGroupId} ariaLabel="分组" options={groupOptions} />
+        <Select value={groupId} ariaLabel="分组" options={groupOptions}
+          onChange={(v) => { setGroupId(v); setConflict(null); }} />
       </label>
+      {conflict ? (
+        <div style={{
+          border: '1px solid var(--rule)', borderRadius: 8, padding: '10px 12px',
+          display: 'grid', gap: 8, fontSize: '.8rem', background: 'var(--paper-2)',
+        }}>
+          <b>移动会改变孩子的访问范围</b>
+          <span>移动到「{conflict.targetName}」后，以下孩子将看不到这条内容：</span>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {conflict.losing.map((l) => (
+              <span key={l.id} style={{
+                display: 'inline-flex', alignItems: 'center', gap: 5, padding: '3px 10px 3px 4px',
+                border: '1px solid var(--rule)', borderRadius: 999, background: 'var(--paper)', fontSize: '.76rem',
+              }}>
+                <span style={{
+                  width: 20, height: 20, borderRadius: '50%', background: 'var(--pen)', color: 'var(--on-pen, #fff)',
+                  display: 'grid', placeItems: 'center', fontSize: '.58rem', flex: 'none', overflow: 'hidden',
+                }}>
+                  {l.avatar ? <img src={l.avatar} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : l.initial}
+                </span>
+                {l.name}
+              </span>
+            ))}
+          </div>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', cursor: 'pointer' }}>
+            <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} style={{ marginTop: 3 }} />
+            <span>保留这些孩子的访问权限（保存后在这条内容上单独授权）</span>
+          </label>
+        </div>
+      ) : null}
       <label className="f"><span>说明</span>
         <textarea className="i" value={description} maxLength={1000} onChange={(e) => setDescription(e.target.value)} />
       </label>
