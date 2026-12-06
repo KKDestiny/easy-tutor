@@ -1258,8 +1258,16 @@ html[data-theme='dark'] .admin[data-mode='family'] {
 .ai-msg.assistant { align-self: flex-start; background: var(--card-2); }
 .ai-msg-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ai-msg-role { margin-bottom: 2px; color: var(--ink3); font-size: .62rem; font-weight: 700; }
-.ai-msg-copy { border: 0; background: none; padding: 0 2px; color: var(--ink3); font-size: .6rem; cursor: pointer; }
-.ai-msg-copy:hover { color: var(--ink); }
+/* 消息级操作：hover 才出现，高度常留，避免鼠标移入时消息跳动。 */
+.ai-msg-actions { display: flex; align-items: center; gap: 4px; height: 18px; margin-top: 1px; opacity: 0; transition: opacity .12s ease; }
+.ai-msg:hover .ai-msg-actions, .ai-msg:focus-within .ai-msg-actions { opacity: 1; }
+.ai-msg-actions.user { justify-content: flex-end; }
+.ai-msg-action {
+  display: inline-flex; align-items: center; gap: 3px;
+  padding: 0 2px; border: 0; background: none;
+  color: var(--ink3); font-size: 10.5px; line-height: 18px; cursor: pointer;
+}
+.ai-msg-action:hover { color: var(--ink); }
 .ai-msg-body { white-space: pre-wrap; word-break: break-word; }
 .ai-msg-body.ai-typing { color: var(--ink2); }
 .ai-msg-body.ai-md { white-space: normal; }
@@ -7676,7 +7684,6 @@ table.lmx.preschool-lmx { min-width: 1050px; }
 .preschool-docs-copy span { font-size: var(--fs-small); }
 
 /* 其他页面的长文与说明 */
-.ai-msg-copy { font-size: var(--fs-prose); line-height: 1.8; }
 .qa-answer-body .cite { font-size: .78rem; }
 .teacher-timeline-item p,
 .teacher-activity p { font-size: var(--fs-small); line-height: 1.75; }

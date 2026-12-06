@@ -2,13 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import ElementCapsule from './ElementCapsule.jsx';
+import { IconCheck, IconCopy } from '../icons.jsx';
 import { splitElementRefs } from '../pages/aiApps/elementRefs.js';
-
-function userBodyText(content) {
-  const parsed = splitElementRefs(content);
-  if (!parsed.refs.length) return parsed.text;
-  return parsed.text.replace(/\n?⌖\s*引用\s*\d+\s*个页面元素/g, '').trim();
-}
 
 function UserMessageBody({ content, onHoverElement }) {
   const parsed = splitElementRefs(content);
@@ -25,13 +20,20 @@ function UserMessageBody({ content, onHoverElement }) {
   );
 }
 
-function CopyButton({ text }) {
+/**
+ * 消息级操作：hover 时在消息下方出现「复制」，只取正文，不带工具与版本卡。
+ * 与个人网站 Apps 对话保持一致，不额外放大或挪到消息头部。
+ */
+function CopyButton({ role }) {
   const [copied, setCopied] = useState(false);
 
-  async function copy() {
+  async function copy(e) {
+    const root = e.currentTarget.closest('.ai-msg');
+    const body = root?.querySelector('.ai-md') || root?.querySelector('.ai-msg-body');
+    const text = String(body?.innerText || '').trim();
     if (!text) return;
     try {
-      await navigator.clipboard.writeText(String(text));
+      await navigator.clipboard.writeText(text);
       setCopied(true);
       setTimeout(() => setCopied(false), 1200);
     } catch {
@@ -40,9 +42,12 @@ function CopyButton({ text }) {
   }
 
   return (
-    <button type="button" className="ai-msg-copy" onClick={copy} title="复制正文">
-      {copied ? '已复制' : '复制'}
-    </button>
+    <div className={`ai-msg-actions${role === 'user' ? ' user' : ''}`}>
+      <button type="button" className="ai-msg-action" onClick={copy} title="复制正文" aria-label="复制这条消息的正文">
+        {copied ? <IconCheck size={11} /> : <IconCopy size={11} />}
+        <span>{copied ? '已复制' : '复制'}</span>
+      </button>
+    </div>
   );
 }
 
@@ -104,7 +109,6 @@ export default function ChatMessages({
         <div key={message.id} className={`ai-msg ${message.role === 'user' ? 'user' : 'assistant'}`}>
           <div className="ai-msg-head">
             <div className="ai-msg-role">{labelOf(message.role)}</div>
-            <CopyButton text={message.role === 'user' ? userBodyText(message.content) : message.content} />
           </div>
           {message.role === 'assistant' ? (
             <div className="ai-msg-body ai-md">
@@ -114,6 +118,7 @@ export default function ChatMessages({
             <UserMessageBody content={message.content} onHoverElement={onHoverElement} />
           )}
           {renderExtra ? renderExtra(message) : null}
+          <CopyButton role={message.role} />
         </div>
       ))}
       {busy ? (
