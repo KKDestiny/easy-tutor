@@ -133,6 +133,7 @@ export default function AppWorkbench({ onManageSkills = null }) {
   const [selId, setSelId] = useUiState('aiApps:selected', null);
   const [detail, setDetail] = useState(null);
   const [messages, setMessages] = useState([]);
+  const [scrollSignal, setScrollSignal] = useState(0);
   const [hasMoreMessages, setHasMoreMessages] = useState(false);
   const [loadingEarlier, setLoadingEarlier] = useState(false);
   const [versions, setVersions] = useState([]);
@@ -257,10 +258,6 @@ export default function AppWorkbench({ onManageSkills = null }) {
   busyIdsRef.current = busyIds;
   pendingRef.current = pendingByApp;
 
-  useEffect(() => {
-    if (msgRef.current) msgRef.current.scrollTop = msgRef.current.scrollHeight;
-  }, [messages, busy, live.text]);
-
   const selectApp = useCallback((id) => {
     setSelId(id);
     setMobilePane('chat');
@@ -316,6 +313,7 @@ export default function AppWorkbench({ onManageSkills = null }) {
       setMessages((list) => [...list, {
         id: `local-${Date.now()}`, role: 'user', content: meta.display || value, createdAt: new Date().toISOString(),
       }]);
+      setScrollSignal((value) => value + 1);
     }
     try {
       /* 第一句话创建应用：个人网站里「新应用」不弹表单，名字和简介都来自这句话。 */
@@ -1171,7 +1169,9 @@ export default function AppWorkbench({ onManageSkills = null }) {
                 </div>
               </div>
               <ChatMessages
+                key={app.id}
                 listRef={msgRef}
+                scrollSignal={scrollSignal}
                 messages={messages}
                 busy={busy}
                 hasMore={hasMoreMessages}

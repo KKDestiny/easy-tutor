@@ -34,6 +34,7 @@ export default function ChildAgentChat({ learner, onManageTeachers = null, chatR
   const [summarizing, setSummarizing] = useState(false);
   const [memoryBusy, setMemoryBusy] = useState(false);
   const [focusSignal, setFocusSignal] = useState(0);
+  const [scrollSignal, setScrollSignal] = useState(0);
   const scrollRef = useRef(null);
   const layoutRef = useRef(null);
   const chatHandledRef = useRef(0);
@@ -183,11 +184,6 @@ export default function ChildAgentChat({ learner, onManageTeachers = null, chatR
     else setThread(null);
   }, [visibleThreads, activeId, threadLoading, openThread]);
 
-  useEffect(() => {
-    if (!scrollRef.current) return;
-    scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-  }, [thread?.messages?.length]);
-
   async function createThreadFor(target) {
     if (!target) { toast('请先选择一个 AI 老师'); return null; }
     setBusy(true);
@@ -231,6 +227,7 @@ export default function ChildAgentChat({ learner, onManageTeachers = null, chatR
   async function send(value, meta = {}) {
     const content = String(value || '').trim();
     if (!content || !thread || busy) return false;
+    setScrollSignal((value) => value + 1);
     setBusy(true);
     setStreamText('');
     try {
@@ -436,7 +433,9 @@ export default function ChildAgentChat({ learner, onManageTeachers = null, chatR
               这个对话会保存；下次打开可以继续。新对话不会清空孩子的长期记忆。
             </p>
             <ChatMessages
+              key={thread.id}
               listRef={scrollRef}
+              scrollSignal={scrollSignal}
               messages={thread.messages}
               busy={busy}
               streamingText={streamText}

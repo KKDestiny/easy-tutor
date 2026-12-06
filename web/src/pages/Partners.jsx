@@ -35,6 +35,7 @@ export default function Partners({ initialLearnerId = '', embedded = false, onMa
   const [directiveGoal, setDirectiveGoal] = useState('');
   const [directiveBusy, setDirectiveBusy] = useState(false);
   const msgRef = useRef(null);
+  const [scrollSignal, setScrollSignal] = useState(0);
 
   const loadThreads = useCallback(async () => {
     try {
@@ -112,6 +113,7 @@ export default function Partners({ initialLearnerId = '', embedded = false, onMa
   async function send(value, meta = {}) {
     const content = String(value || '').trim();
     if (!content || busy || !active) return false;
+    setScrollSignal((value) => value + 1);
     setBusy(true);
     try {
       const out = await api.partnerSend(active.id, content, {
@@ -155,9 +157,6 @@ export default function Partners({ initialLearnerId = '', embedded = false, onMa
   }
 
   const activeId = active?.id;
-  useEffect(() => {
-    if (msgRef.current) msgRef.current.scrollTop = msgRef.current.scrollHeight;
-  }, [active?.messages?.length, busy]);
 
   useEffect(() => {
     if (!visibleThreads.length) {
@@ -358,7 +357,9 @@ export default function Partners({ initialLearnerId = '', embedded = false, onMa
                 <button className="btn ghost danger mini" onClick={removeThread} disabled={busy}>删除</button>
               </div>
               <ChatMessages
+                key={active.id}
                 listRef={msgRef}
+                scrollSignal={scrollSignal}
                 messages={active.messages}
                 busy={busy}
                 typingText="专家正在思考…"

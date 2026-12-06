@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import ElementCapsule from './ElementCapsule.jsx';
@@ -54,15 +54,46 @@ export default function ChatMessages({
   messages = [], roleLabels = {}, busy = false, typingText = '正在思考…',
   empty = null, listRef = null, className = '', renderExtra = null, streamingText = '',
   streamingTools = [], hasMore = false, loadingEarlier = false, onLoadEarlier = null,
-  onHoverElement = null,
+  onHoverElement = null, scrollSignal = 0,
 }) {
   const labelOf = (role) => (
     roleLabels[role] || (role === 'user' ? '管理员' : '助手')
   );
   const liveText = String(streamingText || '');
+  const ownRef = useRef(null);
+  const scrollRef = listRef || ownRef;
+  /** 用户是否仍贴着底部：向上翻阅时暂停自动滚动，回到底部后恢复。 */
+  const stickRef = useRef(true);
+  const lastSignalRef = useRef(scrollSignal);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return undefined;
+    const onScroll = () => {
+      stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight <= 24;
+    };
+    el.addEventListener('scroll', onScroll, { passive: true });
+    return () => el.removeEventListener('scroll', onScroll);
+  }, [scrollRef]);
+
+  // 自己发出新问题时强制回到底部，并恢复自动跟随。
+  useEffect(() => {
+    if (scrollSignal === lastSignalRef.current) return;
+    lastSignalRef.current = scrollSignal;
+    const el = scrollRef.current;
+    if (!el) return;
+    stickRef.current = true;
+    el.scrollTop = el.scrollHeight;
+  }, [scrollSignal, scrollRef]);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || !stickRef.current) return;
+    el.scrollTop = el.scrollHeight;
+  }, [messages, busy, liveText, streamingTools, scrollRef]);
 
   return (
-    <div className={`ai-messages${className ? ` ${className}` : ''}`} ref={listRef} aria-live="polite">
+    <div className={`ai-messages${className ? ` ${className}` : ''}`} ref={scrollRef} aria-live="polite">
       {hasMore ? (
         <button type="button" className="ai-load-earlier" disabled={loadingEarlier} onClick={onLoadEarlier}>
           {loadingEarlier ? '正在加载…' : '加载更早的消息'}
