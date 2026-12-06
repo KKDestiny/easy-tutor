@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { renderHighlightedText } from './annotationText.jsx';
+import { renderReaderParagraphs } from './readerParagraphs.jsx';
 import { themeOf, widthOf } from './readerPrefs.js';
 import { paginateTextByLines } from './textPager.js';
 
@@ -74,8 +74,11 @@ export default function ChapterPager({
   }, [box.width, box.height, prefs.fontSize, prefs.lineHeight, width.em]);
 
   const pages = useMemo(
-    () => paginateTextByLines(text || emptyText, pageSize.charsPerLine, pageSize.linesPerPage),
-    [text, emptyText, pageSize.charsPerLine, pageSize.linesPerPage],
+    () => paginateTextByLines(text || emptyText, pageSize.charsPerLine, pageSize.linesPerPage, {
+      paragraphGap: prefs.paragraphSpacing,
+      lineHeight: prefs.lineHeight,
+    }),
+    [text, emptyText, pageSize.charsPerLine, pageSize.linesPerPage, prefs.paragraphSpacing, prefs.lineHeight],
   );
   const lastPage = pages.length - 1;
   const pageStarts = useMemo(() => {
@@ -175,10 +178,11 @@ export default function ChapterPager({
           style={{
             fontSize: `${prefs.fontSize}px`,
             lineHeight: String(prefs.lineHeight),
+            '--reader-paragraph-gap': `${prefs.paragraphSpacing}em`,
             maxWidth: `${width.em}em`,
           }}
         >
-          {renderHighlightedText(pages[pageIndex] || '', annotations, {
+          {renderReaderParagraphs(pages[pageIndex] || '', annotations, {
             offset: pageStarts[pageIndex] || 0,
             onAnnotationClick,
           })}

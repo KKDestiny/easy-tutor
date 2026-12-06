@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
-  FONT_MAX, FONT_MIN, READER_PAGE_MODES, READER_THEMES, READER_WIDTHS,
+  FONT_MAX, FONT_MIN, READER_PAGE_MODES, READER_PARAGRAPH_SPACINGS, READER_THEMES, READER_WIDTHS,
   clampFont, themeOf, widthOf,
 } from './readerPrefs.js';
 
@@ -117,6 +117,17 @@ export default function MobileReaderMenu({
                     <button type="button" key={item.value}
                       className={`reader-choice${Math.abs(prefs.lineHeight - item.value) < 0.01 ? ' on' : ''}`}
                       onClick={() => onChange({ lineHeight: item.value })}>{item.label}</button>
+                  ))}
+                </div>
+              </section>
+
+              <section className="reader-panel-sec">
+                <div className="reader-panel-label">段间距</div>
+                <div className="reader-panel-row">
+                  {READER_PARAGRAPH_SPACINGS.map((item) => (
+                    <button type="button" key={item.value}
+                      className={`reader-choice grow${Math.abs(prefs.paragraphSpacing - item.value) < 0.01 ? ' on' : ''}`}
+                      onClick={() => onChange({ paragraphSpacing: item.value })}>{item.label}</button>
                   ))}
                 </div>
               </section>

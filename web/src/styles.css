@@ -2078,7 +2078,13 @@ html[data-theme='dark'] .toast div { background: var(--card-2); color: var(--ink
 .br-center { flex: 1; display: grid; place-items: center; padding: 30px; text-align: center; }
 .br-keyhint { font-size: .68rem; }
 .br-chapter-title { margin: 0 0 16px; font-family: var(--sans); font-size: 1.08rem; line-height: 1.5; }
-.br-chapter-text { white-space: pre-wrap; word-break: break-word; }
+.br-chapter-text { white-space: normal; word-break: break-word; }
+.reader-paragraph {
+  margin: 0 0 var(--reader-paragraph-gap, .9em);
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+.reader-paragraph:last-child { margin-bottom: 0; }
 .br-toc-toggle { display: none; }
 .br-chrome-top, .br-chrome-bottom, .br-sheet-mask { display: none; }
 .br-sheet-mask.force { display: flex; }
@@ -7206,7 +7212,7 @@ a.hl-scroll { text-decoration: none; }
 }
 .chapter-pager-page {
   width: 100%; box-sizing: border-box; padding: 10px clamp(18px, 5vw, 58px) 6px;
-  white-space: pre-wrap; word-break: break-word; overflow: hidden;
+  white-space: normal; word-break: break-word; overflow: hidden;
   font-family: "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", "SimSun", Georgia, serif;
 }
 .chapter-pager-page.turn-next { animation: pager-next .18s ease-out; }

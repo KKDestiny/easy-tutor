@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  DEFAULT_PREFS, FONT_MAX, FONT_MIN, READER_PAGE_MODES, READER_THEMES, READER_WIDTHS,
+  DEFAULT_PREFS, FONT_MAX, FONT_MIN, READER_PAGE_MODES, READER_PARAGRAPH_SPACINGS, READER_THEMES, READER_WIDTHS,
   clampFont, pageModeOf, themeOf, widthOf,
 } from './readerPrefs.js';
 
@@ -77,6 +77,17 @@ export default function ReaderControls({
                   <button type="button" key={item.value}
                     className={`reader-choice${prefs.width === item.value ? ' on' : ''}`}
                     onClick={() => onChange({ width: item.value })}>{item.label}</button>
+                ))}
+              </div>
+            </section>
+
+            <section className="reader-panel-sec">
+              <div className="reader-panel-label">段间距</div>
+              <div className="reader-panel-row">
+                {READER_PARAGRAPH_SPACINGS.map((item) => (
+                  <button type="button" key={item.value}
+                    className={`reader-choice grow${Math.abs(prefs.paragraphSpacing - item.value) < 0.01 ? ' on' : ''}`}
+                    onClick={() => onChange({ paragraphSpacing: item.value })}>{item.label}</button>
                 ))}
               </div>
             </section>

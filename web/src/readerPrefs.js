@@ -12,6 +12,12 @@ export const READER_WIDTHS = [
   { value: 'wide', label: '宽版', em: 52 },
 ];
 
+export const READER_PARAGRAPH_SPACINGS = [
+  { value: 0.45, label: '紧凑' },
+  { value: 0.9, label: '标准' },
+  { value: 1.4, label: '宽松' },
+];
+
 export const READER_THEMES = [
   {
     value: 'paper', label: '纸白', bg: '#faf8f3', ink: '#26231e', muted: '#6f6a61', rule: '#e6dfd2', link: '#2b5ca8',
@@ -43,6 +49,7 @@ export const DEFAULT_PREFS = {
   width: 'medium',
   theme: 'paper',
   lineHeight: 1.95,
+  paragraphSpacing: 0.9,
   pageMode: 'scroll',
 };
 
@@ -63,6 +70,9 @@ export function normalizePrefs(raw) {
     theme,
     pageMode,
     lineHeight: Number.isFinite(lineHeight) ? Math.max(1.5, Math.min(2.4, lineHeight)) : DEFAULT_PREFS.lineHeight,
+    paragraphSpacing: Number.isFinite(Number(data.paragraphSpacing))
+      ? Math.max(0.2, Math.min(2.2, Number(data.paragraphSpacing)))
+      : DEFAULT_PREFS.paragraphSpacing,
   };
 }
 
@@ -157,7 +167,7 @@ export function buildReaderCss(prefs) {
       line-height: ${p.lineHeight} !important;
       color: inherit !important;
     }
-    p { margin: 0 0 .8em !important; }
+    p { margin: 0 0 ${p.paragraphSpacing}em !important; }
     h1, h2, h3, h4, h5, h6 {
       line-height: 1.45 !important;
       margin: 1.5em 0 .7em !important;
@@ -205,6 +215,7 @@ export function readerTextStyle(prefs) {
   return {
     fontSize: `${p.fontSize}px`,
     lineHeight: String(p.lineHeight),
+    '--reader-paragraph-gap': `${p.paragraphSpacing}em`,
     maxWidth: `${width.em}em`,
     background: theme.bg,
     color: theme.ink,

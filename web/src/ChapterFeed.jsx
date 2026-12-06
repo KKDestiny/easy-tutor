@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
-import { renderHighlightedText } from './annotationText.jsx';
+import { renderReaderParagraphs } from './readerParagraphs.jsx';
 import { normalizeParagraphText } from './textPager.js';
 
 /**
@@ -174,7 +174,7 @@ export default function ChapterFeed({
           <section key={chapter.index} data-feed-index={chapter.index} className="chapter-feed-section">
             <h2 className="br-chapter-title">{chapter.title || `第 ${chapter.index + 1} 章`}</h2>
             <div className="br-chapter-text">
-              {renderHighlightedText(text, chapterAnnotations, { onAnnotationClick })}
+              {renderReaderParagraphs(text, chapterAnnotations, { onAnnotationClick })}
             </div>
           </section>
         );

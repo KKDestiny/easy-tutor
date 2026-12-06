@@ -37,9 +37,11 @@ export function normalizeParagraphText(input) {
  * 按「每行多少字、每页多少行」分页，逐段计算，避免短对白段落浪费行数后撑破页面。
  * 段落之间用单换行连接，与阅读器的 white-space: pre-wrap 渲染一致。
  */
-export function paginateTextByLines(input, charsPerLine, linesPerPage) {
+export function paginateTextByLines(input, charsPerLine, linesPerPage, { paragraphGap = 0, lineHeight = 1.95 } = {}) {
   const cpl = Math.max(8, Number(charsPerLine) || 32);
   const lpp = Math.max(3, Number(linesPerPage) || 12);
+  // 段间距按 em 设置，换算成“行高单位”纳入每页行数预算。
+  const gapLines = Math.max(0, Number(paragraphGap) || 0) / Math.max(1, Number(lineHeight) || 1.95);
   const paragraphs = String(input || '')
     .replace(/\r\n?/g, '\n')
     .split(/\n+/)
@@ -58,10 +60,14 @@ export function paginateTextByLines(input, charsPerLine, linesPerPage) {
 
   for (const paragraph of paragraphs) {
     let rest = paragraph;
+    if (buf.length && gapLines > 0) {
+      if (used + gapLines >= lpp - 0.01) pushPage();
+      else used += gapLines;
+    }
     while (rest.length) {
       const remain = lpp - used;
-      if (remain <= 0) pushPage();
-      const availChars = Math.max(cpl, (lpp - used) * cpl);
+      if (remain <= 0.01) pushPage();
+      const availChars = Math.max(cpl, Math.floor((lpp - used + 0.01) * cpl));
       if (rest.length <= availChars) {
         buf.push(rest);
         used += Math.max(1, Math.ceil(rest.length / cpl));
