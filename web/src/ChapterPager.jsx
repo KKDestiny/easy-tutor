@@ -24,6 +24,7 @@ export default function ChapterPager({
   className = '',
   emptyText = '这一章还没有内容。',
   onTap,
+  onSwipe,
   initialPage = 0,
   annotations = [],
   onPageChange,
@@ -155,6 +156,7 @@ export default function ChapterPager({
     if (Math.abs(dx) < 44 || Math.abs(dx) < Math.abs(dy) * 1.15) return;
     swipedRef.current = true;
     window.setTimeout(() => { swipedRef.current = false; }, 400);
+    onSwipe?.();
     turn(dx < 0 ? 1 : -1);
   }
 

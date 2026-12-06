@@ -536,6 +536,7 @@ export default function BookReaderPage() {
                   onPrevChapter={() => jumpToChapter(bookChapterIndex - 1)}
                   onNextChapter={() => jumpToChapter(bookChapterIndex + 1)}
                   onTap={handleReadingTap}
+                  onSwipe={() => setChromeOpen(false)}
                 />
               ) : null}
               {!bookChapterError && !bookChapter && bookChapterLoading ? (
@@ -554,6 +555,7 @@ export default function BookReaderPage() {
                     total={chapterCount}
                     scrollRef={textRef}
                     onActiveChange={handleFeedActive}
+                    onPositionChange={() => setChromeOpen(false)}
                   />
                 ) : <div className="br-center muted">正在读取章节…</div>}
               </div>
@@ -572,9 +574,11 @@ export default function BookReaderPage() {
             </span>
           </div>
           {prefs.pageMode === 'paged' ? (
-            <ChapterPager className="br-chapter-pager" text={text} prefs={prefs} onTap={handleReadingTap} />
+            <ChapterPager className="br-chapter-pager" text={text} prefs={prefs} onTap={handleReadingTap}
+              onSwipe={() => setChromeOpen(false)} />
           ) : (
-            <div className="br-text-wrap" ref={textRef} style={{ background: readerTheme.bg }} onClick={handleReadingTap}>
+            <div className="br-text-wrap" ref={textRef} style={{ background: readerTheme.bg }}
+              onClick={handleReadingTap} onScroll={() => setChromeOpen(false)}>
               <pre className="br-text" style={textStyle}>{text}</pre>
             </div>
           )}
@@ -606,6 +610,7 @@ export default function BookReaderPage() {
               onActiveChange={handleRichActive}
               onTap={handleReadingTap}
               onReaderKey={onReaderKey}
+              onUserScroll={() => setChromeOpen(false)}
             />
           ) : <div className="br-center muted">正在解析章节…</div>}
         </>

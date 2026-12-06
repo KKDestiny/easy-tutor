@@ -25,6 +25,7 @@ export default function RichEbookStream({
   onActiveChange,
   onTap,
   onReaderKey,
+  onUserScroll,
 }) {
   const frameRef = useRef(null);
   const [doc, setDoc] = useState('');
@@ -35,6 +36,8 @@ export default function RichEbookStream({
   const stateRef = useRef({ next: startIndex, active: startIndex, loading: false, ended: false });
   const onActiveRef = useRef(onActiveChange);
   onActiveRef.current = onActiveChange;
+  const onUserScrollRef = useRef(onUserScroll);
+  onUserScrollRef.current = onUserScroll;
   const theme = themeOf(prefs.theme);
 
   // 用首次挂载时的 startIndex 初始化；父组件通过 key 重新挂载来跳章
@@ -118,7 +121,7 @@ export default function RichEbookStream({
         }
       };
 
-      const onScroll = () => {
+      const onScroll = (event) => {
         const scrollEl = scroller();
         if (!scrollEl) return;
         if (scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight < 900) appendNext();
@@ -128,6 +131,7 @@ export default function RichEbookStream({
         for (const section of sections) {
           if (section.getBoundingClientRect().top <= 120) active = Number(section.dataset.spineIndex);
         }
+        if (event) onUserScrollRef.current?.();
         if (active !== stateRef.current.active) {
           stateRef.current.active = active;
           onActiveRef.current?.(active);

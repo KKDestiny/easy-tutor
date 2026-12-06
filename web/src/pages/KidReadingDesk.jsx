@@ -332,6 +332,7 @@ export default function KidReadingDesk({
 
   function handlePositionChange(index, ratio) {
     interactedRef.current = true;
+    setChromeOpen(false);
     saveProgress({
       chapterIndex: index,
       pageIndex: 0,
@@ -839,6 +840,7 @@ export default function KidReadingDesk({
                   onPrevChapter={() => goChapter(-1)}
                   onNextChapter={() => goChapter(1)}
                   onTap={toggleChrome}
+                  onSwipe={() => setChromeOpen(false)}
                 />
               ) : <div className="kid-read-state">正在打开这一章…</div>
             ) : (
