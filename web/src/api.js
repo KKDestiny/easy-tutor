@@ -452,6 +452,7 @@ export const api = {
   patchSpecial: (id, body) => request(`/specials/${id}`, { method: 'PATCH', body }),
   deleteSpecial: (id) => request(`/specials/${id}`, { method: 'DELETE' }),
   learnerSpecials: (id) => request(`/learners/${id}/specials`),
+  childContentOverview: (id) => request(`/learners/${id}/content-overview`),
   completeSpecial: (id, moduleId) => request(`/learners/${id}/specials/${moduleId}/complete`, { method: 'POST', body: {} }),
   readingChapter: (bookId, idx) => request(`/reading/${bookId}/chapter/${idx}`),
   chapterDone: (bookId, chapterIndex) => request(`/reading/${bookId}/chapter-done`, { method: 'POST', body: { chapterIndex } }),

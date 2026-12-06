@@ -18,6 +18,7 @@ import {
   textbookVisibleTo,
 } from '../subjects.js';
 import { readingBooksForLearner } from '../reading.js';
+import { learnerMediaScope } from '../mediaAccess.js';
 import { specialForLearner, specialsForLearner } from '../specials.js';
 import { aiAppsForLearner } from '../aiApps.js';
 import {
@@ -719,6 +720,52 @@ r.get('/:id/ai-apps', (req, res) => {
 r.get('/:id/specials', (req, res) => {
   if (!canAccessLearner(req, req.params.id)) return res.status(403).json({ error: 'forbidden' });
   res.json(specialsForLearner(req.params.id));
+});
+
+/** 孩子页「可学内容」总览：当前教材、可读课外书、授权影音、可做专项。 */
+r.get('/:id/content-overview', (req, res) => {
+  if (!canAccessLearner(req, req.params.id)) return res.status(403).json({ error: 'forbidden' });
+  const learner = db.prepare('SELECT * FROM learners WHERE id = ?').get(req.params.id);
+  if (!learner) return res.status(404).json({ error: 'not_found' });
+
+  const textbooks = textbooksFor(learner).map((t) => {
+    const done = db.prepare(
+      'SELECT COUNT(*) AS c FROM progress WHERE learner_id=? AND lesson_id IN (SELECT id FROM lessons WHERE textbook_id=?)',
+    ).get(learner.id, t.id).c;
+    return {
+      id: t.id, subject: t.subject, title: t.title, edition: t.edition,
+      grade: t.grade, term: t.term, totalLessons: t.total_lessons, doneLessons: done,
+    };
+  });
+
+  const books = readingBooksForLearner(learner.id).map((b) => {
+    const chapters = JSON.parse(b.chapters || '[]');
+    return {
+      id: b.id, title: b.title, author: b.author || '', band: b.band,
+      totalChapters: Number(b.total) || chapters.length,
+      progressChapter: Number(b.progress_chapter) || 0,
+    };
+  });
+
+  const scope = learnerMediaScope(learner.id);
+  const groupNames = new Map(db.prepare('SELECT id, name FROM media_groups').all().map((g) => [g.id, g.name]));
+  const mediaItems = db.prepare("SELECT id, kind, title, group_id, duration FROM media_items WHERE kind IN ('music','video') ORDER BY created_at DESC").all()
+    .filter((row) => scope.itemIds.has(row.id) || (row.group_id && scope.groupIds.has(row.group_id)));
+  const media = { music: [], video: [] };
+  for (const row of mediaItems) {
+    const item = { id: row.id, title: row.title, group: groupNames.get(row.group_id) || '', duration: row.duration || 0 };
+    if (row.kind === 'music') media.music.push(item);
+    else media.video.push(item);
+  }
+
+  const specials = specialsForLearner(learner.id).map((m) => ({
+    id: m.id, title: m.title, category: m.category, level: m.level, done: Boolean(m.done),
+  }));
+
+  res.json({
+    learner: { id: learner.id, grade: learner.grade, term: learner.term, edition: learner.edition },
+    textbooks, books, media, specials,
+  });
 });
 
 r.post('/:id/specials/:moduleId/complete', (req, res) => {
