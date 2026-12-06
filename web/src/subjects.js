@@ -3,9 +3,9 @@ import { isPreschoolGrade } from './aiStages.js';
 /** 学前五大领域，对应《3-6岁儿童学习与发展指南》。 */
 export const PRESCHOOL_SUBJECTS = ['健康', '语言', '社会', '科学探究', '艺术'];
 
-export const PRIMARY_SUBJECTS = ['语文', '数学', '英语', '科学', '道德与法治'];
-export const JUNIOR_SUBJECTS = ['语文', '数学', '英语', '道德与法治', '历史', '地理', '物理', '化学', '生物'];
-export const SENIOR_SUBJECTS = ['语文', '数学', '英语', '思想政治', '历史', '地理', '物理', '化学', '生物'];
+export const PRIMARY_SUBJECTS = ['语文', '数学', '英语', '科学', '道德与法治', '心理健康教育'];
+export const JUNIOR_SUBJECTS = ['语文', '数学', '英语', '道德与法治', '历史', '地理', '物理', '化学', '生物', '心理健康教育'];
+export const SENIOR_SUBJECTS = ['语文', '数学', '英语', '思想政治', '历史', '地理', '物理', '化学', '生物', '心理健康教育'];
 export const SECONDARY_SUBJECTS = [...new Set([...JUNIOR_SUBJECTS, ...SENIOR_SUBJECTS])];
 
 export const ALL_SUBJECTS = [

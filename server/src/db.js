@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { repairMojibake } from './textEncoding.js';
 import { ensureAgentPlatformSchema } from './agentPlatform/schema.js';
 import { ensureTenantSchema } from './tenantSchema.js';
+import { GRADES } from './subjects.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 // 本地直跑与 Docker 共用项目根目录的 data/，避免 server/data 分叉出第二套空库。
@@ -1480,6 +1481,19 @@ for (const row of db.prepare("SELECT id,daily_limit FROM learners WHERE usage_li
   const limit = Math.max(0, Number(row.daily_limit) || 30);
   db.prepare('UPDATE learners SET usage_limits=? WHERE id=?')
     .run(JSON.stringify({ ai: limit, video: limit, audio: limit, reading: limit }), row.id);
+}
+
+// 新课程：为已有小学至高中学习者补上心理健康教育科目。
+// 已经存在该科目（包括家长手动关闭 on:false）时保持原样，只补缺失项。
+for (const row of db.prepare('SELECT id, grade, subjects FROM learners').all()) {
+  const grade = GRADES.find((item) => item.key === row.grade);
+  if (!grade || grade.n === 0) continue;
+  let subjects;
+  try { subjects = JSON.parse(row.subjects || '[]'); } catch { continue; }
+  if (!Array.isArray(subjects)) continue;
+  if (subjects.some((item) => (item?.key || item?.label || item) === '心理健康教育')) continue;
+  subjects.push({ key: '心理健康教育', label: '心理健康教育', icon: '', on: true });
+  db.prepare('UPDATE learners SET subjects=? WHERE id=?').run(JSON.stringify(subjects), row.id);
 }
 
 // 学校版默认学校与当前学期。旧数据自动归入默认学校，家庭版不受影响。

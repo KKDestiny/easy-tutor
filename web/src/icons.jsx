@@ -2,7 +2,7 @@ import React from 'react';
 import {
   Activity, AlertCircle, ArrowRight, ArrowUp, ArrowUpRight, Atom, Ban, BarChart3, BookMarked, BookOpen,
   BookText, Bot, Calculator, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp,
-  ClipboardCheck, ClipboardList, Clock3, Code2, Copy, Dna, Download, Eye, EyeOff, FileText, FlaskConical, Gauge, Globe2, GraduationCap, GripVertical, Hourglass, RefreshCw, Rocket, Server, ShieldCheck, Lock,
+  ClipboardCheck, ClipboardList, Clock3, Code2, Copy, Dna, Download, Eye, EyeOff, FileText, FlaskConical, Gauge, Globe2, GraduationCap, GripVertical, HeartPulse, Hourglass, RefreshCw, Rocket, Server, ShieldCheck, Lock,
   LayoutGrid, List, Table2, Mail, Folder, Search, Database, Info,
   House, KeyRound, Lamp, Landmark, Languages, Library, LibraryBig, Link2, ListTree, LogOut, School,
   Medal, MessageCircle, MessagesSquare, Monitor, Moon, Music, NotebookPen, Palette, PencilLine,
@@ -124,6 +124,7 @@ const SUBJECT_ICONS = {
   音乐: wrap(Music),
   美术: wrap(Palette),
   信息技术: wrap(Monitor),
+  心理健康教育: wrap(HeartPulse),
 };
 
 const SubjectFallback = wrap(BookOpen);

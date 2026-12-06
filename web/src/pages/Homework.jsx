@@ -11,7 +11,7 @@ import {
   IconPencil, IconPlus, IconSparkles, IconTeacher, IconTrash,
 } from '../icons.jsx';
 
-const HOMEWORK_SUBJECTS = ['语文', '数学', '英语', '科学', '道德与法治', '思想政治', '历史', '地理', '物理', '化学', '生物', '健康', '语言', '社会', '科学探究', '艺术', '其他'];
+const HOMEWORK_SUBJECTS = ['语文', '数学', '英语', '科学', '道德与法治', '思想政治', '历史', '地理', '物理', '化学', '生物', '心理健康教育', '健康', '语言', '社会', '科学探究', '艺术', '其他'];
 
 const STATUS = {
   assigned: { label: '待完成', cls: '' },

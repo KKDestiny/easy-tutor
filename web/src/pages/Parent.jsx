@@ -2646,16 +2646,18 @@ function SystemSettings({ mode = 'family', onSwitchMode, otherLabel = '', initia
 }
 
 /* ---------------- 教材管理(公共课本库) ---------------- */
-const LIB_VERSIONS = ['人教版', '统编版', '北师大版', '苏教版'];
+const LIB_VERSIONS = ['人教版', '统编版', '北师大版', '苏教版', '通用'];
 const LIB_GRADE_STAGE = { 初一: '七年级', 初二: '八年级', 初三: '九年级' };
 const VERSION_SUBJECTS = {
   '统编版': new Set(['语文', '道德与法治', '思想政治', '历史']),
   '北师大版': new Set(['数学']),
   '苏教版': new Set(['数学', '科学']),
-  '通用': new Set(['健康', '语言', '社会', '科学探究', '艺术']),
+  '通用': new Set(['健康', '语言', '社会', '科学探究', '艺术', '心理健康教育']),
 };
 const libOffered = (subject, edition) => {
   if (subject.unified) return true;
+  // 心理健康教育没有全国统一教材，只放在通用版下，避免各版本重复。
+  if (subject.key === '心理健康教育') return edition === '通用';
   const set = VERSION_SUBJECTS[edition];
   return !set || set.has(subject.key);
 };

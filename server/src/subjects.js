@@ -24,10 +24,14 @@ export const SUBJECTS = [
   { key: '生物', label: '生物', from: 7 },
   { key: '物理', label: '物理', from: 8 },
   { key: '化学', label: '化学', from: 9 },
+  { key: '心理健康教育', label: '心理健康教育', from: 1 },
 ];
 
 /** 学前五大领域：健康、语言、社会、科学、艺术。 */
 export const PRESCHOOL_SUBJECTS = new Set(['健康', '语言', '社会', '科学探究', '艺术']);
+
+/** 没有全国统一教材、按通用版管理的科目。 */
+export const OPEN_EDITION_SUBJECTS = new Set(['心理健康教育']);
 
 /** 全国统一使用统编版的科目 */
 export const UNIFIED = new Set(['语文', '道德与法治', '思想政治', '历史']);
@@ -53,6 +57,7 @@ export const applies = (subject, n) =>
 /** 某科目实际使用的版本:统编科目固定统编版,学前领域使用通用版,其余用学习者/库选择的版本 */
 export const editionFor = (subject, edition) => {
   if (PRESCHOOL_SUBJECTS.has(subject)) return '通用';
+  if (OPEN_EDITION_SUBJECTS.has(subject)) return '通用';
   return UNIFIED.has(subject) ? '统编版' : edition || '人教版';
 };
 
