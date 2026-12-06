@@ -868,6 +868,27 @@ export default function Rewards({ learners = [], learner, lid, setLid, embedded 
     }
   }
 
+  const primaryActions = (
+    <>
+      <button type="button" className="btn pri mini" onClick={() => setCreate({ kind: 'reward', mode: 'create' })}>
+        <IconPlus size={14} />发起奖励
+      </button>
+      <button type="button" className="btn ghost mini rw-action-consequence" onClick={() => setCreate({ kind: 'penalty', mode: 'create' })}>
+        <IconAlert size={14} />记录后果
+      </button>
+    </>
+  );
+  const utilityActions = (
+    <>
+      <button type="button" className="btn ghost mini" onClick={() => setStoreOpen(true)}>
+        <IconGift size={14} />奖励商店
+      </button>
+      <button type="button" className="btn ghost mini" onClick={() => setLedgerOpen(true)}>
+        <IconStar size={14} />星星流水
+      </button>
+    </>
+  );
+
   if (!learners.length) {
     return (
       <div className="rewards-page">
@@ -879,20 +900,17 @@ export default function Rewards({ learners = [], learner, lid, setLid, embedded 
 
   return (
     <div className={`rewards-page${selectedId ? ' has-selection' : ''}${embedded ? ' embedded' : ''}`}>
-      <PageHead icon={IconMedal} title="奖励与惩罚" desc="把口头约定变成孩子看得见的进度，完成后记得兑现。">
-        <button type="button" className="btn ghost mini" onClick={() => setStoreOpen(true)}>
-          <IconGift size={14} />奖励商店
-        </button>
-        <button type="button" className="btn ghost mini" onClick={() => setLedgerOpen(true)}>
-          <IconStar size={14} />星星流水
-        </button>
-        <button type="button" className="btn ghost mini" onClick={() => setCreate({ kind: 'penalty', mode: 'create' })}>
-          <IconAlert size={14} />记录后果
-        </button>
-        <button type="button" className="btn pri mini" onClick={() => setCreate({ kind: 'reward', mode: 'create' })}>
-          <IconPlus size={14} />发起奖励
-        </button>
-      </PageHead>
+      {embedded ? (
+        <div className="rw-actionbar">
+          <div className="rw-actionbar-main">{primaryActions}</div>
+          <div className="rw-actionbar-tools">{utilityActions}</div>
+        </div>
+      ) : (
+        <PageHead icon={IconMedal} title="奖励与惩罚" desc="把家庭约定变成看得见的进度，完成后记得兑现。">
+          {primaryActions}
+          {utilityActions}
+        </PageHead>
+      )}
 
       <div className="rw-summary">
         <div className="rw-summary-card"><span>进行中</span><b>{summary.active ?? 0}</b><small>奖励和修复计划</small></div>

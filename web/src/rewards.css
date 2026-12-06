@@ -307,6 +307,9 @@
   .rw-sections { grid-template-columns: 1fr; }
 }
 @media (max-width: 760px) {
+  .rw-actionbar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+  .rw-actionbar-main, .rw-actionbar-tools { display: contents; }
+  .rw-actionbar .btn { width: 100%; }
   .rw-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .rw-toolbar { align-items: stretch; }
   .rw-learner-select { flex: 1 1 100%; }
@@ -651,9 +654,17 @@
 
 /* 孩子工作台内嵌：绑定当前孩子，不再显示孩子选择 */
 .rewards-page.embedded { max-width: none; }
-.rewards-page.embedded .pagehead { margin-top: 0; }
-.child-main .rewards-page .pagehead-icon { display: grid; }
-.child-main .rewards-page .pagehead-copy { display: block; }
+.rw-actionbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  flex-wrap: wrap; padding: 2px 0 4px;
+}
+.rw-actionbar-main, .rw-actionbar-tools { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.rw-actionbar-tools { margin-left: auto; }
+.rw-actionbar .btn { min-height: 34px; }
+.rw-action-consequence {
+  color: var(--warn); border-color: color-mix(in srgb, var(--warn) 26%, var(--rule));
+}
+.rw-action-consequence:hover { border-color: var(--warn); background: var(--warn-tint); color: var(--warn); }
 .rw-bound-chip {
   display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 34px;
   padding: 0 10px 0 6px; border: 1px solid var(--rule); border-radius: 999px;
