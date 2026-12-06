@@ -5,8 +5,9 @@ import { GRADES } from '../subjects.js';
 
 const r = Router();
 r.use(auth);
-r.use(requireMode('family'));
-r.use(requireParent);
+// 家长门禁逐路由挂载：未命中的 /api 请求必须继续交给后面的孩子端路由，
+// 不能在这里全局拦截，否则 /learners/:id/reading 等会变成 parent_only。
+const parentGate = [requireMode('family'), requireParent];
 
 const GENDERS = new Set(['男', '女']);
 const PRESCHOOL_HEAD_ROLES = new Set(['主班教师', '班主任']);
@@ -130,7 +131,7 @@ function parseTeacher(body = {}, current = null) {
   };
 }
 
-r.get('/learners/:id/school-teachers', (req, res) => {
+r.get('/learners/:id/school-teachers', ...parentGate, (req, res) => {
   const learner = learnerOr404(req.params.id);
   if (!learner) return res.status(404).json({ error: 'not_found' });
   const semester = parseSemester(req.query, learner);
@@ -153,7 +154,7 @@ r.get('/learners/:id/school-teachers', (req, res) => {
   });
 });
 
-r.post('/learners/:id/school-teachers', (req, res) => {
+r.post('/learners/:id/school-teachers', ...parentGate, (req, res) => {
   const learner = learnerOr404(req.params.id);
   if (!learner) return res.status(404).json({ error: 'not_found' });
   const semester = parseSemester(req.body, learner);
@@ -194,7 +195,7 @@ r.post('/learners/:id/school-teachers', (req, res) => {
   res.status(201).json(teacherView(teacherOr404(id)));
 });
 
-r.patch('/school-teachers/:id', (req, res) => {
+r.patch('/school-teachers/:id', ...parentGate, (req, res) => {
   const current = teacherOr404(req.params.id);
   if (!current) return res.status(404).json({ error: 'not_found' });
   const parsed = parseTeacher(req.body || {}, current);
@@ -234,7 +235,7 @@ r.patch('/school-teachers/:id', (req, res) => {
   res.json(teacherView(teacherOr404(current.id)));
 });
 
-r.delete('/school-teachers/:id', (req, res) => {
+r.delete('/school-teachers/:id', ...parentGate, (req, res) => {
   const current = teacherOr404(req.params.id);
   if (!current) return res.status(404).json({ error: 'not_found' });
   db.prepare('DELETE FROM learner_school_teacher_notes WHERE teacher_id=?').run(current.id);
@@ -252,7 +253,7 @@ r.delete('/school-teachers/:id', (req, res) => {
 });
 
 /** 把上一学期的老师复制到当前学期；只复制资料，不复制沟通记录。 */
-r.post('/learners/:id/school-teachers/import', (req, res) => {
+r.post('/learners/:id/school-teachers/import', ...parentGate, (req, res) => {
   const learner = learnerOr404(req.params.id);
   if (!learner) return res.status(404).json({ error: 'not_found' });
   const semester = parseSemester(req.body, learner);
@@ -306,7 +307,7 @@ r.post('/learners/:id/school-teachers/import', (req, res) => {
   res.status(201).json({ imported, source: previous, target: semester });
 });
 
-r.post('/school-teachers/:id/notes', (req, res) => {
+r.post('/school-teachers/:id/notes', ...parentGate, (req, res) => {
   const teacher = teacherOr404(req.params.id);
   if (!teacher) return res.status(404).json({ error: 'not_found' });
   const content = cleanText(req.body?.content, 4000);
@@ -331,7 +332,7 @@ r.post('/school-teachers/:id/notes', (req, res) => {
   res.status(201).json(noteView(db.prepare('SELECT * FROM learner_school_teacher_notes WHERE id=?').get(id)));
 });
 
-r.patch('/school-teacher-notes/:id', (req, res) => {
+r.patch('/school-teacher-notes/:id', ...parentGate, (req, res) => {
   const current = db.prepare('SELECT * FROM learner_school_teacher_notes WHERE id=?').get(String(req.params.id || ''));
   if (!current) return res.status(404).json({ error: 'not_found' });
   const content = req.body?.content !== undefined ? cleanText(req.body.content, 4000) : current.content;
@@ -354,7 +355,7 @@ r.patch('/school-teacher-notes/:id', (req, res) => {
   res.json(noteView(db.prepare('SELECT * FROM learner_school_teacher_notes WHERE id=?').get(current.id)));
 });
 
-r.delete('/school-teacher-notes/:id', (req, res) => {
+r.delete('/school-teacher-notes/:id', ...parentGate, (req, res) => {
   const current = db.prepare('SELECT * FROM learner_school_teacher_notes WHERE id=?').get(String(req.params.id || ''));
   if (!current) return res.status(404).json({ error: 'not_found' });
   db.prepare('DELETE FROM learner_school_teacher_notes WHERE id=?').run(current.id);
