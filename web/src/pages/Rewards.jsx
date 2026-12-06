@@ -904,6 +904,8 @@ function StoreModal({ learner, onClose, toast }) {
   const [form, setForm] = useState({ name: '', description: '', priceStars: '', stock: 5 });
   const [image, setImage] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [removeTarget, setRemoveTarget] = useState(null);
+  const [removing, setRemoving] = useState(false);
   const load = () => {
     Promise.all([
       rewardsApi.items(),
@@ -934,8 +936,23 @@ function StoreModal({ learner, onClose, toast }) {
       load();
     } catch (e) { toast(e.message); }
   }
+  async function removeItem() {
+    if (!removeTarget) return;
+    setRemoving(true);
+    try {
+      await rewardsApi.deleteItem(removeTarget.id);
+      toast('奖励已下架');
+      setRemoveTarget(null);
+      load();
+    } catch (e) {
+      toast(e.message || '下架失败');
+    } finally {
+      setRemoving(false);
+    }
+  }
   return (
-    <Drawer title="奖励商店" subtitle="用星星兑换孩子真正期待的小奖励" onClose={onClose} wide>
+    <>
+      <Drawer title="奖励商店" subtitle="用星星兑换孩子真正期待的小奖励" onClose={onClose} wide>
       <div className="rw-store-grid">
         {items.map((item) => (
           <div className="rw-store-card" key={item.id}>
@@ -943,10 +960,7 @@ function StoreModal({ learner, onClose, toast }) {
             <b>{item.name}</b>
             <small>{item.description || '家庭奖励'}</small>
             <strong><IconStar size={13} />{item.priceStars}</strong>
-            <button type="button" className="rw-store-del" onClick={async () => {
-              if (!window.confirm(`下架「${item.name}」？`)) return;
-              try { await rewardsApi.deleteItem(item.id); load(); } catch (e) { toast(e.message); }
-            }} aria-label="下架奖励"><IconTrash size={13} /></button>
+            <button type="button" className="rw-store-del" onClick={() => setRemoveTarget(item)} aria-label="下架奖励"><IconTrash size={13} /></button>
           </div>
         ))}
         {!items.length ? <p className="rw-muted">还没有上架奖励。先加一个孩子会期待的小奖励。</p> : null}
@@ -979,7 +993,19 @@ function StoreModal({ learner, onClose, toast }) {
         ))}
         {!redemptions.length ? <p className="rw-muted">还没有兑换申请。</p> : null}
       </section>
-    </Drawer>
+      </Drawer>
+      {removeTarget ? (
+        <ConfirmDialog
+          title="下架奖励"
+          message={`下架「${removeTarget.name}」？孩子端将不再显示这个奖励，已经兑换的记录会保留。`}
+          confirmText="下架"
+          danger
+          busy={removing}
+          onCancel={() => { if (!removing) setRemoveTarget(null); }}
+          onConfirm={removeItem}
+        />
+      ) : null}
+    </>
   );
 }
 
@@ -987,6 +1013,8 @@ function TemplateLibrary({ stage, onClose, toast }) {
   const [items, setItems] = useState(null);
   const [kind, setKind] = useState('reward');
   const [busyId, setBusyId] = useState('');
+  const [removeTarget, setRemoveTarget] = useState(null);
+  const [removing, setRemoving] = useState(false);
   const load = () => {
     setItems(null);
     rewardsApi.templates(stage)
@@ -1008,16 +1036,20 @@ function TemplateLibrary({ stage, onClose, toast }) {
     }
     group.items.push(item);
   }
-  async function remove(item) {
-    if (!window.confirm(`从模板库删除「${item.title}」？`)) return;
+  async function removeTemplate() {
+    if (!removeTarget) return;
+    const item = removeTarget;
+    setRemoving(true);
     setBusyId(item.id);
     try {
       await rewardsApi.deleteTemplate(item.id);
       toast('模板已删除');
+      setRemoveTarget(null);
       load();
     } catch (e) {
       toast(e.message || '删除失败');
     } finally {
+      setRemoving(false);
       setBusyId('');
     }
   }
@@ -1030,7 +1062,7 @@ function TemplateLibrary({ stage, onClose, toast }) {
           <small>{item.category || '其他'} · {item.targetCount} {item.goalMode === 'consecutive' ? '天' : '次'} · {item.kind === 'penalty' ? (PENALTY_LABELS[item.penaltyType] || '后果') : (item.rewardName || '奖励')}</small>
         </div>
         {item.builtin ? null : (
-          <button type="button" className="iconbtn" title="删除模板" disabled={busyId === item.id} onClick={() => remove(item)}>
+          <button type="button" className="iconbtn" title="删除模板" disabled={busyId === item.id} onClick={() => setRemoveTarget(item)}>
             <IconTrash size={14} />
           </button>
         )}
@@ -1038,7 +1070,8 @@ function TemplateLibrary({ stage, onClose, toast }) {
     );
   }
   return (
-    <Drawer title="模板库" subtitle={`${stageLabel(stage)} · 系统模板与我的模板`} onClose={onClose} wide>
+    <>
+      <Drawer title="模板库" subtitle={`${stageLabel(stage)} · 系统模板与我的模板`} onClose={onClose} wide>
       <div className="rw-kind-switch" role="tablist" aria-label="模板类型">
         <button type="button" role="tab" aria-selected={kind === 'reward'} className={kind === 'reward' ? 'on' : ''} onClick={() => setKind('reward')}>
           <IconGift size={15} />奖励模板
@@ -1066,7 +1099,19 @@ function TemplateLibrary({ stage, onClose, toast }) {
           {!builtin.length ? <p className="rw-muted">这个类型还没有系统模板。</p> : null}
         </section>
       ) : null}
-    </Drawer>
+      </Drawer>
+      {removeTarget ? (
+        <ConfirmDialog
+          title="删除模板"
+          message={`从模板库删除「${removeTarget.title}」？已经用这个模板创建的约定不会受影响。`}
+          confirmText="删除"
+          danger
+          busy={removing}
+          onCancel={() => { if (!removing) setRemoveTarget(null); }}
+          onConfirm={removeTemplate}
+        />
+      ) : null}
+    </>
   );
 }
 
@@ -1148,7 +1193,11 @@ export default function Rewards({ learners = [], learner, lid, setLid, embedded 
       if (confirm.type === 'cancel') await rewardsApi.cancelContract(confirm.id);
       if (confirm.type === 'end') await rewardsApi.endContract(confirm.id);
       if (confirm.type === 'revoke') await rewardsApi.revokeCheckin(confirm.id, confirm.checkinId);
-      toast(confirm.type === 'cancel' ? '已撤销' : confirm.type === 'end' ? '已结束' : '打卡已撤销');
+      if (confirm.type === 'untemplate') await rewardsApi.deleteTemplate(confirm.templateId);
+      const doneText = {
+        cancel: '已撤销', end: '已结束', revoke: '打卡已撤销', untemplate: '已从模板库移除',
+      }[confirm.type] || '已处理';
+      toast(doneText);
       setConfirm(null);
       await load();
       if (selectedId) {
@@ -1400,15 +1449,19 @@ export default function Rewards({ learners = [], learner, lid, setLid, embedded 
                   <button type="button" className="btn ghost" onClick={() => setConfirm({ type: 'end', id: selectedContract.id, title: '结束这个后果？', message: '结束后孩子端不再显示这条约定。' })}>结束后果</button>
                 ) : null}
                 <button type="button" className="btn ghost" onClick={async () => {
+                  if (selectedContract.templateId) {
+                    setConfirm({
+                      type: 'untemplate',
+                      id: selectedContract.id,
+                      templateId: selectedContract.templateId,
+                      title: '从模板库移除？',
+                      message: '只会移除模板库里的这条模板，当前约定和已有打卡都不会被删除。',
+                    });
+                    return;
+                  }
                   try {
-                    if (selectedContract.templateId) {
-                      if (!window.confirm('从模板库移除这个模板？约定本身不会被删除。')) return;
-                      await rewardsApi.deleteTemplate(selectedContract.templateId);
-                      toast('已从模板库移除');
-                    } else {
-                      await rewardsApi.saveContractTemplate(selectedContract.id);
-                      toast('已设为模板');
-                    }
+                    await rewardsApi.saveContractTemplate(selectedContract.id);
+                    toast('已设为模板');
                     await load();
                     const out = await rewardsApi.contract(selectedContract.id);
                     setDetail(out);
@@ -1541,8 +1594,8 @@ export default function Rewards({ learners = [], learner, lid, setLid, embedded 
         <ConfirmDialog
           title={confirm.title}
           message={confirm.message}
-          confirmText="确认"
-          danger={confirm.type === 'cancel'}
+          confirmText={confirm.type === 'untemplate' ? '移除' : '确认'}
+          danger={confirm.type === 'cancel' || confirm.type === 'untemplate'}
           onConfirm={actConfirm}
           onCancel={() => setConfirm(null)}
         />
