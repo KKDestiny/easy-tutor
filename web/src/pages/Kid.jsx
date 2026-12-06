@@ -14,6 +14,7 @@ import {
 import { ReadAloudButton, htmlToText, readAloud, stopReading } from '../readAloud.jsx';
 import KidSemester from './KidSemester.jsx';
 import KidReadingDesk from './KidReadingDesk.jsx';
+import KidRewards from './KidRewards.jsx';
 import MistakeBookCenter from './MistakeBookCenter.jsx';
 import { thumbUrl } from './aiApps/format.js';
 import { coReadingApi } from '../coReadingApi.js';
@@ -25,11 +26,12 @@ import { ErrBox, LearnerAvatar, Loading, Meter, Modal, ThemeToggle, useToast } f
 import {
   IconArrowRight, IconArrowUpRight, IconAlert, IconAsk, IconBookOpen, IconBooks, IconCalendar, IconCheck, IconChevronDown, IconChevronLeft,
   IconCheckCircle, IconChevronRight, IconClock, IconClose, IconFile, IconFolder, IconHomework, IconHome, IconKey, IconLogout,
-  IconMail, IconMedal, IconMessages, IconPencil, IconPlay, IconRefresh, IconSearch, IconSend, IconTarget, IconTeacher, IconSparkles, IconMusic, IconUpload, IconVideo, IconGrid, IconList, IconPalette, IconVolume, IconSettings, IconUsers, TaskIcon, SubjectIcon, SpecialIcon,
+  IconMail, IconMedal, IconMessages, IconStar, IconPencil, IconPlay, IconRefresh, IconSearch, IconSend, IconTarget, IconTeacher, IconSparkles, IconMusic, IconUpload, IconVideo, IconGrid, IconList, IconPalette, IconVolume, IconSettings, IconUsers, TaskIcon, SubjectIcon, SpecialIcon,
 } from '../icons.jsx';
 
 const TABS = [
   { key: 'today', icon: IconHome, label: '今天' },
+  { key: 'rewards', icon: IconStar, label: '奖励' },
   { key: 'book', icon: IconBookOpen, label: '课本' },
   { key: 'homework', icon: IconHomework, label: '作业' },
   { key: 'semester', icon: IconCalendar, label: '学期' },
@@ -1150,6 +1152,12 @@ export default function Kid() {
             </div>
           </section>
 
+          <button type="button" className="kid-reward-entry" onClick={() => setView('rewards')}>
+            <span className="kid-reward-entry-icon"><IconStar size={20} /></span>
+            <span className="kid-reward-entry-copy"><b>我的奖励</b><small>看约定进度、礼物和星星</small></span>
+            <IconChevronRight size={16} />
+          </button>
+
           <div className="today-grid">
             <section className="today-tasks">
               <div className="section-head">
@@ -1226,6 +1234,10 @@ export default function Kid() {
 
       {view === 'homework' && (
         <KidHomework learner={learner} aiBlocked={aiBlocked} aiAvailable={!aiUnavailable} onTutorActive={setHomeworkTutorActive} />
+      )}
+
+      {view === 'rewards' && (
+        <KidRewards learner={learner} />
       )}
 
       {view === 'book' && (
@@ -1976,6 +1988,7 @@ export default function Kid() {
             </section>
           </div>
 
+          {mode === 'school' ? (
           <div className="grid2 me-grid">
             <section className="card">
               <div className="card-head"><h3>老师评语</h3><span className="muted">{studentComments.length} 条</span></div>
@@ -1998,6 +2011,7 @@ export default function Kid() {
               )) : <p className="muted">目前没有开放的评教活动。</p>}
             </section>
           </div>
+          ) : null}
         </>
       )}
 
