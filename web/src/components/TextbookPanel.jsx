@@ -277,8 +277,31 @@ export default function TextbookPanel({ lesson, learnerId = '', openInNewTab = t
     setIdx((current) => Math.max(0, Math.min(pages.length - 1, current + delta)));
   }
 
+  // 电脑端教材阅读：左右方向键翻上一页/下一页。输入框、笔记弹窗和工具菜单打开时不拦截。
+  useEffect(() => {
+    if (!pages.length) return undefined;
+    const onKey = (event) => {
+      if (noteOpen || toolsOpen) return;
+      if (event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target;
+      const tag = String(target?.tagName || '').toUpperCase();
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return;
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      event.preventDefault();
+      stopReading();
+      setIdx((current) => {
+        const next = current + (event.key === 'ArrowRight' ? 1 : -1);
+        return Math.max(0, Math.min(pages.length - 1, next));
+      });
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [pages.length, noteOpen, toolsOpen]);
+
   return (
-    <section ref={cardRef} className={`card textbook-panel${reader ? ' textbook-panel-reader' : ''}`} aria-label="教材预览">
+    <section ref={cardRef} className={`card textbook-panel${reader ? ' textbook-panel-reader' : ''}`}
+      aria-label="教材预览" aria-keyshortcuts="ArrowLeft ArrowRight">
       {!reader ? (
         <div className="textbook-panel-head">
           <span className="textbook-panel-icon"><IconBookOpen size={18} /></span>
