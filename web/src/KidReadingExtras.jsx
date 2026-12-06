@@ -61,6 +61,10 @@ export function KidReadingLibrary({
   onRefreshCoRead,
 }) {
   if (!open) return null;
+  const coReadParents = coRead?.parents || [];
+  const coReadLearners = coRead?.learners?.length
+    ? coRead.learners
+    : (coRead?.learner ? [coRead.learner] : []);
   return (
     <Modal
       title="阅读记录"
@@ -130,6 +134,30 @@ export function KidReadingLibrary({
               ? '这次共读已经结束，已进入历史共读；笔记仍可查看、修改和继续补充。'
               : '共读笔记会同时出现在家长和孩子的阅读记录里；选中正文点「共读」也可以写。'}
           </p>
+          {coReadParents.length || coReadLearners.length ? (
+            <div className="kid-coread-members">
+              <span className="kid-coread-members-label"><IconUsers size={14} />一起读的家庭成员</span>
+              <div className="kid-coread-members-list">
+                {coReadParents.map((profile) => (
+                  <span className="kid-coread-member" key={`p-${profile.id}`}>
+                    <LearnerAvatar
+                      learner={{ name: profile.name, avatar: profile.avatar || '', initial: Array.from(profile.name || '家')[0] }}
+                      className="xs"
+                    />
+                    <span>{profile.name}</span>
+                    <em>家长</em>
+                  </span>
+                ))}
+                {coReadLearners.map((learner) => (
+                  <span className="kid-coread-member" key={`l-${learner.id}`}>
+                    <LearnerAvatar learner={learner} className="xs" />
+                    <span>{learner.name}</span>
+                    <em>孩子</em>
+                  </span>
+                ))}
+              </div>
+            </div>
+          ) : null}
           {coReadNotes.length ? coReadNotes.map((item) => {
             const author = noteAuthor(item, coRead);
             const own = item.authorKind === 'learner';

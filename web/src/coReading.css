@@ -29,6 +29,12 @@ html[data-theme='dark'] .kid-selection-btn.coread {
 .kid-coread-hint {
   margin: 0 0 2px; color: var(--ink3); font-size: .68rem; line-height: 1.7;
 }
+.kid-coread-members { margin: 8px 0 10px; padding: 8px 10px; border: 1px solid var(--rule); border-radius: 10px; background: var(--paper-2); }
+.kid-coread-members-label { display: flex; align-items: center; gap: 4px; margin-bottom: 6px; color: var(--ink3); font-size: .64rem; }
+.kid-coread-members-list { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.kid-coread-member { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px 2px 3px; border: 1px solid var(--rule); border-radius: 999px; background: var(--card); color: var(--ink2); font-size: .64rem; }
+.kid-coread-member em { color: var(--ink3); font-size: .56rem; font-style: normal; }
+.kid-coread-member .avatar { width: 22px; height: 22px; font-size: .58rem; }
 .kid-coread-author {
   display: flex; align-items: center; gap: 5px; min-width: 0;
   color: var(--ink2); font-size: .68rem;
@@ -270,6 +276,13 @@ html[data-theme='dark'] .kid-selection-btn.coread {
 .cr-room-books button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cr-room-books button:hover { border-color: var(--pen); color: var(--pen-deep); }
 .cr-room-books button.on { border-color: var(--pen); background: var(--pen-tint); color: var(--pen-deep); font-weight: 700; }
+.cr-room-members { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 0 2px; }
+.cr-members-label { display: inline-flex; align-items: center; gap: 4px; color: var(--ink3); font-size: .64rem; }
+.cr-members-group { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.cr-members-role { color: var(--ink3); font-size: .62rem; }
+.cr-member { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px 2px 3px; border: 1px solid var(--rule); border-radius: 999px; background: var(--paper); color: var(--ink2); font-size: .66rem; }
+.cr-member em { color: var(--ink3); font-size: .56rem; font-style: normal; }
+.cr-member .avatar { width: 22px; height: 22px; font-size: .58rem; }
 .cr-room-identity { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; color: var(--ink2); font-size: .72rem; }
 .cr-room-identity .select { min-width: 130px; }
 .cr-room-body {

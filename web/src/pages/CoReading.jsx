@@ -1108,10 +1108,8 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
         <div className="cr-room-heading">
           <b>{roomData.book.title}</b>
           <span>
-            {roomLearners.map((item) => (
-              `${item.name}${item.progress ? ` ${item.progress.percent || 0}%` : ''}`
-            )).join(' · ')}
-            {' · '}{chapterTitles[activeChapter] || `第 ${activeChapter + 1} 章`}
+            {chapterTitles[activeChapter] || `第 ${activeChapter + 1} 章`}
+            {roomData.books?.length > 1 ? ` · 共 ${roomData.books.length} 本书` : ''}
           </span>
         </div>
         <div className="cr-room-identity">
@@ -1159,6 +1157,36 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
           ))}
         </div>
       ) : null}
+
+      <div className="cr-room-members" aria-label="参与共读的家庭成员">
+        <span className="cr-members-label"><IconUsers size={14} />家庭成员</span>
+        {roomParents.length ? (
+          <div className="cr-members-group">
+            <span className="cr-members-role">家长</span>
+            {roomParents.map((profile) => (
+              <span className="cr-member" key={profile.id}>
+                <LearnerAvatar
+                  learner={{ name: profile.name, avatar: profile.avatar || '', initial: profileInitial(profile) }}
+                  className="xs"
+                />
+                {profile.name}
+              </span>
+            ))}
+          </div>
+        ) : <span className="cr-members-role">未选择家长</span>}
+        {roomLearners.length ? (
+          <div className="cr-members-group">
+            <span className="cr-members-role">孩子</span>
+            {roomLearners.map((learner) => (
+              <span className="cr-member" key={learner.id}>
+                <LearnerAvatar learner={learner} className="xs" />
+                {learner.name}
+                {learner.progress ? <em>{learner.progress.percent || 0}%</em> : null}
+              </span>
+            ))}
+          </div>
+        ) : null}
+      </div>
 
       {roomArchived ? (
         <div className="cr-history-banner">
