@@ -5,6 +5,7 @@ import {
   IconCheck, IconCheckCircle, IconChevronDown, IconEye, IconFlask, IconInfo, IconPlay,
   IconRefresh, IconSparkles, IconStop, IconTarget, IconTrash,
 } from '../icons.jsx';
+import './learningPlan.css';
 
 const PLAN_STATUS = {
   draft: { label: '待批准', tone: 'warn' },
@@ -101,19 +102,23 @@ function StepProgress({ step, task = null, compact = false }) {
     return (
       <div className={`lp-progress${compact ? ' compact' : ''}`}>
         <div className="lp-progress-meta">
-          <span>本批已完成 <b>{batchDone}</b> / {batchTarget} 题</span>
-          <span>{task.status === 'draft' ? '待你确认' : '整批完成后计入环节'}</span>
+          <span>本批 <b>{batchDone}</b> / {batchTarget} 题</span>
+          <span>{task.status === 'draft' ? '待你确认' : task.status === 'completed' ? '本批已完成' : '孩子作答中'}</span>
         </div>
         <div className="meter"><i style={{ width: `${Math.max(2, batchPercent)}%` }} /></div>
-        <div className="lp-progress-sub">环节目标 {target} 题，已计入 {value} 题</div>
+        <div className="lp-progress-sub">整批完成后计入本环节 · 已计入 {value} / {target} 题</div>
       </div>
     );
+  }
+  if (compact) {
+    if (isDone) return <div className="lp-step-done">已完成 {value} / {target} 题</div>;
+    if (step.status === 'pending' && value === 0) return <div className="lp-step-target">目标 {target} 题</div>;
   }
   const percent = Math.round((value / target) * 100);
   return (
     <div className={`lp-progress${compact ? ' compact' : ''}`}>
       <div className="lp-progress-meta">
-        <span>本环节已完成 <b>{value}</b> / {target} 题</span>
+        <span>本环节 <b>{value}</b> / {target} 题</span>
         <span>{isDone ? '已达标' : step.status === 'pending' ? `目标 ${target} 题` : `还差 ${target - value} 题`}</span>
       </div>
       <div className="meter"><i className={isDone ? 'ok' : ''} style={{ width: `${Math.max(2, percent)}%` }} /></div>
@@ -640,10 +645,16 @@ export default function ChildLearningPlan({ learner, grade = '', term = '', onGo
         />
         {renderPrimaryAction()}
         <div className="lp-focus-details">
-          <p className="lp-step-action">{currentStep.action}</p>
-          <p className="lp-focus-criteria">完成标准：{currentStep.successCriteria}</p>
-          <StepProgress step={currentStep} task={draftTask || assignedTask} />
+          <div className="lp-detail">
+            <span>本环节做什么</span>
+            <p>{currentStep.action}</p>
+          </div>
+          <div className="lp-detail">
+            <span>完成标准</span>
+            <p>{currentStep.successCriteria}</p>
+          </div>
         </div>
+        <StepProgress step={currentStep} task={draftTask || assignedTask} />
         {plan.autonomyLevel === 'scheduled' ? (
           <p className="lp-auto-note">
             <IconRefresh size={12} />自动排练习已开启：系统会在额度内自动出题，自动生成的批次不经过预览，直接进入孩子的练习。
@@ -653,44 +664,47 @@ export default function ChildLearningPlan({ learner, grade = '', term = '', onGo
     );
   }
 
-  function renderSide() {
+  function renderFocusStats() {
     if (plan.status === 'draft') {
       return (
-        <>
-          <span className="lp-side-title">计划结构</span>
-          <div className="lp-side-row"><span>跨度</span><b>{plan.weeks} 周</b></div>
-          <div className="lp-side-row"><span>环节</span><b>{steps.length} 个</b></div>
-          <div className="lp-side-row"><span>每环节</span><b>3 到 5 题</b></div>
-          <div className="lp-side-row"><span>学科老师</span><b>{plan.teacherName || '暂无'}</b></div>
-          <p className="lp-side-source" title={planSource}>依据：{planSource}</p>
-        </>
+        <div className="lp-focus-facts-wrap">
+          <div className="lp-focus-facts">
+            <span><em>跨度</em><b>{plan.weeks} 周</b></span>
+            <span><em>环节</em><b>{steps.length} 个</b></span>
+            <span><em>每环节</em><b>3 到 5 题</b></span>
+            <span><em>学科老师</em><b>{plan.teacherName || '暂无'}</b></span>
+          </div>
+          <p className="lp-plan-source" title={planSource}>依据：{planSource}</p>
+        </div>
       );
     }
     if (plan.status === 'done') {
       return (
-        <>
-          <span className="lp-side-title">结果</span>
-          <div className="lp-side-row"><span>完成环节</span><b>{doneSteps}/{steps.length}</b></div>
-          <div className="lp-side-row"><span>完成时间</span><b>{fmtDate(plan.completedAt)}</b></div>
-          <div className="lp-side-row"><span>本周答题（全科）</span><b>{report ? `${report.week.answered} 题` : '暂无'}</b></div>
-        </>
+        <div className="lp-focus-facts-wrap">
+          <div className="lp-focus-facts">
+            <span><em>完成环节</em><b>{doneSteps}/{steps.length}</b></span>
+            <span><em>完成时间</em><b>{fmtDate(plan.completedAt)}</b></span>
+            <span><em>本周答题</em><b>{report ? `${report.week.answered} 题` : '暂无'}</b></span>
+          </div>
+        </div>
       );
     }
     return (
-      <>
-        <span className="lp-side-title">进度</span>
-        <div className="lp-side-row"><span>环节</span><b>{doneSteps}/{steps.length}</b></div>
-        <div className="meter lp-side-meter">
+      <div className="lp-focus-facts-wrap">
+        <div className="lp-focus-facts">
+          <span><em>环节</em><b>{doneSteps}/{steps.length}</b></span>
+          <span><em>今日答题</em><b>{report ? `${todayAnswered} 题` : '暂无'}</b></span>
+          <span><em>正确率</em><b>{todayAccuracy == null ? '暂无' : `${todayAccuracy}%`}</b></span>
+          {plan.status === 'active' ? (
+            <button className="btn ghost mini lp-focus-pause" type="button" onClick={pause} disabled={busy}>
+              <IconStop size={13} />暂停
+            </button>
+          ) : null}
+        </div>
+        <div className="meter lp-focus-meter">
           <i style={{ width: `${steps.length ? Math.max(2, Math.round((doneSteps / steps.length) * 100)) : 2}%` }} />
         </div>
-          <div className="lp-side-row"><span>今日答题（全科）</span><b>{report ? `${todayAnswered} 题` : '暂无'}</b></div>
-          <div className="lp-side-row"><span>今日正确率（全科）</span><b>{todayAccuracy == null ? '暂无' : `${todayAccuracy}%`}</b></div>
-        {plan.status === 'active' ? (
-          <button className="btn ghost mini lp-side-btn" type="button" onClick={pause} disabled={busy}>
-            <IconStop size={13} />暂停计划
-          </button>
-        ) : null}
-      </>
+      </div>
     );
   }
 
@@ -727,51 +741,65 @@ export default function ChildLearningPlan({ learner, grade = '', term = '', onGo
     const stepTasks = step.tasks || [];
     const canAddPractice = plan.status === 'active' && isActive && !draftTask && practiceRemaining >= 3 && Boolean(assignedTask);
     return (
-      <article className={`card lp-step${isActive ? ' is-active' : ''}${isDone ? ' is-done' : ''}`} key={step.id}>
-        <div className="lp-step-head">
-          <span className={`lp-step-no${isActive ? ' active' : ''}${isDone ? ' done' : ''}`}>
-            {isDone ? <IconCheck size={13} strokeWidth={2.6} /> : step.seq}
-          </span>
-          <div className="lp-step-title">
-            <b>{step.title}</b>
-            <span>重点：{step.focusSkill || '暂无'}</span>
-          </div>
-          <span className={`pill ${tone.tone}`}>{tone.label}</span>
-        </div>
-        {isActive || isReview ? (
-          <div className="lp-step-body">
-            <p className="lp-step-action">{step.action}</p>
-            <p className="lp-step-criteria">完成标准：{step.successCriteria}</p>
-            {isReview ? (
-              <span className="lp-step-target">本环节 {step.practiceTarget} 题</span>
-            ) : (
-              <StepProgress step={step} task={isActive ? (draftTask || assignedTask) : null} />
-            )}
-            {stepTasks.length ? renderTaskHistory(step) : null}
-            {canAddPractice ? (
-              <div className="lp-more-practice">
-                <span>还想多练一批？</span>
-                <Select
-                  value={effectiveCount}
-                  onChange={setPracticeCount}
-                  options={countOptions}
-                  ariaLabel="再生成题量"
-                />
-                <button className="btn ghost mini" type="button" onClick={() => makePractice(step, Number(effectiveCount))} disabled={busy}>
-                  再生成
-                </button>
-              </div>
-            ) : null}
-          </div>
-        ) : (
-          <>
-            <div className="lp-step-compact">
-              <StepProgress step={step} compact />
+      <li className={`lp-step${isActive ? ' is-active' : ''}${isDone ? ' is-done' : ''}`} key={step.id}>
+        <span className={`lp-step-no${isActive ? ' active' : ''}${isDone ? ' done' : ''}`}>
+          {isDone ? <IconCheck size={13} strokeWidth={2.6} /> : step.seq}
+        </span>
+        <div className="lp-step-main">
+          <div className="lp-step-head">
+            <div className="lp-step-title">
+              <b>{step.title}</b>
+              <span>重点：{step.focusSkill || '暂无'}</span>
             </div>
-            {stepTasks.length ? renderTaskHistory(step) : null}
-          </>
-        )}
-      </article>
+            <span className={`pill ${tone.tone}`}>{tone.label}</span>
+          </div>
+          {isReview ? (
+            <div className="lp-step-body">
+              <div className="lp-step-detail-grid">
+                <div className="lp-detail">
+                  <span>本环节做什么</span>
+                  <p>{step.action}</p>
+                </div>
+                <div className="lp-detail">
+                  <span>完成标准</span>
+                  <p>{step.successCriteria}</p>
+                </div>
+              </div>
+              <span className="lp-step-target">本环节 {step.practiceTarget} 题</span>
+              {stepTasks.length ? renderTaskHistory(step) : null}
+            </div>
+          ) : (
+            <div className="lp-step-compact">
+              {isActive ? (
+                <span className="lp-step-active-line">
+                  {draftTask
+                    ? `本批 ${draftTask.completedCount}/${draftTask.targetCount} 题，待你确认`
+                    : assignedTask
+                      ? `本批 ${assignedTask.completedCount}/${assignedTask.targetCount} 题，孩子作答中`
+                      : `本环节 ${step.practiceCompleted} / ${step.practiceTarget} 题`}
+                </span>
+              ) : (
+                <StepProgress step={step} compact />
+              )}
+              {stepTasks.length ? renderTaskHistory(step) : null}
+              {canAddPractice ? (
+                <div className="lp-more-practice">
+                  <span>还想多练一批？</span>
+                  <Select
+                    value={effectiveCount}
+                    onChange={setPracticeCount}
+                    options={countOptions}
+                    ariaLabel="再生成题量"
+                  />
+                  <button className="btn ghost mini" type="button" onClick={() => makePractice(step, Number(effectiveCount))} disabled={busy}>
+                    再生成
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          )}
+        </div>
+      </li>
     );
   }
 
@@ -783,13 +811,14 @@ export default function ChildLearningPlan({ learner, grade = '', term = '', onGo
         ? '本轮所有环节都已完成'
         : '按顺序完成；当前环节完成后自动进入下一个';
     return (
-      <>
-        <div className="lp-roadmap-head">
-          <div>
-            <b>学习路线</b>
-            <span className="muted">{hint}</span>
+      <section className="card lp-roadmap-card">
+        <header className="lp-roadmap-head">
+          <div className="lp-roadmap-copy">
+            <h3>学习路线</h3>
+            <p>{hint}</p>
           </div>
           <div className="lp-roadmap-actions">
+            <span className="lp-roadmap-progress">{doneSteps}/{steps.length} 完成</span>
             {plan.status === 'active' ? (
               <button className="btn ghost mini" type="button" onClick={refreshProgress} disabled={busy}>
                 <IconRefresh size={12} />同步进度
@@ -801,7 +830,7 @@ export default function ChildLearningPlan({ learner, grade = '', term = '', onGo
               </button>
             ) : null}
           </div>
-        </div>
+        </header>
         {visibleWeeks.map((week) => {
           const weekSteps = steps.filter((step) => (Number(step.week) || 1) === week);
           const weekDone = weekSteps.filter((step) => step.status === 'done').length;
@@ -813,11 +842,13 @@ export default function ChildLearningPlan({ learner, grade = '', term = '', onGo
                 <span className="spacer" />
                 <span className="muted">{weekDone}/{weekSteps.length} 完成</span>
               </div>
-              {weekSteps.map((step) => renderStep(step))}
+              <ol className="lp-step-list">
+                {weekSteps.map((step) => renderStep(step))}
+              </ol>
             </div>
           );
         })}
-      </>
+      </section>
     );
   }
 
@@ -910,7 +941,7 @@ export default function ChildLearningPlan({ learner, grade = '', term = '', onGo
   }
 
   return (
-    <>
+    <div className="lp-redesign">
       <div className="lp-pagehead">
         <span className="lp-pagehead-icon"><IconTarget size={19} /></span>
         <div className="lp-pagehead-copy">
@@ -948,19 +979,21 @@ export default function ChildLearningPlan({ learner, grade = '', term = '', onGo
       {!loading && !loadError && plan ? (
         <>
           <section className={`card lp-focus-card lp-${plan.status}`}>
-            <div className="lp-focus-main">
-              <div className="lp-focus-head">
+            <header className="lp-focus-head">
+              <div className="lp-focus-heading">
                 <span className={`pill ${planTone.tone}`}>{planTone.label}</span>
                 <span className="lp-focus-meta">
                   {semesterLabel} · {plan.subject} · {plan.weeks} 周，{steps.length} 个环节
                 </span>
               </div>
+              {renderFocusStats()}
+            </header>
+            <div className="lp-focus-main">
               {plan.status !== 'draft' ? (
                 <p className="lp-plan-goal" title={readableGoal(plan.goal)}>{readableGoal(plan.goal)}</p>
               ) : null}
               {renderFocusBody()}
             </div>
-            <aside className="lp-focus-side">{renderSide()}</aside>
           </section>
           {renderRoadmap()}
           {renderAutoSettings()}
@@ -1074,6 +1107,6 @@ export default function ChildLearningPlan({ learner, grade = '', term = '', onGo
           onConfirm={discardPlan}
         />
       ) : null}
-    </>
+    </div>
   );
 }
