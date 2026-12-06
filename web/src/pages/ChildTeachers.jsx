@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { IconChevronLeft } from '../icons.jsx';
 import AiTeachers from './AiTeachers.jsx';
 import ChildAgentChat from './ChildAgentChat.jsx';
 
@@ -24,16 +23,13 @@ export default function ChildTeachers({ learner, onManageAll, chatRequest = null
   }, [manageRequest, onManageHandled]);
 
   if (manage) {
+    // 返回按钮与「管理」菜单合并在 AiTeachers 的同一行头部，不再单独占一行。
     return (
-      <>
-        <div className="teacher-manage-bar">
-          <button type="button" className="btn ghost mini" onClick={() => setManage(false)}>
-            <IconChevronLeft size={14} />返回老师协作
-          </button>
-          <span className="muted">管理当前孩子可用的 AI 老师与学科授权</span>
-        </div>
-        <AiTeachers initialLearnerId={learner.id} onManageAll={onManageAll} />
-      </>
+      <AiTeachers
+        initialLearnerId={learner.id}
+        onManageAll={onManageAll}
+        onExitManage={() => setManage(false)}
+      />
     );
   }
 

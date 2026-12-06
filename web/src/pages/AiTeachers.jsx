@@ -10,14 +10,14 @@ import {
   Checkbox, ConfirmDialog, ErrBox, Loading, Modal, PageHead, Select, useToast,
 } from '../components.jsx';
 import {
-  IconArrowUpRight, IconBookOpen, IconChevronDown, IconCopy, IconMessages, IconPencil, IconPlus, IconRefresh,
+  IconArrowUpRight, IconBookOpen, IconChevronDown, IconChevronLeft, IconCopy, IconMessages, IconPencil, IconPlus, IconRefresh,
   IconSettings, IconTeacher, IconTrash, IconUpload,
 } from '../icons.jsx';
 
 const SOURCE_LABEL = { builtin: '内置', custom: '自定义', imported: '外部导入' };
 const SUBJECTS = ['语文', '数学', '英语', '科学', '道德与法治', '思想政治', '历史', '地理', '物理', '化学', '生物', '心理健康教育', '健康', '语言', '社会', '科学探究', '艺术', '其他'];
 
-export default function AiTeachers({ initialLearnerId = '', onManageAll = null }) {
+export default function AiTeachers({ initialLearnerId = '', onManageAll = null, onExitManage = null }) {
   const toast = useToast();
   const embedded = Boolean(initialLearnerId);
   const [teachers, setTeachers] = useState(null);
@@ -196,6 +196,11 @@ export default function AiTeachers({ initialLearnerId = '', onManageAll = null }
       >
         {embedded ? (
           <div className="ai-teacher-manage" ref={manageRef}>
+            {onExitManage ? (
+              <button type="button" className="btn ghost mini" onClick={onExitManage}>
+                <IconChevronLeft size={14} />返回老师协作
+              </button>
+            ) : null}
             <button type="button" className="btn ghost mini" aria-haspopup="menu" aria-expanded={manageOpen}
               onClick={() => setManageOpen((open) => !open)}>
               <IconSettings size={14} />管理<IconChevronDown size={13} />
