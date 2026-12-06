@@ -446,7 +446,7 @@ export const api = {
   learnerSpecials: (id) => request(`/learners/${id}/specials`),
   completeSpecial: (id, moduleId) => request(`/learners/${id}/specials/${moduleId}/complete`, { method: 'POST', body: {} }),
   readingChapter: (bookId, idx) => request(`/reading/${bookId}/chapter/${idx}`),
-  chapterDone: (bookId) => request(`/reading/${bookId}/chapter-done`, { method: 'POST', body: {} }),
+  chapterDone: (bookId, chapterIndex) => request(`/reading/${bookId}/chapter-done`, { method: 'POST', body: { chapterIndex } }),
   recommended: (band) => request(`/recommended${band ? `?band=${encodeURIComponent(band)}` : ''}`),
 
   previewFile: async (formData) => {

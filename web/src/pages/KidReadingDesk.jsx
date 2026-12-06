@@ -1,13 +1,16 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import ChapterPager from '../ChapterPager.jsx';
-import ReaderControls from '../ReaderControls.jsx';
+import ChapterFeed from '../ChapterFeed.jsx';
+import MobileReaderMenu from '../MobileReaderMenu.jsx';
 import { readerTextStyle, themeOf, useReaderPrefs } from '../readerPrefs.js';
-import { normalizeParagraphText } from '../textPager.js';
-import { useChapterGestures } from '../chapterGestures.js';
+import {
+  IconChevronLeft, IconNotebook, IconPalette, IconToc, IconUsage,
+} from '../icons.jsx';
 
 /**
  * 孩子端课外书阅读台。
- * Pad/桌面：目录 + 正文 + 学习卡三栏；手机：正文全屏，目录/学习卡为抽屉。
+ * 正文默认全屏；轻触屏幕呼出顶部返回/书名/章名和底部「目录 / 进度 / 阅读背景 / 字体 / 学习卡」。
+ * Pad 横屏保留目录 + 正文 + 学习卡三栏；窄屏目录/学习卡用抽屉。
  */
 export default function KidReadingDesk({
   book,
@@ -18,7 +21,7 @@ export default function KidReadingDesk({
   onPrevChapter,
   onNextChapter,
   onClose,
-  onChapterDone,
+  onActiveChapterChange,
   blocked = false,
   requesting = false,
   onRequestMore,
@@ -27,25 +30,47 @@ export default function KidReadingDesk({
   const [prefs, updatePrefs] = useReaderPrefs();
   const [tocOpen, setTocOpen] = useState(false);
   const [sideOpen, setSideOpen] = useState(false);
+  const [chromeOpen, setChromeOpen] = useState(false);
+  const [hintDone, setHintDone] = useState(false);
+  const [panel, setPanel] = useState(null);
+  const [activeIndex, setActiveIndex] = useState(chapterIndex || 0);
+  const [feedStart, setFeedStart] = useState(chapterIndex || 0);
+  const [feedSession, setFeedSession] = useState(0);
   const tocRef = useRef(null);
   const scrollRef = useRef(null);
   const theme = themeOf(prefs.theme);
   const total = chapterTitles.length || Number(book?.total) || 0;
   const isPdf = String(book?.fileType || '').toLowerCase() === 'pdf';
   const hasChapters = Boolean(book?.hasChapters && total) && !isPdf;
-  const chapterTitle = chapter?.title || chapterTitles[chapterIndex] || `第 ${chapterIndex + 1} 章`;
-  const chapterText = normalizeParagraphText(chapter?.text || '');
+  const displayIndex = prefs.pageMode === 'paged' ? chapterIndex : activeIndex;
+  const chapterTitle = chapterTitles[displayIndex] || chapter?.title || `第 ${displayIndex + 1} 章`;
+  const chapterText = chapter?.text || '';
 
-  useChapterGestures(scrollRef, {
-    canNext: hasChapters && chapterIndex < total - 1,
-    canPrev: hasChapters && chapterIndex > 0,
-    onNext: onNextChapter,
-    onPrev: onPrevChapter,
-  }, !blocked && hasChapters && prefs.pageMode === 'scroll' && Boolean(chapter));
+  const toggleChrome = useCallback((event) => {
+    if (typeof window !== 'undefined' && window.getSelection?.()?.toString?.()) return;
+    if (event?.target?.closest?.('a,button,input,textarea,select,[role="button"]')) return;
+    setChromeOpen((cur) => !cur);
+    setPanel(null);
+    setHintDone(true);
+  }, []);
+
+  // 打开新书或切换阅读方式时，从当前章节重新开始连续阅读
+  useEffect(() => {
+    setActiveIndex(chapterIndex || 0);
+    setFeedStart(chapterIndex || 0);
+    setFeedSession((cur) => cur + 1);
+    setChromeOpen(false);
+    setPanel(null);
+    setTocOpen(false);
+    setSideOpen(false);
+  }, [book.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (scrollRef.current) scrollRef.current.scrollTop = 0;
-  }, [chapterIndex, chapter?.text]);
+    if (!hasChapters || prefs.pageMode !== 'scroll') return;
+    setFeedStart(chapterIndex || 0);
+    setFeedSession((cur) => cur + 1);
+    setActiveIndex(chapterIndex || 0);
+  }, [prefs.pageMode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const box = tocRef.current;
@@ -53,46 +78,87 @@ export default function KidReadingDesk({
     if (!box || !active) return;
     const target = active.offsetTop - box.clientHeight / 2 + active.clientHeight / 2;
     box.scrollTop = Math.max(0, target);
-  }, [chapterIndex, total, tocOpen]);
+  }, [displayIndex, total, tocOpen]);
 
   useEffect(() => {
     const onKey = (event) => {
-      if (event.key === 'Escape') {
-        if (tocOpen) { setTocOpen(false); return; }
-        if (sideOpen) { setSideOpen(false); return; }
-        onClose?.();
-      }
+      if (event.key !== 'Escape') return;
+      if (panel) { setPanel(null); return; }
+      if (tocOpen) { setTocOpen(false); return; }
+      if (sideOpen) { setSideOpen(false); return; }
+      if (chromeOpen) { setChromeOpen(false); return; }
+      onClose?.();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [tocOpen, sideOpen, onClose]);
+  }, [panel, tocOpen, sideOpen, chromeOpen, onClose]);
+
+  function handleActiveChange(index) {
+    setActiveIndex(index);
+    onActiveChapterChange?.(index);
+  }
+
+  function jumpTo(index) {
+    const safe = Math.max(0, Math.min(Math.max(0, total - 1), Number(index) || 0));
+    setActiveIndex(safe);
+    setFeedStart(safe);
+    setFeedSession((cur) => cur + 1);
+    onSelectChapter?.(safe);
+    setTocOpen(false);
+    setChromeOpen(false);
+    setPanel(null);
+  }
+
+  const actionCount = (hasChapters ? 2 : 0) + 2 + (learningPanel ? 1 : 0);
 
   return (
-    <div className="kid-read-mask">
-      <header className="kid-read-top">
-        <button type="button" className="kid-read-back" onClick={onClose}>← 书架</button>
-        <div className="kid-read-heading">
-          <b title={book?.title || ''}>{book?.title || '正在打开…'}</b>
-          <span>{hasChapters ? `${chapterTitle} · 第 ${chapterIndex + 1} / ${Math.max(1, total)} 章` : (book?.mode || '')}</span>
-        </div>
-        <div className="kid-read-actions">
-          {hasChapters ? (
-            <button type="button" className="kid-read-tool toc" onClick={() => setTocOpen((cur) => !cur)}>
-              目录
+    <div className={`kid-read-mask${chromeOpen ? ' chrome-open' : ''}`}>
+      {chromeOpen ? (
+        <>
+          <header className="kid-chrome-top">
+            <button type="button" className="kid-chrome-back" aria-label="返回书架" onClick={onClose}>
+              <IconChevronLeft size={22} />
             </button>
-          ) : null}
-          <ReaderControls prefs={prefs} onChange={updatePrefs} />
-          <button type="button" className="kid-read-tool side" onClick={() => setSideOpen((cur) => !cur)}>
-            学习卡
-          </button>
-          {book?.hasFile ? (
-            <button type="button" className="kid-read-orig"
-              onClick={() => window.location.assign(`/read-book/${book.id}`)}>
-              原版<span>阅读</span>
+            <div className="kid-chrome-heading">
+              <b title={book?.title || ''}>{book?.title || '正在打开…'}</b>
+              <span>{hasChapters ? chapterTitle : (book?.mode || '')}</span>
+            </div>
+            {book?.hasFile ? (
+              <button type="button" className="kid-chrome-orig"
+                onClick={() => window.location.assign(`/read-book/${book.id}`)}>原版</button>
+            ) : null}
+          </header>
+
+          <div className="kid-chrome-bottom" style={{ gridTemplateColumns: `repeat(${Math.max(1, actionCount)}, minmax(0, 1fr))` }}>
+            {hasChapters ? (
+              <button type="button" className="kid-chrome-action" onClick={() => setTocOpen(true)}>
+                <IconToc size={19} />
+                <span>目录</span>
+              </button>
+            ) : null}
+            {hasChapters ? (
+              <button type="button" className="kid-chrome-action" onClick={() => setPanel('progress')}>
+                <IconUsage size={19} />
+                <span>进度</span>
+              </button>
+            ) : null}
+            <button type="button" className="kid-chrome-action" onClick={() => setPanel('theme')}>
+              <IconPalette size={19} />
+              <span>阅读背景</span>
             </button>
-          ) : null}
-        </div>
-      </header>
+            <button type="button" className="kid-chrome-action" onClick={() => setPanel('font')}>
+              <span className="kid-font-aa">Aa</span>
+              <span>字体</span>
+            </button>
+            {learningPanel ? (
+              <button type="button" className="kid-chrome-action" onClick={() => setSideOpen(true)}>
+                <IconNotebook size={19} />
+                <span>学习卡</span>
+              </button>
+            ) : null}
+          </div>
+        </>
+      ) : null}
 
       <div className="kid-read-body">
         {hasChapters ? (
@@ -106,8 +172,8 @@ export default function KidReadingDesk({
             <div className="kid-read-toc-list" ref={tocRef}>
               {chapterTitles.map((title, index) => (
                 <button type="button" key={index}
-                  className={index === chapterIndex ? 'on' : ''}
-                  onClick={() => { onSelectChapter?.(index); setTocOpen(false); }}>
+                  className={index === displayIndex ? 'on' : ''}
+                  onClick={() => jumpTo(index)}>
                   <span>{title || `第 ${index + 1} 章`}</span>
                   <em>{index + 1}</em>
                 </button>
@@ -128,8 +194,8 @@ export default function KidReadingDesk({
           ) : null}
 
           {!blocked && hasChapters ? (
-            chapter ? (
-              prefs.pageMode === 'paged' ? (
+            prefs.pageMode === 'paged' ? (
+              chapter ? (
                 <ChapterPager
                   className="kid-read-pager"
                   text={chapterText}
@@ -138,27 +204,23 @@ export default function KidReadingDesk({
                   hasNextChapter={chapterIndex < total - 1}
                   onPrevChapter={onPrevChapter}
                   onNextChapter={onNextChapter}
-                  footExtra={(
-                    <button type="button" className="kid-read-done"
-                      onClick={onChapterDone}>
-                      本章读完
-                    </button>
-                  )}
+                  onTap={toggleChrome}
                 />
-              ) : (
-                <div className="kid-read-scroll" ref={scrollRef}>
-                  <article className="kid-read-text" style={readerTextStyle(prefs)}>
-                    <h2>{chapterTitle}</h2>
-                    <div className="kid-read-prose">{chapterText || '这一章还没有内容。'}</div>
-                    <div className="chapter-end">
-                      {chapterIndex < total - 1
-                        ? '继续滚动或上滑进入下一章 ↓'
-                        : '已经是最后一章'}
-                    </div>
-                  </article>
+              ) : <div className="kid-read-state">正在打开这一章…</div>
+            ) : (
+              <div className="kid-read-scroll" ref={scrollRef} onClick={toggleChrome}>
+                <div className="kid-read-text" style={readerTextStyle(prefs)}>
+                  <ChapterFeed
+                    key={`kid-feed-${feedSession}`}
+                    bookId={book.id}
+                    startIndex={feedStart}
+                    total={total}
+                    scrollRef={scrollRef}
+                    onActiveChange={handleActiveChange}
+                  />
                 </div>
-              )
-            ) : <div className="kid-read-state">正在打开这一章…</div>
+              </div>
+            )
           ) : null}
 
           {!blocked && !hasChapters ? (
@@ -174,18 +236,6 @@ export default function KidReadingDesk({
                 </button>
               ) : null}
             </div>
-          ) : null}
-
-          {!blocked && hasChapters && prefs.pageMode !== 'paged' && chapter ? (
-            <footer className="kid-read-foot">
-              <button type="button" className="kid-read-nav" disabled={chapterIndex <= 0}
-                onClick={onPrevChapter}>← 上一章</button>
-              <span className="kid-read-progress">{chapterIndex + 1} / {Math.max(1, total)}</span>
-              <button type="button" className="kid-read-nav" disabled={chapterIndex >= total - 1}
-                onClick={onNextChapter}>下一章 →</button>
-              <span className="grow" />
-              <button type="button" className="kid-read-done" onClick={onChapterDone}>本章读完</button>
-            </footer>
           ) : null}
         </main>
 
@@ -206,6 +256,20 @@ export default function KidReadingDesk({
             onClick={() => { setTocOpen(false); setSideOpen(false); }} />
         ) : null}
       </div>
+
+      <MobileReaderMenu
+        force
+        panel={panel}
+        onClose={() => setPanel(null)}
+        prefs={prefs}
+        onChange={updatePrefs}
+        chapterIndex={displayIndex}
+        chapterTotal={hasChapters ? total : 0}
+        labelFor={(index) => chapterTitles[index] || `第 ${index + 1} 章`}
+        onJump={(index) => jumpTo(index)}
+      />
+
+      {!chromeOpen && !hintDone ? <div className="kid-tap-hint">轻触屏幕显示菜单</div> : null}
     </div>
   );
 }

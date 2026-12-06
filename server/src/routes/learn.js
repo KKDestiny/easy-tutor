@@ -577,7 +577,10 @@ r.post('/reading/:bookId/chapter-done', (req, res) => {  const learnerId = resol
   const progress = db.prepare(
     'SELECT chapter FROM reading_progress WHERE learner_id=? AND book_id=?',
   ).get(learnerId, book.id);
-  const chapter = Math.min(total, (Number(progress?.chapter) || 0) + 1);
+  const requested = Number(req.body?.chapterIndex);
+  const chapter = Number.isInteger(requested) && requested >= 0
+    ? Math.min(total, requested + 1)
+    : Math.min(total, (Number(progress?.chapter) || 0) + 1);
   db.prepare(
     `INSERT INTO reading_progress(learner_id,book_id,chapter,status,updated_at)
      VALUES(?,?,?,?,?)

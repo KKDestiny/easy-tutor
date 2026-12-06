@@ -23,6 +23,7 @@ export default function MobileReaderMenu({
   chapterTotal = 0,
   labelFor,
   onJump,
+  force = false,
 }) {
   const [draft, setDraft] = useState(chapterIndex);
 
@@ -39,7 +40,7 @@ export default function MobileReaderMenu({
   const theme = themeOf(prefs.theme);
 
   return (
-    <div className="br-sheet-mask" onClick={onClose}>
+    <div className={`br-sheet-mask${force ? ' force' : ''}`} onClick={onClose}>
       <div className="br-sheet" role="dialog" aria-label={PANEL_TITLES[panel]}
         onClick={(event) => event.stopPropagation()}>
         <div className="br-sheet-head">

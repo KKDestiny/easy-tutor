@@ -388,6 +388,19 @@ export default function Kid() {
     api.readingChapter(b.id, i).then(setChapterData).catch(() => setChapterData(null));
   }
 
+  function handleReadingActive(i) {
+    const b = reading.find((x) => x.id === bookId);
+    if (!b) return;
+    const max = Math.max(0, (b.total || 1) - 1);
+    const index = Math.max(0, Math.min(max, Number(i) || 0));
+    setChapterIdx(index);
+    setBookCards(null);
+    setFlashcardIndex(0);
+    setCardFlipped(false);
+    writeUiState(`${kidScope}:chapter:${b.id}`, index);
+    api.readingChapter(b.id, index).then(setChapterData).catch(() => { /* 卡片稍后再取 */ });
+  }
+
   useEffect(() => {
     if (view !== 'shelf' || !bookId || !chapterData || !learner?.id) { setBookCards(null); return undefined; }
     let alive = true;
@@ -506,7 +519,7 @@ export default function Kid() {
   async function chapterDone() {
     if (!guardReading()) return;
     try {
-      const out = await api.chapterDone(bookId);
+      const out = await api.chapterDone(bookId, chapterIdx);
       const nextIdx = Math.min(Math.max(0, Number(out.chapter) || 0), Math.max(0, (currentReading?.total || 1) - 1));
       setChapterIdx(nextIdx);
       writeUiState(`${kidScope}:chapter:${bookId}`, nextIdx);
@@ -935,6 +948,13 @@ export default function Kid() {
         <Meter value={(currentReading.chapter / Math.max(1, currentReading.total)) * 100} tone="ok" />
         <span className="muted">已读 {currentReading.chapter} / {currentReading.total} 章</span>
       </div>
+
+      {readingHasTextChapters ? (
+        <button type="button" className="btn ok mini" style={{ alignSelf: 'flex-start' }}
+          onClick={chapterDone} disabled={readingBlocked || currentReading.chapter >= currentReading.total}>
+          本章读完
+        </button>
+      ) : null}
     </div>
   ) : null;
   const totalUsedSeconds = usage?.totalUsedSeconds || 0;
@@ -1409,7 +1429,7 @@ export default function Kid() {
               onPrevChapter={() => { if (chapterIdx > 0) openChapter(chapterIdx - 1); }}
               onNextChapter={() => { if (chapterIdx < Math.max(0, (currentReading.total || 1) - 1)) openChapter(chapterIdx + 1); }}
               onClose={() => setReadingOpen(false)}
-              onChapterDone={chapterDone}
+              onActiveChapterChange={handleReadingActive}
               blocked={readingBlocked}
               requesting={requestingUsage === 'reading'}
               onRequestMore={() => requestMoreTime('reading')}
