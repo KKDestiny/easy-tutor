@@ -1,0 +1,53 @@
+.kb-parent-tabs {
+  display: flex; align-items: stretch; gap: 8px; flex-wrap: wrap;
+  margin: 4px 0 12px;
+}
+.kb-parent-tabs button {
+  flex: 1 1 190px; min-width: 0; display: flex; flex-direction: column; gap: 3px;
+  padding: 11px 13px; border: 1px solid var(--rule); border-radius: 10px;
+  background: var(--card); color: var(--ink2); font: inherit; text-align: left; cursor: pointer;
+}
+.kb-parent-tabs button:hover { border-color: var(--pen); }
+.kb-parent-tabs button.on {
+  border-color: var(--pen); background: var(--pen-tint); color: var(--pen-deep);
+  box-shadow: inset 0 0 0 1px var(--pen);
+}
+.kb-parent-tabs b { font-size: .82rem; }
+.kb-parent-tabs span { color: var(--ink3); font-size: .66rem; line-height: 1.5; }
+.kb-parent-tabs button.on span { color: var(--ink2); }
+
+.kb-basis-card .card-head { align-items: flex-start; }
+.kb-basis-card .card-head p { margin: 4px 0 0; font-size: .72rem; line-height: 1.7; }
+.kb-source-types {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 8px; margin: 14px 0 4px;
+}
+.kb-source-type {
+  display: flex; align-items: baseline; gap: 5px;
+  padding: 12px 14px; border: 1px solid var(--rule); border-radius: 9px;
+  background: var(--paper);
+}
+.kb-source-type span { color: var(--ink2); font-size: .74rem; font-weight: 600; }
+.kb-source-type b { color: var(--pen-deep); font: 1.2rem var(--mono); }
+.kb-source-type em { color: var(--ink3); font-size: .64rem; font-style: normal; }
+
+.kb-card-type-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.kb-card-type-chips button {
+  min-height: 28px; padding: 0 10px; border: 1px solid var(--rule); border-radius: 999px;
+  background: var(--paper); color: var(--ink2); font: inherit; font-size: .7rem;
+  font-weight: 600; cursor: pointer;
+}
+.kb-card-type-chips button:hover { border-color: var(--pen); color: var(--pen-deep); }
+.kb-card-type-chips button.on { border-color: var(--pen); background: var(--pen-tint); color: var(--pen-deep); }
+
+.kb-advanced { margin-top: 16px; }
+.kb-advanced > summary {
+  display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;
+  padding: 10px 12px; border: 1px dashed var(--rule); border-radius: 9px;
+  background: var(--paper); color: var(--ink2); cursor: pointer; list-style: none;
+}
+.kb-advanced > summary::-webkit-details-marker { display: none; }
+.kb-advanced > summary b { font-size: .78rem; }
+.kb-advanced > summary span { color: var(--ink3); font-size: .66rem; }
+.kb-advanced[open] > summary { border-style: solid; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.kb-advanced-card { margin-top: 8px; }

@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
-import { Loading, PageHead, Select, useToast } from '../components.jsx';
+import { Loading, PageHead, useToast } from '../components.jsx';
 import KnowledgeMaterials from '../components/KnowledgeMaterials.jsx';
 import { IconBookMarked, IconRefresh, IconSparkles } from '../icons.jsx';
+import { useUiState } from '../uiState.js';
+import './knowledgeBase.css';
 
 const CARD_TYPES = [
   ['concept', '概念'],
@@ -20,6 +22,19 @@ const CARD_STATUS = {
   stale: ['待更新', 'warn'],
   archived: ['已归档', 'mark'],
 };
+
+const SOURCE_LABELS = {
+  textbook: '教材',
+  standard: '课标',
+  reading: '课外书',
+  special: '专项',
+};
+
+const KB_TABS = [
+  { key: 'basis', label: 'AI 依据', hint: 'AI 现在能检索哪些资料' },
+  { key: 'search', label: '试问一个问题', hint: '检查能不能找到教材依据' },
+  { key: 'cards', label: '教学卡', hint: '把需要反复讲的内容写下来' },
+];
 
 function Stat({ label, value, note }) {
   return (
@@ -66,6 +81,9 @@ export default function KnowledgeBase() {
   const [evalForm, setEvalForm] = useState({ query: '', lessonId: '', expectedPage: '' });
   const [qualityBusy, setQualityBusy] = useState(false);
   const [materialsOpen, setMaterialsOpen] = useState(false);
+  const [tab, setTab] = useUiState('kb:tab', 'basis', {
+    validate: (value) => KB_TABS.some((item) => item.key === value),
+  });
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -131,7 +149,7 @@ export default function KnowledgeBase() {
         subject,
         grade,
       });
-      toast('知识卡已创建为草稿，添加教材引用后才能发布');
+      toast('教学卡已创建为草稿，添加教材引用后才能发布');
       setForm({ title: '', body: '', type: 'concept', lessonId: '' });
       setSelectedCard(card);
       await refreshCards();
@@ -171,7 +189,7 @@ export default function KnowledgeBase() {
 
   async function addRef(item) {
     if (!selectedCard) {
-      toast('先在上方知识卡列表点「详情」，选中要补引用的卡');
+      toast('先在「教学卡」里点「详情」，选中要补引用的卡');
       return;
     }
     setCardBusy(true);
@@ -251,7 +269,8 @@ export default function KnowledgeBase() {
 
   return (
     <>
-      <PageHead icon={IconBookMarked} title="知识库" desc="教材、课标、课外书与专项的统一检索底座；知识卡必须引用可回查原文，审核通过后才参与教学。">
+      <PageHead icon={IconBookMarked} title="知识库" desc="先确认 AI 能检索哪些资料，再用真实问题试一问；需要反复讲的内容做成教学卡，并引用教材原文。">
+
         <button className="btn ghost mini" onClick={() => setMaterialsOpen(true)}>
           <IconBookMarked size={14} />资料与原始数据
         </button>
@@ -262,14 +281,56 @@ export default function KnowledgeBase() {
       {loading ? <Loading /> : (
         <>
           <div className="overview-strip">
-            <Stat label="来源" value={data?.sourcesTotal ?? 0} note="教材/课标/课外书/专项" />
-            <Stat label="检索块" value={data?.chunks ?? 0} note={`按页/章节/模块切块 · 向量 ${data?.embeddings ?? 0} 块`} />
-            <Stat label="知识卡" value={data?.cards ?? cards.length} note={`已发布 ${data?.cardsByStatus?.published || 0}`} />
-            <Stat label="检索次数" value={data?.queries ?? 0} note={data?.lastQuery ? `最近 ${data.lastQuery.usedIn}` : '尚无记录'} />
+            <Stat label="资料来源" value={data?.sourcesTotal ?? 0} note="教材/课标/课外书/专项" />
+            <Stat label="可检索片段" value={data?.chunks ?? 0} note="AI 回答时从这里找原文" />
+            <Stat label="教学卡" value={data?.cards ?? cards.length} note={`已发布 ${data?.cardsByStatus?.published || 0}`} />
+            <Stat label="检索次数" value={data?.queries ?? 0} note={data?.lastQuery ? '最近已有检索记录' : '尚无记录'} />
           </div>
 
+          <nav className="kb-parent-tabs" aria-label="知识库使用步骤">
+            {KB_TABS.map((item, index) => (
+              <button type="button" key={item.key}
+                className={tab === item.key ? 'on' : ''}
+                onClick={() => setTab(item.key)}>
+                <b>{index + 1}. {item.label}</b>
+                <span>{item.hint}</span>
+              </button>
+            ))}
+          </nav>
+
+          {tab === 'basis' ? (
+            <div className="card kb-basis-card">
+              <div className="card-head">
+                <div>
+                  <h3>AI 现在依据什么回答</h3>
+                  <p className="muted">AI 会从下面这些资料里找教材原文。导入教材或课外书后，需要重建索引才会生效。</p>
+                </div>
+                <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                  <button type="button" className="btn ghost mini" onClick={() => setMaterialsOpen(true)}>
+                    查看全部资料
+                  </button>
+                  <button type="button" className="btn pri mini" onClick={rebuild} disabled={busy}>
+                    {busy ? '重建中…' : '重建索引'}
+                  </button>
+                </div>
+              </div>
+              <div className="kb-source-types">
+                {(data?.sources || []).map((item) => (
+                  <div className="kb-source-type" key={item.kind}>
+                    <span>{SOURCE_LABELS[item.kind] || item.kind}</span>
+                    <b>{item.count}</b>
+                    <em>个来源</em>
+                  </div>
+                ))}
+                {!data?.sources?.length ? <p className="muted">还没有可检索资料，请先去「教材」或「课外阅读」导入。</p> : null}
+              </div>
+              <p className="hint">如果 AI 答错或找不到教材，先来这里确认资料是否已索引；也可以用「试问一个问题」检查具体问题能不能命中。</p>
+            </div>
+          ) : null}
+
+          {tab === 'search' ? (
           <div className="card">
-            <div className="card-head"><h3>检索体检</h3><span className="muted">输入课堂里的真实问题，检查是否命中；命中后可把该块引用到知识卡</span></div>
+            <div className="card-head"><h3>试问一个问题</h3><span className="muted">输入孩子作业或课堂里的真实问题，看 AI 能不能找到教材依据</span></div>
             <div className="teacher-toolbar" style={{ marginBottom: 10 }}>
               <input className="i" value={q} onChange={(e) => setQ(e.target.value)} placeholder="例如：9+7 为什么要进位" style={{ flex: 1, minWidth: 220 }} onKeyDown={(e) => { if (e.key === 'Enter') search(); }} />
               <input className="i" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="学科（可选）" style={{ width: 120 }} />
@@ -299,27 +360,37 @@ export default function KnowledgeBase() {
                 {!result.items?.length ? <p className="muted">没有命中。检查来源是否已重建，或换一个更具体的问法。</p> : null}
               </>
             ) : <p className="muted">还没有检索。零结果不是失败，先看是来源缺失还是问法太泛。</p>}
+            {!selectedCard ? <p className="hint">如果要给教学卡补引用，先在「教学卡」里点一张卡的「详情」。</p> : null}
           </div>
+          ) : null}
 
+          {tab === 'cards' ? (
           <div className="card">
             <div className="card-head">
-              <h3>知识卡</h3>
+              <h3>教学卡</h3>
               <span className="muted">{cards.length} 张 · 草稿需引用教材原文并通过审核才能发布</span>
             </div>
-            <div className="teacher-toolbar" style={{ marginBottom: 10, alignItems: 'flex-start' }}>
-              <input className="i" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="知识卡标题" style={{ flex: 1, minWidth: 180 }} />
-              <Select className="kb-type-select" value={form.type} onChange={(value) => setForm({ ...form, type: value })}
-                options={CARD_TYPES.map(([value, label]) => ({ value, label }))} ariaLabel="知识卡类型" />
-              <input className="i" value={form.lessonId} onChange={(e) => setForm({ ...form, lessonId: e.target.value })} placeholder="课时 ID（可选）" style={{ width: 160 }} />
-              <button className="btn pri mini" onClick={createCard} disabled={cardBusy}>新建草稿</button>
+            <div className="teacher-toolbar" style={{ marginBottom: 8, alignItems: 'flex-start' }}>
+              <input className="i" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="教学卡标题" style={{ flex: 1, minWidth: 180 }} />
+              <input className="i" value={form.lessonId} onChange={(e) => setForm({ ...form, lessonId: e.target.value })} placeholder="关联课时 ID（可留空）" style={{ width: 180 }} />
+              <button className="btn pri mini" onClick={createCard} disabled={cardBusy}>新建教学卡</button>
+            </div>
+            <div className="kb-card-type-chips" role="group" aria-label="教学卡类型">
+              {CARD_TYPES.map(([value, label]) => (
+                <button type="button" key={value}
+                  className={form.type === value ? 'on' : ''}
+                  onClick={() => setForm({ ...form, type: value })}>
+                  {label}
+                </button>
+              ))}
             </div>
             <textarea
               className="i"
               value={form.body}
               onChange={(e) => setForm({ ...form, body: e.target.value })}
-              placeholder="这张卡要教什么？写成可以直接用于讲解的短段落，再用检索结果补教材引用。"
+              placeholder="这张卡要讲什么？写成可以直接用于讲解的短段落，再到「试问一个问题」里检索教材原文并补引用。"
               rows={3}
-              style={{ width: '100%', marginBottom: 10 }}
+              style={{ width: '100%', margin: '8px 0 10px' }}
             />
 
             <div className="table-wrap">
@@ -343,7 +414,7 @@ export default function KnowledgeBase() {
                       </td>
                     </tr>
                   ))}
-                  {!cards.length ? <tr><td className="ug-empty" colSpan={6}>还没有知识卡。先写一张草稿，再从检索结果里补引用。</td></tr> : null}
+                  {!cards.length ? <tr><td className="ug-empty" colSpan={6}>还没有教学卡。先写一张草稿，再到「试问一个问题」里补教材引用。</td></tr> : null}
                 </tbody>
               </table>
             </div>
@@ -368,18 +439,24 @@ export default function KnowledgeBase() {
                     <button className="btn ghost danger mini" disabled={cardBusy} onClick={() => removeRef(ref)}>移除</button>
                   </div>
                 ))}
-                {!selectedCard.refs?.length ? <p className="muted">还没有引用。到上方检索结果里点「引用」。</p> : null}
+                {!selectedCard.refs?.length ? <p className="muted">还没有引用。到「试问一个问题」里检索，再点「引用」。</p> : null}
               </div>
             ) : null}
           </div>
+          ) : null}
 
-          <div className="card">
+          <details className="kb-advanced">
+            <summary>
+              <b>高级：覆盖率、审核与评测</b>
+              <span>教研和质量维护使用，日常使用不需要看</span>
+            </summary>
+          <div className="card kb-advanced-card">
             <div className="card-head"><h3>质量与评测</h3><span className="muted">覆盖率看缺口，审核队列看风险，黄金集看检索是否真的能命中</span></div>
             {quality ? (
               <>
                 <div className="row" style={{ gap: 18, flexWrap: 'wrap', marginBottom: 10 }}>
                   <span><b>{quality.chunkCoverage}%</b> <span className="muted">课时有检索块</span></span>
-                  <span><b>{quality.cardCoverage}%</b> <span className="muted">课时有已发布知识卡</span></span>
+                  <span><b>{quality.cardCoverage}%</b> <span className="muted">课时有已发布教学卡</span></span>
                   <span><b>{quality.gaps?.length || 0}</b> <span className="muted">个课时缺块</span></span>
                   <span><b>{quality.cards?.review || 0}</b> <span className="muted">张待审核</span></span>
                   <span><b>{evalRun ? `${Math.round((evalRun.recallAt5 || 0) * 100)}%` : '—'}</b> <span className="muted">最近 recall@5</span></span>
@@ -389,7 +466,7 @@ export default function KnowledgeBase() {
                 ) : <p className="hint">所有课时都已有检索块。</p>}
                 {reviewItems.length ? (
                   <div style={{ marginTop: 8 }}>
-                    <div className="muted" style={{ fontSize: '.72rem', marginBottom: 4 }}>待处理知识卡</div>
+                    <div className="muted" style={{ fontSize: '.72rem', marginBottom: 4 }}>待处理教学卡</div>
                     {reviewItems.slice(0, 6).map((item) => (
                       <div className="row" key={item.id}>
                         <StatusPill status={item.status} />
@@ -438,9 +515,10 @@ export default function KnowledgeBase() {
               ) : null}
             </div>
           </div>
+          </details>
 
           <p className="hint">
-            <IconSparkles size={13} /> 知识卡 P1 已接入检索与审核；混合检索、覆盖率与页内对话在后续 Wave 继续。
+            <IconSparkles size={13} /> 教学卡发布后会用于备课和练习；教材片段会用于问答、作业辅导和深度研究。
           </p>
         </>
       )}
