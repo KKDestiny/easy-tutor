@@ -41,8 +41,13 @@
 .st-empty b { font-size: .95rem; }
 .st-empty p { margin: 0; max-width: 54ch; }
 .st-empty .btn { margin-top: 4px; }
+.st-empty-actions { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+.st-empty-actions .btn { margin-top: 0; }
 
 .st-form { display: flex; flex-direction: column; gap: 10px; }
+.st-head-toggle { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.st-head-toggle .hint { margin: 0; }
+.st-homeroom { margin-left: 4px; font-size: .56rem; }
 
 @media (max-width: 640px) {
   .st-card { padding: 14px; }

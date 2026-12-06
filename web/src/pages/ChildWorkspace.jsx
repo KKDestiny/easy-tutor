@@ -74,7 +74,7 @@ const NAV_GROUPS = [
 ];
 
 const NAV_KEYS = new Set(NAV_GROUPS.flatMap((group) => group.items.map((item) => item.key)));
-const SEMESTER_AWARE_TABS = new Set(['overview', 'semester', 'plan', 'planning', 'homework', 'qa']);
+const SEMESTER_AWARE_TABS = new Set(['overview', 'semester', 'plan', 'planning', 'homework', 'qa', 'schoolteachers']);
 const USAGE_COLORS = { ai: 'var(--pen)', video: 'var(--mark)', audio: 'var(--warn)', reading: 'var(--ok)' };
 
 function semesterOrder(grade, term) {
@@ -468,7 +468,7 @@ export default function ChildWorkspace({ learner, learners, lid, setLid, onReloa
               <div className="child-semester-copy">
                 <span className="child-semester-label"><IconCalendar size={14} />查看学期</span>
                 <span className={`pill ${semesterRelation === '当前学期' ? 'ok' : 'warn'}`}>{semesterRelation}</span>
-                <span className="child-semester-hint">统计、学期计划、学习计划、备课、作业、问答记录会按所选学期显示</span>
+                <span className="child-semester-hint">统计、学期计划、学习计划、备课、作业、问答记录、科任老师会按所选学期显示</span>
               </div>
               <div className="child-semester-controls">
                 <button type="button" className="child-semester-step" aria-label="上一学期" title="上一学期"
@@ -510,7 +510,7 @@ export default function ChildWorkspace({ learner, learners, lid, setLid, onReloa
               onAutoCreateHandled={() => setHomeworkCreate(false)} />
           ) : null}
           {tab === 'qa' ? <ChildQA learner={learner} grade={semesterGrade} term={semesterTerm} /> : null}
-          {tab === 'schoolteachers' ? <ChildSchoolTeachers learner={learner} /> : null}
+          {tab === 'schoolteachers' ? <ChildSchoolTeachers learner={learner} grade={semesterGrade} term={semesterTerm} /> : null}
           {tab === 'research' ? <DeepResearch initialLearnerId={learner.id} /> : null}
           {tab === 'creative' ? <CreativeStudio initialLearnerId={learner.id} /> : null}
           {tab === 'teachers' ? (

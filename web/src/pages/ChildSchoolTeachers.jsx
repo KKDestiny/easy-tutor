@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
 import {
-  ConfirmDialog, ErrBox, LearnerGenderMark, Loading, Modal, PageHead, Select, useToast,
+  Checkbox, ConfirmDialog, ErrBox, LearnerGenderMark, Loading, Modal, PageHead, Select, useToast,
 } from '../components.jsx';
 import { subjectsForGrade } from '../subjects.js';
+import { semesterLabel } from '../semester.js';
 import { IconMessages, IconPencil, IconPlus, IconSchool, IconTrash } from '../icons.jsx';
 import './schoolTeachers.css';
 
@@ -20,6 +21,7 @@ function emptyTeacherForm(subject) {
     name: '',
     gender: '',
     teachYears: '',
+    isHeadTeacher: false,
     traits: '',
     contact: '',
     comment: '',
@@ -33,6 +35,7 @@ function teacherForm(teacher) {
     name: teacher.name || '',
     gender: teacher.gender || '',
     teachYears: teacher.teachYears ? String(teacher.teachYears) : '',
+    isHeadTeacher: Boolean(teacher.isHeadTeacher),
     traits: teacher.traits || '',
     contact: teacher.contact || '',
     comment: teacher.comment || '',
@@ -72,25 +75,26 @@ function NoteRow({ note, onEdit, onDelete }) {
   );
 }
 
-export default function ChildSchoolTeachers({ learner }) {
+export default function ChildSchoolTeachers({ learner, grade = '', term = '' }) {
   const toast = useToast();
+  const targetGrade = grade || learner.grade;
+  const targetTerm = term || learner.term || '上';
+  const currentSemesterLabel = semesterLabel(targetGrade, targetTerm);
   const [teachers, setTeachers] = useState([]);
+  const [previous, setPrevious] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [editor, setEditor] = useState(null);
   const [noteEditor, setNoteEditor] = useState(null);
   const [confirm, setConfirm] = useState(null);
+  const [importAsk, setImportAsk] = useState(false);
 
   const subjectOptions = useMemo(() => {
-    const names = new Set();
-    for (const item of learner.subjects || []) {
-      if (item.on !== false) names.add(item.label || item.key);
-    }
-    for (const item of subjectsForGrade(learner.grade)) names.add(item);
-    if (!names.size) ['语文', '数学', '英语', '科学', '道德与法治'].forEach((item) => names.add(item));
-    return [...names].filter(Boolean).map((value) => ({ value, label: value }));
-  }, [learner.subjects, learner.grade]);
+    const names = subjectsForGrade(targetGrade);
+    if (!names.length) return ['语文', '数学', '英语', '科学', '道德与法治'].map((value) => ({ value, label: value }));
+    return names.map((value) => ({ value, label: value }));
+  }, [targetGrade]);
 
   const defaultSubject = subjectOptions[0]?.value || '语文';
 
@@ -98,17 +102,25 @@ export default function ChildSchoolTeachers({ learner }) {
     if (!silent) setLoading(true);
     setError('');
     try {
-      const out = await api.learnerSchoolTeachers(learner.id);
+      const out = await api.learnerSchoolTeachers(learner.id, { grade: targetGrade, term: targetTerm });
       setTeachers(out?.items || []);
+      setPrevious(out?.previous || null);
     } catch (e) {
       if (silent) toast(e.message);
       else setError(e.message || '科任老师读取失败');
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [learner.id, toast]);
+  }, [learner.id, targetGrade, targetTerm, toast]);
 
   useEffect(() => { load(); }, [load]);
+
+  useEffect(() => {
+    setEditor(null);
+    setNoteEditor(null);
+    setConfirm(null);
+    setImportAsk(false);
+  }, [targetGrade, targetTerm]);
 
   function patchForm(patch) {
     setEditor((cur) => (cur ? { ...cur, form: { ...cur.form, ...patch } } : cur));
@@ -138,10 +150,13 @@ export default function ChildSchoolTeachers({ learner }) {
     if (!editor) return;
     const form = editor.form;
     const payload = {
+      grade: targetGrade,
+      term: targetTerm,
       subject: form.subject.trim(),
       name: form.name.trim(),
       gender: form.gender,
       teachYears: Number(form.teachYears) || 0,
+      isHeadTeacher: Boolean(form.isHeadTeacher),
       traits: form.traits.trim(),
       contact: form.contact.trim(),
       comment: form.comment.trim(),
@@ -197,6 +212,18 @@ export default function ChildSchoolTeachers({ learner }) {
     finally { setBusy(false); }
   }
 
+  async function importPrevious() {
+    if (!previous) return;
+    setBusy(true);
+    try {
+      const out = await api.importSchoolTeachers(learner.id, { grade: targetGrade, term: targetTerm });
+      await load({ silent: true });
+      setImportAsk(false);
+      toast(`已导入 ${out.imported} 位老师（不含沟通记录）`);
+    } catch (e) { toast(e.message); }
+    finally { setBusy(false); }
+  }
+
   const editorSubjectOptions = useMemo(() => {
     const current = editor?.form?.subject;
     if (!current || subjectOptions.some((item) => item.value === current)) return subjectOptions;
@@ -205,7 +232,8 @@ export default function ChildSchoolTeachers({ learner }) {
 
   return (
     <>
-      <PageHead icon={IconSchool} title="科任老师" desc="记录学校里的真实任课老师、评语建议和家校沟通；与 AI 老师分开管理。">
+      <PageHead icon={IconSchool} title="科任老师" desc="按学期记录学校里的真实任课老师、评语建议和家校沟通；与 AI 老师分开管理。">
+        <span className="pill">{currentSemesterLabel}</span>
         <button className="btn pri mini" type="button" onClick={openCreateTeacher}>
           <IconPlus size={14} />添加老师
         </button>
@@ -216,11 +244,23 @@ export default function ChildSchoolTeachers({ learner }) {
       {!loading && !error && !teachers.length ? (
         <div className="card st-empty">
           <span className="empty-icon"><IconSchool size={22} /></span>
-          <b>还没有科任老师</b>
-          <p className="muted">先录入孩子在学校里的真实任课老师，之后可以持续补充评语、建议和每次沟通记录。</p>
-          <button className="btn pri mini" type="button" onClick={openCreateTeacher}>
-            <IconPlus size={14} />添加第一位老师
-          </button>
+          <b>{currentSemesterLabel}还没有科任老师</b>
+          <p className="muted">先录入孩子在这个学期的真实任课老师，之后可以持续补充评语、建议和每次沟通记录。</p>
+          {previous?.count ? (
+            <p className="hint" style={{ margin: 0 }}>
+              {semesterLabel(previous.grade, previous.term)}有 {previous.count} 位老师，可以导入基本资料；评语、建议和沟通记录不会一起导入。
+            </p>
+          ) : null}
+          <div className="st-empty-actions">
+            {previous?.count ? (
+              <button className="btn ghost mini" type="button" onClick={() => setImportAsk(true)}>
+                从{semesterLabel(previous.grade, previous.term)}导入
+              </button>
+            ) : null}
+            <button className="btn pri mini" type="button" onClick={openCreateTeacher}>
+              <IconPlus size={14} />添加第一位老师
+            </button>
+          </div>
         </div>
       ) : null}
       {!loading && !error && teachers.length ? (
@@ -236,6 +276,7 @@ export default function ChildSchoolTeachers({ learner }) {
                     <b>{teacher.name}</b>
                     <LearnerGenderMark gender={teacher.gender} />
                     {teacher.teachYears ? <span className="st-years">任教 {teacher.teachYears} 年</span> : null}
+                    {teacher.isHeadTeacher ? <span className="pill ok st-homeroom">班主任</span> : null}
                   </div>
                   <div className="st-actions">
                     <button type="button" className="iconbtn" title="编辑老师" aria-label="编辑老师" onClick={() => openEditTeacher(teacher)}>
@@ -304,7 +345,7 @@ export default function ChildSchoolTeachers({ learner }) {
 
       {editor ? (
         <Modal
-          title={editor.mode === 'create' ? '添加科任老师' : '编辑科任老师'}
+          title={`${editor.mode === 'create' ? '添加' : '编辑'}科任老师 · ${learner.name} · ${currentSemesterLabel}`}
           onClose={() => { if (!busy) setEditor(null); }}
           footer={(
             <div className="modal-actions">
@@ -316,6 +357,9 @@ export default function ChildSchoolTeachers({ learner }) {
           )}
         >
           <div className="st-form">
+            <p className="hint" style={{ marginTop: 0 }}>
+              当前孩子：{learner.name} · 当前学期：{currentSemesterLabel}，学科清单按该学期学段提供。
+            </p>
             <div className="grid2">
               <label className="f">
                 <span>学科</span>
@@ -342,6 +386,12 @@ export default function ChildSchoolTeachers({ learner }) {
                   placeholder="如：8"
                   onChange={(event) => patchForm({ teachYears: event.target.value })} />
               </label>
+            </div>
+            <div className="st-head-toggle">
+              <Checkbox checked={editor.form.isHeadTeacher} onChange={(value) => patchForm({ isHeadTeacher: value })}>
+                设为班主任
+              </Checkbox>
+              <span className="hint">每学期只保留一位班主任，通常是其中一位科任老师。</span>
             </div>
             <label className="f">
               <span>特点</span>
@@ -408,6 +458,17 @@ export default function ChildSchoolTeachers({ learner }) {
             </label>
           </div>
         </Modal>
+      ) : null}
+
+      {importAsk && previous ? (
+        <ConfirmDialog
+          title="从上一学期导入"
+          message={`把${semesterLabel(previous.grade, previous.term)}的 ${previous.count} 位科任老师复制到${currentSemesterLabel}？老师资料与特点会复制，评语、建议和沟通记录不会导入。`}
+          confirmText="导入"
+          busy={busy}
+          onCancel={() => { if (!busy) setImportAsk(false); }}
+          onConfirm={importPrevious}
+        />
       ) : null}
 
       {confirm ? (

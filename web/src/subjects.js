@@ -4,16 +4,36 @@ import { isPreschoolGrade } from './aiStages.js';
 export const PRESCHOOL_SUBJECTS = ['健康', '语言', '社会', '科学探究', '艺术'];
 
 export const PRIMARY_SUBJECTS = ['语文', '数学', '英语', '科学', '道德与法治'];
-export const SECONDARY_SUBJECTS = ['语文', '数学', '英语', '科学', '道德与法治', '思想政治', '历史', '地理', '物理', '化学', '生物'];
+export const JUNIOR_SUBJECTS = ['语文', '数学', '英语', '道德与法治', '历史', '地理', '物理', '化学', '生物'];
+export const SENIOR_SUBJECTS = ['语文', '数学', '英语', '思想政治', '历史', '地理', '物理', '化学', '生物'];
+export const SECONDARY_SUBJECTS = [...new Set([...JUNIOR_SUBJECTS, ...SENIOR_SUBJECTS])];
 
 export const ALL_SUBJECTS = [
-  ...PRESCHOOL_SUBJECTS,
-  ...SECONDARY_SUBJECTS,
-  '其他',
+  ...new Set([
+    ...PRESCHOOL_SUBJECTS,
+    ...PRIMARY_SUBJECTS,
+    ...JUNIOR_SUBJECTS,
+    ...SENIOR_SUBJECTS,
+    '其他',
+  ]),
 ];
+
+const JUNIOR_GRADE_NUMBER = {
+  初一: 7, 初二: 8, 初三: 9,
+  七年级: 7, 八年级: 8, 九年级: 9,
+};
 
 export function subjectsForGrade(grade) {
   if (isPreschoolGrade(grade)) return PRESCHOOL_SUBJECTS;
-  if (/^(初[一二三]|[七八九]年级|高[一二三]|十[一二三]?年级)/.test(String(grade || '').trim())) return SECONDARY_SUBJECTS;
+  const key = String(grade || '').trim();
+  if (/^(初[一二三]|[七八九]年级)/.test(key)) {
+    const n = JUNIOR_GRADE_NUMBER[key] || 7;
+    return JUNIOR_SUBJECTS.filter((subject) => {
+      if (subject === '物理') return n >= 8;
+      if (subject === '化学') return n >= 9;
+      return true;
+    });
+  }
+  if (/^(高[一二三]|十[一二三]?年级)/.test(key)) return SENIOR_SUBJECTS;
   return PRIMARY_SUBJECTS;
 }

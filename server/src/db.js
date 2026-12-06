@@ -81,10 +81,13 @@ CREATE TABLE IF NOT EXISTS learners (
 CREATE TABLE IF NOT EXISTS learner_school_teachers (
   id          TEXT PRIMARY KEY,
   learner_id  TEXT NOT NULL,
+  grade       TEXT NOT NULL DEFAULT '',
+  term        TEXT NOT NULL DEFAULT '上',
   subject     TEXT NOT NULL,
   name        TEXT NOT NULL,
   gender      TEXT NOT NULL DEFAULT '',
   teach_years INTEGER NOT NULL DEFAULT 0,
+  is_head_teacher INTEGER NOT NULL DEFAULT 0,
   traits      TEXT NOT NULL DEFAULT '',
   contact     TEXT NOT NULL DEFAULT '',
   comment     TEXT NOT NULL DEFAULT '',
@@ -1405,6 +1408,14 @@ ensureColumn('learners', 'usage_limits', "TEXT NOT NULL DEFAULT '{}'");
 ensureColumn('learners', 'group_id', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('learners', 'school_id', "TEXT NOT NULL DEFAULT 'school_default'");
 ensureColumn('learner_groups', 'school_id', "TEXT NOT NULL DEFAULT 'school_default'");
+ensureColumn('learner_school_teachers', 'grade', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('learner_school_teachers', 'term', "TEXT NOT NULL DEFAULT '上'");
+ensureColumn('learner_school_teachers', 'is_head_teacher', 'INTEGER NOT NULL DEFAULT 0');
+db.exec(`UPDATE learner_school_teachers
+  SET grade=COALESCE(NULLIF(grade,''), (SELECT grade FROM learners WHERE learners.id=learner_school_teachers.learner_id), ''),
+      term=CASE WHEN term IN ('上','下') THEN term ELSE COALESCE((SELECT term FROM learners WHERE learners.id=learner_school_teachers.learner_id),'上') END
+  WHERE grade='' OR term NOT IN ('上','下')`);
+db.exec('CREATE INDEX IF NOT EXISTS idx_school_teachers_semester ON learner_school_teachers(learner_id, grade, term)');
 ensureColumn('sessions', 'user_id', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('agent_runs', 'tenant_id', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('agent_runs', 'agent_instance_id', "TEXT NOT NULL DEFAULT ''");
