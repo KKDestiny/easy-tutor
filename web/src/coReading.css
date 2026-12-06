@@ -60,6 +60,12 @@ html[data-theme='dark'] .kid-selection-btn.coread {
 .cr-create-row .select { min-width: 170px; }
 .cr-empty-line { margin: 9px 0 0; color: var(--ink3); font-size: .7rem; }
 .cr-rooms { margin-top: 22px; }
+.cr-history { margin-top: 18px; }
+.cr-history-banner {
+  margin: 8px 0 0; padding: 8px 10px;
+  border: 1px solid var(--rule); border-radius: 8px;
+  background: var(--paper-2); color: var(--ink2); font-size: .72rem; line-height: 1.6;
+}
 .cr-section-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
 .cr-section-head h3 { margin: 0; font-size: 1.05rem; }
 .cr-section-head p { margin: 4px 0 0; color: var(--ink3); font-size: .7rem; }

@@ -64,6 +64,7 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
   const [books, setBooks] = useState([]);
   const [selectedBook, setSelectedBook] = useState('');
   const [creating, setCreating] = useState(false);
+  const [roomDeleting, setRoomDeleting] = useState(false);
   const [selection, setSelection] = useState(null);
   const [noteEditor, setNoteEditor] = useState(null);
   const [noteBusy, setNoteBusy] = useState(false);
@@ -77,10 +78,13 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
   const selectionTimerRef = useRef(0);
 
   const selectedParents = profiles.filter((profile) => selectedParentIds.includes(profile.id));
+  const activeRooms = rooms.filter((room) => room.status !== 'archived');
+  const archivedRooms = rooms.filter((room) => room.status === 'archived');
   const roomParents = roomData?.parents || [];
   const activeAuthor = roomParents.find((profile) => profile.id === activeAuthorId)
     || roomParents[0]
     || null;
+  const roomArchived = roomData?.room?.status === 'archived';
   const total = Number(roomData?.book?.total) || 0;
   const chapterTitles = roomData?.book?.chapterTitles || [];
   const learnerOptions = learners.filter((item) => !item.disabled).map((item) => ({
@@ -247,14 +251,30 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
   }
 
   async function archiveRoom() {
-    if (!roomData?.room || !window.confirm('结束这次共读？孩子端将不再显示这个共读房间，已有笔记会保留。')) return;
+    if (!roomData?.room || !window.confirm('结束这次共读？会移入历史共读，家长和孩子仍可查看和修改笔记。')) return;
     try {
       await coReadingApi.archiveRoom(roomData.room.id);
       setRoomData(null);
       await loadRooms();
-      toast('这次共读已结束');
+      toast('已结束并移入历史共读');
     } catch (e) {
       toast(e.message || '结束共读失败');
+    }
+  }
+
+  async function deleteRoom() {
+    if (!roomData?.room) return;
+    if (!window.confirm('删除这次共读？家长端和孩子端都会看不到，笔记会从数据库永久删除，无法恢复。')) return;
+    setRoomDeleting(true);
+    try {
+      await coReadingApi.deleteRoom(roomData.room.id);
+      setRoomData(null);
+      await loadRooms();
+      toast('共读已删除');
+    } catch (e) {
+      toast(e.message || '删除共读失败');
+    } finally {
+      setRoomDeleting(false);
     }
   }
 
@@ -481,6 +501,32 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
 
   const notesCount = roomData?.notes?.length || 0;
 
+  function renderRoomCard(room) {
+    return (
+      <button type="button" className="card cr-room-card" key={room.id}
+        onClick={() => openRoomById(room.id)} disabled={roomLoading}>
+        <span className="cr-room-cover" aria-hidden="true"><IconBookOpen size={24} /></span>
+        <span className="cr-room-copy">
+          <b>{room.bookTitle}</b>
+          <span className="cr-room-child">
+            <LearnerAvatar
+              learner={{ name: room.learnerName, avatar: room.learnerAvatar, initial: room.learnerInitial }}
+              className="xs"
+            />
+            {room.learnerName}
+            {room.status === 'archived' ? <span className="pill">已结束</span> : null}
+          </span>
+          <span className="cr-room-meta">
+            {room.parentNames ? `家长：${room.parentNames} · ` : ''}
+            {room.noteCount} 条共享笔记
+            {room.lastNoteAt ? ` · ${when(room.lastNoteAt)}` : ''}
+          </span>
+        </span>
+        <span className="cr-room-go"><IconChevronLeft size={16} /></span>
+      </button>
+    );
+  }
+
   if (!roomData) {
     return (
       <div className="cr-page">
@@ -572,38 +618,38 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
               <h3>正在共读</h3>
               <p>家长和孩子共享的阅读房间</p>
             </div>
-            <span className="pill pen">{rooms.length} 个房间</span>
+            <span className="pill pen">{activeRooms.length} 个进行中</span>
           </div>
-          {rooms.length ? (
+          {activeRooms.length ? (
             <div className="cr-room-grid">
-              {rooms.map((room) => (
-                <button type="button" className="card cr-room-card" key={room.id}
-                  onClick={() => openRoomById(room.id)} disabled={roomLoading}>
-                  <span className="cr-room-cover" aria-hidden="true"><IconBookOpen size={24} /></span>
-                  <span className="cr-room-copy">
-                    <b>{room.bookTitle}</b>
-                    <span className="cr-room-child">
-                      <LearnerAvatar
-                        learner={{ name: room.learnerName, avatar: room.learnerAvatar, initial: room.learnerInitial }}
-                        className="xs"
-                      />
-                      {room.learnerName}
-                    </span>
-                    <span className="cr-room-meta">
-                      {room.parentNames ? `家长：${room.parentNames} · ` : ''}
-                      {room.noteCount} 条共享笔记
-                      {room.lastNoteAt ? ` · ${when(room.lastNoteAt)}` : ''}
-                    </span>
-                  </span>
-                  <span className="cr-room-go"><IconChevronLeft size={16} /></span>
-                </button>
-              ))}
+              {activeRooms.map(renderRoomCard)}
             </div>
           ) : (
             <div className="card cr-empty">
               <IconUsers size={24} />
-              <b>还没有共读房间</b>
-              <p>选好孩子和书后，点「开始共读」。孩子端会在阅读时看到共读入口。</p>
+              <b>没有进行中的共读</b>
+              <p>选好孩子和书后，点「开始共读」。已结束的共读会保留在下方历史共读里。</p>
+            </div>
+          )}
+        </section>
+
+        <section className="cr-rooms cr-history">
+          <div className="cr-section-head">
+            <div>
+              <h3>历史共读</h3>
+              <p>已结束的共读，家长和孩子仍可查看和修改笔记</p>
+            </div>
+            <span className="pill">{archivedRooms.length} 个已结束</span>
+          </div>
+          {archivedRooms.length ? (
+            <div className="cr-room-grid">
+              {archivedRooms.map(renderRoomCard)}
+            </div>
+          ) : (
+            <div className="card cr-empty">
+              <IconUsers size={24} />
+              <b>还没有历史共读</b>
+              <p>结束一次共读后，它会出现在这里。</p>
             </div>
           )}
         </section>
@@ -646,11 +692,23 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
             </>
           ) : <span>本次共读未选择家长</span>}
         </div>
+        {roomArchived ? <span className="pill">历史共读</span> : null}
         <button type="button" className="btn ghost mini" onClick={() => setNotesOpen((cur) => !cur)}>
           <IconUsers size={15} />共读笔记 {notesCount}
         </button>
-        <button type="button" className="btn ghost mini danger-text" onClick={archiveRoom}>结束共读</button>
+        {!roomArchived ? (
+          <button type="button" className="btn ghost mini danger-text" onClick={archiveRoom}>结束共读</button>
+        ) : null}
+        <button type="button" className="btn ghost mini danger-text" onClick={deleteRoom} disabled={roomDeleting}>
+          {roomDeleting ? '删除中…' : '删除共读'}
+        </button>
       </header>
+
+      {roomArchived ? (
+        <div className="cr-history-banner">
+          这次共读已结束，已纳入历史共读；家长和孩子仍可查看和修改笔记。
+        </div>
+      ) : null}
 
       <div className="cr-room-body">
         <section className="cr-reader" aria-label="共读正文">

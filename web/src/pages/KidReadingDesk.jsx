@@ -747,7 +747,7 @@ export default function KidReadingDesk({
             {coRead?.room ? (
               <button type="button" className="kid-chrome-action" onClick={() => { openLibrary('coread'); refreshCoRead(); }}>
                 <IconUsers size={19} />
-                <span>共读</span>
+                <span>{coRead.room.status === 'archived' ? '历史共读' : '共读'}</span>
               </button>
             ) : null}
             <button type="button" className="kid-chrome-action" onClick={() => setPanel('theme')}>

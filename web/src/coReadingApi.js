@@ -61,7 +61,8 @@ export const coReadingApi = {
   roomByBook: (bookId, learnerId = '') => request(
     `/co-reads/by-book/${bookId}${learnerId ? `?learnerId=${encodeURIComponent(learnerId)}` : ''}`,
   ),
-  archiveRoom: (id) => request(`/co-reads/${id}`, { method: 'DELETE' }),
+  archiveRoom: (id) => request(`/co-reads/${id}/archive`, { method: 'POST', body: {} }),
+  deleteRoom: (id) => request(`/co-reads/${id}`, { method: 'DELETE' }),
 
   notes: (roomId) => request(`/co-reads/${roomId}/notes`),
   addNote: (roomId, body) => request(`/co-reads/${roomId}/notes`, { method: 'POST', body }),

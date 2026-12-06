@@ -81,7 +81,7 @@ export function KidReadingLibrary({
           {coRead?.room ? (
             <button type="button" className={tab === 'coread' ? 'on' : ''}
               onClick={() => onTabChange?.('coread')}>
-              <IconUsers size={15} />共读 {coReadNotes.length}
+              <IconUsers size={15} />{coRead?.room?.status === 'archived' ? '历史共读' : '共读'} {coReadNotes.length}
             </button>
           ) : null}
         </div>
@@ -126,7 +126,9 @@ export function KidReadingLibrary({
             </button>
           </div>
           <p className="kid-coread-hint">
-            共读笔记会同时出现在家长和孩子的阅读记录里；选中正文点「共读」也可以写。
+            {coRead?.room?.status === 'archived'
+              ? '这次共读已经结束，已进入历史共读；笔记仍可查看、修改和继续补充。'
+              : '共读笔记会同时出现在家长和孩子的阅读记录里；选中正文点「共读」也可以写。'}
           </p>
           {coReadNotes.length ? coReadNotes.map((item) => {
             const author = noteAuthor(item, coRead);

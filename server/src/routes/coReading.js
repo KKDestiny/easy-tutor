@@ -186,6 +186,9 @@ r.get('/co-reads', (req, res) => {
   if (!isParent(req)) return res.status(403).json({ error: 'parent_only' });
   const learnerId = String(req.query?.learnerId || '');
   if (learnerId && !canAccessLearner(req, learnerId)) return res.status(403).json({ error: 'forbidden' });
+  const status = ['active', 'archived'].includes(String(req.query?.status || ''))
+    ? String(req.query.status)
+    : '';
   const rows = db.prepare(
     `SELECT r.*, b.title AS book_title, b.author AS book_author, b.total AS book_total,
             b.file_type AS book_file_type,
@@ -202,13 +205,15 @@ r.get('/co-reads', (req, res) => {
        JOIN reading_library b ON b.id=r.book_id
        JOIN learners l ON l.id=r.learner_id
        LEFT JOIN parent_profiles p ON p.id=r.created_by_profile_id
-      WHERE r.tenant_id=? AND r.status='active'
+      WHERE r.tenant_id=?
+        ${status ? 'AND r.status=?' : ''}
         ${learnerId ? 'AND r.learner_id=?' : ''}
-      ORDER BY COALESCE(last_note_at, r.updated_at) DESC`,
-  ).all(...(learnerId ? [tenantOf(req), learnerId] : [tenantOf(req)]));
+      ORDER BY r.status='active' DESC, COALESCE(last_note_at, r.updated_at) DESC`,
+  ).all(...[tenantOf(req), ...(status ? [status] : []), ...(learnerId ? [learnerId] : [])]);
   res.json({
     items: rows.map((row) => ({
       id: row.id,
+      status: row.status || 'active',
       learnerId: row.learner_id,
       learnerName: row.learner_name || '',
       learnerAvatar: row.learner_avatar || '',
@@ -297,9 +302,13 @@ r.get('/co-reads/by-book/:bookId', (req, res) => {
     learner = learnerFor(req, req.query?.learnerId);
   }
   if (!learner) return res.status(403).json({ error: 'forbidden' });
+  const bookId = String(req.params.bookId || '');
   const room = db.prepare(
     "SELECT * FROM reading_co_reads WHERE learner_id=? AND book_id=? AND status='active'",
-  ).get(learner.id, String(req.params.bookId || ''));
+  ).get(learner.id, bookId)
+    || db.prepare(
+      "SELECT * FROM reading_co_reads WHERE learner_id=? AND book_id=? AND status='archived' ORDER BY updated_at DESC LIMIT 1",
+    ).get(learner.id, bookId);
   if (!room) return res.json({ room: null });
   res.json(roomPayload(req, room));
 });
@@ -307,18 +316,36 @@ r.get('/co-reads/by-book/:bookId', (req, res) => {
 r.get('/co-reads/:id', (req, res) => {
   const room = roomAccess(req, req.params.id);
   if (!room) return res.status(404).json({ error: 'co_read_not_found' });
-  if (room.status !== 'active') return res.status(410).json({ error: 'co_read_archived' });
   const payload = roomPayload(req, room);
   if (!payload) return res.status(404).json({ error: 'co_read_not_found' });
   res.json(payload);
 });
 
-r.delete('/co-reads/:id', (req, res) => {
+/** 结束共读：保留房间和笔记，移入历史共读。 */
+r.post('/co-reads/:id/archive', (req, res) => {
   if (!isParent(req)) return res.status(403).json({ error: 'parent_only' });
   const room = roomAccess(req, req.params.id);
   if (!room) return res.status(404).json({ error: 'co_read_not_found' });
   db.prepare("UPDATE reading_co_reads SET status='archived', updated_at=? WHERE id=?").run(nowIso(), room.id);
-  res.json({ ok: true });
+  res.json({ ok: true, status: 'archived' });
+});
+
+/** 删除共读：家长明确删除，家长端和孩子端都不再可见。 */
+r.delete('/co-reads/:id', (req, res) => {
+  if (!isParent(req)) return res.status(403).json({ error: 'parent_only' });
+  const room = roomAccess(req, req.params.id);
+  if (!room) return res.status(404).json({ error: 'co_read_not_found' });
+  db.exec('BEGIN');
+  try {
+    db.prepare('DELETE FROM reading_co_read_notes WHERE co_read_id=?').run(room.id);
+    db.prepare('DELETE FROM reading_co_read_parents WHERE co_read_id=?').run(room.id);
+    db.prepare('DELETE FROM reading_co_reads WHERE id=?').run(room.id);
+    db.exec('COMMIT');
+  } catch (e) {
+    try { db.exec('ROLLBACK'); } catch { /* ignore */ }
+    throw e;
+  }
+  res.json({ ok: true, deleted: true });
 });
 
 /* ---------- 共享笔记 ---------- */
@@ -335,7 +362,6 @@ r.get('/co-reads/:id/notes', (req, res) => {
 r.post('/co-reads/:id/notes', (req, res) => {
   const room = roomAccess(req, req.params.id);
   if (!room) return res.status(404).json({ error: 'co_read_not_found' });
-  if (room.status !== 'active') return res.status(410).json({ error: 'co_read_archived' });
   const hit = bookForLearner(room.learner_id, room.book_id);
   if (!hit) return res.status(404).json({ error: 'book_not_found' });
   const chapters = hit.chapters;
