@@ -64,6 +64,12 @@
     color-mix(in srgb, var(--pen-tint) 55%, var(--card))
   );
 }
+/* 行内操作压成一行图标按钮，避免把表格行高撑开。 */
+.kb-row-actions { display: flex; align-items: center; gap: 1px; flex-wrap: nowrap; }
+.kb-row-actions .media-act { width: 26px; height: 26px; }
+.kb-row-actions .media-act:disabled { opacity: .45; cursor: default; }
+.kb-row-actions .media-act:hover { background: var(--paper-2); color: var(--pen-deep); }
+.kb-row-actions .media-act.danger:hover { background: var(--mark-tint); color: var(--mark); }
 .kb-materials .kb-raw-list { flex: 1; min-height: 0; overflow: auto; }
 .kb-materials .kb-pager { flex: none; }
 .kb-source-title { font-weight: 650; font-size: .82rem; }

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
 import { ConfirmDialog, Modal, Select, useToast } from '../components.jsx';
-import { IconBookOpen, IconRefresh } from '../icons.jsx';
+import { IconBookOpen, IconPencil, IconRefresh, IconTrash } from '../icons.jsx';
 import { READING_BANDS } from '../readingBands.js';
 import './knowledgeMaterials.css';
 
@@ -478,24 +478,24 @@ export default function KnowledgeMaterials({ open = false, onClose }) {
                         <td className="num">{source.chunkCount}</td>
                         <td className="kb-muted-time">{when(source.updatedAt)}</td>
                         <td>
-                          <div className="row" style={{ gap: 4, flexWrap: 'wrap' }}>
-                            <button type="button" className="btn ghost mini" onClick={() => openSource(source)}>
-                              查看原文
+                          <div className="kb-row-actions">
+                            <button type="button" className="media-act" title="查看原文" aria-label="查看原文"
+                              onClick={() => openSource(source)}>
+                              <IconBookOpen size={14} />
                             </button>
-                            <button type="button" className="btn ghost mini"
-                              disabled={reindexingId === source.id}
+                            <button type="button" className="media-act" title={reindexingId === source.id ? '更新中…' : '更新索引'}
+                              aria-label="更新索引" disabled={reindexingId === source.id}
                               onClick={() => reindexSource(source)}>
-                              {reindexingId === source.id ? '更新中…' : '更新索引'}
+                              <IconRefresh size={14} />
                             </button>
-                            <button type="button" className="btn ghost mini"
-                              disabled={editorLoading}
-                              onClick={() => openEditor(source)}>
-                              编辑
+                            <button type="button" className="media-act" title="编辑" aria-label="编辑"
+                              disabled={editorLoading} onClick={() => openEditor(source)}>
+                              <IconPencil size={14} />
                             </button>
                             {source.kind !== 'standard' ? (
-                              <button type="button" className="btn ghost danger mini"
+                              <button type="button" className="media-act danger" title="删除" aria-label="删除"
                                 onClick={() => setDeleteTarget(source)}>
-                                删除
+                                <IconTrash size={14} />
                               </button>
                             ) : null}
                           </div>
