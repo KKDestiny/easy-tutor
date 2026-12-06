@@ -39,6 +39,15 @@ export function ensureCoReadingSchema(db) {
     CREATE INDEX IF NOT EXISTS idx_co_read_parents_profile
       ON reading_co_read_parents(parent_profile_id, co_read_id);
 
+    CREATE TABLE IF NOT EXISTS reading_co_read_learners (
+      co_read_id  TEXT NOT NULL REFERENCES reading_co_reads(id) ON DELETE CASCADE,
+      learner_id  TEXT NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+      created_at  TEXT NOT NULL,
+      PRIMARY KEY(co_read_id, learner_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_co_read_learners_learner
+      ON reading_co_read_learners(learner_id, co_read_id);
+
     CREATE TABLE IF NOT EXISTS reading_co_read_notes (
       id                TEXT PRIMARY KEY,
       co_read_id        TEXT NOT NULL REFERENCES reading_co_reads(id) ON DELETE CASCADE,
@@ -89,5 +98,13 @@ export function ensureCoReadingSchema(db) {
        AND NOT EXISTS (
          SELECT 1 FROM reading_co_read_parents cp WHERE cp.co_read_id = r.id
        );
+  `);
+
+  // 旧房间只有一个孩子；升级时把原孩子写入参与名单。
+  db.exec(`
+    INSERT OR IGNORE INTO reading_co_read_learners(co_read_id, learner_id, created_at)
+    SELECT r.id, r.learner_id, COALESCE(r.updated_at, r.created_at)
+      FROM reading_co_reads r
+      JOIN learners l ON l.id = r.learner_id;
   `);
 }

@@ -56,10 +56,14 @@ function bookForLearner(learnerId, bookId) {
 function roomAccess(req, roomId) {
   const room = db.prepare('SELECT * FROM reading_co_reads WHERE id=?').get(String(roomId || ''));
   if (!room) return null;
+  const participants = roomLearners(room.id);
+  if (!participants.length) return null;
   if (req.session.role === 'learner') {
-    return room.learner_id === req.session.learner_id ? room : null;
+    return participants.some((learner) => learner.id === req.session.learner_id) ? room : null;
   }
-  if (req.session.role === 'parent' && canAccessLearner(req, room.learner_id)) return room;
+  if (req.session.role === 'parent' && participants.every((learner) => canAccessLearner(req, learner.id))) {
+    return room;
+  }
   return null;
 }
 
@@ -76,6 +80,7 @@ function mapNote(row) {
     thought: row.thought || '',
     color: row.color || 'blue',
     authorKind: row.author_kind || 'parent',
+    learnerId: row.learner_id || '',
     parentProfileId: row.parent_profile_id || '',
     authorName: row.author_name || '',
     authorAvatar: row.author_avatar || '',
@@ -119,10 +124,47 @@ function roomParents(roomId) {
   ).all(String(roomId || '')).map(profileView);
 }
 
+function roomLearners(roomId) {
+  return db.prepare(
+    `SELECT l.* FROM reading_co_read_learners rl
+       JOIN learners l ON l.id = rl.learner_id
+      WHERE rl.co_read_id = ?
+      ORDER BY rl.created_at, l.created_at, l.name`,
+  ).all(String(roomId || ''));
+}
+
+function learnerView(learner, progress = null) {
+  if (!learner) return null;
+  return {
+    id: learner.id,
+    name: learner.name,
+    avatar: learner.avatar || '',
+    initial: Array.from(learner.name || '')[0] || '学',
+    progress,
+  };
+}
+
+function learnerProgress(learnerId, bookId, total) {
+  const progress = db.prepare(
+    `SELECT chapter,status,position_chapter FROM reading_progress
+      WHERE learner_id=? AND book_id=?`,
+  ).get(learnerId, bookId);
+  const positionChapter = progress?.position_chapter;
+  const chapterIndex = positionChapter !== null && positionChapter !== undefined
+    && Number(positionChapter) >= 0
+    ? Number(positionChapter)
+    : Math.min(Math.max(0, Number(progress?.chapter) || 0), Math.max(0, total - 1));
+  return {
+    chapterIndex,
+    percent: total ? Math.round(((chapterIndex + 1) / total) * 100) : 0,
+    status: progress?.status || 'reading',
+  };
+}
+
 function roomPayload(req, room) {
   const book = db.prepare('SELECT * FROM reading_library WHERE id=?').get(room.book_id);
-  const learner = db.prepare('SELECT * FROM learners WHERE id=?').get(room.learner_id);
-  if (!book || !learner) return null;
+  const participants = roomLearners(room.id);
+  if (!book || !participants.length) return null;
   const chapters = JSON.parse(book.chapters || '[]');
   const total = Number(book.total) || chapters.length;
   const notes = db.prepare(
@@ -134,15 +176,15 @@ function roomPayload(req, room) {
     const creator = db.prepare('SELECT * FROM parent_profiles WHERE id=?').get(room.created_by_profile_id);
     if (creator) parents = [profileView(creator)];
   }
-  const progress = db.prepare(
-    `SELECT chapter,status,position_chapter FROM reading_progress
-      WHERE learner_id=? AND book_id=?`,
-  ).get(room.learner_id, room.book_id);
-  const positionChapter = progress?.position_chapter;
-  const progressIndex = positionChapter !== null && positionChapter !== undefined
-    && Number(positionChapter) >= 0
-    ? Number(positionChapter)
-    : Math.min(Math.max(0, Number(progress?.chapter) || 0), Math.max(0, total - 1));
+  const learners = participants.map((participant) => learnerView(
+    participant,
+    learnerProgress(participant.id, room.book_id, total),
+  ));
+  const primary = learners.find((item) => item.id === room.learner_id) || learners[0];
+  // 孩子端用它渲染笔记作者；家长端没有“当前孩子”，沿用房间的主孩子。
+  const self = req.session?.role === 'learner'
+    ? (learners.find((item) => item.id === req.session.learner_id) || null)
+    : null;
   return {
     room: {
       id: room.id,
@@ -158,17 +200,9 @@ function roomPayload(req, room) {
       total,
       chapterTitles: chapters.map((c) => String(c?.title || '')),
     },
-    learner: {
-      id: learner.id,
-      name: learner.name,
-      avatar: learner.avatar || '',
-      initial: Array.from(learner.name || '')[0] || '学',
-    },
-    childProgress: {
-      chapterIndex: progressIndex,
-      percent: total ? Math.round(((progressIndex + 1) / total) * 100) : 0,
-      status: progress?.status || 'reading',
-    },
+    learner: self || primary,
+    learners,
+    childProgress: primary.progress,
     profiles: listProfiles(req),
     parents,
     notes,
@@ -200,14 +234,19 @@ r.get('/co-reads', (req, res) => {
             (SELECT group_concat(p2.name, '、')
                FROM reading_co_read_parents cp2
                JOIN parent_profiles p2 ON p2.id=cp2.parent_profile_id
-              WHERE cp2.co_read_id=r.id) AS parent_names
+              WHERE cp2.co_read_id=r.id) AS parent_names,
+            (SELECT COUNT(*) FROM reading_co_read_learners rl WHERE rl.co_read_id=r.id) AS learner_count,
+            (SELECT group_concat(l2.name, '、')
+               FROM reading_co_read_learners rl2
+               JOIN learners l2 ON l2.id=rl2.learner_id
+              WHERE rl2.co_read_id=r.id) AS learner_names
        FROM reading_co_reads r
        JOIN reading_library b ON b.id=r.book_id
        JOIN learners l ON l.id=r.learner_id
        LEFT JOIN parent_profiles p ON p.id=r.created_by_profile_id
       WHERE r.tenant_id=?
         ${status ? 'AND r.status=?' : ''}
-        ${learnerId ? 'AND r.learner_id=?' : ''}
+        ${learnerId ? 'AND EXISTS (SELECT 1 FROM reading_co_read_learners rlf WHERE rlf.co_read_id=r.id AND rlf.learner_id=?)' : ''}
       ORDER BY r.status='active' DESC, COALESCE(last_note_at, r.updated_at) DESC`,
   ).all(...[tenantOf(req), ...(status ? [status] : []), ...(learnerId ? [learnerId] : [])]);
   res.json({
@@ -218,6 +257,8 @@ r.get('/co-reads', (req, res) => {
       learnerName: row.learner_name || '',
       learnerAvatar: row.learner_avatar || '',
       learnerInitial: Array.from(row.learner_name || '')[0] || '学',
+      learnerCount: Number(row.learner_count) || 0,
+      learnerNames: row.learner_names || row.learner_name || '',
       bookId: row.book_id,
       bookTitle: row.book_title || '',
       bookAuthor: row.book_author || '',
@@ -237,10 +278,27 @@ r.get('/co-reads', (req, res) => {
 
 r.post('/co-reads', (req, res) => {
   if (!isParent(req)) return res.status(403).json({ error: 'parent_only' });
-  const learner = learnerFor(req, req.body?.learnerId);
-  if (!learner) return res.status(404).json({ error: 'learner_not_found' });
-  const hit = bookForLearner(learner.id, req.body?.bookId);
-  if (!hit) return res.status(404).json({ error: 'book_not_found', message: '这本书不在孩子的可读范围内' });
+  const rawLearnerIds = Array.isArray(req.body?.learnerIds)
+    ? req.body.learnerIds
+    : [req.body?.learnerId];
+  const learnerIds = [...new Set(rawLearnerIds.map((id) => String(id || '').trim()).filter(Boolean))];
+  if (!learnerIds.length) {
+    return res.status(400).json({ error: 'learner_required', message: '请先选择至少一个孩子' });
+  }
+  const selectedLearners = [];
+  let hit = null;
+  for (const id of learnerIds) {
+    const learner = learnerFor(req, id);
+    if (!learner) {
+      return res.status(404).json({ error: 'learner_not_found', message: '孩子不存在或无权访问' });
+    }
+    const bookHit = bookForLearner(learner.id, req.body?.bookId);
+    if (!bookHit) {
+      return res.status(404).json({ error: 'book_not_found', message: `「${learner.name}」看不到这本书` });
+    }
+    selectedLearners.push(learner);
+    if (!hit) hit = bookHit;
+  }
   const rawIds = Array.isArray(req.body?.parentProfileIds)
     ? req.body.parentProfileIds
     : [req.body?.parentProfileId];
@@ -257,13 +315,27 @@ r.post('/co-reads', (req, res) => {
     }
     selectedProfiles.push(profile);
   }
-  const existing = db.prepare(
+  const owner = selectedLearners[0];
+  let existing = db.prepare(
     'SELECT * FROM reading_co_reads WHERE learner_id=? AND book_id=?',
-  ).get(learner.id, hit.book.id);
+  ).get(owner.id, hit.book.id);
+  if (!existing) {
+    // 同一本书已经有孩子参与过共读时，优先复用那个房间，把新选择的孩子合并进去。
+    const placeholders = selectedLearners.map(() => '?').join(',');
+    existing = db.prepare(
+      `SELECT r.* FROM reading_co_reads r
+         JOIN reading_co_read_learners rl ON rl.co_read_id=r.id
+        WHERE r.book_id=? AND rl.learner_id IN (${placeholders})
+        ORDER BY r.updated_at DESC LIMIT 1`,
+    ).get(hit.book.id, ...selectedLearners.map((learner) => learner.id));
+  }
   const now = nowIso();
   let roomId = existing?.id;
   const addParent = db.prepare(
     'INSERT OR IGNORE INTO reading_co_read_parents(co_read_id,parent_profile_id,created_at) VALUES(?,?,?)',
+  );
+  const addLearner = db.prepare(
+    'INSERT OR IGNORE INTO reading_co_read_learners(co_read_id,learner_id,created_at) VALUES(?,?,?)',
   );
   db.exec('BEGIN');
   try {
@@ -274,17 +346,23 @@ r.post('/co-reads', (req, res) => {
                 created_by_profile_id=CASE WHEN created_by_profile_id='' THEN ? ELSE created_by_profile_id END
           WHERE id=?`,
       ).run(now, selectedProfiles[0].id, existing.id);
-      // 重新进入房间时，以本次选择的家长名单为准，避免参与家长越积越多。
+      if (existing.learner_id !== owner.id) {
+        // 复用了其他孩子发起过的同书房间时，把主孩子改成本次选择的第一位。
+        db.prepare('UPDATE reading_co_reads SET learner_id=? WHERE id=?').run(owner.id, existing.id);
+      }
+      // 重新进入房间时，以本次选择的家长和孩子名单为准，避免参与成员越积越多。
       db.prepare('DELETE FROM reading_co_read_parents WHERE co_read_id=?').run(existing.id);
+      db.prepare('DELETE FROM reading_co_read_learners WHERE co_read_id=?').run(existing.id);
     } else {
       roomId = uid('cr_');
       db.prepare(
         `INSERT INTO reading_co_reads(
            id,tenant_id,learner_id,book_id,created_by_profile_id,status,created_at,updated_at
          ) VALUES(?,?,?,?,?,?,?,?)`,
-      ).run(roomId, tenantOf(req), learner.id, hit.book.id, selectedProfiles[0].id, 'active', now, now);
+      ).run(roomId, tenantOf(req), owner.id, hit.book.id, selectedProfiles[0].id, 'active', now, now);
     }
     for (const profile of selectedProfiles) addParent.run(roomId, profile.id, now);
+    for (const learner of selectedLearners) addLearner.run(roomId, learner.id, now);
     db.exec('COMMIT');
   } catch (e) {
     try { db.exec('ROLLBACK'); } catch { /* ignore */ }
@@ -303,12 +381,19 @@ r.get('/co-reads/by-book/:bookId', (req, res) => {
   }
   if (!learner) return res.status(403).json({ error: 'forbidden' });
   const bookId = String(req.params.bookId || '');
-  const room = db.prepare(
-    "SELECT * FROM reading_co_reads WHERE learner_id=? AND book_id=? AND status='active'",
-  ).get(learner.id, bookId)
-    || db.prepare(
-      "SELECT * FROM reading_co_reads WHERE learner_id=? AND book_id=? AND status='archived' ORDER BY updated_at DESC LIMIT 1",
-    ).get(learner.id, bookId);
+  const activeRoom = () => db.prepare(
+    `SELECT r.* FROM reading_co_reads r
+       JOIN reading_co_read_learners rl ON rl.co_read_id=r.id
+      WHERE rl.learner_id=? AND r.book_id=? AND r.status='active'
+      ORDER BY r.updated_at DESC LIMIT 1`,
+  ).get(learner.id, bookId);
+  const archivedRoom = () => db.prepare(
+    `SELECT r.* FROM reading_co_reads r
+       JOIN reading_co_read_learners rl ON rl.co_read_id=r.id
+      WHERE rl.learner_id=? AND r.book_id=? AND r.status='archived'
+      ORDER BY r.updated_at DESC LIMIT 1`,
+  ).get(learner.id, bookId);
+  const room = activeRoom() || archivedRoom();
   if (!room) return res.json({ room: null });
   res.json(roomPayload(req, room));
 });
@@ -323,7 +408,8 @@ r.get('/co-reads/mine', (req, res) => {
             (SELECT COUNT(*) FROM reading_co_read_notes n WHERE n.co_read_id=r.id) AS note_count
        FROM reading_co_reads r
        JOIN reading_library b ON b.id=r.book_id
-      WHERE r.learner_id=? AND r.tenant_id=? AND r.status IN ('active','archived')
+       JOIN reading_co_read_learners rl ON rl.co_read_id=r.id
+      WHERE rl.learner_id=? AND r.tenant_id=? AND r.status IN ('active','archived')
       ORDER BY r.status='active' DESC, r.updated_at DESC`,
   ).all(req.session.learner_id, tenantOf(req));
   res.json({
@@ -408,11 +494,13 @@ r.post('/co-reads/:id/notes', (req, res) => {
   }
 
   let authorKind = 'learner';
+  let noteLearnerId = room.learner_id;
   let parentProfileId = '';
   let authorName = '';
   let authorAvatar = '';
   if (req.session.role === 'learner') {
-    const learner = db.prepare('SELECT * FROM learners WHERE id=?').get(room.learner_id);
+    noteLearnerId = req.session.learner_id;
+    const learner = db.prepare('SELECT * FROM learners WHERE id=?').get(noteLearnerId);
     authorName = learner?.name || '孩子';
     authorAvatar = learner?.avatar || '';
   } else if (isParent(req)) {
@@ -441,7 +529,7 @@ r.post('/co-reads/:id/notes', (req, res) => {
        author_name,author_avatar,page_index,scroll_ratio,created_at,updated_at
      ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
   ).run(
-    id, room.id, tenantOf(req), room.learner_id, room.book_id, chapterIndex,
+    id, room.id, tenantOf(req), noteLearnerId, room.book_id, chapterIndex,
     clean(req.body?.chapterTitle, 160) || String(chapters[chapterIndex]?.title || `第 ${chapterIndex + 1} 章`),
     startOffset, endOffset, quote, note, thought,
     COLORS.has(req.body?.color) ? req.body.color : 'blue',

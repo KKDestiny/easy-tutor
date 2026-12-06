@@ -83,7 +83,10 @@ html[data-theme='dark'] .kid-selection-btn.coread {
 .cr-create-copy { display: flex; flex-direction: column; gap: 3px; }
 .cr-create-copy b { font-size: .9rem; }
 .cr-create-copy span { color: var(--ink3); font-size: .7rem; line-height: 1.6; }
-.cr-create-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.cr-create-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.cr-create-learners { margin-top: 11px; }
+.cr-create-label { display: block; margin-bottom: 6px; color: var(--ink3); font-size: .66rem; }
+.cr-create-learners .cr-parent-picker { margin-top: 0; }
 .cr-create-row .select { min-width: 170px; }
 .cr-bookpick { flex: 1 1 240px; min-width: 200px; max-width: 420px; }
 .cr-bookpick-icon { flex: none; display: grid; place-items: center; color: var(--pen-deep); }
