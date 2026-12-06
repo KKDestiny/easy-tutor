@@ -15,7 +15,7 @@ import { readerTextStyle, themeOf, useReaderPrefs } from '../readerPrefs.js';
 import { readingAccessApi } from '../readingAccessApi.js';
 import { readUiState, writeUiState } from '../uiState.js';
 import {
-  IconBookOpen, IconCheck, IconChevronLeft, IconChevronRight, IconFolder, IconFolderTree,
+  IconBookOpen, IconCheck, IconChevronLeft, IconChevronRight, IconFolderTree,
   IconPencil, IconPlus, IconRefresh, IconTrash, IconUsers,
 } from '../icons.jsx';
 import '../coReading.css';
@@ -915,56 +915,49 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
               ) : null}
             </div>
           </div>
-          <div className="cr-create-row">
-            <button type="button" className="select-trigger cr-bookpick"
+          <div className="cr-create-books">
+            <span className="cr-create-label">共读书籍</span>
+            {selectedBooks.length ? (
+              <div className="cr-book-summary">
+                {selectedBooks.map((book) => {
+                  const missing = unauthorizedNamesFor(book.id);
+                  return (
+                    <div className="cr-book-summary-row" key={book.id}>
+                      <span className="cr-book-summary-icon"><IconBookOpen size={14} /></span>
+                      <div className="cr-book-summary-copy">
+                        <b>{book.title}</b>
+                        <small>{bookPath(book)}</small>
+                        <small className={missing.length ? 'warn' : 'ok'}>
+                          {missing.length
+                            ? `未授权：${missing.join('、')}`
+                            : (selectedLearnerIds.length ? '所选孩子都已单独授权' : '请先选择孩子查看授权情况')}
+                        </small>
+                      </div>
+                    </div>
+                  );
+                })}
+                {selectedBooks.some((book) => unauthorizedNamesFor(book.id).length) ? (
+                  <p className="cr-book-summary-note">未单独授权的孩子仍可通过本次共读阅读；未授权信息只用于提醒。</p>
+                ) : null}
+              </div>
+            ) : (
+              <p className="cr-empty-line">还没有选择书籍。</p>
+            )}
+            <button type="button" className="cr-add-book"
               onClick={() => setPickerOpen(true)}
-              disabled={!books.length}
-              aria-label="选择共读书籍">
-              <span className="cr-bookpick-icon">
-                {selectedBooks.length ? <IconBookOpen size={16} /> : <IconFolder size={16} />}
-              </span>
-              <span className="cr-bookpick-copy">
-                <b>{selectedBooks.length === 0
-                  ? '选择书籍'
-                  : (selectedBooks.length === 1 ? selectedBooks[0].title : `已选 ${selectedBooks.length} 本书`)}</b>
-                <small>{selectedBooks.length
-                  ? selectedBooks.map((book) => book.title).join('、')
-                  : '按文件夹浏览，可多选'}</small>
-              </span>
-              <IconChevronRight size={15} className="select-caret" />
+              disabled={!books.length}>
+              <IconPlus size={14} />{selectedBooks.length ? '添加书籍' : '选择书籍'}
             </button>
+            {!books.length ? (
+              <p className="cr-empty-line">书库里还没有可共读的章节书；请先在「课外阅读」上传可解析的电子书。</p>
+            ) : null}
+          </div>
+          <div className="cr-create-actions">
             <button type="button" className="btn pri" onClick={createRoom}
               disabled={creating || !selectedLearnerIds.length || !selectedBookIds.length || !selectedParents.length}>
               <IconPlus size={16} />{creating ? '创建中…' : '开始共读'}
             </button>
           </div>
-          {selectedBooks.length ? (
-            <div className="cr-book-summary">
-              {selectedBooks.map((book) => {
-                const missing = unauthorizedNamesFor(book.id);
-                return (
-                  <div className="cr-book-summary-row" key={book.id}>
-                    <span className="cr-book-summary-icon"><IconBookOpen size={14} /></span>
-                    <div className="cr-book-summary-copy">
-                      <b>{book.title}</b>
-                      <small>{bookPath(book)}</small>
-                      <small className={missing.length ? 'warn' : 'ok'}>
-                        {missing.length
-                          ? `未授权：${missing.join('、')}`
-                          : (selectedLearnerIds.length ? '所选孩子都已单独授权' : '请先选择孩子查看授权情况')}
-                      </small>
-                    </div>
-                  </div>
-                );
-              })}
-              {selectedBooks.some((book) => unauthorizedNamesFor(book.id).length) ? (
-                <p className="cr-book-summary-note">未单独授权的孩子仍可通过本次共读阅读；未授权信息只用于提醒。</p>
-              ) : null}
-            </div>
-          ) : null}
-          {!books.length ? (
-            <p className="cr-empty-line">书库里还没有可共读的章节书；请先在「课外阅读」上传可解析的电子书。</p>
-          ) : null}
         </section>
 
         <div className="cr-room-column">
