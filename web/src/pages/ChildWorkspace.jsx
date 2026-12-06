@@ -10,7 +10,7 @@ import { isAiRunning, useAiActivity } from '../aiActivity.js';
 import { GROUPED_SEMESTER_OPTIONS, SEMESTER_GRADES } from '../semester.js';
 import {
   IconArrowUpRight, IconAudit, IconBookOpen, IconCalendar, IconChevronLeft, IconChevronRight, IconClock, IconDashboard, IconEye,
-  IconHomework, IconMail, IconMessages, IconNotebook, IconPencil, IconReport, IconSparkles, IconTarget, IconTeacher, IconTrash, IconUpload, IconUsers,
+  IconHomework, IconMail, IconMessages, IconNotebook, IconPencil, IconReport, IconSchool, IconSparkles, IconTarget, IconTeacher, IconTrash, IconUpload, IconUsers,
 } from '../icons.jsx';
 import { USAGE_CATEGORIES, fmtSeconds, usageCategory, useLearnerUsage } from '../screenTime.js';
 import ChildPlanning from './ChildPlanning.jsx';
@@ -29,6 +29,7 @@ import DeepResearch from './DeepResearch.jsx';
 import CreativeStudio from './CreativeStudio.jsx';
 import AiTeachers, { TeacherEditModal, TeacherExpertiseModal } from './AiTeachers.jsx';
 import ChildExperts from './ChildExperts.jsx';
+import ChildSchoolTeachers from './ChildSchoolTeachers.jsx';
 
 const NAV_GROUPS = [
   {
@@ -43,6 +44,7 @@ const NAV_GROUPS = [
       { key: 'planning', label: '备课', icon: IconNotebook },
       { key: 'homework', label: '作业', icon: IconHomework },
       { key: 'qa', label: '问答记录', icon: IconMessages },
+      { key: 'schoolteachers', label: '科任老师', icon: IconSchool },
     ],
   },
   {
@@ -508,6 +510,7 @@ export default function ChildWorkspace({ learner, learners, lid, setLid, onReloa
               onAutoCreateHandled={() => setHomeworkCreate(false)} />
           ) : null}
           {tab === 'qa' ? <ChildQA learner={learner} grade={semesterGrade} term={semesterTerm} /> : null}
+          {tab === 'schoolteachers' ? <ChildSchoolTeachers learner={learner} /> : null}
           {tab === 'research' ? <DeepResearch initialLearnerId={learner.id} /> : null}
           {tab === 'creative' ? <CreativeStudio initialLearnerId={learner.id} /> : null}
           {tab === 'teachers' ? (

@@ -56,6 +56,7 @@ import mcpClientRoutes from './routes/mcpClients.js';
 import mcpRoutes from './routes/mcp.js';
 import homeworkRoutes from './routes/homework.js';
 import semesterRoutes from './routes/semester.js';
+import schoolTeacherRoutes from './routes/schoolTeachers.js';
 import appCredentialRoutes from './routes/appCredentials.js';
 import openRoutes from './routes/open.js';
 import aiAppRoutes from './routes/aiApps.js';
@@ -140,6 +141,8 @@ app.use('/api/messages', messageRoutes);
 app.use('/api/migration', migrationRoutes);
 // 学期档案、考试成绩与孩子私有错题集：必须早于带全局家长门禁的 /api 路由
 app.use('/api', semesterRoutes);
+// 真实科任老师与家校沟通：家庭模式专属，自带家长门禁
+app.use('/api', schoolTeacherRoutes);
 app.use('/api', homeworkRoutes);
 app.use('/api', learnRoutes);
 app.use('/api', qaRoutes);

@@ -532,6 +532,8 @@ r.delete('/:id', requireParent, (req, res) => {
   }
   db.prepare("DELETE FROM sessions WHERE role='learner' AND learner_id=?").run(req.params.id);
   db.prepare("DELETE FROM media_grants WHERE target_type='learner' AND target_id=?").run(req.params.id);
+  db.prepare('DELETE FROM learner_school_teacher_notes WHERE learner_id=?').run(req.params.id);
+  db.prepare('DELETE FROM learner_school_teachers WHERE learner_id=?').run(req.params.id);
   db.prepare('DELETE FROM learners WHERE id=?').run(req.params.id);
   logEvent({
     actor: 'parent',

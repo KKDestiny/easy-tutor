@@ -77,6 +77,35 @@ CREATE TABLE IF NOT EXISTS learners (
   created_at    TEXT NOT NULL
 );
 
+/* 学校里的真实科任老师：与 AI 老师完全分开，供家庭模式记录评语与家校沟通。 */
+CREATE TABLE IF NOT EXISTS learner_school_teachers (
+  id          TEXT PRIMARY KEY,
+  learner_id  TEXT NOT NULL,
+  subject     TEXT NOT NULL,
+  name        TEXT NOT NULL,
+  gender      TEXT NOT NULL DEFAULT '',
+  teach_years INTEGER NOT NULL DEFAULT 0,
+  traits      TEXT NOT NULL DEFAULT '',
+  contact     TEXT NOT NULL DEFAULT '',
+  comment     TEXT NOT NULL DEFAULT '',
+  advice      TEXT NOT NULL DEFAULT '',
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_school_teachers_learner ON learner_school_teachers(learner_id);
+
+CREATE TABLE IF NOT EXISTS learner_school_teacher_notes (
+  id          TEXT PRIMARY KEY,
+  teacher_id  TEXT NOT NULL,
+  learner_id  TEXT NOT NULL,
+  happened_at TEXT NOT NULL DEFAULT '',
+  channel     TEXT NOT NULL DEFAULT '',
+  content     TEXT NOT NULL,
+  created_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_school_teacher_notes_teacher ON learner_school_teacher_notes(teacher_id);
+CREATE INDEX IF NOT EXISTS idx_school_teacher_notes_learner ON learner_school_teacher_notes(learner_id);
+
 CREATE TABLE IF NOT EXISTS textbooks (
   id            TEXT PRIMARY KEY,
   grade         TEXT NOT NULL,
