@@ -8,7 +8,7 @@ import {
   IconAlert, IconBookOpen, IconBooks, IconChevronLeft, IconChevronRight, IconHomework, IconMusic, IconPlay, IconPlus, IconReport, IconSparkles, IconTarget, IconVideo,
 } from '../icons.jsx';
 import { fmtSeconds } from '../screenTime.js';
-import { HOMEWORK_STATUS_LABEL, SEMESTER_GRADES, SEMESTER_TERMS } from '../semester.js';
+import { GROUPED_SEMESTER_OPTIONS, HOMEWORK_STATUS_LABEL } from '../semester.js';
 import ExamReport from './ExamReport.jsx';
 import { ExamEditor, ProgressEditor } from './SemesterArchive.jsx';
 
@@ -42,11 +42,6 @@ const USAGE_META = [
   { key: 'audio', label: '听音频', icon: IconMusic },
   { key: 'reading', label: '课外阅读', icon: IconBookOpen },
 ];
-
-const SEMESTER_OPTIONS = SEMESTER_GRADES.flatMap((grade) => SEMESTER_TERMS.map((term) => ({
-  value: `${grade}|${term.value}`,
-  label: `${grade}${term.label}`,
-})));
 
 export default function LearningReport({
   learner, hideIdentity = false, semesterGrade = '', semesterTerm = '', onSemesterChange = null,
@@ -249,7 +244,7 @@ export default function LearningReport({
           ) : null}
           {period === 'term' ? (
             <Select className="lr-term-select" value={`${activeGrade}|${activeTerm}`}
-              ariaLabel="选择学期" options={SEMESTER_OPTIONS}
+              ariaLabel="选择学期" options={GROUPED_SEMESTER_OPTIONS}
               onChange={(value) => {
                 const [nextGrade, nextTerm] = String(value).split('|');
                 if (semesterGrade || semesterTerm) {

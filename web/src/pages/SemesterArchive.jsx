@@ -6,7 +6,7 @@ import {
 } from '../components.jsx';
 import { IconCheckCircle, IconPlus } from '../icons.jsx';
 import {
-  EXAM_TYPES, HOMEWORK_STATUS_LABEL, SEMESTER_GRADES, SEMESTER_TERMS, examTypeLabel, semesterLabel,
+  EXAM_TYPES, GROUPED_GRADE_OPTIONS, HOMEWORK_STATUS_LABEL, SEMESTER_GRADES, SEMESTER_TERMS, examTypeLabel, semesterLabel,
 } from '../semester.js';
 import ExamReport from './ExamReport.jsx';
 
@@ -230,7 +230,7 @@ export default function SemesterArchive({ learner }) {
       <div className="semester-toolbar">
         <span className="semester-toolbar-label">查看学期</span>
         <Select value={grade} onChange={setGrade} ariaLabel="学期年级"
-          options={SEMESTER_GRADES.map((value) => ({ value, label: value }))} />
+          options={GROUPED_GRADE_OPTIONS} />
         <Select value={term} onChange={setTerm} ariaLabel="上下学期"
           options={SEMESTER_TERMS} />
         <span className="spacer" />

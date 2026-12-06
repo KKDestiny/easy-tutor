@@ -4,7 +4,7 @@ import { useUiState } from '../uiState.js';
 import { ErrBox, Loading, Select } from '../components.jsx';
 import { IconArrowRight, IconBookOpen, IconCalendar, IconCheckCircle } from '../icons.jsx';
 import {
-  HOMEWORK_STATUS_LABEL, SEMESTER_GRADES, SEMESTER_TERMS, semesterLabel,
+  GROUPED_GRADE_OPTIONS, HOMEWORK_STATUS_LABEL, SEMESTER_GRADES, SEMESTER_TERMS, semesterLabel,
 } from '../semester.js';
 import ExamReport from './ExamReport.jsx';
 import { MistakeCover } from './MistakeBookCenter.jsx';
@@ -47,7 +47,7 @@ export default function KidSemester({ learner, onOpenMistakes }) {
       <div className="semester-toolbar kid-semester-toolbar">
         <span className="semester-toolbar-label">查看学期</span>
         <Select value={grade} onChange={setGrade} ariaLabel="选择年级"
-          options={SEMESTER_GRADES.map((value) => ({ value, label: value }))} />
+          options={GROUPED_GRADE_OPTIONS} />
         <Select value={term} onChange={setTerm} ariaLabel="选择学期" options={SEMESTER_TERMS} />
         <span className="spacer" />
         {onOpenMistakes ? (

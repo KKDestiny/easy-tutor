@@ -2,6 +2,7 @@ import React, {
   createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState,
 } from 'react';
 import { createPortal } from 'react-dom';
+import './selectGroups.css';
 import { IconCheck, IconChevronDown, IconClose, IconMoon, IconSun } from './icons.jsx';
 
 /* ---------- 主题 ---------- */
@@ -343,26 +344,31 @@ export function Select({
         >
           {options.length === 0 ? <div className="select-empty">{emptyText}</div> : options.map((opt, i) => {
             const isSelected = i === selectedIndex;
+            const groupChanged = Boolean(opt.group) && options[i - 1]?.group !== opt.group;
             return (
-              <div
-                key={`${String(opt.value)}-${i}`}
-                ref={(el) => { optionRefs.current[i] = el; }}
-                id={`${listId}-${i}`}
-                role="option"
-                aria-selected={isSelected}
-                aria-disabled={opt.disabled || undefined}
-                className={[
-                  'select-option',
-                  i === active ? 'active' : '',
-                  isSelected ? 'selected' : '',
-                  opt.disabled ? 'disabled' : '',
-                ].filter(Boolean).join(' ')}
-                onMouseEnter={() => { if (!opt.disabled) setActive(i); }}
-                onClick={() => choose(i)}
-              >
-                <span>{opt.label}</span>
-                {isSelected ? <IconCheck size={14} /> : null}
-              </div>
+              <React.Fragment key={`${String(opt.value)}-${i}`}>
+                {groupChanged ? (
+                  <div className="select-group-label" role="presentation">{opt.group}</div>
+                ) : null}
+                <div
+                  ref={(el) => { optionRefs.current[i] = el; }}
+                  id={`${listId}-${i}`}
+                  role="option"
+                  aria-selected={isSelected}
+                  aria-disabled={opt.disabled || undefined}
+                  className={[
+                    'select-option',
+                    i === active ? 'active' : '',
+                    isSelected ? 'selected' : '',
+                    opt.disabled ? 'disabled' : '',
+                  ].filter(Boolean).join(' ')}
+                  onMouseEnter={() => { if (!opt.disabled) setActive(i); }}
+                  onClick={() => choose(i)}
+                >
+                  <span>{opt.label}</span>
+                  {isSelected ? <IconCheck size={14} /> : null}
+                </div>
+              </React.Fragment>
             );
           })}
         </div>,

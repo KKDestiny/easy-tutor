@@ -4,7 +4,7 @@ import { Loading, Modal, Select, useToast } from '../components.jsx';
 import {
   IconBookOpen, IconChevronLeft, IconCheckCircle, IconPlus, IconTrash, IconUpload,
 } from '../icons.jsx';
-import { SEMESTER_GRADES, SEMESTER_TERMS, semesterLabel } from '../semester.js';
+import { GROUPED_GRADE_OPTIONS, SEMESTER_GRADES, SEMESTER_TERMS, semesterLabel } from '../semester.js';
 
 const COVER_TONES = [
   'linear-gradient(135deg, #e8a24c, #b86b2d)',
@@ -92,7 +92,7 @@ function CreateBookModal({ learner, subjects, onClose, onCreated }) {
       <label className="f"><span>学科</span><Select value={subject} onChange={setSubject} ariaLabel="错题集学科" options={options} /></label>
       <div className="grid2">
         <label className="f"><span>年级</span><Select value={grade} onChange={setGrade} ariaLabel="错题集年级"
-          options={SEMESTER_GRADES.map((value) => ({ value, label: value }))} /></label>
+          options={GROUPED_GRADE_OPTIONS} /></label>
         <label className="f"><span>学期</span><Select value={term} onChange={setTerm} ariaLabel="错题集学期" options={SEMESTER_TERMS} /></label>
       </div>
       <label className="f"><span>名称（选填）</span>

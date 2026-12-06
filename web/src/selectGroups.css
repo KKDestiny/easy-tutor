@@ -1,0 +1,17 @@
+/* 下拉选项中的学段分割线 */
+.select-group-label {
+  margin: 4px 4px 0;
+  padding: 8px 6px 4px;
+  border-top: 1px solid var(--rule);
+  color: var(--ink3);
+  font-size: .62rem;
+  font-weight: 700;
+  letter-spacing: .04em;
+  line-height: 1.4;
+}
+
+.select-menu > .select-group-label:first-child {
+  margin-top: 0;
+  padding-top: 2px;
+  border-top: 0;
+}

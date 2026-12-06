@@ -11,7 +11,7 @@ import { api, auth } from '../api.js';
 import { readUiState, useUiState, writeUiState } from '../uiState.js';
 import { isAiRunning, useAiActivity } from '../aiActivity.js';
 import { USAGE_CATEGORIES, fmtSeconds, usageCategory } from '../screenTime.js';
-import { SEMESTER_GRADES } from '../semester.js';
+import { GROUPED_GRADE_OPTIONS } from '../semester.js';
 import { isPreschoolGrade } from '../aiStages.js';
 import { ConfirmDialog, ErrBox, LearnerAvatar, Loading, Meter, Modal, PageHead, Select, ThemeToggle, useToast } from '../components.jsx';
 import ServiceRestartButton from '../components/ServiceRestart.jsx';
@@ -195,7 +195,7 @@ function usageLimitSummary(learner) {
   }).join(' · ');
 }
 
-const GRADE_OPTIONS = SEMESTER_GRADES.map((g) => ({ value: g, label: g }));
+const GRADE_OPTIONS = GROUPED_GRADE_OPTIONS;
 const TERM_OPTIONS = [{ value: '上', label: '上学期' }, { value: '下', label: '下学期' }];
 const EDITION_OPTIONS = ['人教版', '北师大版', '苏教版'].map((v) => ({ value: v, label: v }));
 const withGrade = (form, grade) => ({

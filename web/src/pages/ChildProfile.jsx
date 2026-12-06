@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { ConfirmDialog, LearnerAvatar, Loading, PageHead, Select, useToast } from '../components.jsx';
 import AvatarCrop from '../components/AvatarCrop.jsx';
-import { SEMESTER_GRADES } from '../semester.js';
+import { GROUPED_GRADE_OPTIONS } from '../semester.js';
 import { isPreschoolGrade } from '../aiStages.js';
 import { subjectsForGrade } from '../subjects.js';
 import { IconCopy, IconRefresh, IconShield, IconTrash, IconUpload } from '../icons.jsx';
@@ -227,7 +227,7 @@ export default function ChildProfile({ learner, onSaved, onDeleted }) {
             <label className="f"><span>籍贯</span><input className="i" value={nativePlace} maxLength={40} placeholder="选填，如：广东梅州" onChange={(e) => setNativePlace(e.target.value)} /></label>
             <p className="hint">性别、出生日期和籍贯均为选填，可随时修改。</p>
             <div className="grid2">
-              <label className="f"><span>年级</span><Select value={grade} onChange={chooseGrade} options={SEMESTER_GRADES.map((item) => ({ value: item, label: item }))} ariaLabel="年级" /></label>
+              <label className="f"><span>年级</span><Select value={grade} onChange={chooseGrade} options={GROUPED_GRADE_OPTIONS} ariaLabel="年级" /></label>
               <label className="f"><span>学期</span><Select value={term} onChange={setTerm} options={[{ value: '上', label: '上学期' }, { value: '下', label: '下学期' }]} ariaLabel="学期" /></label>
             </div>
             {isPreschoolGrade(grade) ? (

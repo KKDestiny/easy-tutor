@@ -7,7 +7,7 @@ import AIAvatar from '../components/AIAvatar.jsx';
 import { stageLabelOfGrade } from '../aiStages.js';
 import { readUiState, useUiState } from '../uiState.js';
 import { isAiRunning, useAiActivity } from '../aiActivity.js';
-import { SEMESTER_GRADES, SEMESTER_TERMS } from '../semester.js';
+import { GROUPED_SEMESTER_OPTIONS, SEMESTER_GRADES } from '../semester.js';
 import {
   IconArrowUpRight, IconAudit, IconBookOpen, IconCalendar, IconChevronLeft, IconChevronRight, IconClock, IconDashboard, IconEye,
   IconHomework, IconMail, IconMessages, IconNotebook, IconPencil, IconReport, IconSparkles, IconTarget, IconTeacher, IconTrash, IconUpload, IconUsers,
@@ -72,10 +72,6 @@ const NAV_GROUPS = [
 ];
 
 const NAV_KEYS = new Set(NAV_GROUPS.flatMap((group) => group.items.map((item) => item.key)));
-const SEMESTER_OPTIONS = SEMESTER_GRADES.flatMap((grade) => SEMESTER_TERMS.map((term) => ({
-  value: `${grade}|${term.value}`,
-  label: `${grade}${term.label}`,
-})));
 const SEMESTER_AWARE_TABS = new Set(['overview', 'semester', 'plan', 'planning', 'homework', 'qa']);
 const USAGE_COLORS = { ai: 'var(--pen)', video: 'var(--mark)', audio: 'var(--warn)', reading: 'var(--ok)' };
 
@@ -475,7 +471,7 @@ export default function ChildWorkspace({ learner, learners, lid, setLid, onReloa
                   <IconChevronLeft size={16} />
                 </button>
                 <Select className="child-semester-select" value={`${semesterGrade}|${semesterTerm}`}
-                  options={SEMESTER_OPTIONS} ariaLabel="查看学期"
+                  options={GROUPED_SEMESTER_OPTIONS} ariaLabel="查看学期"
                   onChange={(value) => {
                     const [nextGrade, nextTerm] = String(value).split('|');
                     setSemesterGrade(nextGrade);
