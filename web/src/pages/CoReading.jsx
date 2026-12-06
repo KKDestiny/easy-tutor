@@ -240,6 +240,7 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
   const [noteEditor, setNoteEditor] = useState(null);
   const [noteBusy, setNoteBusy] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
+  const [sidebarTab, setSidebarTab] = useState('notes');
   const [focusNoteId, setFocusNoteId] = useState('');
   const [feedStart, setFeedStart] = useState(0);
   const [feedStartRatio, setFeedStartRatio] = useState(0);
@@ -1135,7 +1136,7 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
         </div>
         {roomArchived ? <span className="pill">历史共读</span> : null}
         <button type="button" className="btn ghost mini" onClick={() => setNotesOpen((cur) => !cur)}>
-          <IconUsers size={15} />共读笔记 {notesCount}
+          <IconUsers size={15} />共读互动 {notesCount}
         </button>
         {!roomArchived ? (
           <button type="button" className="btn ghost mini danger-text" onClick={archiveRoom}>结束共读</button>
@@ -1157,36 +1158,6 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
           ))}
         </div>
       ) : null}
-
-      <div className="cr-room-members" aria-label="参与共读的家庭成员">
-        <span className="cr-members-label"><IconUsers size={14} />家庭成员</span>
-        {roomParents.length ? (
-          <div className="cr-members-group">
-            <span className="cr-members-role">家长</span>
-            {roomParents.map((profile) => (
-              <span className="cr-member" key={profile.id}>
-                <LearnerAvatar
-                  learner={{ name: profile.name, avatar: profile.avatar || '', initial: profileInitial(profile) }}
-                  className="xs"
-                />
-                {profile.name}
-              </span>
-            ))}
-          </div>
-        ) : <span className="cr-members-role">未选择家长</span>}
-        {roomLearners.length ? (
-          <div className="cr-members-group">
-            <span className="cr-members-role">孩子</span>
-            {roomLearners.map((learner) => (
-              <span className="cr-member" key={learner.id}>
-                <LearnerAvatar learner={learner} className="xs" />
-                {learner.name}
-                {learner.progress ? <em>{learner.progress.percent || 0}%</em> : null}
-              </span>
-            ))}
-          </div>
-        ) : null}
-      </div>
 
       {roomArchived ? (
         <div className="cr-history-banner">
@@ -1245,6 +1216,7 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
                   }}
                   onAnnotationClick={(id) => {
                     setNotesOpen(true);
+                    setSidebarTab('notes');
                     setFocusNoteId(id);
                   }}
                 />
@@ -1256,64 +1228,120 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
         <aside className={`cr-notes${notesOpen ? ' open' : ''}`}>
           <div className="cr-notes-head">
             <div>
-              <b>共读笔记</b>
-              <span>{notesCount} 条 · 家长和孩子都能看到</span>
+              <b>{sidebarTab === 'notes' ? '共读笔记' : '家庭成员'}</b>
+              <span>{sidebarTab === 'notes'
+                ? `${notesCount} 条 · 家长和孩子都能看到`
+                : `${roomParents.length} 位家长 · ${roomLearners.length} 个孩子`}</span>
             </div>
             <div className="cr-notes-head-actions">
-              <button type="button" className="cr-notes-refresh" onClick={refreshRoom} title="刷新共读笔记">
-                <IconRefresh size={14} />
-              </button>
-              <button type="button" className="cr-notes-close" aria-label="关闭共读笔记"
+              {sidebarTab === 'notes' ? (
+                <button type="button" className="cr-notes-refresh" onClick={refreshRoom} title="刷新共读笔记">
+                  <IconRefresh size={14} />
+                </button>
+              ) : null}
+              <button type="button" className="cr-notes-close" aria-label="关闭侧栏"
                 onClick={() => setNotesOpen(false)}>×</button>
             </div>
           </div>
-          <div className="cr-notes-body">
-            <button type="button" className="btn pri mini cr-note-add" onClick={addNoteAtChapter}>
-              <IconPlus size={14} />写一条共读笔记
+          <div className="cr-notes-tabs" role="tablist" aria-label="共读侧栏">
+            <button type="button" role="tab" aria-selected={sidebarTab === 'notes'}
+              className={sidebarTab === 'notes' ? 'on' : ''}
+              onClick={() => setSidebarTab('notes')}>
+              共读笔记<span>{notesCount}</span>
             </button>
-            {roomData.notes.length ? roomData.notes.map((note) => {
-              const author = authorForNote(note);
-              const own = note.parentProfileId === activeAuthor?.id && note.authorKind === 'parent';
-              return (
-                <article className={`cr-note${focusNoteId === note.id ? ' focus' : ''}`}
-                  data-coread-note={note.id} key={note.id}>
-                  <div className="cr-note-head">
-                    <LearnerAvatar learner={author} className="sm" />
-                    <div className="cr-note-author">
-                      <b>{author.name}</b>
-                      <span>{author.role} · {note.chapterTitle || `第 ${note.chapterIndex + 1} 章`}</span>
+            <button type="button" role="tab" aria-selected={sidebarTab === 'members'}
+              className={sidebarTab === 'members' ? 'on' : ''}
+              onClick={() => setSidebarTab('members')}>
+              家庭成员<span>{roomParents.length + roomLearners.length}</span>
+            </button>
+          </div>
+          <div className="cr-notes-body">
+            {sidebarTab === 'notes' ? (
+              <>
+                <button type="button" className="btn pri mini cr-note-add" onClick={addNoteAtChapter}>
+                  <IconPlus size={14} />写一条共读笔记
+                </button>
+                {roomData.notes.length ? roomData.notes.map((note) => {
+                  const author = authorForNote(note);
+                  const own = note.parentProfileId === activeAuthor?.id && note.authorKind === 'parent';
+                  return (
+                    <article className={`cr-note${focusNoteId === note.id ? ' focus' : ''}`}
+                      data-coread-note={note.id} key={note.id}>
+                      <div className="cr-note-head">
+                        <LearnerAvatar learner={author} className="sm" />
+                        <div className="cr-note-author">
+                          <b>{author.name}</b>
+                          <span>{author.role} · {note.chapterTitle || `第 ${note.chapterIndex + 1} 章`}</span>
+                        </div>
+                        <time>{when(note.updatedAt || note.createdAt)}</time>
+                      </div>
+                      {note.quote ? (
+                        <blockquote className="cr-note-quote">
+                          <span className="cr-note-quote-label">原文</span>
+                          “{note.quote}”
+                        </blockquote>
+                      ) : null}
+                      {note.note ? <p className="cr-note-text"><b>笔记</b>{note.note}</p> : null}
+                      {note.thought ? <p className="cr-note-thought"><b>心得</b>{note.thought}</p> : null}
+                      <div className="cr-note-actions">
+                        {note.quote ? (
+                          <button type="button" className="btn ghost mini" onClick={() => jumpToNote(note)}>
+                            跳转到原文
+                          </button>
+                        ) : null}
+                        {own ? (
+                          <>
+                            <button type="button" className="btn ghost mini" onClick={() => editNote(note)}>
+                              <IconPencil size={13} />编辑
+                            </button>
+                            <button type="button" className="btn ghost mini danger-text" onClick={() => removeNote(note)}>
+                              <IconTrash size={13} />删除
+                            </button>
+                          </>
+                        ) : null}
+                      </div>
+                    </article>
+                  );
+                }) : (
+                  <p className="cr-notes-empty">还没有共读笔记。选中正文里的句子，或点上面的按钮写一条。</p>
+                )}
+              </>
+            ) : (
+              <div className="cr-member-panel">
+                <section>
+                  <h4>家长 · {roomParents.length} 位</h4>
+                  {roomParents.length ? roomParents.map((profile) => (
+                    <div className="cr-member-row" key={profile.id}>
+                      <LearnerAvatar
+                        learner={{ name: profile.name, avatar: profile.avatar || '', initial: profileInitial(profile) }}
+                        className="sm"
+                      />
+                      <div className="cr-member-row-copy">
+                        <b>{profile.name}</b>
+                        <small>{profile.id === activeAuthor?.id ? '家长 · 当前记录人' : '家长 · 参与共读'}</small>
+                      </div>
                     </div>
-                    <time>{when(note.updatedAt || note.createdAt)}</time>
-                  </div>
-                  {note.quote ? (
-                    <blockquote className="cr-note-quote">
-                      <span className="cr-note-quote-label">原文</span>
-                      “{note.quote}”
-                    </blockquote>
-                  ) : null}
-                  {note.note ? <p className="cr-note-text"><b>笔记</b>{note.note}</p> : null}
-                  {note.thought ? <p className="cr-note-thought"><b>心得</b>{note.thought}</p> : null}
-                  <div className="cr-note-actions">
-                    {note.quote ? (
-                      <button type="button" className="btn ghost mini" onClick={() => jumpToNote(note)}>
-                        跳转到原文
-                      </button>
-                    ) : null}
-                    {own ? (
-                      <>
-                        <button type="button" className="btn ghost mini" onClick={() => editNote(note)}>
-                          <IconPencil size={13} />编辑
-                        </button>
-                        <button type="button" className="btn ghost mini danger-text" onClick={() => removeNote(note)}>
-                          <IconTrash size={13} />删除
-                        </button>
-                      </>
-                    ) : null}
-                  </div>
-                </article>
-              );
-            }) : (
-              <p className="cr-notes-empty">还没有共读笔记。选中正文里的句子，或点上面的按钮写一条。</p>
+                  )) : <p className="cr-notes-empty">还没有选择家长。</p>}
+                </section>
+                <section>
+                  <h4>孩子 · {roomLearners.length} 位</h4>
+                  {roomLearners.length ? roomLearners.map((learner) => {
+                    const percent = learner.progress?.percent || 0;
+                    return (
+                      <div className="cr-member-row" key={learner.id}>
+                        <LearnerAvatar learner={learner} className="sm" />
+                        <div className="cr-member-row-copy">
+                          <b>{learner.name}</b>
+                          <small>孩子 · 阅读进度 {percent}%</small>
+                        </div>
+                        <span className="cr-member-bar" aria-hidden="true">
+                          <i style={{ width: `${percent}%` }} />
+                        </span>
+                      </div>
+                    );
+                  }) : <p className="cr-notes-empty">还没有选择孩子。</p>}
+                </section>
+              </div>
             )}
           </div>
         </aside>

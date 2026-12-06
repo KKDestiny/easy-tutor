@@ -60,6 +60,7 @@ export function KidReadingLibrary({
   onDeleteCoReadNote,
   onRefreshCoRead,
 }) {
+  const [coReadTab, setCoReadTab] = useState('notes');
   if (!open) return null;
   const coReadParents = coRead?.parents || [];
   const coReadLearners = coRead?.learners?.length
@@ -120,6 +121,20 @@ export function KidReadingLibrary({
         </div>
       ) : tab === 'coread' ? (
         <div className="kid-reading-list">
+          <div className="kid-coread-subtabs" role="tablist" aria-label="共读信息">
+            <button type="button" role="tab" aria-selected={coReadTab === 'notes'}
+              className={coReadTab === 'notes' ? 'on' : ''}
+              onClick={() => setCoReadTab('notes')}>
+              共读笔记 <em>{coReadNotes.length}</em>
+            </button>
+            <button type="button" role="tab" aria-selected={coReadTab === 'members'}
+              className={coReadTab === 'members' ? 'on' : ''}
+              onClick={() => setCoReadTab('members')}>
+              家庭成员 <em>{coReadParents.length + coReadLearners.length}</em>
+            </button>
+          </div>
+          {coReadTab === 'notes' ? (
+            <>
           <div className="kid-coread-toolbar">
             <button type="button" className="btn pri mini kid-reading-add" disabled={busy}
               onClick={onAddCoReadNote}>
@@ -134,30 +149,6 @@ export function KidReadingLibrary({
               ? '这次共读已经结束，已进入历史共读；笔记仍可查看、修改和继续补充。'
               : '共读笔记会同时出现在家长和孩子的阅读记录里；选中正文点「共读」也可以写。'}
           </p>
-          {coReadParents.length || coReadLearners.length ? (
-            <div className="kid-coread-members">
-              <span className="kid-coread-members-label"><IconUsers size={14} />一起读的家庭成员</span>
-              <div className="kid-coread-members-list">
-                {coReadParents.map((profile) => (
-                  <span className="kid-coread-member" key={`p-${profile.id}`}>
-                    <LearnerAvatar
-                      learner={{ name: profile.name, avatar: profile.avatar || '', initial: Array.from(profile.name || '家')[0] }}
-                      className="xs"
-                    />
-                    <span>{profile.name}</span>
-                    <em>家长</em>
-                  </span>
-                ))}
-                {coReadLearners.map((learner) => (
-                  <span className="kid-coread-member" key={`l-${learner.id}`}>
-                    <LearnerAvatar learner={learner} className="xs" />
-                    <span>{learner.name}</span>
-                    <em>孩子</em>
-                  </span>
-                ))}
-              </div>
-            </div>
-          ) : null}
           {coReadNotes.length ? coReadNotes.map((item) => {
             const author = noteAuthor(item, coRead);
             const own = item.authorKind === 'learner';
@@ -193,6 +184,44 @@ export function KidReadingLibrary({
             );
           }) : (
             <p className="kid-reading-empty">还没有共读笔记。和家长一起读到有意思的地方，写一条吧。</p>
+          )}
+            </>
+          ) : (
+            <div className="cr-member-panel kid-coread-member-panel">
+              <section>
+                <h4>家长 · {coReadParents.length} 位</h4>
+                {coReadParents.length ? coReadParents.map((profile) => (
+                  <div className="cr-member-row" key={profile.id}>
+                    <LearnerAvatar
+                      learner={{ name: profile.name, avatar: profile.avatar || '', initial: Array.from(profile.name || '家')[0] }}
+                      className="sm"
+                    />
+                    <div className="cr-member-row-copy">
+                      <b>{profile.name}</b>
+                      <small>家长 · 参与共读</small>
+                    </div>
+                  </div>
+                )) : <p className="kid-reading-empty">还没有选择家长。</p>}
+              </section>
+              <section>
+                <h4>孩子 · {coReadLearners.length} 位</h4>
+                {coReadLearners.length ? coReadLearners.map((learner) => {
+                  const percent = learner.progress?.percent || 0;
+                  return (
+                    <div className="cr-member-row" key={learner.id}>
+                      <LearnerAvatar learner={learner} className="sm" />
+                      <div className="cr-member-row-copy">
+                        <b>{learner.name}</b>
+                        <small>孩子 · 阅读进度 {percent}%</small>
+                      </div>
+                      <span className="cr-member-bar" aria-hidden="true">
+                        <i style={{ width: `${percent}%` }} />
+                      </span>
+                    </div>
+                  );
+                }) : <p className="kid-reading-empty">还没有选择孩子。</p>}
+              </section>
+            </div>
           )}
         </div>
       ) : (
