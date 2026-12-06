@@ -16,6 +16,7 @@ import KidSemester from './KidSemester.jsx';
 import KidReadingDesk from './KidReadingDesk.jsx';
 import MistakeBookCenter from './MistakeBookCenter.jsx';
 import { thumbUrl } from './aiApps/format.js';
+import { coReadingApi } from '../coReadingApi.js';
 import {
   USAGE_CATEGORIES, fmtLimit, fmtSeconds, usageBlocked, usageCategory,
   useActiveUsage, useLearnerUsage, usePageVisible, useReadingActivity,
@@ -193,6 +194,7 @@ export default function Kid() {
   const [today, setToday] = useState(null);
   const [curriculum, setCurriculum] = useState([]);
   const [reading, setReading] = useState([]);
+  const [coReadHistory, setCoReadHistory] = useState([]);
   const [specials, setSpecials] = useState([]);
   const [aiApps, setAiApps] = useState([]);
   const [studentComments, setStudentComments] = useState([]);
@@ -292,11 +294,13 @@ export default function Kid() {
     if (!learner?.id) return;
     setError(null);
     try {
-      const [t, c, r, sp, apps] = await Promise.all([
+      const [t, c, r, sp, apps, coHistory] = await Promise.all([
         api.today(learner.id), api.curriculum(learner.id), api.reading(learner.id),
         api.learnerSpecials(learner.id), api.learnerAiApps(learner.id),
+        coReadingApi.history().catch(() => ({ items: [] })),
       ]);
       setToday(t); setCurriculum(c); setReading(r); setSpecials(sp); setAiApps(apps);
+      setCoReadHistory(Array.isArray(coHistory?.items) ? coHistory.items : []);
       if (t.learner) {
         setLearner(t.learner);
         auth.set({ learner: t.learner });
@@ -1485,6 +1489,42 @@ export default function Kid() {
             })}
           </div>
 
+          {coReadHistory.length ? (
+            <section className="kid-cohistory">
+              <div className="section-head">
+                <div>
+                  <h2>共读</h2>
+                  <p>进行中和已结束的共读，打开对应的书即可查看和修改笔记</p>
+                </div>
+                <span className="pill pen">{coReadHistory.length} 个</span>
+              </div>
+              <div className="kid-cohistory-list">
+                {coReadHistory.map((item) => {
+                  const book = reading.find((row) => row.id === item.bookId);
+                  return (
+                    <button type="button" className="kid-cohistory-card" key={item.id}
+                      onClick={() => {
+                        if (!book) { toast('这本书暂时不可读'); return; }
+                        openReadingTab(book);
+                      }}>
+                      <span className="kid-cohistory-icon"><IconBookOpen size={17} /></span>
+                      <span className="kid-cohistory-copy">
+                        <b>{item.bookTitle}</b>
+                        <span>
+                          <span className={`pill ${item.status === 'archived' ? '' : 'ok'}`}>
+                            {item.status === 'archived' ? '已结束' : '进行中'}
+                          </span>
+                          {item.noteCount} 条共读笔记
+                        </span>
+                      </span>
+                      <IconChevronRight size={16} />
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          ) : null}
+
           {readingOpen && currentReading ? (
             <KidReadingDesk
               book={currentReading}
@@ -1498,6 +1538,9 @@ export default function Kid() {
                 setReadingOpen(false);
                 if (learner?.id) {
                   api.reading(learner.id).then(setReading).catch(() => { /* 下次刷新再同步 */ });
+                  coReadingApi.history()
+                    .then((out) => setCoReadHistory(Array.isArray(out?.items) ? out.items : []))
+                    .catch(() => { /* 下次刷新再同步 */ });
                 }
               }}
               onActiveChapterChange={handleReadingActive}

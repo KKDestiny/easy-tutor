@@ -313,6 +313,31 @@ r.get('/co-reads/by-book/:bookId', (req, res) => {
   res.json(roomPayload(req, room));
 });
 
+/** 孩子端共读列表：本孩子进行中和历史共读。 */
+r.get('/co-reads/mine', (req, res) => {
+  if (req.session.role !== 'learner' || !req.session.learner_id) {
+    return res.status(403).json({ error: 'learner_only' });
+  }
+  const rows = db.prepare(
+    `SELECT r.*, b.title AS book_title,
+            (SELECT COUNT(*) FROM reading_co_read_notes n WHERE n.co_read_id=r.id) AS note_count
+       FROM reading_co_reads r
+       JOIN reading_library b ON b.id=r.book_id
+      WHERE r.learner_id=? AND r.tenant_id=? AND r.status IN ('active','archived')
+      ORDER BY r.status='active' DESC, r.updated_at DESC`,
+  ).all(req.session.learner_id, tenantOf(req));
+  res.json({
+    items: rows.map((row) => ({
+      id: row.id,
+      bookId: row.book_id,
+      bookTitle: row.book_title || '',
+      status: row.status || 'active',
+      noteCount: Number(row.note_count) || 0,
+      updatedAt: row.updated_at,
+    })),
+  });
+});
+
 r.get('/co-reads/:id', (req, res) => {
   const room = roomAccess(req, req.params.id);
   if (!room) return res.status(404).json({ error: 'co_read_not_found' });

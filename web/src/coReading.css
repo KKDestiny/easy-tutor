@@ -41,6 +41,21 @@ html[data-theme='dark'] .kid-selection-btn.coread {
 .kid-coread-author > span:last-child {
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+.kid-cohistory { margin-top: 22px; }
+.kid-cohistory-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; margin-top: 10px; }
+.kid-cohistory-card {
+  display: flex; align-items: center; gap: 9px; width: 100%;
+  padding: 10px 12px; border: 1px solid var(--rule); border-radius: 10px;
+  background: var(--card); color: var(--ink); font: inherit; text-align: left; cursor: pointer;
+}
+.kid-cohistory-card:hover { border-color: var(--pen); }
+.kid-cohistory-icon {
+  flex: none; width: 32px; height: 32px; display: grid; place-items: center;
+  border-radius: 8px; background: var(--pen-tint); color: var(--pen-deep);
+}
+.kid-cohistory-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.kid-cohistory-copy b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .8rem; }
+.kid-cohistory-copy > span { display: flex; align-items: center; gap: 5px; color: var(--ink3); font-size: .66rem; }
 
 .cr-page { width: 100%; }
 .cr-identity {
