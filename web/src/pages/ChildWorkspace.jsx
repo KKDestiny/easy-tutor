@@ -562,7 +562,7 @@ export default function ChildWorkspace({ learner, learners, lid, setLid, onReloa
             />
           ) : null}
           {tab === 'expert' ? <ChildExperts learner={learner} /> : null}
-          {tab === 'content' ? <ChildContent learner={learner} /> : null}
+          {tab === 'content' ? <ChildContent learner={learner} onOpenCoread={() => onOpenSection?.('coread')} /> : null}
           {tab === 'memory' ? <LearnerMemory learnerId={learner.id} learner={learner} onSaved={onReload} /> : null}
           {tab === 'messages' ? <ChildMessages learner={learner} /> : null}
           {tab === 'usage' ? (

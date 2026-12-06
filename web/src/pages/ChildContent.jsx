@@ -146,7 +146,7 @@ function LibraryBrowser({ id, groups, items, emptyText, renderCard, renderRow, v
   );
 }
 
-export default function ChildContent({ learner }) {
+export default function ChildContent({ learner, onOpenCoread = null }) {
   const [data, setData] = useState(null);
   const [coReads, setCoReads] = useState([]);
   const [error, setError] = useState('');
@@ -239,11 +239,12 @@ export default function ChildContent({ learner }) {
                 {expanded ? (
                   <div className="cc-grid" style={{ padding: '8px 0 12px' }}>
                     {bucket.books.map((t) => (
-                      <div className="cc-textbook-card" key={t.id} title={`${t.title}（${t.edition}）`}>
+                      <a className="cc-textbook-card" key={t.id} href={`/textbook/${t.id}`} target="_blank"
+                        rel="noopener noreferrer" title={`在新标签页查看《${t.title}》`}>
                         <b>{t.subject}</b>
                         <span className="muted">{t.term === '全' ? '全一册' : `${t.term}学期`} · {t.edition}</span>
                         <span className="cc-progress">{t.doneLessons}/{t.totalLessons} 课时</span>
-                      </div>
+                      </a>
                     ))}
                   </div>
                 ) : null}
@@ -262,7 +263,8 @@ export default function ChildContent({ learner }) {
             view={booksView}
             onViewChange={setBooksView}
             renderCard={(b) => (
-              <div className="cc-book-card" key={b.id} title={b.title}>
+              <a className="cc-book-card" key={b.id} href={`/read-book/${b.id}`} target="_blank"
+                rel="noopener noreferrer" title={`在新标签页打开《${b.title}》`}>
                 <span className="cc-book-band" style={{ background: BAND_TINT[b.band] || '#eef2f5' }}>
                   <IconBookOpen size={18} />
                 </span>
@@ -272,10 +274,11 @@ export default function ChildContent({ learner }) {
                   {b.band}{b.progressChapter > 0 ? ` · 已读第 ${b.progressChapter}/${b.totalChapters} 章` : ''}
                 </span>
                 {b.progressChapter > 0 ? <span className="pill pen">在读</span> : <span className="pill ok">可读</span>}
-              </div>
+              </a>
             )}
             renderRow={(b) => (
-              <div className="cc-row" key={b.id}>
+              <a className="cc-row" key={b.id} href={`/read-book/${b.id}`} target="_blank"
+                rel="noopener noreferrer" title={`在新标签页打开《${b.title}》`}>
                 <span className="grow">
                   <b>{b.title}</b>
                   {b.author ? <span className="muted"> · {b.author}</span> : null}
@@ -285,7 +288,7 @@ export default function ChildContent({ learner }) {
                   </span>
                 </span>
                 {b.progressChapter > 0 ? <span className="pill pen">在读</span> : <span className="pill ok">可读</span>}
-              </div>
+              </a>
             )}
           />
         </Section>
@@ -300,17 +303,19 @@ export default function ChildContent({ learner }) {
             view={musicView}
             onViewChange={setMusicView}
             renderCard={(m) => (
-              <div className="cc-media-card" key={m.id} title={m.title}>
+              <a className="cc-media-card" key={m.id} href={`/watch/${m.id}`} target="_blank"
+                rel="noopener noreferrer" title={`在新标签页播放《${m.title}》`}>
                 <span className="cc-media-ic music"><IconMusic size={22} /></span>
                 <b>{m.title}</b>
                 {fmtDuration(m.duration) ? <span className="muted">{fmtDuration(m.duration)}</span> : null}
-              </div>
+              </a>
             )}
             renderRow={(m) => (
-              <div className="cc-row" key={m.id}>
+              <a className="cc-row" key={m.id} href={`/watch/${m.id}`} target="_blank"
+                rel="noopener noreferrer" title={`在新标签页播放《${m.title}》`}>
                 <span className="grow"><b>{m.title}</b></span>
                 {fmtDuration(m.duration) ? <span className="pill">{fmtDuration(m.duration)}</span> : null}
-              </div>
+              </a>
             )}
           />
         </Section>
@@ -325,17 +330,19 @@ export default function ChildContent({ learner }) {
             view={videoView}
             onViewChange={setVideoView}
             renderCard={(m) => (
-              <div className="cc-media-card" key={m.id} title={m.title}>
+              <a className="cc-media-card" key={m.id} href={`/watch/${m.id}`} target="_blank"
+                rel="noopener noreferrer" title={`在新标签页播放《${m.title}》`}>
                 <span className="cc-media-ic video"><IconVideo size={22} /></span>
                 <b>{m.title}</b>
                 {fmtDuration(m.duration) ? <span className="muted">{fmtDuration(m.duration)}</span> : null}
-              </div>
+              </a>
             )}
             renderRow={(m) => (
-              <div className="cc-row" key={m.id}>
+              <a className="cc-row" key={m.id} href={`/watch/${m.id}`} target="_blank"
+                rel="noopener noreferrer" title={`在新标签页播放《${m.title}》`}>
                 <span className="grow"><b>{m.title}</b></span>
                 {fmtDuration(m.duration) ? <span className="pill">{fmtDuration(m.duration)}</span> : null}
-              </div>
+              </a>
             )}
           />
         </Section>
@@ -354,6 +361,8 @@ export default function ChildContent({ learner }) {
           empty={coReads.length ? null : '还没有进行中的家庭共读。'}>
           {coReads.map((room) => (
             <div className="row" key={room.id} style={{ paddingTop: 8, paddingBottom: 8 }}>
+              <button type="button" className="btn ghost mini" title="打开家庭共读"
+                onClick={() => onOpenCoread?.()}>查看</button>
               <span className="grow">
                 <b>{room.bookTitle}</b>
                 {room.bookAuthor ? <span className="muted"> · {room.bookAuthor}</span> : null}
