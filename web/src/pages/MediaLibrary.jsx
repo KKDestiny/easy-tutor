@@ -152,6 +152,10 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
   const [dropTarget, setDropTarget] = useState('');
   const [moveCheck, setMoveCheck] = useState(null); // { sourceType, sourceId, sourceName, targetGroupId, targetName, losing }
   const [moveModal, setMoveModal] = useState(null); // { type: 'item'|'group', id, name, groupId }
+  const [sel, setSel] = useState(() => ({ folders: new Set(), items: new Set() })); // 框选/多选
+  const [marquee, setMarquee] = useState(null); // { x1, y1, x2, y2 } 视口坐标
+  const [batchModal, setBatchModal] = useState(null); // { type: 'move'|'grant'|'delete' }
+  const [batchBusy, setBatchBusy] = useState(false);
 
   const groupMap = useMemo(() => new Map(groups.map((g) => [g.id, g])), [groups]);
   const tree = useMemo(() => buildTree(groups), [groups]);
@@ -302,6 +306,173 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
   useEffect(() => {
     if (page > pageCount) setPage(pageCount);
   }, [page, pageCount]);
+
+  /* ---------- 框选/多选 ---------- */
+  const selCount = sel.folders.size + sel.items.size;
+  const clearSel = useCallback(() => setSel({ folders: new Set(), items: new Set() }), []);
+  // 换文件夹/换视图/换类型时清空选择
+  useEffect(() => { clearSel(); }, [selectedGroup, viewMode, kind, clearSel]);
+  // Esc 取消选择
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') clearSel(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [clearSel]);
+
+  const toggleSel = (mkind, id) => setSel((cur) => {
+    const key = mkind === 'folder' ? 'folders' : 'items';
+    const next = new Set(cur[key]);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    return { folders: new Set(cur.folders), items: new Set(cur.items), [key]: next };
+  });
+
+  // 橡皮筋框选：在列表空白处左键按下拖动
+  function onBrowserBodyMouseDown(e) {
+    if (e.button !== 0 || marquee) return;
+    if (e.target.closest('.media-tile, .finder-folder, .finder-file, button, a, input, textarea, select')) return;
+    e.preventDefault();
+    const sx = e.clientX;
+    const sy = e.clientY;
+    document.body.style.userSelect = 'none';
+    const hitTest = (x1, y1, x2, y2) => {
+      const L = Math.min(x1, x2);
+      const R = Math.max(x1, x2);
+      const T = Math.min(y1, y2);
+      const B = Math.max(y1, y2);
+      const folders = new Set();
+      const items = new Set();
+      document.querySelectorAll('.media-browser-body [data-mid]').forEach((el) => {
+        const b = el.getBoundingClientRect();
+        if (b.right < L || b.left > R || b.bottom < T || b.top > B) return;
+        if (el.dataset.mkind === 'folder') folders.add(el.dataset.mid);
+        else items.add(el.dataset.mid);
+      });
+      setSel({ folders, items });
+    };
+    const onMove = (ev) => {
+      setMarquee({ x1: sx, y1: sy, x2: ev.clientX, y2: ev.clientY });
+      hitTest(sx, sy, ev.clientX, ev.clientY);
+    };
+    const onUp = (ev) => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+      document.body.style.userSelect = '';
+      setMarquee(null);
+      // 原地单击空白：清空选择
+      if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 4) clearSel();
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+    setMarquee({ x1: sx, y1: sy, x2: sx, y2: sy });
+  }
+
+  // 空白/页面级右键：有选择时给批量菜单，否则给当前文件夹菜单
+  function onPageContextMenu(e) {
+    if (selCount > 0) { openBatchMenu(e); return; }
+    openContextMenu(e);
+  }
+
+  // 右键：命中已选成员且多选时打开批量菜单；命中未选成员时收拢为单选
+  function tileContextMenu(e, mkind, payload) {
+    const id = mkind === 'folder' ? payload.folder.id : payload.item.id;
+    const inSel = mkind === 'folder' ? sel.folders.has(id) : sel.items.has(id);
+    if (!inSel && selCount > 0) {
+      setSel(mkind === 'folder'
+        ? { folders: new Set([id]), items: new Set() }
+        : { folders: new Set(), items: new Set([id]) });
+      // 收拢为单选后打开单项菜单
+      openContextMenu(e, mkind === 'folder' ? { kind: 'folder', folder: payload.folder } : { kind: 'item', item: payload.item });
+      return;
+    }
+    if (inSel && selCount > 1) { openBatchMenu(e); return; }
+    openContextMenu(e, mkind === 'folder' ? { kind: 'folder', folder: payload.folder } : { kind: 'item', item: payload.item });
+  }
+
+  function openBatchMenu(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    setContextMenu({
+      x: Math.max(8, Math.min(e.clientX, window.innerWidth - 232)),
+      y: Math.max(8, Math.min(e.clientY, window.innerHeight - 240)),
+      kind: 'batch',
+    });
+  }
+
+  /* ---------- 批量执行 ---------- */
+  function batchEntries() {
+    return [
+      ...[...sel.folders].map((id) => ({ sourceType: 'group', sourceId: id })),
+      ...[...sel.items].map((id) => ({ sourceType: 'item', sourceId: id })),
+    ];
+  }
+
+  async function applyBatchMove(targetGroupId, keepAccess, losing) {
+    setBatchBusy(true);
+    try {
+      const losingIds = (losing || []).map((l) => l.id);
+      let ok = 0;
+      for (const en of batchEntries()) {
+        try {
+          if (en.sourceType === 'group') await api.patchMediaGroup(en.sourceId, { parentId: targetGroupId || '' });
+          else await api.patchMediaItem(en.sourceId, { groupId: targetGroupId || '' });
+          if (keepAccess && losingIds.length) {
+            const cur = await api.mediaGrants(en.sourceType, en.sourceId).catch(() => ({ learnerIds: [], classIds: [] }));
+            const learnerIds = Array.from(new Set([...(cur.learnerIds || []), ...losingIds]));
+            await api.saveMediaGrants({ sourceType: en.sourceType, sourceId: en.sourceId, learnerIds, classIds: cur.classIds || [] });
+          }
+          ok += 1;
+        } catch { /* 单项失败继续处理其余项 */ }
+      }
+      toast(keepAccess && losingIds.length
+        ? `已移动 ${ok} 项，并保留了相关孩子的访问权限`
+        : `已移动 ${ok} 项`);
+      setBatchModal(null);
+      clearSel();
+      refresh();
+    } finally { setBatchBusy(false); }
+  }
+
+  async function applyBatchGrants({ learnerIds, classIds, mode }) {
+    setBatchBusy(true);
+    try {
+      let ok = 0;
+      for (const en of batchEntries()) {
+        try {
+          let lids = learnerIds;
+          let cids = classIds;
+          if (mode === 'append') {
+            const cur = await api.mediaGrants(en.sourceType, en.sourceId).catch(() => ({ learnerIds: [], classIds: [] }));
+            lids = Array.from(new Set([...(cur.learnerIds || []), ...learnerIds]));
+            cids = Array.from(new Set([...(cur.classIds || []), ...classIds]));
+          }
+          await api.saveMediaGrants({ sourceType: en.sourceType, sourceId: en.sourceId, learnerIds: lids, classIds: cids });
+          ok += 1;
+        } catch { /* 单项失败继续 */ }
+      }
+      toast(`已更新 ${ok} 项的授权`);
+      setBatchModal(null);
+      clearSel();
+      refresh();
+    } finally { setBatchBusy(false); }
+  }
+
+  async function applyBatchDelete(folderMode) {
+    setBatchBusy(true);
+    try {
+      let ok = 0;
+      for (const id of sel.items) {
+        try { await api.deleteMediaItem(id); ok += 1; } catch { /* 继续 */ }
+      }
+      for (const id of sel.folders) {
+        try { await api.deleteMediaGroup(id, folderMode); ok += 1; } catch { /* 继续 */ }
+      }
+      toast(`已删除 ${ok} 项`);
+      setBatchModal(null);
+      clearSel();
+      refresh();
+    } finally { setBatchBusy(false); }
+  }
 
   // 智能导入任务轮询
   useEffect(() => {
@@ -570,7 +741,8 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
 
   const folderTile = (g) => (
     <div key={g.id}
-      className={`media-tile folder${dropTarget === g.id ? ' drop' : ''}`}
+      data-mid={g.id} data-mkind="folder"
+      className={`media-tile folder${dropTarget === g.id ? ' drop' : ''}${sel.folders.has(g.id) ? ' sel' : ''}`}
       role="button" tabIndex={0} draggable
       onDragStart={(e) => {
         setDragGroupId(g.id);
@@ -581,8 +753,11 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
       onDragOver={(e) => onDragOverTarget(e, g.id)}
       onDragLeave={() => setDropTarget((cur) => (cur === g.id ? '' : cur))}
       onDrop={(e) => onDropTo(e, g.id)}
-      onContextMenu={(e) => openContextMenu(e, { kind: 'folder', folder: g })}
-      onClick={() => openFolder(g.id)}
+      onContextMenu={(e) => tileContextMenu(e, 'folder', { folder: g })}
+      onClick={(e) => {
+        if (e.ctrlKey || e.metaKey) { e.preventDefault(); e.stopPropagation(); toggleSel('folder', g.id); return; }
+        openFolder(g.id);
+      }}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openFolder(g.id); } }}>
       <span className="media-tile-thumb folder"><IconFolderTree size={40} /></span>
       <span className="media-tile-copy">
@@ -606,7 +781,8 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
   );
 
   const fileTile = (item) => (
-    <div key={item.id} className="media-tile file"
+    <div key={item.id} data-mid={item.id} data-mkind="item"
+      className={`media-tile file${sel.items.has(item.id) ? ' sel' : ''}`}
       role="button" tabIndex={0} draggable
       onDragStart={(e) => {
         setDragItemId(item.id);
@@ -614,8 +790,11 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
         e.dataTransfer.effectAllowed = 'move';
       }}
       onDragEnd={() => { setDragItemId(''); setDropTarget(''); }}
-      onContextMenu={(e) => openContextMenu(e, { kind: 'item', item })}
-      onClick={() => openItem(item)}
+      onContextMenu={(e) => tileContextMenu(e, 'item', { item })}
+      onClick={(e) => {
+        if (e.ctrlKey || e.metaKey) { e.preventDefault(); e.stopPropagation(); toggleSel('item', item.id); return; }
+        openItem(item);
+      }}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openItem(item); } }}>
       <span className={`media-tile-thumb ${item.kind}`}>
         {item.hasCover
@@ -652,7 +831,15 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
 
   return (
     <>
-      <div className="media-page" onContextMenu={openContextMenu}>
+      {marquee ? (
+        <div className="media-marquee" aria-hidden="true" style={{
+          left: Math.min(marquee.x1, marquee.x2),
+          top: Math.min(marquee.y1, marquee.y2),
+          width: Math.abs(marquee.x2 - marquee.x1),
+          height: Math.abs(marquee.y2 - marquee.y1),
+        }} />
+      ) : null}
+      <div className="media-page" onContextMenu={onPageContextMenu}>
       <PageHead icon={KindIcon} title={`${meta.label}库`}
         desc={`像文件管理器一样浏览：文件夹在前、文件在后，单击文件夹进入；所有文件可排序并分页。`}
       >
@@ -826,7 +1013,7 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
           </div>
         </div>
 
-        <div className="media-browser-body">
+        <div className="media-browser-body" onMouseDown={onBrowserBodyMouseDown}>
         {layout === 'grid' && hasContent ? (
           <div className="media-tile-wrap">
             <div className="media-tile-grid">
@@ -847,7 +1034,8 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
           <>
             {visibleChildGroups.map((g) => (
               <div key={g.id}
-                className={`finder-folder${dropTarget === g.id ? ' drop' : ''}`}
+                data-mid={g.id} data-mkind="folder"
+                className={`finder-folder${dropTarget === g.id ? ' drop' : ''}${sel.folders.has(g.id) ? ' sel' : ''}`}
                 role="button" tabIndex={0}
                 draggable
                 onDragStart={(e) => {
@@ -859,8 +1047,11 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
                 onDragOver={(e) => onDragOverTarget(e, g.id)}
                 onDragLeave={() => setDropTarget((cur) => (cur === g.id ? '' : cur))}
                 onDrop={(e) => onDropTo(e, g.id)}
-                onContextMenu={(e) => openContextMenu(e, { kind: 'folder', folder: g })}
-                onClick={() => openFolder(g.id)}
+                onContextMenu={(e) => tileContextMenu(e, 'folder', { folder: g })}
+                onClick={(e) => {
+                  if (e.ctrlKey || e.metaKey) { e.preventDefault(); e.stopPropagation(); toggleSel('folder', g.id); return; }
+                  openFolder(g.id);
+                }}
                 onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openFolder(g.id); } }}>
                 <span className="finder-folder-icon"><IconFolderTree size={21} /></span>
                 <span className="finder-folder-copy">
@@ -887,7 +1078,8 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
         {layout !== 'grid' && items.length ? (
           <>
             {items.map((item) => (
-              <div key={item.id} className={`finder-file${layout === 'list' ? ' compact' : ''}`}
+              <div key={item.id} data-mid={item.id} data-mkind="item"
+                className={`finder-file${layout === 'list' ? ' compact' : ''}${sel.items.has(item.id) ? ' sel' : ''}`}
                 role="button" tabIndex={0}
                 draggable
                 onDragStart={(e) => {
@@ -896,8 +1088,11 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
                   e.dataTransfer.effectAllowed = 'move';
                 }}
                 onDragEnd={() => { setDragItemId(''); setDropTarget(''); }}
-                onContextMenu={(e) => openContextMenu(e, { kind: 'item', item })}
-                onClick={() => openItem(item)}
+                onContextMenu={(e) => tileContextMenu(e, 'item', { item })}
+                onClick={(e) => {
+                  if (e.ctrlKey || e.metaKey) { e.preventDefault(); e.stopPropagation(); toggleSel('item', item.id); return; }
+                  openItem(item);
+                }}
                 onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openItem(item); } }}>
                 <span className={`media-cover finder-cover ${item.kind}`}>
                   {item.hasCover ? <img src={api.mediaCoverUrl(item.id)} alt="" loading="lazy" /> : (item.source === 'link' ? <IconExternal size={17} /> : <KindIcon size={17} />)}
@@ -986,7 +1181,27 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
             <span title={contextFolderName}>{contextFolderName}</span>
           </div>
 
-          {contextMenu.kind === 'folder' ? (
+          {contextMenu.kind === 'batch' ? (
+            <>
+              <div className="media-context-label">已选 {sel.folders.size} 个文件夹、{sel.items.size} 个文件</div>
+              <button type="button" role="menuitem"
+                onClick={() => { setBatchModal({ type: 'move' }); setContextMenu(null); }}>
+                <IconFolderTree size={15} />批量移动
+              </button>
+              <button type="button" role="menuitem"
+                onClick={() => { setBatchModal({ type: 'grant' }); setContextMenu(null); }}>
+                <IconKey size={15} />批量授权
+              </button>
+              <button type="button" role="menuitem" className="danger"
+                onClick={() => { setBatchModal({ type: 'delete' }); setContextMenu(null); }}>
+                <IconTrash size={15} />批量删除
+              </button>
+              <button type="button" role="menuitem"
+                onClick={() => { clearSel(); setContextMenu(null); }}>
+                取消选择
+              </button>
+            </>
+          ) : contextMenu.kind === 'folder' ? (
             <>
               <div className="media-context-label">浏览</div>
               <button type="button" role="menuitem" onClick={() => {
@@ -1286,6 +1501,30 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
             : null}
           rootLabel={`全部${meta.label}（根目录）`}
           onCancel={() => setMoveModal(null)} onConfirm={handleMoveConfirm} />
+      ) : null}
+
+      {batchModal?.type === 'move' ? (
+        <BatchMoveModal count={selCount} entries={batchEntries()} groups={groups} busy={batchBusy}
+          excludeIds={(() => {
+            const s = new Set();
+            sel.folders.forEach((id) => { descendantIds(groups, id).forEach((x) => s.add(x)); s.add(id); });
+            return s;
+          })()}
+          rootLabel={`全部${meta.label}（根目录）`}
+          onCancel={() => setBatchModal(null)}
+          onConfirm={(target, keep, losing) => applyBatchMove(target, keep, losing)} />
+      ) : null}
+
+      {batchModal?.type === 'grant' ? (
+        <BatchGrantModal count={selCount} isSchool={isSchool} busy={batchBusy}
+          onCancel={() => setBatchModal(null)}
+          onConfirm={(payload) => applyBatchGrants(payload)} />
+      ) : null}
+
+      {batchModal?.type === 'delete' ? (
+        <BatchDeleteModal folders={sel.folders.size} items={sel.items.size} busy={batchBusy}
+          onCancel={() => setBatchModal(null)}
+          onConfirm={(folderMode) => applyBatchDelete(folderMode)} />
       ) : null}
 
       {player ? (
@@ -2067,6 +2306,199 @@ function MoveItemModal({ info, groups, excludeIds, rootLabel, busy, onCancel, on
           <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', cursor: 'pointer' }}>
             <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} style={{ marginTop: 3 }} />
             <span>保留这些孩子的访问权限（移动后在「{info.name}」上单独授权，不影响目标文件夹里的其他内容）</span>
+          </label>
+        </div>
+      ) : null}
+    </Modal>
+  );
+}
+
+/** 批量移动：树形选目标 → 按项做授权冲突检查（并集）→ 确认执行。 */
+function BatchMoveModal({ count, entries, groups, excludeIds, rootLabel, busy, onCancel, onConfirm }) {
+  const [target, setTarget] = useState('');
+  const [conflict, setConflict] = useState(null); // { losing, targetName }
+  const [keep, setKeep] = useState(true);
+
+  async function go() {
+    if (busy) return;
+    if (!conflict) {
+      const losingMap = new Map();
+      await Promise.all(entries.map(async (en) => {
+        const check = await api.mediaMoveCheck({ sourceType: en.sourceType, sourceId: en.sourceId, targetGroupId: target }).catch(() => null);
+        (check?.losing || []).forEach((l) => losingMap.set(l.id, l));
+      }));
+      if (losingMap.size) {
+        const losing = [...losingMap.values()].sort((a, b) => a.name.localeCompare(b.name));
+        setConflict({ losing, targetName: target ? (groups.find((g) => g.id === target)?.name || '目标文件夹') : rootLabel });
+        return;
+      }
+    }
+    onConfirm(target, conflict ? keep : false, conflict?.losing || []);
+  }
+
+  return (
+    <Modal title={`批量移动 · ${count} 项`} onClose={onCancel}
+      footer={<div className="modal-actions">
+        <button type="button" className="btn ghost mini" onClick={onCancel}>取消</button>
+        <button type="button" className="btn pri mini" disabled={busy} onClick={go}>
+          {busy ? '移动中…' : (conflict ? '确认移动' : '移动')}
+        </button>
+      </div>}>
+      <p className="hint">将把选中的 {count} 项移动到目标文件夹；之后新加入这些文件夹的内容同样按文件夹授权生效。</p>
+      <label className="f"><span>目标文件夹</span>
+        <FolderTreeSelect groups={groups} value={target} excludeIds={excludeIds} rootLabel={rootLabel}
+          onChange={(v) => { setTarget(v); setConflict(null); }} />
+      </label>
+      {conflict ? (
+        <div style={{
+          border: '1px solid var(--rule)', borderRadius: 8, padding: '10px 12px',
+          display: 'grid', gap: 8, fontSize: '.8rem', background: 'var(--paper-2)',
+        }}>
+          <b>移动会改变孩子的访问范围</b>
+          <span>移动到「{conflict.targetName}」后，以下孩子将看不到部分选中的内容：</span>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {conflict.losing.map((l) => (
+              <span key={l.id} style={{
+                display: 'inline-flex', alignItems: 'center', gap: 5, padding: '3px 10px 3px 4px',
+                border: '1px solid var(--rule)', borderRadius: 999, background: 'var(--paper)', fontSize: '.76rem',
+              }}>
+                <span style={{
+                  width: 20, height: 20, borderRadius: '50%', background: 'var(--pen)', color: 'var(--on-pen, #fff)',
+                  display: 'grid', placeItems: 'center', fontSize: '.58rem', flex: 'none', overflow: 'hidden',
+                }}>
+                  {l.avatar ? <img src={l.avatar} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : l.initial}
+                </span>
+                {l.name}
+              </span>
+            ))}
+          </div>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', cursor: 'pointer' }}>
+            <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} style={{ marginTop: 3 }} />
+            <span>保留这些孩子的访问权限（移动后在受影响的内容上单独授权）</span>
+          </label>
+        </div>
+      ) : null}
+    </Modal>
+  );
+}
+
+/** 批量授权：统一追加或覆盖选中内容的授权对象。 */
+function BatchGrantModal({ count, isSchool, busy, onCancel, onConfirm }) {
+  const [learners, setLearners] = useState([]);
+  const [classes, setClasses] = useState([]);
+  const [learnerIds, setLearnerIds] = useState([]);
+  const [classIds, setClassIds] = useState([]);
+  const [applyMode, setApplyMode] = useState('append'); // append | replace
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let alive = true;
+    Promise.all([
+      api.learners().catch(() => []),
+      isSchool ? api.learnerGroups().catch(() => ({ groups: [] })) : Promise.resolve({ groups: [] }),
+    ]).then(([list, groupData]) => {
+      if (!alive) return;
+      setLearners(list || []);
+      setClasses(groupData?.groups || []);
+    }).finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
+  }, [isSchool]);
+
+  const toggle = (list, setList, id) => setList(list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
+  const classOptions = new Map(classes.map((g) => [g.id, g]));
+
+  return (
+    <Modal title={`批量授权 · ${count} 项`} onClose={onCancel}
+      footer={<div className="modal-actions">
+        <button type="button" className="btn ghost mini" onClick={onCancel}>取消</button>
+        <button type="button" className="btn pri mini" disabled={busy || loading}
+          onClick={() => onConfirm({ learnerIds, classIds: isSchool ? classIds : [], mode: applyMode })}>
+          {busy ? '保存中…' : '保存授权'}
+        </button>
+      </div>}>
+      <div className="f">
+        <span>应用方式</span>
+        <div style={{ display: 'flex', gap: 6 }}>
+          <button type="button" className={`btn mini ${applyMode === 'append' ? 'pri' : 'ghost'}`}
+            onClick={() => setApplyMode('append')}>追加</button>
+          <button type="button" className={`btn mini ${applyMode === 'replace' ? 'pri' : 'ghost'}`}
+            onClick={() => setApplyMode('replace')}>覆盖</button>
+        </div>
+      </div>
+      <p className="hint">追加＝在每个文件夹/文件的现有授权上加上本次选择；覆盖＝把每一项的授权统一替换为本次选择。</p>
+      <div className="f">
+        <span>{isSchool ? '按学生授权' : '按孩子授权'}</span>
+        <button type="button" className="btn ghost mini" style={{ marginLeft: 'auto' }}
+          onClick={() => setLearnerIds(learnerIds.length === learners.length ? [] : learners.map((l) => l.id))}>
+          {learnerIds.length === learners.length ? '取消全选' : '全选'}
+        </button>
+        <div className="check-list">
+          {learners.map((l) => {
+            const cls = l.groupId ? classOptions.get(l.groupId) : null;
+            const on = learnerIds.includes(l.id);
+            return (
+              <button key={l.id} type="button" className={`check-chip${on ? ' on' : ''}`}
+                onClick={() => toggle(learnerIds, setLearnerIds, l.id)}>
+                {l.name}{isSchool && cls ? ` · ${cls.name}` : ''}
+              </button>
+            );
+          })}
+          {!learners.length ? <span className="muted">还没有{isSchool ? '学生' : '孩子'}。</span> : null}
+        </div>
+      </div>
+      {isSchool ? (
+        <div className="f">
+          <span>按班级授权</span>
+          <div className="check-list">
+            {classes.map((g) => {
+              const on = classIds.includes(g.id);
+              return (
+                <button key={g.id} type="button" className={`check-chip${on ? ' on' : ''}`}
+                  onClick={() => toggle(classIds, setClassIds, g.id)}>
+                  {g.grade ? `${g.grade} · ` : ''}{g.name} · {g.learnerCount || 0} 人
+                </button>
+              );
+            })}
+            {!classes.length ? <span className="muted">还没有班级。</span> : null}
+          </div>
+        </div>
+      ) : null}
+    </Modal>
+  );
+}
+
+/** 批量删除：文件永久删除；含文件夹时可选内容处理方式。 */
+function BatchDeleteModal({ folders, items, busy, onCancel, onConfirm }) {
+  const [folderMode, setFolderMode] = useState('keep'); // keep | purge
+  return (
+    <Modal title={`批量删除 · ${items + folders} 项`} onClose={onCancel}
+      footer={<div className="modal-actions">
+        <button type="button" className="btn ghost mini" onClick={onCancel}>取消</button>
+        <button type="button" className="btn pri mini danger" disabled={busy}
+          onClick={() => onConfirm(folderMode)}>{busy ? '删除中…' : '删除'}</button>
+      </div>}>
+      <p className="media-delete-lead">
+        将删除 <b>{items}</b> 个文件{folders ? ` 和 ${folders} 个文件夹` : ''}，此操作不可恢复。
+      </p>
+      {folders ? (
+        <div className="media-delete-options" role="radiogroup" aria-label="文件夹内容处理方式">
+          <label className={`media-delete-option${folderMode === 'keep' ? ' on' : ''}`}>
+            <input type="radio" name="media-batch-folder-mode" value="keep"
+              checked={folderMode === 'keep'} onChange={() => setFolderMode('keep')} />
+            <span className="media-delete-option-icon"><IconFolder size={16} /></span>
+            <span className="media-delete-option-copy">
+              <b>保留文件夹里的内容</b>
+              <span>子文件夹和文件会移到上一级，不会删除。</span>
+            </span>
+          </label>
+          <label className={`media-delete-option danger${folderMode === 'purge' ? ' on' : ''}`}>
+            <input type="radio" name="media-batch-folder-mode" value="purge"
+              checked={folderMode === 'purge'} onChange={() => setFolderMode('purge')} />
+            <span className="media-delete-option-icon"><IconTrash size={16} /></span>
+            <span className="media-delete-option-copy">
+              <b>连同内容一起删除</b>
+              <span>每个文件夹里的全部子文件夹和文件一并永久删除。</span>
+            </span>
           </label>
         </div>
       ) : null}

@@ -252,6 +252,20 @@ input[type="file"].i { padding: 6px 8px; font-size: .78rem; }
 .select-option svg { flex: none; color: var(--pen-deep); }
 .select-empty { padding: 14px 10px; color: var(--ink2); font-size: .78rem; text-align: center; }
 
+/* 框选与批量：选中高亮 + 橡皮筋 */
+.media-tile.sel, .finder-folder.sel, .finder-file.sel {
+  border-color: var(--pen) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--pen) 16%, transparent);
+  background: var(--pen-tint);
+}
+.media-marquee {
+  position: fixed; z-index: 80; pointer-events: none;
+  border: 1px solid var(--pen);
+  background: color-mix(in srgb, var(--pen) 10%, transparent);
+  border-radius: 4px;
+}
+.media-context-label .muted-count { color: var(--ink3); font-weight: 400; }
+
 /* 移动弹窗的树形目标选择 */
 .tree-row { gap: 4px; }
 .tree-row .tree-check { flex: none; color: var(--pen-deep); font-weight: 600; }
