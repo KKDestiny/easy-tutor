@@ -248,17 +248,31 @@ export function KidNavModal({ open, tabs, prefs, saving, onSave, onClose }) {
         </div>
       )}
     >
-      <p className="kid-nav-intro">底部导航只保留「今天 / 课本 / 作业 / 书架」四个高频入口，其余收进「更多」。可以拖动排序，也可以隐藏不常用的入口；隐藏后随时可以在这里恢复。</p>
       <DndContext sensors={sensors} collisionDetection={closestCenter}
         onDragStart={({ active }) => setActiveKey(String(active.id))}
         onDragEnd={handleDragEnd}
         onDragCancel={() => setActiveKey('')}>
         <SortableContext items={order} strategy={verticalListSortingStrategy}>
           <div className="kid-nav-list">
-            {rows.map((tab) => (
-              <SortableNavRow key={tab.key} tab={tab} hidden={hidden.includes(tab.key)}
-                saving={saving} canHide={visibleCount > 1} onToggle={toggle} />
-            ))}
+            {(() => {
+              let visibleSeen = 0;
+              return rows.map((tab) => {
+                const isHidden = hidden.includes(tab.key);
+                if (!isHidden) visibleSeen += 1;
+                const showDivider = !isHidden && visibleSeen === 4 && visibleCount > 4;
+                return (
+                  <React.Fragment key={tab.key}>
+                    <SortableNavRow tab={tab} hidden={isHidden}
+                      saving={saving} canHide={visibleCount > 1} onToggle={toggle} />
+                    {showDivider ? (
+                      <div className="kid-nav-divider" aria-hidden="true">
+                        <span>底部导航</span><i /><span>以下收进「更多」</span>
+                      </div>
+                    ) : null}
+                  </React.Fragment>
+                );
+              });
+            })()}
           </div>
         </SortableContext>
         <DragOverlay>

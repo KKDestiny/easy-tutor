@@ -40,8 +40,8 @@ const TABS = [
   { key: 'me', icon: IconMedal, label: '我的' },
 ];
 const TAB_KEYS = TABS.map((tab) => tab.key);
-// 手机底部只保留 5 个高频入口，其余收进「更多」，避免 10 个图标挤成一条。
-const PRIMARY_TAB_KEYS = new Set(['today', 'book', 'homework', 'shelf']);
+// 手机底部显示用户排序后的前 4 个入口，其余收进「更多」；顺序完全由导航设置决定。
+const PRIMARY_TAB_COUNT = 4;
 
 const USAGE_ICONS = {
   ai: IconAsk,
@@ -106,8 +106,8 @@ export default function Kid() {
     .filter(tabVisible);
   const visibleTabs = orderedTabs.filter((tab) => !prefs.navHidden.includes(tab.key));
   const navTabs = visibleTabs.length ? visibleTabs : orderedTabs.slice(0, 1);
-  const primaryTabs = navTabs.filter((tab) => PRIMARY_TAB_KEYS.has(tab.key));
-  const moreTabs = navTabs.filter((tab) => !PRIMARY_TAB_KEYS.has(tab.key));
+  const primaryTabs = navTabs.slice(0, PRIMARY_TAB_COUNT);
+  const moreTabs = navTabs.slice(PRIMARY_TAB_COUNT);
   const navKeySignature = navTabs.map((tab) => tab.key).join('|');
   const allowedViews = navTabs.map((t) => t.key);
   const [view, setView] = useUiState(`${kidScope}:view`, 'today', {
@@ -1954,28 +1954,32 @@ export default function Kid() {
           );
         })}
         {moreTabs.length ? (
-          <button type="button" className={moreActive ? 'on' : ''} onClick={() => setMoreOpen(true)}
-            aria-haspopup="dialog" aria-expanded={moreOpen}>
+          <button type="button" className={moreActive || moreOpen ? 'on' : ''}
+            onClick={() => setMoreOpen((cur) => !cur)}
+            aria-haspopup="menu" aria-expanded={moreOpen}>
             <IconGrid size={20} />更多
           </button>
         ) : null}
       </div>
 
-      {moreOpen ? (
-        <Modal title="更多功能" onClose={() => setMoreOpen(false)} sheetClassName="kid-more-sheet">
-          <div className="kid-more-grid">
+      {moreOpen && moreTabs.length ? (
+        <>
+          <button type="button" className="kid-more-shade" aria-label="关闭更多菜单"
+            onClick={() => setMoreOpen(false)} />
+          <div className="kid-more-pop" role="menu" aria-label="更多功能">
             {moreTabs.map((t) => {
               const Icon = t.icon;
               return (
-                <button type="button" key={t.key} className={view === t.key ? 'on' : ''}
+                <button type="button" key={t.key} role="menuitem"
+                  className={view === t.key ? 'on' : ''}
                   onClick={() => { setView(t.key); setMoreOpen(false); }}>
-                  <Icon size={23} />
+                  <Icon size={18} />
                   <span>{t.label}</span>
                 </button>
               );
             })}
           </div>
-        </Modal>
+        </>
       ) : null}
 
       {feedbackTarget ? (
