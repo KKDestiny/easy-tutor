@@ -96,6 +96,20 @@ function escapeHtml(value) {
   }[ch]));
 }
 
+function shiftDateKey(dateKey, days) {
+  const d = new Date(`${dateKey}T12:00:00`);
+  if (Number.isNaN(d.getTime())) return '';
+  d.setDate(d.getDate() + days);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function dayDiff(fromKey, toKey) {
+  const from = new Date(`${fromKey}T12:00:00`);
+  const to = new Date(`${toKey}T12:00:00`);
+  if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) return 0;
+  return Math.round((to - from) / 86400000);
+}
+
 function printContract(contract, checkins = []) {
   if (!contract) return;
   const status = STATUS_LABELS[contract.status] || contract.status;
@@ -110,12 +124,49 @@ function printContract(contract, checkins = []) {
     `${escapeHtml(contract.startDate)}${contract.endDate ? ` 至 ${escapeHtml(contract.endDate)}` : ' 起'}`,
     status,
   ].filter(Boolean).join(' · ');
-  const checkinRows = checkins.map((item) => `
-    <tr>
-      <td>${escapeHtml(item.date)}</td>
-      <td>${escapeHtml(resultLabel(item))}</td>
-      <td>${escapeHtml(item.note || '')}</td>
-      <td>${escapeHtml(checkinStatus(item))}</td>
+
+  // 打印出来是贴在墙上勾打的完整表：按目标天数铺满日期，已打卡的填内容，未打卡的留白。
+  const targetCount = Math.max(1, Number(contract.targetCount) || 1);
+  const planned = contract.kind !== 'penalty' || contract.penalty?.type === 'repair';
+  const byDate = new Map();
+  for (const item of checkins) {
+    if (!item.date) continue;
+    if (!byDate.has(item.date)) byDate.set(item.date, []);
+    byDate.get(item.date).push(item);
+  }
+  const checkinOfDate = (date) => {
+    const list = byDate.get(date) || [];
+    return list.find((item) => !item.revokedAt) || list[0] || null;
+  };
+  let checkinSlots = [];
+  if (planned && contract.goalMode === 'consecutive') {
+    const start = contract.startDate || todayInput();
+    const recordedDates = checkins.map((item) => item.date).filter(Boolean).sort();
+    const lastDate = recordedDates[recordedDates.length - 1] || start;
+    const slotCount = Math.max(targetCount, dayDiff(start, lastDate) + 1);
+    for (let i = 0; i < slotCount; i += 1) {
+      const date = shiftDateKey(start, i);
+      checkinSlots.push({ date, item: checkinOfDate(date) });
+    }
+  } else if (planned) {
+    const recorded = checkins.slice().sort((a, b) => (
+      String(a.date || '').localeCompare(String(b.date || ''))
+      || String(a.recordedAt || '').localeCompare(String(b.recordedAt || ''))
+    ));
+    const slotCount = Math.max(targetCount, recorded.length);
+    for (let i = 0; i < slotCount; i += 1) {
+      checkinSlots.push({ date: recorded[i]?.date || '', item: recorded[i] || null });
+    }
+  } else {
+    checkinSlots = checkins.map((item) => ({ date: item.date, item }));
+  }
+  const checkinRows = checkinSlots.map((slot, index) => `
+    <tr${slot.item ? '' : ' class="blank"'}>
+      <td class="idx">${index + 1}</td>
+      <td>${escapeHtml(slot.date)}</td>
+      <td>${slot.item ? escapeHtml(resultLabel(slot.item)) : ''}</td>
+      <td>${slot.item ? escapeHtml(slot.item.note || '') : ''}</td>
+      <td>${slot.item ? escapeHtml(checkinStatus(slot.item)) : ''}</td>
     </tr>
   `).join('');
   const checkinPhotos = checkins.flatMap((item) => (item.photos || []).slice(0, 1).map((photo) => rewardPhotoUrl(photo))).slice(0, 6);
@@ -156,11 +207,17 @@ function printContract(contract, checkins = []) {
   th, td { padding: 2.2mm 1.5mm; border-bottom: 1px solid #e3e8ec; text-align: left; vertical-align: top; }
   th { color: #64717e; font-size: 8.5pt; font-weight: 600; background: #f4f6f8; }
   tr:last-child td { border-bottom: 0; }
+  .box h2 .hint { margin-left: 2mm; color: #8a96a3; font-size: 9pt; font-weight: 400; }
+  th.idx, td.idx { width: 10mm; color: #8a96a3; }
+  .box.rec { break-inside: auto; page-break-inside: auto; }
+  .rec thead { display: table-header-group; }
+  .rec tr { break-inside: avoid; page-break-inside: avoid; }
+  .rec tr.blank td { height: 8mm; }
   .photos { display: flex; gap: 2mm; flex-wrap: wrap; margin-top: 2mm; }
   .photos img { width: 22mm; height: 22mm; object-fit: cover; border-radius: 1.5mm; border: 1px solid #dce1e6; }
   .foot { margin-top: 7mm; padding-top: 3mm; border-top: 1px solid #dce1e6; color: #8a96a3; font-size: 8.5pt; }
   .empty { color: #8a96a3; font-size: 9.5pt; }
-  @media print { .sheet { max-width: none; } .box { break-inside: avoid; } }
+  @media print { .sheet { max-width: none; } .box { break-inside: avoid; } .box.rec { break-inside: auto; page-break-inside: auto; } }
 </style>
 </head>
 <body>
@@ -190,9 +247,9 @@ function printContract(contract, checkins = []) {
       </div>
     </div>
 
-    <div class="box">
-      <h2>打卡记录</h2>
-      ${checkinRows ? `<table><thead><tr><th>日期</th><th>结果</th><th>备注</th><th>状态</th></tr></thead><tbody>${checkinRows}</tbody></table>` : '<p class="empty">暂无打卡记录</p>'}
+    <div class="box rec">
+      <h2>打卡记录${planned ? `<span class="hint">目标 ${targetCount} ${contract.goalMode === 'consecutive' ? '天' : '次'}${contract.goalMode === 'consecutive' ? '，按日期逐天勾打' : '，完成一次勾一格'}</span>` : ''}</h2>
+      ${checkinRows ? `<table><thead><tr><th class="idx">序号</th><th>日期</th><th>结果</th><th>备注</th><th>状态</th></tr></thead><tbody>${checkinRows}</tbody></table>` : '<p class="empty">暂无打卡记录</p>'}
       ${checkinPhotos.length ? `<div class="photos">${checkinPhotos.map((src) => `<img src="${src}" alt="">`).join('')}</div>` : ''}
     </div>
 
