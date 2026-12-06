@@ -246,6 +246,7 @@ export default function Kid() {
   const [cardsBusy, setCardsBusy] = useState(false);
   const [askOpen, setAskOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [bookTocOpen, setBookTocOpen] = useState(false);
   const [msgs, setMsgs] = useState([]);
   const [askText, setAskText] = useState('');
   const [askBusy, setAskBusy] = useState(false);
@@ -255,7 +256,7 @@ export default function Kid() {
   const msgRef = useRef(null);
 
   useEffect(() => {
-    if (view !== 'book') setGuideOpen(false);
+    if (view !== 'book') { setGuideOpen(false); setBookTocOpen(false); }
   }, [view]);
 
   useEffect(() => {
@@ -1252,44 +1253,46 @@ export default function Kid() {
                   </button>
                 ))}
             </div>
-            {lesson ? (
-              <button type="button" className="book-guide-btn" onClick={() => setGuideOpen(true)}>
-                <span className="book-guide-btn-icon"><IconSparkles size={16} /></span>
-                <span className="book-guide-btn-copy">
-                  <b>本课学习建议</b>
-                  <span>{lesson.guide?.headline || '预习、学习、复习三步'}</span>
-                </span>
-                <IconChevronRight size={15} />
-              </button>
-            ) : null}
-            {lesson ? (
-              <div className="book-learning-actions">
-                <button className="btn ghost mini" onClick={openAsk} disabled={aiBlocked || aiUnavailable}
-                  title={aiUnavailable ? aiStatus.message : ''}><IconAsk size={14} />问老师</button>
-                <button className="btn ok mini" onClick={checkin} disabled={lesson.done}>
-                  {lesson.done ? <><IconCheck size={14} />已打卡</> : <><IconCheck size={14} />学完打卡</>}
-                </button>
-              </div>
-            ) : null}
-            {currentBook ? (
-              <a className="book-topbar-link" href={`/read/${currentBook.id}`} target="_blank" rel="noopener noreferrer">
-                <IconArrowUpRight size={13} />原版新标签
-              </a>
-            ) : null}
           </div>
 
+          {lesson ? (
+            <div className="book-lessonbar">
+              <div className="book-lesson-name">
+                <b>{lesson.no} {lesson.title}</b>
+                <span>{lesson.pageFrom}{lesson.pageTo && lesson.pageTo !== lesson.pageFrom ? `-${lesson.pageTo}` : ''}</span>
+              </div>
+              <button type="button" className="book-lesson-action" onClick={() => setGuideOpen(true)}>
+                <IconSparkles size={15} />建议
+              </button>
+              <button type="button" className="book-lesson-action" onClick={openAsk}
+                disabled={aiBlocked || aiUnavailable} title={aiUnavailable ? aiStatus.message : ''}>
+                <IconAsk size={15} />问
+              </button>
+              <button type="button" className={`book-lesson-action checkin${lesson.done ? ' done' : ''}`}
+                onClick={checkin} disabled={lesson.done}>
+                <IconCheck size={15} />{lesson.done ? '已打卡' : '打卡'}
+              </button>
+              <button type="button" className="book-lesson-action toc-only" onClick={() => setBookTocOpen(true)}>
+                <IconList size={15} />目录
+              </button>
+            </div>
+          ) : null}
+
           <div className="duo">
-            <div className="toc book-toc">
+            <div className={`toc book-toc${bookTocOpen ? ' open' : ''}`}>
               <div className="book-toc-head">
                 <b>目录</b>
                 {currentBook ? <span>{currentBook.lessons.length} 课</span> : null}
+                <button type="button" className="book-toc-close" aria-label="关闭目录"
+                  onClick={() => setBookTocOpen(false)}>×</button>
               </div>
               {currentBook
                 ? [...new Set(currentBook.lessons.map((l) => l.unit))].map((unit) => (
                   <div key={unit}>
                     <div className="unit">{unit}</div>
                     {currentBook.lessons.filter((l) => l.unit === unit).map((l) => (
-                      <button key={l.id} className={l.id === lessonId ? 'on' : ''} onClick={() => setLessonId(l.id)}>
+                      <button key={l.id} className={l.id === lessonId ? 'on' : ''}
+                        onClick={() => { setLessonId(l.id); setBookTocOpen(false); }}>
                         <span>{l.no} {l.title}</span>
                         <span className="st">{l.done ? <IconCheck size={13} /> : `${l.pageFrom}-${l.pageTo}`}</span>
                       </button>
@@ -1308,6 +1311,11 @@ export default function Kid() {
               ) : <div className="card muted">选择左侧的一课开始。</div>}
             </div>
           </div>
+
+          {bookTocOpen ? (
+            <button type="button" className="book-toc-shade" aria-label="关闭目录"
+              onClick={() => setBookTocOpen(false)} />
+          ) : null}
 
           {guideOpen && lesson ? (
             <div className="book-guide-mask" onMouseDown={(e) => { if (e.target === e.currentTarget) setGuideOpen(false); }}>

@@ -926,42 +926,79 @@ html[data-theme='dark'] .admin[data-mode='family'] {
 .book-subjects { flex: 1 1 260px; min-width: 0; margin: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 .book-subjects::-webkit-scrollbar { display: none; }
 .book-subjects button { flex: none; white-space: nowrap; }
-.book-topbar-link {
-  display: inline-flex; align-items: center; gap: 4px; flex: none;
-  color: var(--ink2); font-size: .7rem; text-decoration: none; white-space: nowrap;
-}
-.book-topbar-link:hover { color: var(--pen-deep); }
 .book-toc { position: sticky; top: 76px; max-height: calc(100dvh - 96px); overflow-y: auto; }
 .book-toc-head {
   display: flex; align-items: baseline; justify-content: space-between; gap: 6px;
   padding: 4px 6px 8px; border-bottom: 1px dashed var(--rule); margin-bottom: 2px;
 }
-.book-toc-head b { font-size: .8rem; }
-.book-toc-head span { color: var(--ink3); font-size: .64rem; }
+.book-toc-head b { flex: none; font-size: .8rem; white-space: nowrap; }
+.book-toc-head span { flex: none; color: var(--ink3); font-size: .64rem; white-space: nowrap; }
 .book-main { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.book-guide-btn {
-  flex: 0 1 340px; min-width: 230px; display: flex; align-items: center; gap: 9px;
-  padding: 7px 10px; border: 1px solid var(--rule); border-radius: var(--radius);
-  background: var(--card); color: var(--ink); text-align: left;
+.book-lessonbar {
+  display: flex; align-items: center; gap: 5px; min-height: 34px;
+  padding: 0 2px 2px; border-bottom: 1px solid var(--rule);
 }
-.book-guide-btn:hover { border-color: var(--pen); background: var(--pen-tint); }
-.book-guide-btn-icon {
-  flex: none; width: 28px; height: 28px; display: grid; place-items: center;
-  border-radius: 8px; background: var(--pen-tint); color: var(--pen-deep);
+.book-lesson-name {
+  flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 6px;
 }
-.book-guide-btn-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.book-guide-btn-copy b { font-size: .76rem; }
-.book-guide-btn-copy span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink3); font-size: .68rem; }
-.book-guide-btn > svg { flex: none; color: var(--ink3); }
-.book-learning-actions { display: flex; align-items: center; gap: 6px; flex: none; }
+.book-lesson-name b {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: .78rem; font-weight: 700;
+}
+.book-lesson-name span { flex: none; color: var(--ink3); font: .62rem var(--mono); }
+.book-lesson-action {
+  flex: none; display: inline-flex; align-items: center; gap: 3px;
+  min-height: 30px; padding: 0 8px; border: 1px solid transparent; border-radius: 8px;
+  background: transparent; color: var(--ink2); font: inherit; font-size: .68rem;
+  font-weight: 600; cursor: pointer;
+}
+.book-lesson-action:hover:not(:disabled) { background: var(--paper-2); color: var(--ink); }
+.book-lesson-action:disabled { opacity: .4; cursor: default; }
+.book-lesson-action.checkin { color: var(--ok); }
+.book-lesson-action.checkin.done { color: var(--ink3); }
+.book-lesson-action.toc-only { display: none; }
+.book-toc .book-toc-close { display: none; }
 .textbook-panel-reader {
-  flex: 1; height: auto; min-height: 420px;
+  flex: 1; height: auto; min-height: 420px; margin: 0;
   display: flex; flex-direction: column; padding: 0; overflow: hidden;
 }
 .textbook-panel-reader .textbook-panel-stage { flex: 1; height: auto; min-height: 0; }
 .textbook-panel-reader .textbook-panel-foot { flex: none; }
-.textbook-panel-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.textbook-panel-foot {
+  position: relative; display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; flex-wrap: wrap;
+}
 .textbook-panel-nav, .textbook-panel-tools { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.textbook-panel-tools { margin-left: auto; justify-content: flex-end; }
+.textbook-more-btn.on { background: var(--paper-2); color: var(--ink); }
+.textbook-tools-shade {
+  position: fixed; inset: 0; z-index: 70; border: 0; padding: 0;
+  background: transparent; cursor: default;
+}
+.textbook-tools-pop {
+  position: absolute; right: 10px; bottom: calc(100% + 8px); z-index: 71;
+  display: flex; flex-direction: column; gap: 4px;
+  width: min(224px, calc(100vw - 28px)); padding: 6px;
+  border: 1px solid var(--rule); border-radius: 12px;
+  background: var(--card); box-shadow: 0 18px 46px -24px rgba(0, 0, 0, .45);
+  animation: kid-more-in .16s ease-out;
+}
+.textbook-tools-pop .btn,
+.textbook-tools-pop .btn.ghost,
+.textbook-tools-pop a.btn {
+  width: 100%; min-height: 34px; justify-content: flex-start;
+  border-color: transparent; background: transparent; font-size: .72rem;
+}
+.textbook-tools-pop .btn:hover,
+.textbook-tools-pop .btn.ghost:hover { background: var(--paper-2); color: var(--ink); }
+.textbook-tools-pop .read-aloud-btn {
+  width: 100%; min-height: 34px; justify-content: flex-start;
+  padding: 0 10px; border-color: transparent; border-radius: 8px;
+  background: transparent; font-size: .72rem;
+}
+.textbook-tools-pop .read-aloud-btn:hover:not(:disabled) {
+  border-color: transparent; background: var(--paper-2); color: var(--ink);
+}
 .textbook-panel:fullscreen {
   display: flex; flex-direction: column; width: 100vw; height: 100vh;
   border: none; border-radius: 0; background: var(--paper);
@@ -1853,6 +1890,9 @@ table.tb { width: 100%; border-collapse: collapse; font-size: .8rem; }
   max-width: 76ch; margin: 0 auto; font-size: .84rem; line-height: 1.9;
   white-space: pre-wrap; overflow-wrap: anywhere;
 }
+.textbook-panel-reader .textbook-panel-page-text {
+  font-size: clamp(.92rem, 1.8vw, 1.02rem); line-height: 2;
+}
 .textbook-panel-empty {
   height: 100%; display: grid; place-items: center; padding: 24px;
   color: var(--ink3); font-size: .72rem; text-align: center;
@@ -2347,19 +2387,42 @@ html[data-theme='dark'] .toast div { background: var(--card-2); color: var(--ink
   /* 窄屏先展示课本内容，目录收在下方，避免选中科目后要先滑过整本目录 */
   .duo > .toc { order: 2; }
   .duo > div:last-child { order: 1; min-width: 0; }
-  .kid-book { padding-bottom: 84px; }
+  .wrap.kid-book { padding-bottom: 0; }
   .kid-book .duo { grid-template-columns: 1fr; }
-  .book-screen { height: auto; min-height: 0; }
-  .book-screen .duo { align-items: start; }
-  .book-toc { position: static; max-height: none; }
-  .textbook-panel-reader { flex: none; height: clamp(400px, 60dvh, 620px); min-height: 0; }
-  .book-topbar { align-items: flex-start; }
-  .book-topbar-title { flex: 1 1 100%; }
+  .book-screen { height: calc(100dvh - 136px); min-height: 0; gap: 8px; }
+  .book-screen .duo { flex: 1; min-height: 0; align-items: stretch; }
+  .book-screen .book-main { flex: 1; min-height: 0; }
+  .book-toc {
+    position: fixed; top: 0; bottom: 0; left: 0; z-index: 82;
+    width: min(86vw, 340px); max-height: none; border-radius: 0;
+    padding: calc(12px + env(safe-area-inset-top)) 10px calc(14px + env(safe-area-inset-bottom));
+    transform: translateX(-102%); transition: transform .22s ease;
+    box-shadow: 18px 0 48px -30px rgba(0, 0, 0, .45);
+  }
+  .book-toc.open { transform: none; }
+  .book-toc .book-toc-close {
+    display: grid; place-items: center; flex: none;
+    width: 28px; height: 28px; min-height: 0; margin-left: auto; padding: 0;
+    border: 1px solid var(--rule); border-radius: 8px; background: transparent;
+    color: var(--ink3); font-size: 1rem; line-height: 1;
+  }
+  .book-toc-shade {
+    position: fixed; inset: 0; z-index: 81; border: 0; background: rgba(8, 12, 18, .38);
+  }
+  .book-lesson-action.toc-only { display: inline-flex; }
+  .textbook-panel-reader { flex: 1; height: auto; min-height: 0; }
+  .textbook-panel-reader .textbook-panel-stage { flex: 1; height: auto; min-height: 0; }
+  .textbook-panel-foot { padding: 6px 8px; gap: 6px; }
+  .textbook-panel-nav, .textbook-panel-tools { gap: 3px; }
+  .textbook-panel-nav .btn, .textbook-panel-tools .btn {
+    min-height: 30px; padding: 0 8px; font-size: .68rem;
+  }
+  .book-topbar { align-items: center; }
+  .book-topbar-title { flex: 1 1 100%; flex-direction: row; align-items: baseline; gap: 8px; }
+  .book-topbar-title b { font-size: .92rem; }
+  .book-topbar-title span { flex: none; font-size: .62rem; }
   .book-subjects { flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; width: 100%; scrollbar-width: none; }
   .book-subjects::-webkit-scrollbar { display: none; }
-  .book-topbar-link { display: none; }
-  .book-guide-btn { flex: 1 1 0; min-width: 0; }
-  .book-learning-actions { margin-left: auto; }
   .lesson-guide-points { grid-template-columns: 1fr; }
   .lesson-guide-body { padding: 12px 13px 14px; }
   .prep-grid { grid-template-columns: 1fr !important; }
@@ -2394,6 +2457,7 @@ html[data-theme='dark'] .toast div { background: var(--card-2); color: var(--ink
   .kid-top .limit { font-size: .68rem; }
   .kid-top .avatar { width: 30px; height: 30px; }
   .nav { display: none; }
+  .book-screen { height: calc(100dvh - 56px - 64px - env(safe-area-inset-bottom)); }
   .tabbar {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 60;
     display: flex; background: var(--card); border-top: 1px solid var(--rule);

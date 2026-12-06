@@ -5,7 +5,7 @@ import { api } from '../api.js';
 import { Modal, useToast } from '../components.jsx';
 import { textbookNotesApi } from '../textbookNotesApi.js';
 import {
-  IconBookOpen, IconChevronLeft, IconChevronRight, IconExternal, IconMaximize, IconMinimize, IconNotebook,
+  IconBookOpen, IconChevronLeft, IconChevronRight, IconExternal, IconList, IconMaximize, IconMinimize, IconNotebook,
 } from '../icons.jsx';
 import { ReadAloudButton, stopReading } from '../readAloud.jsx';
 
@@ -45,6 +45,7 @@ export default function TextbookPanel({ lesson, learnerId = '', openInNewTab = t
   const [noteOpen, setNoteOpen] = useState(false);
   const [noteDraft, setNoteDraft] = useState('');
   const [noteBusy, setNoteBusy] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
   const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
   const cardRef = useRef(null);
   const stageRef = useRef(null);
@@ -127,6 +128,7 @@ export default function TextbookPanel({ lesson, learnerId = '', openInNewTab = t
   }, [textbookId, idx]);
   useEffect(() => {
     setNoteOpen(false);
+    setToolsOpen(false);
   }, [idx, textbookId]);
 
   useEffect(() => () => stopReading(), []);
@@ -141,9 +143,16 @@ export default function TextbookPanel({ lesson, learnerId = '', openInNewTab = t
     const el = stageRef.current;
     if (!el) return undefined;
     const update = () => {
+      const style = window.getComputedStyle(el);
+      const width = el.clientWidth
+        - (parseFloat(style.paddingLeft) || 0)
+        - (parseFloat(style.paddingRight) || 0);
+      const height = el.clientHeight
+        - (parseFloat(style.paddingTop) || 0)
+        - (parseFloat(style.paddingBottom) || 0);
       setStageSize({
-        width: Math.max(1, Math.floor(el.clientWidth)),
-        height: Math.max(1, Math.floor(el.clientHeight)),
+        width: Math.max(1, Math.floor(width)),
+        height: Math.max(1, Math.floor(height)),
       });
     };
     update();
@@ -200,7 +209,7 @@ export default function TextbookPanel({ lesson, learnerId = '', openInNewTab = t
         const base = pdfPage.getViewport({ scale: 1 });
         const fit = zoom === 'page-fit'
           ? Math.min(stageSize.width / base.width, (stageSize.height - 20) / base.height)
-          : (stageSize.width - 20) / base.width;
+          : stageSize.width / base.width;
         const scale = Math.max(0.1, fit);
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         const viewport = pdfPage.getViewport({ scale });
@@ -350,7 +359,7 @@ export default function TextbookPanel({ lesson, learnerId = '', openInNewTab = t
             <ReadAloudButton
               id={`textbook-page:${textbookId}:${page?.page || idx}`}
               text={page?.text}
-              label="老师讲本页"
+              label="讲本页"
               ttsMode="textbook"
               ttsScope="page"
               lessonId={lesson?.id || ''}
@@ -360,41 +369,53 @@ export default function TextbookPanel({ lesson, learnerId = '', openInNewTab = t
               disabled={!page?.text?.trim()}
               title="听老师讲解这一页（这一页没有可讲解文字时不可用）"
             />
-            <ReadAloudButton
-              id={`textbook-lesson:${textbookId}:${lesson?.id || ''}`}
-              text={lessonSpeech}
-              label="老师讲本课"
-              ttsMode="textbook"
-              ttsScope="lesson"
-              lessonId={lesson?.id || ''}
-              grade={data?.grade || ''}
-              subject={data?.subject || lesson?.subject || ''}
-              disabled={!lessonSpeech.trim()}
-              title="听老师讲解本课"
-            />
-            {hasPdf ? (
-              <button
-                type="button"
-                className="btn ghost mini"
-                onClick={() => setZoom((current) => (current === 'page-width' ? 'page-fit' : 'page-width'))}
-                title={zoom === 'page-width' ? '缩小到整页可见' : '放大到适合页面宽度'}
-              >
-                {zoom === 'page-width' ? '整页' : '适宽'}
-              </button>
-            ) : null}
-            {canFullscreen ? (
-              <button type="button" className="btn ghost mini" onClick={toggleFullscreen}
-                title={fullscreen ? '退出全屏阅读' : '全屏阅读'}>
-                {fullscreen ? <IconMinimize size={14} /> : <IconMaximize size={14} />}
-                {fullscreen ? '退出全屏' : '全屏'}
-              </button>
-            ) : null}
-            {reader && openInNewTab && hasPdf && pdfOpenSrc ? (
-              <a className="btn ghost mini" href={pdfOpenSrc} target="_blank" rel="noreferrer" title="在新标签页打开原版教材">
-                <IconExternal size={13} />新标签
-              </a>
-            ) : null}
+            <button type="button" className={`btn ghost mini textbook-more-btn${toolsOpen ? ' on' : ''}`}
+              onClick={() => setToolsOpen((cur) => !cur)} aria-haspopup="menu" aria-expanded={toolsOpen}>
+              <IconList size={14} />更多
+            </button>
           </div>
+          {toolsOpen ? (
+            <>
+              <button type="button" className="textbook-tools-shade" aria-label="关闭更多工具"
+                onClick={() => setToolsOpen(false)} />
+              <div className="textbook-tools-pop" role="menu" aria-label="更多教材工具">
+                <ReadAloudButton
+                  id={`textbook-lesson:${textbookId}:${lesson?.id || ''}`}
+                  text={lessonSpeech}
+                  label="老师讲本课"
+                  ttsMode="textbook"
+                  ttsScope="lesson"
+                  lessonId={lesson?.id || ''}
+                  grade={data?.grade || ''}
+                  subject={data?.subject || lesson?.subject || ''}
+                  disabled={!lessonSpeech.trim()}
+                  title="听老师讲解本课"
+                />
+                {hasPdf ? (
+                  <button type="button" className="btn ghost mini"
+                    onClick={() => { setToolsOpen(false); setZoom((current) => (current === 'page-width' ? 'page-fit' : 'page-width')); }}
+                    title={zoom === 'page-width' ? '缩小到整页可见' : '放大到适合页面宽度'}>
+                    {zoom === 'page-width' ? '整页' : '适宽'}
+                  </button>
+                ) : null}
+                {canFullscreen ? (
+                  <button type="button" className="btn ghost mini"
+                    onClick={() => { setToolsOpen(false); toggleFullscreen(); }}
+                    title={fullscreen ? '退出全屏阅读' : '全屏阅读'}>
+                    {fullscreen ? <IconMinimize size={14} /> : <IconMaximize size={14} />}
+                    {fullscreen ? '退出全屏' : '全屏'}
+                  </button>
+                ) : null}
+                {reader && openInNewTab ? (
+                  <a className="btn ghost mini" style={{ textDecoration: 'none' }}
+                    href={hasPdf && pdfOpenSrc ? pdfOpenSrc : `/read/${textbookId}`}
+                    target="_blank" rel="noreferrer" title="在新标签页打开原版教材">
+                    <IconExternal size={13} />原版新标签
+                  </a>
+                ) : null}
+              </div>
+            </>
+          ) : null}
         </div>
       ) : null}
 
