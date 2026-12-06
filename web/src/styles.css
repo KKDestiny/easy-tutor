@@ -3838,6 +3838,7 @@ html[data-theme='dark'] .app-summary .mcp-summary-icon { color: #5fd4c8; }
   width: 100%;
 }
 .ai-teacher-back { margin-right: auto; }
+.ai-teacher-empty-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .child-main .pagehead:has(.ai-teacher-manage) .pagehead-actions {
   flex: 1 1 100%;
   width: 100%;

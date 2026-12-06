@@ -26,8 +26,9 @@ export default function AiTeachers({ initialLearnerId = '', onManageAll = null, 
   const [stageFilter, setStageFilter] = useUiState('aiteachers:stage', '', {
     validate: (value) => !value || AI_TEACHER_STAGES.some((stage) => stage.key === value),
   });
-  const [editTarget, setEditTarget] = useState(null); // null | {create:true} | row
+  const [editTarget, setEditTarget] = useState(null); // null | {create:true, subject?, stage?} | row
   const [importOpen, setImportOpen] = useState(false);
+  const [importPrefill, setImportPrefill] = useState({ subject: '', stage: '' });
   const [resetTarget, setResetTarget] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [expertiseTarget, setExpertiseTarget] = useState(null);
@@ -183,7 +184,7 @@ export default function AiTeachers({ initialLearnerId = '', onManageAll = null, 
     finally { setBusy(false); }
   }
 
-  const builtinCount = (teachers || []).filter((teacher) => teacher.source === 'builtin').length || 33;
+  const builtinCount = (teachers || []).filter((teacher) => teacher.source === 'builtin').length || 37;
 
   return (
     <>
@@ -207,7 +208,11 @@ export default function AiTeachers({ initialLearnerId = '', onManageAll = null, 
             </button>
             {manageOpen ? (
               <div className="ai-teacher-manage-menu" role="menu" aria-label="AI 老师管理">
-                <button type="button" role="menuitem" onClick={() => { setManageOpen(false); setImportOpen(true); }}>
+                <button type="button" role="menuitem" onClick={() => {
+                  setManageOpen(false);
+                  setImportPrefill({ subject: '', stage: stageFilter || 'all' });
+                  setImportOpen(true);
+                }}>
                   <IconUpload size={15} />导入 Skill
                 </button>
                 <button type="button" role="menuitem" onClick={() => { setManageOpen(false); setEditTarget({ create: true, stage: 'all' }); }}>
@@ -221,7 +226,10 @@ export default function AiTeachers({ initialLearnerId = '', onManageAll = null, 
           </div>
         ) : (
           <>
-            <button type="button" className="btn ghost mini" onClick={() => setImportOpen(true)}>
+            <button type="button" className="btn ghost mini" onClick={() => {
+              setImportPrefill({ subject: '', stage: stageFilter || 'all' });
+              setImportOpen(true);
+            }}>
               <IconUpload size={14} />导入 Skill
             </button>
             <button type="button" className="btn pri mini" onClick={() => setEditTarget({ create: true, stage: stageFilter || 'all' })}>
@@ -253,7 +261,28 @@ export default function AiTeachers({ initialLearnerId = '', onManageAll = null, 
                   <b className="grow">{item.subject}</b>
                   <span className={`pill ${item.satisfied ? 'ok' : 'mark'}`}>{(assignmentDraft[item.subject] || []).length} 位</span>
                 </div>
-                {!item.available.length ? <p className="muted">这个学科还没有启用的 AI 老师，请先新建或启用。</p> : null}
+                {!item.available.length ? (
+                  <>
+                    <p className="muted">这个学科还没有启用的 AI 老师，可以直接新建或导入一位。</p>
+                    <div className="ai-teacher-empty-actions">
+                      <button type="button" className="btn pri mini"
+                        onClick={() => setEditTarget({
+                          create: true,
+                          stage: assignmentData.stage || 'all',
+                          subject: item.subject,
+                        })}>
+                        <IconPlus size={13} />新建老师
+                      </button>
+                      <button type="button" className="btn ghost mini"
+                        onClick={() => {
+                          setImportPrefill({ subject: item.subject, stage: assignmentData.stage || 'all' });
+                          setImportOpen(true);
+                        }}>
+                        <IconUpload size={13} />导入 Skill
+                      </button>
+                    </div>
+                  </>
+                ) : null}
                 {item.available.map((teacher) => (
                   <div className="ai-teacher-pick-row" key={teacher.id}>
                     <AIAvatar name={teacher.name} subject={teacher.subject} stage={teacher.stage}
@@ -383,13 +412,22 @@ export default function AiTeachers({ initialLearnerId = '', onManageAll = null, 
       {editTarget ? (
         <TeacherEditModal target={editTarget.create ? null : editTarget}
           defaultStage={editTarget.create ? (editTarget.stage || 'all') : ''}
+          defaultSubject={editTarget.create ? (editTarget.subject || '') : ''}
           onClose={() => setEditTarget(null)}
           onDone={() => { setEditTarget(null); load(); loadAssignments(); }} />
       ) : null}
 
       {importOpen ? (
-        <TeacherImportModal defaultStage={stageFilter || 'all'} onClose={() => setImportOpen(false)}
-          onDone={() => { setImportOpen(false); load(); loadAssignments(); }} />
+        <TeacherImportModal
+          defaultStage={importPrefill.stage || stageFilter || 'all'}
+          defaultSubject={importPrefill.subject}
+          onClose={() => { setImportOpen(false); setImportPrefill({ subject: '', stage: '' }); }}
+          onDone={() => {
+            setImportOpen(false);
+            setImportPrefill({ subject: '', stage: '' });
+            load();
+            loadAssignments();
+          }} />
       ) : null}
 
       {resetTarget ? (
@@ -470,9 +508,9 @@ export function TeacherExpertiseModal({ teacher, onClose, onEdit, onChat = null 
   );
 }
 
-export function TeacherEditModal({ target, defaultStage = 'all', onClose, onDone }) {
+export function TeacherEditModal({ target, defaultStage = 'all', defaultSubject = '', onClose, onDone }) {
   const toast = useToast();
-  const [subject, setSubject] = useState(target?.subject || '数学');
+  const [subject, setSubject] = useState(target?.subject || defaultSubject || '数学');
   const [stage, setStage] = useState(target?.stage || defaultStage || 'all');
   const [name, setName] = useState(target?.name || '');
   const [profession, setProfession] = useState(target?.profession || '');
@@ -563,11 +601,11 @@ export function TeacherEditModal({ target, defaultStage = 'all', onClose, onDone
   );
 }
 
-function TeacherImportModal({ defaultStage = 'all', onClose, onDone }) {
+function TeacherImportModal({ defaultStage = 'all', defaultSubject = '', onClose, onDone }) {
   const toast = useToast();
   const [url, setUrl] = useState('');
   const [file, setFile] = useState(null);
-  const [subject, setSubject] = useState('其他');
+  const [subject, setSubject] = useState(defaultSubject || '其他');
   const [stage, setStage] = useState(defaultStage);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
