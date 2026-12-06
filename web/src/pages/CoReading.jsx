@@ -321,12 +321,18 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
       return undefined;
     }
     let alive = true;
-    api.reading(selectedLearner)
-      .then((out) => {
+    Promise.all([
+      api.reading(selectedLearner),
+      api.readingLibrary().catch(() => []),
+    ])
+      .then(([out, library]) => {
         if (!alive) return;
-        const items = (Array.isArray(out) ? out : []).filter(
-          (book) => book.status === 'ready' && book.hasChapters && String(book.fileType || '').toLowerCase() !== 'pdf',
+        const groupOf = new Map(
+          (Array.isArray(library) ? library : []).map((book) => [book.id, book.groupId || '']),
         );
+        const items = (Array.isArray(out) ? out : [])
+          .filter((book) => book.status === 'ready' && book.hasChapters && String(book.fileType || '').toLowerCase() !== 'pdf')
+          .map((book) => ({ ...book, groupId: book.groupId || groupOf.get(book.id) || '' }));
         setBooks(items);
         setSelectedBook((cur) => (items.some((book) => book.id === cur) ? cur : (items[0]?.id || '')));
       })
