@@ -215,17 +215,21 @@ function PhotoInput({ label = '添加照片', multiple = true, value, onChange, 
   );
 }
 
-function TemplatePicker({ templates, onPick }) {
-  if (!templates.length) return null;
+function TemplatePicker({ templates, kind = 'reward', onPick }) {
+  const items = templates.filter((item) => item.kind === kind);
+  if (!items.length) return null;
   return (
     <div className="rw-templates">
-      <span className="rw-field-label">从模板开始</span>
-      <div className="rw-template-grid">
-        {templates.map((item) => (
-          <button key={item.id} type="button" className={`rw-template${item.kind === 'penalty' ? ' penalty' : ''}`} onClick={() => onPick(item)}>
-            <span>{item.kind === 'penalty' ? <IconAlert size={14} /> : <IconStar size={14} />}</span>
+      <div className="rw-templates-head">
+        <span>快速填充</span>
+        <small>可选 · 填入后仍可修改</small>
+      </div>
+      <div className="rw-template-chips">
+        {items.map((item) => (
+          <button key={item.id} type="button" className={`rw-template-chip${item.kind === 'penalty' ? ' penalty' : ''}`} onClick={() => onPick(item)}>
+            {item.kind === 'penalty' ? <IconAlert size={13} /> : <IconStar size={13} />}
             <b>{item.title}</b>
-            <small>{item.targetCount} {item.goalMode === 'consecutive' ? '天' : '次'} · {item.kind === 'penalty' ? '后果' : '奖励'}</small>
+            <em>{item.targetCount} {item.goalMode === 'consecutive' ? '天' : '次'}</em>
           </button>
         ))}
       </div>
@@ -358,7 +362,7 @@ function CreateForm({ learners, defaultLearnerId, defaultKind = 'reward', initia
         </div>
       ) : null}
 
-      {!isEdit ? <TemplatePicker templates={templates} onPick={pickTemplate} /> : null}
+      {!isEdit ? <TemplatePicker templates={templates} kind={kind} onPick={pickTemplate} /> : null}
 
       <div className="rw-form-grid">
         {locked ? null : (

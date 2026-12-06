@@ -216,18 +216,20 @@
 .rw-kind-switch button.on { background: var(--card); color: var(--pen-deep); box-shadow: 0 1px 4px rgba(0,0,0,.08); }
 .rw-kind-switch button.on.penalty { background: var(--warn-tint); color: var(--warn); }
 .rw-templates { margin-bottom: 13px; }
-.rw-template-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-.rw-template {
-  display: flex; flex-direction: column; align-items: flex-start; gap: 3px;
-  padding: 9px; border: 1px solid var(--rule); border-radius: 9px; background: var(--card);
-  color: var(--ink); text-align: left; cursor: pointer;
+.rw-templates-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 5px; }
+.rw-templates-head > span { color: var(--ink2); font-size: .66rem; font-weight: 700; }
+.rw-templates-head > small { color: var(--ink3); font-size: .58rem; }
+.rw-template-chips { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.rw-template-chip {
+  display: inline-flex; align-items: center; gap: 4px; min-height: 27px; padding: 0 8px;
+  border: 1px solid var(--rule); border-radius: 999px; background: transparent;
+  color: var(--ink2); font: inherit; font-size: .64rem; cursor: pointer;
 }
-.rw-template:hover { border-color: var(--pen); background: var(--pen-tint); }
-.rw-template.penalty:hover { border-color: var(--warn); background: var(--warn-tint); }
-.rw-template > span { display: inline-flex; color: var(--pen-deep); }
-.rw-template.penalty > span { color: var(--warn); }
-.rw-template b { font-size: .7rem; }
-.rw-template small { color: var(--ink3); font-size: .6rem; }
+.rw-template-chip:hover { border-color: var(--pen); background: var(--pen-tint); color: var(--pen-deep); }
+.rw-template-chip.penalty { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 24%, var(--rule)); }
+.rw-template-chip.penalty:hover { background: var(--warn-tint); }
+.rw-template-chip b { font-size: .64rem; font-weight: 600; }
+.rw-template-chip em { color: var(--ink3); font: .58rem var(--mono); font-style: normal; }
 
 .rw-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
 .rw-form-grid .f { min-width: 0; }
