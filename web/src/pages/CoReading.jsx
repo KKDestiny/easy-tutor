@@ -57,6 +57,7 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
   const toast = useToast();
   const [prefs, updatePrefs] = useReaderPrefs();
   const [readerPanel, setReaderPanel] = useState(null);
+  const [tocOpen, setTocOpen] = useState(false);
   const [profiles, setProfiles] = useState([]);
   const [selectedParentIds, setSelectedParentIds] = useState(readSelectedParentIds);
   const [activeAuthorId, setActiveAuthorId] = useState(readActiveParentProfileId);
@@ -386,6 +387,24 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
       .finally(() => { if (alive) setChapterLoading(false); });
     return () => { alive = false; };
   }, [roomData?.book?.id, activeChapter, prefs.pageMode]);
+
+  useEffect(() => {
+    if (!roomData?.room?.id) return undefined;
+    let alive = true;
+    const sync = async () => {
+      try {
+        const out = await coReadingApi.room(roomData.room.id);
+        if (alive) setRoomData((prev) => (prev ? { ...out, notes: Array.isArray(out.notes) ? out.notes : (prev.notes || []) } : prev));
+      } catch { /* 保持当前内容；用户也可手动刷新 */ }
+    };
+    const timer = window.setInterval(sync, 6000);
+    window.addEventListener('focus', sync);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', sync);
+    };
+  }, [roomData?.room?.id]);
 
   function jumpToChapter(index) {
     const count = Number(roomData?.book?.total) || 0;
@@ -768,6 +787,7 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
         <section className="cr-reader" style={{ background: readerTheme.bg }} aria-label="共读正文">
           <div className="cr-reader-toolbar"
             style={{ background: readerTheme.bg, color: readerTheme.ink, borderColor: readerTheme.rule }}>
+            <button type="button" className="cr-reader-tool" onClick={() => setTocOpen(true)}>目录</button>
             <button type="button" className="cr-reader-tool" onClick={() => setReaderPanel('progress')}>进度</button>
             <button type="button" className="cr-reader-tool" onClick={() => setReaderPanel('theme')}>阅读背景</button>
             <button type="button" className="cr-reader-tool" onClick={() => setReaderPanel('font')}>字体</button>
@@ -899,6 +919,28 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
         onDelete={removeNote}
         busy={noteBusy}
       />
+
+      {tocOpen ? (
+        <div className="cr-toc-mask" onClick={() => setTocOpen(false)}>
+          <aside className="cr-toc" onClick={(event) => event.stopPropagation()}>
+            <div className="cr-toc-head">
+              <b>目录</b>
+              <span>{total} 章</span>
+              <button type="button" aria-label="关闭目录" onClick={() => setTocOpen(false)}>×</button>
+            </div>
+            <div className="cr-toc-list">
+              {chapterTitles.map((title, index) => (
+                <button type="button" key={index}
+                  className={index === activeChapter ? 'on' : ''}
+                  onClick={() => { setTocOpen(false); jumpToChapter(index); }}>
+                  <span>{title || `第 ${index + 1} 章`}</span>
+                  <em>{index + 1}</em>
+                </button>
+              ))}
+            </div>
+          </aside>
+        </div>
+      ) : null}
 
       <MobileReaderMenu
         panel={readerPanel}

@@ -265,6 +265,27 @@ export default function KidReadingDesk({
     }
   }
 
+  useEffect(() => {
+    const roomId = coRead?.room?.id;
+    if (!roomId) return undefined;
+    let alive = true;
+    const sync = async () => {
+      try {
+        const out = await coReadingApi.room(roomId);
+        if (!alive) return;
+        setCoRead(out);
+        setCoReadNotes(Array.isArray(out.notes) ? out.notes : []);
+      } catch { /* 保持现有笔记；可手动刷新 */ }
+    };
+    const timer = window.setInterval(sync, 6000);
+    window.addEventListener('focus', sync);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', sync);
+    };
+  }, [coRead?.room?.id]);
+
   async function openCoRead() {
     if (coRead?.room) {
       openLibrary('coread');

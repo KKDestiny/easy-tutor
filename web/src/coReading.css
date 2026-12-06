@@ -182,6 +182,35 @@ html[data-theme='dark'] .kid-selection-btn.coread {
 .cr-reader-mode { margin-left: auto; font-size: .66rem; opacity: .6; }
 .cr-reader-pager { flex: 1; min-height: 0; }
 .cr-reader-state { flex: 1; display: grid; place-items: center; color: var(--ink3); font-size: .8rem; }
+.cr-toc-mask {
+  position: fixed; inset: 0; z-index: 140;
+  display: flex; background: rgba(12, 18, 26, .34);
+}
+.cr-toc {
+  width: min(380px, 88vw); height: 100%; display: flex; flex-direction: column;
+  background: var(--card); border-right: 1px solid var(--rule);
+  box-shadow: 16px 0 36px rgba(0, 0, 0, .16);
+}
+.cr-toc-head {
+  flex: none; display: flex; align-items: center; gap: 8px;
+  padding: 12px 14px; border-bottom: 1px solid var(--rule);
+}
+.cr-toc-head b { flex: 1; font-size: .9rem; }
+.cr-toc-head span { color: var(--ink3); font-size: .68rem; }
+.cr-toc-head button {
+  width: 28px; height: 28px; border: 1px solid var(--rule); border-radius: 7px;
+  background: var(--paper); color: var(--ink2); font: inherit; font-size: 1rem; cursor: pointer;
+}
+.cr-toc-list { flex: 1; min-height: 0; overflow: auto; padding: 6px; }
+.cr-toc-list button {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  padding: 8px 10px; border: 0; border-radius: 7px; background: none;
+  color: var(--ink2); font: inherit; font-size: .74rem; text-align: left; cursor: pointer;
+}
+.cr-toc-list button:hover { background: var(--paper-2); }
+.cr-toc-list button.on { background: var(--pen-tint); color: var(--pen-deep); font-weight: 700; }
+.cr-toc-list button span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cr-toc-list button em { flex: none; color: var(--ink3); font: .62rem var(--mono); font-style: normal; }
 .cr-reader-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 22px clamp(16px, 4vw, 44px) 36px; -webkit-overflow-scrolling: touch; }
 .cr-reader-text { margin: 0 auto; border: 1px solid var(--rule); border-radius: 10px; padding: 24px clamp(16px, 3vw, 34px); }
 .cr-notes {
@@ -229,6 +258,34 @@ html[data-theme='dark'] .kid-selection-btn.coread {
 @media (min-width: 761px) {
   .admin-content:has(> .cr-room-page) { padding-top: 0; padding-bottom: 0; }
   .admin-content:has(> .cr-room-page) .cr-room-page { height: calc(100dvh - 64px); }
+
+  /* MobileReaderMenu 的面板样式原本只在手机媒体查询里定义，桌面共读需要单独补齐。 */
+  .cr-room-page .br-sheet-mask {
+    display: flex; align-items: center; justify-content: center;
+    position: fixed; inset: 0; z-index: 160; background: rgba(8, 12, 18, .4);
+  }
+  .cr-room-page .br-sheet {
+    width: min(560px, 92vw); max-height: 82vh; overflow-y: auto;
+    padding: 16px 18px; border-radius: 14px;
+    background: var(--card); color: var(--ink);
+    box-shadow: 0 24px 70px -28px rgba(0, 0, 0, .55);
+  }
+  .cr-room-page .br-sheet-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 7px;
+  }
+  .cr-room-page .br-sheet-head b { font-size: .9rem; }
+  .cr-room-page .br-sheet-close {
+    width: 30px; height: 30px; border: 1px solid var(--rule); border-radius: 8px;
+    background: transparent; color: var(--ink3); font-size: 1.05rem; line-height: 1; cursor: pointer;
+  }
+  .cr-room-page .br-sheet-body { padding-top: 2px; }
+  .cr-room-page .br-progress-line { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+  .cr-room-page .br-progress-line b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .86rem; }
+  .cr-room-page .br-progress-line span { flex: none; color: var(--ink3); font: .68rem var(--mono); }
+  .cr-room-page .br-progress-range { width: 100%; margin: 14px 0 8px; accent-color: var(--pen); }
+  .cr-room-page .br-progress-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .cr-room-page .br-progress-foot span { color: var(--ink3); font-size: .7rem; }
+  .cr-room-page .br-sheet-hint { margin: 12px 0 0; color: var(--ink3); font-size: .7rem; line-height: 1.6; }
 }
 
 @media (min-width: 1440px) {
