@@ -158,7 +158,9 @@ export function ensureRewardsSchema(db) {
       child_message   TEXT NOT NULL DEFAULT '',
       sort            INTEGER NOT NULL DEFAULT 0,
       active          INTEGER NOT NULL DEFAULT 1,
-      created_at      TEXT NOT NULL
+      created_by_profile_id TEXT NOT NULL DEFAULT '',
+      created_at      TEXT NOT NULL,
+      updated_at      TEXT NOT NULL DEFAULT ''
     );
     CREATE INDEX IF NOT EXISTS idx_reward_templates_stage
       ON reward_templates(stage, kind, sort);
@@ -173,6 +175,12 @@ function seedTemplates(db) {
   const columns = db.prepare('PRAGMA table_info(reward_templates)').all();
   if (!columns.some((column) => column.name === 'category')) {
     db.exec("ALTER TABLE reward_templates ADD COLUMN category TEXT NOT NULL DEFAULT ''");
+  }
+  if (!columns.some((column) => column.name === 'created_by_profile_id')) {
+    db.exec("ALTER TABLE reward_templates ADD COLUMN created_by_profile_id TEXT NOT NULL DEFAULT ''");
+  }
+  if (!columns.some((column) => column.name === 'updated_at')) {
+    db.exec("ALTER TABLE reward_templates ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''");
   }
   db.prepare("DELETE FROM reward_templates WHERE tenant_id='*'").run();
 

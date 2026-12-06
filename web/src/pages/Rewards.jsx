@@ -3,10 +3,10 @@ import {
   ConfirmDialog, LearnerAvatar, PageHead, Select, useToast,
 } from '../components.jsx';
 import { rewardsApi, rewardPhotoUrl } from '../rewardsApi.js';
-import { stageOfGrade } from '../aiStages.js';
+import { stageLabel, stageOfGrade } from '../aiStages.js';
 import {
   IconCalendar, IconCheck, IconCheckCircle, IconChevronLeft, IconClock, IconFile, IconGift,
-  IconMedal, IconPencil, IconPlus, IconRefresh, IconStar, IconTarget, IconTrash,
+  IconList, IconMedal, IconPencil, IconPlus, IconRefresh, IconStar, IconTarget, IconTrash,
   IconTrophy, IconAlert,
 } from '../icons.jsx';
 import '../rewards.css';
@@ -303,6 +303,7 @@ function CreateForm({ learners, defaultLearnerId, defaultKind = 'reward', initia
   }));
   const [gift, setGift] = useState(null);
   const [evidence, setEvidence] = useState([]);
+  const [saveTemplate, setSaveTemplate] = useState(false);
   const [busy, setBusy] = useState(false);
   const patch = (key, value) => setForm((cur) => ({ ...cur, [key]: value }));
 
@@ -355,12 +356,15 @@ function CreateForm({ learners, defaultLearnerId, defaultKind = 'reward', initia
         rewardPriceVisible: form.rewardPriceVisible ? '1' : '0',
         bonusPoints: form.bonusPoints,
         pointsPerCheckin: form.pointsPerCheckin,
+        saveAsTemplate: saveTemplate ? '1' : '0',
       };
       const files = { gift, photos: evidence };
       const out = isEdit
         ? await rewardsApi.updateContract(initial.id, fields, files)
         : await rewardsApi.createContract(fields, files);
-      toast(isEdit ? '约定已更新' : (kind === 'penalty' ? '后果已记录' : '奖励任务已创建'));
+      toast(isEdit
+        ? '约定已更新'
+        : (out.template ? '已创建并加入模板库' : (kind === 'penalty' ? '后果已记录' : '奖励任务已创建')));
       onSaved?.(out.contract?.id || initial?.id);
       onClose?.();
     } catch (e) {
@@ -559,6 +563,13 @@ function CreateForm({ learners, defaultLearnerId, defaultKind = 'reward', initia
           <PhotoInput label="证据照片（仅家长可见，可选）" value={evidence} onChange={setEvidence} />
         </section>
       )}
+
+      {!isEdit ? (
+        <label className="rw-check rw-save-template">
+          <input type="checkbox" checked={saveTemplate} onChange={(event) => setSaveTemplate(event.target.checked)} />
+          <span>保存到模板库，下次可以直接使用</span>
+        </label>
+      ) : null}
     </Drawer>
   );
 }
@@ -810,6 +821,93 @@ function StoreModal({ learner, onClose, toast }) {
   );
 }
 
+function TemplateLibrary({ stage, onClose, toast }) {
+  const [items, setItems] = useState(null);
+  const [kind, setKind] = useState('reward');
+  const [busyId, setBusyId] = useState('');
+  const load = () => {
+    setItems(null);
+    rewardsApi.templates(stage)
+      .then((out) => setItems(out.items || []))
+      .catch((e) => { toast(e.message || '读取模板库失败'); setItems([]); });
+  };
+  useEffect(() => { load(); }, [stage]); // eslint-disable-line react-hooks/exhaustive-deps
+  const all = items || [];
+  const list = all.filter((item) => item.kind === kind);
+  const custom = list.filter((item) => !item.builtin);
+  const builtin = list.filter((item) => item.builtin);
+  const groups = [];
+  for (const item of builtin) {
+    const category = item.category || '其他';
+    let group = groups.find((entry) => entry.category === category);
+    if (!group) {
+      group = { category, items: [] };
+      groups.push(group);
+    }
+    group.items.push(item);
+  }
+  async function remove(item) {
+    if (!window.confirm(`从模板库删除「${item.title}」？`)) return;
+    setBusyId(item.id);
+    try {
+      await rewardsApi.deleteTemplate(item.id);
+      toast('模板已删除');
+      load();
+    } catch (e) {
+      toast(e.message || '删除失败');
+    } finally {
+      setBusyId('');
+    }
+  }
+  function row(item) {
+    return (
+      <div className="rw-tpl-row" key={item.id}>
+        <span className={`rw-tpl-badge${item.builtin ? '' : ' custom'}`}>{item.builtin ? '系统' : '我的'}</span>
+        <div className="rw-tpl-copy">
+          <b>{item.title}</b>
+          <small>{item.category || '其他'} · {item.targetCount} {item.goalMode === 'consecutive' ? '天' : '次'} · {item.kind === 'penalty' ? (PENALTY_LABELS[item.penaltyType] || '后果') : (item.rewardName || '奖励')}</small>
+        </div>
+        {item.builtin ? null : (
+          <button type="button" className="iconbtn" title="删除模板" disabled={busyId === item.id} onClick={() => remove(item)}>
+            <IconTrash size={14} />
+          </button>
+        )}
+      </div>
+    );
+  }
+  return (
+    <Drawer title="模板库" subtitle={`${stageLabel(stage)} · 系统模板与我的模板`} onClose={onClose} wide>
+      <div className="rw-kind-switch" role="tablist" aria-label="模板类型">
+        <button type="button" role="tab" aria-selected={kind === 'reward'} className={kind === 'reward' ? 'on' : ''} onClick={() => setKind('reward')}>
+          <IconGift size={15} />奖励模板
+        </button>
+        <button type="button" role="tab" aria-selected={kind === 'penalty'} className={kind === 'penalty' ? 'on penalty' : ''} onClick={() => setKind('penalty')}>
+          <IconAlert size={15} />后果模板
+        </button>
+      </div>
+      {items === null ? <p className="rw-muted">正在读取模板库…</p> : null}
+      {items !== null ? (
+        <section className="rw-tpl-section">
+          <header><b>我的模板</b><span>{custom.length} 个</span></header>
+          {custom.length ? custom.map(row) : <p className="rw-muted">还没有自定义模板。创建约定时勾选「保存到模板库」，或在约定详情里点「存为模板」。</p>}
+        </section>
+      ) : null}
+      {items !== null ? (
+        <section className="rw-tpl-section">
+          <header><b>系统模板</b><span>{builtin.length} 个</span></header>
+          {groups.map((group) => (
+            <div className="rw-tpl-group" key={group.category}>
+              <span>{group.category}</span>
+              {group.items.map(row)}
+            </div>
+          ))}
+          {!builtin.length ? <p className="rw-muted">这个类型还没有系统模板。</p> : null}
+        </section>
+      ) : null}
+    </Drawer>
+  );
+}
+
 export default function Rewards({ learners = [], learner, lid, setLid, embedded = false, locked = false }) {
   const toast = useToast();
   const [learnerId, setLearnerId] = useState(learner?.id || lid || learners[0]?.id || '');
@@ -826,6 +924,7 @@ export default function Rewards({ learners = [], learner, lid, setLid, embedded 
   const [fulfill, setFulfill] = useState(null);
   const [ledgerOpen, setLedgerOpen] = useState(false);
   const [storeOpen, setStoreOpen] = useState(false);
+  const [libraryOpen, setLibraryOpen] = useState(false);
   const [confirm, setConfirm] = useState(null);
   const currentLearner = learners.find((item) => item.id === learnerId) || learner || null;
 
@@ -911,6 +1010,9 @@ export default function Rewards({ learners = [], learner, lid, setLid, embedded 
   );
   const utilityActions = (
     <>
+      <button type="button" className="btn ghost mini" onClick={() => setLibraryOpen(true)}>
+        <IconList size={14} />模板库
+      </button>
       <button type="button" className="btn ghost mini" onClick={() => setStoreOpen(true)}>
         <IconGift size={14} />奖励商店
       </button>
@@ -1135,6 +1237,12 @@ export default function Rewards({ learners = [], learner, lid, setLid, embedded 
                 {selectedContract.kind === 'penalty' && selectedContract.status === 'active' ? (
                   <button type="button" className="btn ghost" onClick={() => setConfirm({ type: 'end', id: selectedContract.id, title: '结束这个后果？', message: '结束后孩子端不再显示这条约定。' })}>结束后果</button>
                 ) : null}
+                <button type="button" className="btn ghost" onClick={async () => {
+                  try {
+                    await rewardsApi.saveContractTemplate(selectedContract.id);
+                    toast('已加入模板库');
+                  } catch (e) { toast(e.message || '保存模板失败'); }
+                }}><IconList size={14} />存为模板</button>
                 <button type="button" className="btn ghost danger-text" onClick={() => setConfirm({
                   type: 'cancel', id: selectedContract.id,
                   title: selectedContract.kind === 'penalty' ? '撤销这个后果？' : '撤销这个奖励？',
@@ -1253,6 +1361,9 @@ export default function Rewards({ learners = [], learner, lid, setLid, embedded 
       ) : null}
       {ledgerOpen && currentLearner ? <LedgerModal learner={currentLearner} onClose={() => setLedgerOpen(false)} /> : null}
       {storeOpen && currentLearner ? <StoreModal learner={currentLearner} onClose={() => setStoreOpen(false)} toast={toast} /> : null}
+      {libraryOpen && currentLearner ? (
+        <TemplateLibrary stage={stageOfGrade(currentLearner.grade)} onClose={() => setLibraryOpen(false)} toast={toast} />
+      ) : null}
       {confirm ? (
         <ConfirmDialog
           title={confirm.title}

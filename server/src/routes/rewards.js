@@ -321,10 +321,18 @@ r.post('/rewards/contracts', requireParent, upload.fields([{ name: 'gift', maxCo
     return json(res, 500, { error: 'create_failed', message: e.message || '创建失败' });
   }
   const created = contractWithLearner(id);
+  let savedTemplate = null;
+  if (parseBool(req.body?.saveAsTemplate)) {
+    try { savedTemplate = createTemplateFromContract(created, profile.id, '我的模板'); } catch { /* 模板保存失败不影响约定创建 */ }
+  }
   notifyLearner(created, body.kind === 'penalty' ? 'penalty' : 'reward',
     body.kind === 'penalty' ? '有一条新的约定' : '新的奖励约定',
     body.kind === 'penalty' ? `「${body.title}」：${body.childMessage}` : `「${body.title}」开始了，完成后可以得到「${body.rewardName}」。`);
-  res.status(201).json({ contract: mapContractForAdmin(created), learner: learnerPayload(learner.id) });
+  res.status(201).json({
+    contract: mapContractForAdmin(created),
+    learner: learnerPayload(learner.id),
+    template: savedTemplate ? templateView(savedTemplate, tenantOf(req)) : null,
+  });
 });
 
 r.patch('/rewards/contracts/:id', requireParent, upload.fields([{ name: 'gift', maxCount: 1 }]), (req, res) => {
@@ -758,18 +766,76 @@ r.post('/rewards/redemptions/:id/fulfill', requireParent, (req, res) => {
 });
 
 /* ---------- 模板 ---------- */
+function templateView(row, tenantId) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    stage: row.stage,
+    kind: row.kind,
+    category: row.category || '',
+    title: row.title,
+    description: row.description || '',
+    goalMode: row.goal_mode,
+    targetCount: Number(row.target_count) || 1,
+    checkinFrequency: row.checkin_frequency,
+    autoSource: row.auto_source,
+    pointsPerCheckin: Number(row.points_per_checkin) || 0,
+    rewardName: row.reward_name || '',
+    penaltyType: row.penalty_type || '',
+    childMessage: row.child_message || '',
+    builtin: row.tenant_id === '*',
+    createdByProfileId: row.created_by_profile_id || '',
+  };
+}
+
+function createTemplateFromContract(contract, profileId, category = '我的模板') {
+  const id = uid('tpl_');
+  const stage = stageOfGrade(contract.learner_grade || contract.grade || '');
+  const now = nowIso();
+  db.prepare(
+    `INSERT INTO reward_templates(
+       id,tenant_id,stage,kind,category,title,description,goal_mode,target_count,checkin_frequency,
+       auto_source,points_per_checkin,reward_name,penalty_type,child_message,sort,active,
+       created_by_profile_id,created_at,updated_at
+     ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,1,?,?,?)`,
+  ).run(
+    id, contract.tenant_id || 'default', stage, contract.kind, category || '我的模板',
+    contract.title, contract.description || '', contract.goal_mode,
+    Number(contract.target_count) || 1, contract.checkin_frequency,
+    contract.auto_source || 'manual', Number(contract.points_per_checkin) || 0,
+    contract.reward_name || '', contract.penalty_type || '', contract.child_message || '',
+    profileId, now, now,
+  );
+  return db.prepare('SELECT * FROM reward_templates WHERE id=?').get(id);
+}
+
 r.get('/rewards/templates', requireParent, (req, res) => {
   const stage = clean(req.query.stage, 30);
   const rows = db.prepare(
     `SELECT * FROM reward_templates WHERE active=1 AND (tenant_id='*' OR tenant_id=?)
-       AND (?='' OR stage=? OR stage='all') ORDER BY sort, title`,
+       AND (?='' OR stage=? OR stage='all')
+      ORDER BY CASE WHEN tenant_id='*' THEN 1 ELSE 0 END, sort, title`,
   ).all(tenantOf(req), stage, stage);
-  res.json({ items: rows.map((row) => ({
-    id: row.id, stage: row.stage, kind: row.kind, category: row.category || '', title: row.title, description: row.description,
-    goalMode: row.goal_mode, targetCount: row.target_count, checkinFrequency: row.checkin_frequency,
-    autoSource: row.auto_source, pointsPerCheckin: row.points_per_checkin,
-    rewardName: row.reward_name, penaltyType: row.penalty_type, childMessage: row.child_message,
-  })) });
+  res.json({ items: rows.map((row) => templateView(row, tenantOf(req))) });
+});
+
+r.delete('/rewards/templates/:id', requireParent, (req, res) => {
+  const row = db.prepare('SELECT * FROM reward_templates WHERE id=? AND tenant_id=?')
+    .get(String(req.params.id || ''), tenantOf(req));
+  if (!row) return json(res, 404, { error: 'not_found', message: '模板不存在或不是自定义模板' });
+  db.prepare('DELETE FROM reward_templates WHERE id=? AND tenant_id=?').run(row.id, tenantOf(req));
+  res.json({ ok: true });
+});
+
+r.post('/rewards/contracts/:id/save-template', requireParent, (req, res) => {
+  const fresh = contractFor(req, req.params.id, { parentOnly: true });
+  if (!fresh) return json(res, 404, { error: 'not_found' });
+  try {
+    const template = createTemplateFromContract(fresh, actingProfile(req).id, clean(req.body?.category, 40) || '我的模板');
+    res.status(201).json({ template: templateView(template, tenantOf(req)) });
+  } catch (e) {
+    res.status(500).json({ error: 'save_template_failed', message: e.message || '保存模板失败' });
+  }
 });
 
 /* ---------- 孩子端：汇总 / 详情 / 申请 / 兑换 ---------- */
@@ -806,8 +872,12 @@ r.get('/learners/:id/rewards', (req, res) => {
     redemptions,
     ledger,
     templates: db.prepare(
-      "SELECT id,stage,title,kind FROM reward_templates WHERE active=1 AND (stage=? OR stage='all') ORDER BY sort LIMIT 8",
-    ).all(stageOfLearner(learner)).map((row) => ({ id: row.id, stage: row.stage, title: row.title, kind: row.kind })),
+      `SELECT id,stage,title,kind,category FROM reward_templates
+        WHERE active=1 AND (tenant_id='*' OR tenant_id=?) AND (stage=? OR stage='all')
+        ORDER BY CASE WHEN tenant_id='*' THEN 1 ELSE 0 END, sort, title LIMIT 8`,
+    ).all(tenantOf(req), stageOfLearner(learner)).map((row) => ({
+      id: row.id, stage: row.stage, title: row.title, kind: row.kind, category: row.category || '',
+    })),
   });
 });
 

@@ -673,9 +673,10 @@
 .rw-action-consequence:hover { border-color: var(--warn); background: var(--warn-tint); color: var(--warn); }
 
 @media (max-width: 760px) {
-  .rw-actionbar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
-  .rw-actionbar-main, .rw-actionbar-tools { display: contents; }
-  .rw-actionbar .btn { width: 100%; }
+  .rw-actionbar { display: flex; flex-direction: column; align-items: stretch; gap: 7px; }
+  .rw-actionbar-main, .rw-actionbar-tools { display: flex; width: 100%; gap: 7px; }
+  .rw-actionbar-tools { margin-left: 0; }
+  .rw-actionbar .btn { flex: 1; width: auto; }
 }
 .rw-template-groups {
   display: flex; flex-direction: column; gap: 5px;
@@ -700,3 +701,30 @@
   .rw-template-category { width: auto; padding-top: 0; }
   .rw-template-chip b { max-width: 150px; }
 }
+
+/* 自定义模板 */
+.rw-save-template {
+  margin-top: 14px; padding: 10px 11px; width: 100%;
+  border: 1px dashed var(--rule); border-radius: 9px; background: var(--paper-2);
+}
+.rw-tpl-section { margin-top: 14px; }
+.rw-tpl-section > header { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 6px; }
+.rw-tpl-section > header b { font-size: .8rem; }
+.rw-tpl-section > header span { color: var(--ink3); font-size: .64rem; }
+.rw-tpl-group { margin-top: 9px; }
+.rw-tpl-group > span { display: block; margin-bottom: 3px; color: var(--ink3); font-size: .62rem; font-weight: 700; }
+.rw-tpl-row {
+  display: flex; align-items: center; gap: 8px; padding: 7px 8px;
+  border: 1px solid var(--rule); border-radius: 8px; background: var(--card);
+  margin-bottom: 5px;
+}
+.rw-tpl-badge {
+  flex: none; min-width: 32px; padding: 2px 6px; border-radius: 999px;
+  background: var(--paper-2); color: var(--ink3); text-align: center;
+  font-size: .56rem; font-weight: 700;
+}
+.rw-tpl-badge.custom { background: var(--pen-tint); color: var(--pen-deep); }
+.rw-tpl-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.rw-tpl-copy b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .7rem; }
+.rw-tpl-copy small { color: var(--ink3); font-size: .58rem; }
+.rw-tpl-row > .iconbtn { width: 27px; height: 27px; }

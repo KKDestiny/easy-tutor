@@ -59,6 +59,8 @@ export const rewardsApi = {
   ledger: (learnerId) => request(`/rewards/ledger?learnerId=${encodeURIComponent(learnerId)}`),
   monthlyReport: (learnerId, month = '') => request(`/rewards/reports/monthly?learnerId=${encodeURIComponent(learnerId)}&month=${encodeURIComponent(month)}`),
   templates: (stage = '') => request(`/rewards/templates?stage=${encodeURIComponent(stage)}`),
+  deleteTemplate: (id) => request(`/rewards/templates/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  saveContractTemplate: (id, category = '') => request(`/rewards/contracts/${encodeURIComponent(id)}/save-template`, { method: 'POST', body: { category } }),
 
   items: (all = false) => request(`/rewards/items${all ? '?all=1' : ''}`),
   createItem: (fields, image) => request('/rewards/items', { method: 'POST', form: formOf(fields, { image }) }),
