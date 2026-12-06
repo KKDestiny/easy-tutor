@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { LearnerAvatar, Modal } from './components.jsx';
 import {
   IconBookMarked, IconClose, IconPencil, IconTrash, IconUsers,
@@ -203,9 +203,44 @@ export function SelectionToolbar({
   selection, onHighlight, onNote, onShare, onCancel,
   highlightLabel = '划线', noteLabel = '写笔记',
 }) {
+  const barRef = useRef(null);
+  const [position, setPosition] = useState(null);
+
+  useLayoutEffect(() => {
+    if (!selection) { setPosition(null); return undefined; }
+    const update = () => {
+      const sel = window.getSelection();
+      if (!sel || sel.isCollapsed || !sel.rangeCount) return;
+      const rect = sel.getRangeAt(0).getBoundingClientRect();
+      if (!rect.width && !rect.height) return;
+      const bar = barRef.current;
+      const width = bar?.offsetWidth || 360;
+      const height = bar?.offsetHeight || 46;
+      const gap = 10;
+      const margin = 10;
+      let top = rect.top - height - gap;
+      if (top < margin) top = rect.bottom + gap;
+      let left = rect.left + rect.width / 2 - width / 2;
+      left = Math.max(margin, Math.min(window.innerWidth - width - margin, left));
+      top = Math.max(margin, Math.min(window.innerHeight - height - margin, top));
+      setPosition({ top, left });
+    };
+    update();
+    const raf = requestAnimationFrame(update);
+    window.addEventListener('resize', update);
+    window.addEventListener('scroll', update, true);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('resize', update);
+      window.removeEventListener('scroll', update, true);
+    };
+  }, [selection]);
+
   if (!selection) return null;
   return (
-    <div className="kid-selection-bar" role="toolbar" aria-label="选中文字操作"
+    <div ref={barRef} className={`kid-selection-bar${position ? ' floating' : ''}`}
+      style={position ? { top: position.top, left: position.left, bottom: 'auto', transform: 'none' } : undefined}
+      role="toolbar" aria-label="选中文字操作"
       onMouseDown={(event) => event.preventDefault()}>
       <span className="kid-selection-quote">“{snippet(selection.quote, 60)}”</span>
       <button type="button" className="kid-selection-btn highlight" onClick={onHighlight}>
