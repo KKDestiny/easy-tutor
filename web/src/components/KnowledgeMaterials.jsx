@@ -230,12 +230,12 @@ export default function KnowledgeMaterials({ open = false, onClose }) {
               {sourcesBusy ? <p className="muted">正在读取资料…</p> : null}
               <div className="table-wrap">
                 <table className="ug-table">
-                  <thead><tr><th>类型</th><th>标题</th><th>学科</th><th>年级/册次</th><th className="num">块数</th><th>更新时间</th><th>操作</th></tr></thead>
+                  <thead><tr><th>类型</th><th className="kb-col-title">标题</th><th>学科</th><th>年级/册次</th><th className="num">块数</th><th>更新时间</th><th>操作</th></tr></thead>
                   <tbody>
                     {filteredSources.map((source) => (
                       <tr key={source.id}>
                         <td><span className="pill">{kindLabel(source.kind)}</span></td>
-                        <td>
+                        <td className="kb-col-title">
                           <div className="kb-source-title">{source.title || source.refId}</div>
                           <div className="kb-source-ref">{source.refId}</div>
                         </td>
