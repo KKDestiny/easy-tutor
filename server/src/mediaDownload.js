@@ -79,12 +79,15 @@ export function mediaJobView(row) {
     .split(',')
     .map((value) => Number(value))
     .filter((value) => Number.isInteger(value) && value > 0);
+  let entries = [];
+  try { entries = JSON.parse(row.entries || '[]'); } catch { /* ignore */ }
   return {
     id: row.id, kind: row.kind, mode: row.mode, url: row.url, title: row.title,
     groupId: row.group_id, playlistAll: Boolean(row.playlist_all),
     playlistIndices,
     status: row.status, progress: Number(row.progress) || 0,
     message: row.message, itemId: row.item_id,
+    entries,
     createdAt: row.created_at, updatedAt: row.updated_at,
   };
 }
@@ -584,6 +587,16 @@ async function downloadPlaylistCollection(job, { kind, mode, groupId, playlist }
   const wantsAudio = kind === 'music' || mode === 'audio';
   const savedItems = [];
   const failures = [];
+  // 逐条进度：让前端展开后能看到每个文件的名称和状态
+  const entries = episodes.map((episode, idx) => ({
+    index: idx + 1,
+    title: (episode.title || `第 ${idx + 1} 集`).slice(0, 120),
+    status: 'pending',
+  }));
+  const writeEntries = () => {
+    updateJob(conn, job.id, { entries: JSON.stringify(entries) });
+  };
+  writeEntries();
   updateJob(conn, job.id, {
     title: playlist.title,
     message: `发现 ${total} 集，开始逐集导入…`,
@@ -597,6 +610,8 @@ async function downloadPlaylistCollection(job, { kind, mode, groupId, playlist }
       : episodeTitle;
     const progressBase = Math.round((i / total) * 95);
     const progressSpan = Math.max(1, Math.floor(95 / total));
+    entries[i].status = 'downloading';
+    writeEntries();
     updateJob(conn, job.id, {
       progress: progressBase,
       message: `第 ${i + 1}/${total} 集：${title}`.slice(0, 180),
@@ -628,10 +643,14 @@ async function downloadPlaylistCollection(job, { kind, mode, groupId, playlist }
         cover,
       });
       savedItems.push({ id: itemId, title });
+      entries[i].status = 'done';
     } catch (e) {
       failures.push({ index: i + 1, title, message: String(e.message || e).slice(0, 200) });
+      entries[i].status = 'failed';
+      entries[i].error = String(e.message || e).slice(0, 160);
       console.warn(`[media] 剧集第 ${i + 1} 集失败: ${e.message}`);
     }
+    writeEntries();
     updateJob(conn, job.id, {
       progress: Math.round(((i + 1) / total) * 95),
       message: `已完成 ${i + 1}/${total} 集`,

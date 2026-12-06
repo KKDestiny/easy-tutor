@@ -642,6 +642,7 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
 
       {job ? (() => {
         const percent = Math.round(job.progress || 0);
+        const entries = Array.isArray(job.entries) ? job.entries : [];
         return (
           <aside className={`media-progress${jobCollapsed ? ' collapsed' : ''}`}
             aria-label="智能导入进度" aria-live="polite">
@@ -664,6 +665,24 @@ export default function MediaLibrary({ kind, mode = 'family' }) {
               aria-valuenow={percent}>
               <i style={{ width: `${Math.max(2, percent)}%` }} />
             </div>
+            {!jobCollapsed && entries.length ? (
+              <div className="media-progress-entries">
+                {entries.map((entry) => (
+                  <div className={`media-progress-entry ${entry.status}`} key={entry.index}>
+                    <span className="media-progress-entry-ic">
+                      {entry.status === 'done' ? '✓' : entry.status === 'failed' ? '✗' : '⋯'}
+                    </span>
+                    <span className="media-progress-entry-title">
+                      {entry.index}. {entry.title}
+                      {entry.error ? <span className="muted"> — {entry.error}</span> : null}
+                    </span>
+                    <span className={`pill ${entry.status === 'done' ? 'ok' : entry.status === 'failed' ? 'warn' : ''}`}>
+                      {entry.status === 'done' ? '完成' : entry.status === 'failed' ? '失败' : entry.status === 'downloading' ? '导入中' : '排队中'}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : null}
           </aside>
         );
       })() : null}

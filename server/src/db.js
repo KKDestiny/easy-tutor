@@ -1439,6 +1439,8 @@ db.exec(`
 ensureColumn('media_items', 'cover', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('media_jobs', 'playlist_all', 'INTEGER NOT NULL DEFAULT 0');
 ensureColumn('media_jobs', 'playlist_indices', "TEXT NOT NULL DEFAULT ''");
+// 剧集批量导入的逐条进度（JSON 数组：{index,title,status,error}）
+ensureColumn('media_jobs', 'entries', "TEXT NOT NULL DEFAULT '[]'");
 ensureColumn('ai_teacher_skills', 'stage', "TEXT NOT NULL DEFAULT 'all'");
 ensureColumn('ai_teacher_skills', 'expertise', "TEXT NOT NULL DEFAULT '{}'");
 ensureColumn('ai_teacher_skills', 'avatar', "TEXT NOT NULL DEFAULT ''");
@@ -1875,5 +1877,6 @@ export const paths = {
   RESEARCH_DIR: path.join(DATA_DIR, 'research'),
   MEDIA_DIR: path.join(DATA_DIR, 'media'),
   HOMEWORK_DIR: path.join(DATA_DIR, 'homework'),
+  REWARDS_DIR: path.join(DATA_DIR, 'rewards'),
   AI_APPS_DIR: path.join(DATA_DIR, 'ai-apps'),
 };

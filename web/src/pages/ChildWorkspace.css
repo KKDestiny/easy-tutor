@@ -96,3 +96,22 @@
 }
 .cc-grade-head:hover { background: var(--pen-tint); }
 .cc-grade-head b { font-size: .88rem; }
+
+/* 智能导入进度展开后的逐条文件列表。 */
+.media-progress-entries {
+  margin-top: 8px; max-height: 180px; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 2px;
+}
+.media-progress-entry {
+  display: flex; align-items: center; gap: 7px; padding: 3px 0;
+  font-size: .74rem; color: var(--ink2);
+}
+.media-progress-entry-ic {
+  flex: none; width: 18px; height: 18px; border-radius: 50%;
+  display: grid; place-items: center; font-size: .68rem;
+}
+.media-progress-entry.done .media-progress-entry-ic { background: var(--ok-tint, #e8f5e9); color: var(--ok, #2e7d32); }
+.media-progress-entry.failed .media-progress-entry-ic { background: var(--mark-tint, #fce4ec); color: var(--mark, #c62828); }
+.media-progress-entry.downloading .media-progress-entry-ic,
+.media-progress-entry.pending .media-progress-entry-ic { color: var(--ink3); }
+.media-progress-entry-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
