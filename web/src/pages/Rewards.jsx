@@ -299,6 +299,12 @@ function CreateForm({ learners, defaultLearnerId, defaultKind = 'reward', initia
     if (kind === 'reward' && !form.rewardName.trim()) { toast('请填写礼物或奖励名称'); return; }
     if (kind === 'penalty' && !form.penaltyReason.trim()) { toast('请填写原因，孩子需要知道为什么'); return; }
     if (kind === 'penalty' && !form.childMessage.trim()) { toast('请填写给孩子看的说明'); return; }
+    if (kind === 'penalty' && form.penaltyType === 'privilege' && !form.penaltyPrivilege.trim()) {
+      toast('请填写暂停哪项特权'); return;
+    }
+    if (kind === 'penalty' && form.penaltyType === 'points' && Number(form.penaltyAmount) < 1) {
+      toast('扣星星数量至少为 1'); return;
+    }
     setBusy(true);
     try {
       const fields = {
