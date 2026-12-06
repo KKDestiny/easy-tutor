@@ -301,7 +301,8 @@ function ChildHero({ learner, teachers, pairCode, onGo, onHomework, onTeacher, o
             <IconMessages size={13} />与{hoverTeacher.name}对话
           </button>
         </span>,
-        document.body,
+        // 挂到 .admin（家庭暖琥珀色板所在作用域）里，避免 body 上取不到家庭主题的 --pen。
+        document.querySelector('.admin') || document.body,
       ) : null}
 
       {avatarOpen ? (
