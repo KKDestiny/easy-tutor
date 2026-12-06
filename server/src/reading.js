@@ -1,12 +1,28 @@
 import { db } from './db.js';
 import { loadReadingAccessContext, canLearnerAccessBook } from './readingAccess.js';
 
-/** 某个孩子所在学段的公共书库 + 这个孩子的独立进度 */
+/** 孩子作为共读成员可以读的书；共读本身即授权，不再要求单独的书本授权。 */
+function coReadBookIds(learnerId) {
+  try {
+    return new Set(db.prepare(
+      `SELECT DISTINCT rb.book_id
+         FROM reading_co_reads r
+         JOIN reading_co_read_learners rl ON rl.co_read_id=r.id
+         JOIN reading_co_read_books rb ON rb.co_read_id=r.id
+        WHERE rl.learner_id=? AND r.status IN ('active','archived')`,
+    ).all(String(learnerId || '')).map((row) => row.book_id));
+  } catch {
+    return new Set();
+  }
+}
+
+/** 某个孩子所在学段的公共书库 + 共读书目 + 这个孩子的独立进度 */
 export function readingBooksForLearner(learnerId) {
   const learner = db.prepare('SELECT * FROM learners WHERE id=?').get(learnerId);
   if (!learner) return [];
   const tenantId = learner.tenant_id || 'default';
   const ctx = loadReadingAccessContext(tenantId);
+  const coReadIds = coReadBookIds(learnerId);
   return db.prepare(
     `SELECT b.*, COALESCE(p.chapter,0) AS progress_chapter, p.status AS progress_status,
             p.position_chapter AS position_chapter, p.page_index AS position_page,
@@ -15,7 +31,9 @@ export function readingBooksForLearner(learnerId) {
        LEFT JOIN reading_progress p ON p.book_id=b.id AND p.learner_id=?
       WHERE b.tenant_id=?
       ORDER BY b.band, b.sort, b.title`,
-  ).all(learnerId, tenantId).filter((book) => canLearnerAccessBook(learner, book, ctx));
+  ).all(learnerId, tenantId).filter((book) => (
+    coReadIds.has(book.id) || canLearnerAccessBook(learner, book, ctx)
+  ));
 }
 
 export function publicReadingBook(b) {
@@ -50,14 +68,14 @@ export function publicReadingBook(b) {
   };
 }
 
-/** 取书并校验是否属于孩子当前学段 */
+/** 取书并校验是否属于孩子当前学段；共读成员可绕过单独授权。 */
 export function readingBookForLearner(learnerId, bookId) {
   const learner = db.prepare('SELECT * FROM learners WHERE id=?').get(learnerId);
   if (!learner) return null;
   const book = db.prepare('SELECT * FROM reading_library WHERE id=?').get(bookId);
   if (!book) return null;
   if ((book.tenant_id || 'default') !== (learner.tenant_id || 'default')) return null;
-  if (!canLearnerAccessBook(learner, book)) return null;
+  if (!canLearnerAccessBook(learner, book) && !coReadBookIds(learnerId).has(book.id)) return null;
   return { learner, book };
 }
 

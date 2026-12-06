@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import { Router } from 'express';
 import multer from 'multer';
 import { db, logEvent, nowIso, uid } from '../db.js';
-import { auth, requireParent } from '../auth.js';
+import { auth, canAccessLearner, requireParent } from '../auth.js';
 import {
   extractPages, jobId,
 } from '../ingest.js';
@@ -14,7 +14,7 @@ import { uploadFileName } from '../textEncoding.js';
 import { parseTextbookTocSmart } from '../tocAi.js';
 import { syncTextbookLessons } from '../textbookLessons.js';
 import { scheduleSourceRemoval, scheduleSourceSync, syncAllSources } from '../kb/index.js';
-import { deleteReadingAccessForSource, readingAccessDetails, readingAccessSummary, saveReadingAccess } from '../readingAccess.js';
+import { deleteReadingAccessForSource, loadReadingAccessContext, canLearnerAccessBook, readingAccessDetails, readingAccessSummary, saveReadingAccess } from '../readingAccess.js';
 import {
   cleanupImportFiles, detectFileType, EBOOK_EXTS, extOf, isPdfBuffer, promoteImportFile, promoteImportPdf,
   removeBookPdf, removeReadingFile, resolvePdfPath, resolveReadingPath, saveImportFile, saveImportPdf,
@@ -564,11 +564,32 @@ r.delete('/textbooks/:id', (req, res) => {
   res.json({ ok: true, archived: true });
 });
 
+/** 删除课外书前，先把它从共读房间摘掉；房间还有其他书时改由其他书当主书。 */
+function detachCoReadBook(bookId) {
+  try {
+    const rooms = db.prepare('SELECT id FROM reading_co_reads WHERE book_id=?').all(bookId);
+    for (const room of rooms) {
+      const other = db.prepare(
+        `SELECT book_id FROM reading_co_read_books
+          WHERE co_read_id=? AND book_id<>? ORDER BY created_at LIMIT 1`,
+      ).get(room.id, bookId);
+      if (other) {
+        db.prepare('UPDATE reading_co_reads SET book_id=? WHERE id=?').run(other.book_id, room.id);
+      } else {
+        db.prepare('DELETE FROM reading_co_reads WHERE id=?').run(room.id);
+      }
+    }
+    db.prepare('DELETE FROM reading_co_read_notes WHERE book_id=?').run(bookId);
+    db.prepare('DELETE FROM reading_co_read_books WHERE book_id=?').run(bookId);
+  } catch { /* 旧库没有共读表时忽略 */ }
+}
+
 r.delete('/reading-library/:id', (req, res) => {
   const book = db.prepare('SELECT * FROM reading_library WHERE id=?').get(req.params.id);
   if (!book) return res.status(404).json({ error: 'not_found' });
   removeReadingFile(book.file_path);
   deleteReadingAccessForSource(tenantOf(req), 'book', book.id);
+  detachCoReadBook(book.id);
   db.prepare('DELETE FROM reading_library WHERE id=?').run(book.id);
   logEvent({ actor: 'parent', type: 'reading.delete', payload: { bookId: book.id, band: book.band } });
   scheduleSourceRemoval('reading', book.id);
@@ -581,6 +602,7 @@ r.delete('/reading/:id', (req, res) => {
   if (!book) return res.status(404).json({ error: 'not_found' });
   removeReadingFile(book.file_path);
   deleteReadingAccessForSource(tenantOf(req), 'book', book.id);
+  detachCoReadBook(book.id);
   db.prepare('DELETE FROM reading_library WHERE id=?').run(book.id);
   logEvent({ actor: 'parent', type: 'reading.delete', payload: { bookId: book.id, band: book.band } });
   scheduleSourceRemoval('reading', book.id);
@@ -758,6 +780,28 @@ r.delete('/reading-library/groups/:id', (req, res) => {
 /* ---------- 课外书授权范围 ---------- */
 r.get('/reading-library/access-summary', (req, res) => {
   res.json(readingAccessSummary(tenantOf(req)));
+});
+
+/** 检查一批孩子对一批书的单独授权情况；共读授权不参与这里的判断。 */
+r.post('/reading-library/access-check', (req, res) => {
+  const learnerIds = [...new Set((Array.isArray(req.body?.learnerIds) ? req.body.learnerIds : [])
+    .map((id) => String(id || '').trim()).filter(Boolean))];
+  const learners = learnerIds
+    .map((id) => db.prepare('SELECT * FROM learners WHERE id=?').get(id))
+    .filter((learner) => learner && canAccessLearner(req, learner.id));
+  const bookIds = [...new Set((Array.isArray(req.body?.bookIds) ? req.body.bookIds : [])
+    .map((id) => String(id || '').trim()).filter(Boolean))];
+  const ctx = loadReadingAccessContext(tenantOf(req));
+  const unauthorized = {};
+  for (const bookId of bookIds) {
+    const book = db.prepare('SELECT * FROM reading_library WHERE id=? AND tenant_id=?')
+      .get(bookId, tenantOf(req));
+    if (!book) continue;
+    unauthorized[bookId] = learners
+      .filter((learner) => !canLearnerAccessBook(learner, book, ctx))
+      .map((learner) => learner.id);
+  }
+  res.json({ unauthorized });
 });
 
 r.get('/reading-library/access', (req, res) => {

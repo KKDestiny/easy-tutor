@@ -21,6 +21,10 @@ async function request(path, options = {}) {
 
 export const readingAccessApi = {
   summary: () => request('/reading-library/access-summary'),
+  unauthorized: (learnerIds, bookIds) => request('/reading-library/access-check', {
+    method: 'POST',
+    body: { learnerIds, bookIds },
+  }),
   get: (sourceType, sourceId) => request(
     `/reading-library/access?sourceType=${encodeURIComponent(sourceType)}&sourceId=${encodeURIComponent(sourceId)}`,
   ),

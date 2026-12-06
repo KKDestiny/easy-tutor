@@ -256,7 +256,7 @@ export default function KidReadingDesk({
   async function refreshCoRead() {
     if (!coRead?.room?.id) return;
     try {
-      const out = await coReadingApi.room(coRead.room.id);
+      const out = await coReadingApi.room(coRead.room.id, book?.id || '');
       setCoRead(out);
       setCoReadNotes(Array.isArray(out.notes) ? out.notes : []);
       toast('共读笔记已刷新');
@@ -271,7 +271,7 @@ export default function KidReadingDesk({
     let alive = true;
     const sync = async () => {
       try {
-        const out = await coReadingApi.room(roomId);
+        const out = await coReadingApi.room(roomId, book?.id || '');
         if (!alive) return;
         setCoRead(out);
         setCoReadNotes(Array.isArray(out.notes) ? out.notes : []);
@@ -284,7 +284,7 @@ export default function KidReadingDesk({
       window.clearInterval(timer);
       window.removeEventListener('focus', sync);
     };
-  }, [coRead?.room?.id]);
+  }, [coRead?.room?.id, book?.id]);
 
   async function openCoRead() {
     if (coRead?.room) {
@@ -570,6 +570,7 @@ export default function KidReadingDesk({
         } else {
           const out = await coReadingApi.addNote(coRead.room.id, {
             ...editor,
+            bookId: coRead.book?.id || book?.id || '',
             note: values.note,
             thought: values.thought,
           });

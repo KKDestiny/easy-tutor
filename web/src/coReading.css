@@ -88,6 +88,16 @@ html[data-theme='dark'] .kid-selection-btn.coread {
 .cr-create-label { display: block; margin-bottom: 6px; color: var(--ink3); font-size: .66rem; }
 .cr-create-learners .cr-parent-picker { margin-top: 0; }
 .cr-create-row .select { min-width: 170px; }
+.cr-book-summary { display: flex; flex-direction: column; gap: 5px; margin-top: 10px; }
+.cr-book-summary-row { display: flex; align-items: flex-start; gap: 7px; padding: 7px 9px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper-2); }
+.cr-book-summary-icon { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; background: var(--card); color: var(--pen-deep); }
+.cr-book-summary-copy { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.cr-book-summary-copy b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .74rem; }
+.cr-book-summary-copy small { color: var(--ink3); font-size: .62rem; line-height: 1.5; }
+.cr-book-summary-copy small.warn { color: var(--mark); }
+.cr-book-summary-copy small.ok { color: var(--ok); }
+.cr-book-summary-note { margin: 0; color: var(--ink3); font-size: .62rem; line-height: 1.6; }
+.cr-picker-warn { color: var(--mark) !important; }
 .cr-bookpick { flex: 1 1 240px; min-width: 200px; max-width: 420px; }
 .cr-bookpick-icon { flex: none; display: grid; place-items: center; color: var(--pen-deep); }
 .cr-bookpick-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; text-align: left; }
@@ -203,6 +213,15 @@ html[data-theme='dark'] .kid-selection-btn.coread {
 .cr-room-heading { flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: 2px; }
 .cr-room-heading b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .96rem; }
 .cr-room-heading span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink3); font-size: .68rem; }
+.cr-room-books { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 8px 0 2px; }
+.cr-room-books button {
+  display: inline-flex; align-items: center; gap: 5px; max-width: min(240px, 60vw);
+  padding: 5px 10px; border: 1px solid var(--rule); border-radius: 999px;
+  background: var(--paper); color: var(--ink2); font: inherit; font-size: .7rem; cursor: pointer;
+}
+.cr-room-books button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cr-room-books button:hover { border-color: var(--pen); color: var(--pen-deep); }
+.cr-room-books button.on { border-color: var(--pen); background: var(--pen-tint); color: var(--pen-deep); font-weight: 700; }
 .cr-room-identity { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; color: var(--ink2); font-size: .72rem; }
 .cr-room-identity .select { min-width: 130px; }
 .cr-room-body {

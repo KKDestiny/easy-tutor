@@ -12,6 +12,7 @@ import {
   writeActiveParentProfileId, writeSelectedParentIds,
 } from '../coReadingApi.js';
 import { readerTextStyle, themeOf, useReaderPrefs } from '../readerPrefs.js';
+import { readingAccessApi } from '../readingAccessApi.js';
 import { readUiState, writeUiState } from '../uiState.js';
 import {
   IconBookOpen, IconCheck, IconChevronLeft, IconChevronRight, IconFolder, IconFolderTree,
@@ -49,7 +50,7 @@ function profileOf(profiles, id) {
   return (profiles || []).find((item) => item.id === id) || null;
 }
 
-function BookPicker({ books = [], groups = [], value, onClose, onSelect }) {
+function BookPicker({ books = [], groups = [], value = [], onClose, onSelect, unauthorizedNamesFor }) {
   const groupById = useMemo(() => new Map(groups.map((group) => [group.id, group])), [groups]);
   const folderOf = useCallback((book) => (
     groupById.has(book?.groupId || '') ? (book.groupId || '') : ''
@@ -109,7 +110,9 @@ function BookPicker({ books = [], groups = [], value, onClose, onSelect }) {
 
   // 默认从根目录进入：先看到文件夹，再逐级进入选书。
   const [folderId, setFolderId] = useState('');
-  const [draftId, setDraftId] = useState(value || '');
+  const [draftIds, setDraftIds] = useState(() => (
+    Array.isArray(value) ? value : (value ? [value] : [])
+  ));
 
   const chain = useMemo(() => {
     const list = [];
@@ -126,7 +129,12 @@ function BookPicker({ books = [], groups = [], value, onClose, onSelect }) {
   const childFolders = childrenByParent.get(folderId) || [];
   const folderBooks = booksByFolder.get(folderId) || [];
   const currentGroup = folderId ? groupById.get(folderId) : null;
-  const draftBook = books.find((book) => book.id === draftId) || null;
+
+  function toggleBook(bookId) {
+    setDraftIds((current) => (
+      current.includes(bookId) ? current.filter((id) => id !== bookId) : [...current, bookId]
+    ));
+  }
 
   return (
     <Modal
@@ -137,11 +145,11 @@ function BookPicker({ books = [], groups = [], value, onClose, onSelect }) {
       bodyStyle={{ padding: 0, overflow: 'hidden' }}
       footer={(
         <div className="cr-picker-foot">
-          <span>{draftBook ? `已选：${draftBook.title}` : '请选择一本书'}</span>
+          <span>{draftIds.length ? `已选 ${draftIds.length} 本` : '还没有选择书籍'}</span>
           <div className="modal-actions">
             <button type="button" className="btn ghost mini" onClick={onClose}>取消</button>
-            <button type="button" className="btn pri mini" disabled={!draftBook}
-              onClick={() => { if (draftId) onSelect(draftId); }}>选择这本书</button>
+            <button type="button" className="btn pri mini" disabled={!draftIds.length}
+              onClick={() => onSelect(draftIds)}>选择 {draftIds.length || ''} 本书</button>
           </div>
         </div>
       )}
@@ -171,26 +179,32 @@ function BookPicker({ books = [], groups = [], value, onClose, onSelect }) {
               <span className="finder-folder-icon"><IconFolderTree size={19} /></span>
               <span className="finder-folder-copy">
                 <b>{group.name}</b>
-                <small>{counts.get(group.id) || 0} 本可共读</small>
+                <small>{counts.get(group.id) || 0} 本书</small>
               </span>
               <IconChevronRight size={15} className="finder-folder-go" />
             </button>
           ))}
-          {folderBooks.map((book) => (
-            <button type="button" key={book.id}
-              className={`finder-file compact${draftId === book.id ? ' on' : ''}`}
-              onClick={() => setDraftId(book.id)}
-              onDoubleClick={() => onSelect(book.id)}>
-              <span className="media-cover finder-cover"><IconBookOpen size={17} /></span>
-              <span className="finder-file-copy">
-                <b>{book.title}</b>
-                <small>{book.author || '未署作者'} · {book.total} 章</small>
-              </span>
-              {draftId === book.id ? <span className="cr-picker-check"><IconCheck size={16} /></span> : null}
-            </button>
-          ))}
+          {folderBooks.map((book) => {
+            const selected = draftIds.includes(book.id);
+            const missing = unauthorizedNamesFor?.(book.id) || [];
+            return (
+              <button type="button" key={book.id}
+                className={`finder-file compact${selected ? ' on' : ''}`}
+                onClick={() => toggleBook(book.id)}>
+                <span className="media-cover finder-cover"><IconBookOpen size={17} /></span>
+                <span className="finder-file-copy">
+                  <b>{book.title}</b>
+                  <small>{book.author || '未署作者'} · {book.total} 章</small>
+                  {missing.length ? (
+                    <small className="cr-picker-warn">未授权：{missing.join('、')}</small>
+                  ) : null}
+                </span>
+                {selected ? <span className="cr-picker-check"><IconCheck size={16} /></span> : null}
+              </button>
+            );
+          })}
           {!childFolders.length && !folderBooks.length ? (
-            <p className="cr-picker-empty">这个文件夹里没有可共读的章节书。</p>
+            <p className="cr-picker-empty">这个文件夹里没有可选的章节书。</p>
           ) : null}
         </div>
       </div>
@@ -212,7 +226,8 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
   const [selectedLearnerIds, setSelectedLearnerIds] = useState([]);
   const [books, setBooks] = useState([]);
   const [groups, setGroups] = useState([]);
-  const [selectedBook, setSelectedBook] = useState('');
+  const [selectedBookIds, setSelectedBookIds] = useState([]);
+  const [unauthorizedByBook, setUnauthorizedByBook] = useState({});
   const [pickerOpen, setPickerOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [roomDeleting, setRoomDeleting] = useState(false);
@@ -246,14 +261,14 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
     ? roomData.learners
     : (roomData?.learner ? [roomData.learner] : []);
   const groupById = useMemo(() => new Map(groups.map((group) => [group.id, group])), [groups]);
-  const selectedBookData = useMemo(
-    () => books.find((book) => book.id === selectedBook) || null,
-    [books, selectedBook],
+  const selectedBooks = useMemo(
+    () => selectedBookIds.map((id) => books.find((book) => book.id === id)).filter(Boolean),
+    [books, selectedBookIds],
   );
-  const selectedBookPath = useMemo(() => {
-    if (!selectedBookData) return '';
+  const bookPath = useCallback((book) => {
+    if (!book) return '';
     const chain = [];
-    let id = selectedBookData.groupId || '';
+    let id = book.groupId || '';
     const guard = new Set();
     while (id && groupById.has(id) && !guard.has(id)) {
       guard.add(id);
@@ -262,7 +277,12 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
       id = group.parentId || '';
     }
     return chain.length ? chain.join(' / ') : '根目录';
-  }, [selectedBookData, groupById]);
+  }, [groupById]);
+  const unauthorizedNamesFor = useCallback((bookId) => (
+    (unauthorizedByBook[bookId] || [])
+      .map((id) => learners.find((learner) => learner.id === id)?.name || '')
+      .filter(Boolean)
+  ), [unauthorizedByBook, learners]);
 
   const loadProfiles = useCallback(async () => {
     try {
@@ -318,40 +338,43 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
   }, [learners]);
 
   useEffect(() => {
-    if (!selectedLearnerIds.length) {
-      setBooks([]);
-      setSelectedBook('');
+    let alive = true;
+    api.readingLibrary()
+      .then((out) => {
+        if (!alive) return;
+        const items = (Array.isArray(out) ? out : [])
+          .filter((book) => (
+            book.status === 'ready'
+            && (Number(book.chapterCount) || (book.chapterTitles || []).length) > 0
+            && String(book.fileType || '').toLowerCase() !== 'pdf'
+          ))
+          .map((book) => ({
+            id: book.id,
+            title: book.title,
+            author: book.author || '',
+            band: book.band || '',
+            groupId: book.groupId || '',
+            total: Number(book.total) || Number(book.chapterCount) || (book.chapterTitles || []).length,
+            chapterTitles: book.chapterTitles || [],
+          }));
+        setBooks(items);
+        setSelectedBookIds((cur) => cur.filter((id) => items.some((book) => book.id === id)));
+      })
+      .catch(() => { if (alive) setBooks([]); });
+    return () => { alive = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!selectedLearnerIds.length || !books.length) {
+      setUnauthorizedByBook({});
       return undefined;
     }
     let alive = true;
-    Promise.all([
-      api.readingLibrary().catch(() => []),
-      ...selectedLearnerIds.map((id) => api.reading(id)),
-    ])
-      .then(([library, ...lists]) => {
-        if (!alive) return;
-        const groupOf = new Map(
-          (Array.isArray(library) ? library : []).map((book) => [book.id, book.groupId || '']),
-        );
-        const eligible = (out) => (Array.isArray(out) ? out : []).filter(
-          (book) => book.status === 'ready' && book.hasChapters && String(book.fileType || '').toLowerCase() !== 'pdf',
-        );
-        const [first = [], ...rest] = lists.map(eligible);
-        // 多个孩子一起读，只保留所有孩子都能读的章节书。
-        const items = first
-          .filter((book) => rest.every((list) => list.some((other) => other.id === book.id)))
-          .map((book) => ({ ...book, groupId: book.groupId || groupOf.get(book.id) || '' }));
-        setBooks(items);
-        setSelectedBook((cur) => (items.some((book) => book.id === cur) ? cur : ''));
-      })
-      .catch(() => {
-        if (alive) {
-          setBooks([]);
-          setSelectedBook('');
-        }
-      });
+    readingAccessApi.unauthorized(selectedLearnerIds, books.map((book) => book.id))
+      .then((out) => { if (alive) setUnauthorizedByBook(out.unauthorized || {}); })
+      .catch(() => { if (alive) setUnauthorizedByBook({}); });
     return () => { alive = false; };
-  }, [selectedLearnerIds]);
+  }, [selectedLearnerIds, books]);
 
   function toggleParent(id) {
     setSelectedParentIds((current) => {
@@ -374,15 +397,15 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
       toast('请先选择至少一位共读家长');
       return;
     }
-    if (!selectedLearnerIds.length || !selectedBook) {
-      toast('请选择孩子和一本有章节的课外书');
+    if (!selectedLearnerIds.length || !selectedBookIds.length) {
+      toast('请选择孩子和至少一本有章节的课外书');
       return;
     }
     setCreating(true);
     try {
       const out = await coReadingApi.createRoom({
         learnerIds: selectedLearnerIds,
-        bookId: selectedBook,
+        bookIds: selectedBookIds,
         parentProfileIds: selectedParentIds,
       });
       await loadRooms();
@@ -396,7 +419,7 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
   }
 
   function openRoom(out) {
-    const saved = readUiState(`coread:${out.room.id}:pos`, null);
+    const saved = readUiState(`coread:${out.room.id}:${out.book?.id || ''}:pos`, null);
     const idx = Number.isInteger(saved?.chapterIndex)
       ? saved.chapterIndex
       : (out.notes?.[0]?.chapterIndex || 0);
@@ -435,6 +458,30 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
       toast(e.message || '打开共读房间失败');
     } finally {
       setRoomLoading(false);
+    }
+  }
+
+  async function switchRoomBook(bookId) {
+    if (!roomData?.room?.id || !bookId || bookId === roomData.book?.id) return;
+    try {
+      const out = await coReadingApi.room(roomData.room.id, bookId);
+      const saved = readUiState(`coread:${out.room.id}:${bookId}:pos`, null);
+      const idx = Number.isInteger(saved?.chapterIndex)
+        ? saved.chapterIndex
+        : (out.notes?.[0]?.chapterIndex || 0);
+      setRoomData({ ...out, notes: Array.isArray(out.notes) ? out.notes : [] });
+      setActiveChapter(idx);
+      setFeedStart(idx);
+      setFeedStartRatio(Number(saved?.scrollRatio) || 0);
+      setFeedSession((cur) => cur + 1);
+      setChapterText('');
+      setPagerPageStart(0);
+      setSelection(null);
+      setNoteEditor(null);
+      setNotesOpen(false);
+      setFocusNoteId('');
+    } catch (e) {
+      toast(e.message || '切换共读书籍失败');
     }
   }
 
@@ -628,6 +675,7 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
     return coReadingApi.addNote(roomData.room.id, {
       ...draft,
       ...values,
+      bookId: roomData.book.id,
       parentProfileId: activeAuthor.id,
     }).then((out) => {
       setNotes((cur) => [...cur, out.note]);
@@ -768,7 +816,7 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
         onClick={() => openRoomById(room.id)} disabled={roomLoading}>
         <span className="cr-room-cover" aria-hidden="true"><IconBookOpen size={24} /></span>
         <span className="cr-room-copy">
-          <b>{room.bookTitle}</b>
+          <b>{room.bookTitles || room.bookTitle}{room.bookCount > 1 ? `（共 ${room.bookCount} 本）` : ''}</b>
           <span className="cr-room-child">
             <LearnerAvatar
               learner={{ name: room.learnerName, avatar: room.learnerAvatar, initial: room.learnerInitial }}
@@ -794,7 +842,7 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
         <PageHead
           icon={IconBookOpen}
           title="家庭共读"
-          desc="家长和孩子读同一本书，在同一个房间里共享划线、笔记和阅读心得。共读时可以选择多个孩子和多位家长，每条笔记都会记录当前记录人。"
+          desc="家长和孩子一起读一本或多本书，在同一个房间里共享划线、笔记和阅读心得。共读时可以选择多个孩子、多本书和多位家长，每条笔记都会记录当前记录人。"
         >
           <button type="button" className="btn ghost mini" onClick={loadRooms}>
             <IconRefresh size={15} />刷新
@@ -843,7 +891,7 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
         <section className="card cr-create">
           <div className="cr-create-copy">
             <b>开一个共读房间</b>
-            <span>选择一个或多个孩子和一本有章节的课外书；同一本可以多次进入，笔记会保存在同一个房间。</span>
+            <span>选择一个或多个孩子，以及一本或多本有章节的课外书；同一批书可以多次进入，笔记会保存在同一个房间。</span>
           </div>
           <div className="cr-create-learners">
             <span className="cr-create-label">一起读的孩子</span>
@@ -873,21 +921,49 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
               disabled={!books.length}
               aria-label="选择共读书籍">
               <span className="cr-bookpick-icon">
-                {selectedBookData ? <IconBookOpen size={16} /> : <IconFolder size={16} />}
+                {selectedBooks.length ? <IconBookOpen size={16} /> : <IconFolder size={16} />}
               </span>
               <span className="cr-bookpick-copy">
-                <b>{selectedBookData?.title || '选择书籍'}</b>
-                <small>{selectedBookData ? selectedBookPath : '按文件夹浏览'}</small>
+                <b>{selectedBooks.length === 0
+                  ? '选择书籍'
+                  : (selectedBooks.length === 1 ? selectedBooks[0].title : `已选 ${selectedBooks.length} 本书`)}</b>
+                <small>{selectedBooks.length
+                  ? selectedBooks.map((book) => book.title).join('、')
+                  : '按文件夹浏览，可多选'}</small>
               </span>
               <IconChevronRight size={15} className="select-caret" />
             </button>
             <button type="button" className="btn pri" onClick={createRoom}
-              disabled={creating || !selectedLearnerIds.length || !selectedBook || !selectedParents.length}>
+              disabled={creating || !selectedLearnerIds.length || !selectedBookIds.length || !selectedParents.length}>
               <IconPlus size={16} />{creating ? '创建中…' : '开始共读'}
             </button>
           </div>
-          {!books.length && selectedLearnerIds.length ? (
-            <p className="cr-empty-line">所选孩子还没有共同可读的章节书；请先在「课外阅读」上传可解析的电子书，并确认已授权给这些孩子。</p>
+          {selectedBooks.length ? (
+            <div className="cr-book-summary">
+              {selectedBooks.map((book) => {
+                const missing = unauthorizedNamesFor(book.id);
+                return (
+                  <div className="cr-book-summary-row" key={book.id}>
+                    <span className="cr-book-summary-icon"><IconBookOpen size={14} /></span>
+                    <div className="cr-book-summary-copy">
+                      <b>{book.title}</b>
+                      <small>{bookPath(book)}</small>
+                      <small className={missing.length ? 'warn' : 'ok'}>
+                        {missing.length
+                          ? `未授权：${missing.join('、')}`
+                          : (selectedLearnerIds.length ? '所选孩子都已单独授权' : '请先选择孩子查看授权情况')}
+                      </small>
+                    </div>
+                  </div>
+                );
+              })}
+              {selectedBooks.some((book) => unauthorizedNamesFor(book.id).length) ? (
+                <p className="cr-book-summary-note">未单独授权的孩子仍可通过本次共读阅读；未授权信息只用于提醒。</p>
+              ) : null}
+            </div>
+          ) : null}
+          {!books.length ? (
+            <p className="cr-empty-line">书库里还没有可共读的章节书；请先在「课外阅读」上传可解析的电子书。</p>
           ) : null}
         </section>
 
@@ -939,10 +1015,11 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
           <BookPicker
             books={books}
             groups={groups}
-            value={selectedBook}
+            value={selectedBookIds}
+            unauthorizedNamesFor={unauthorizedNamesFor}
             onClose={() => setPickerOpen(false)}
-            onSelect={(bookId) => {
-              setSelectedBook(bookId);
+            onSelect={(bookIds) => {
+              setSelectedBookIds(bookIds);
               setPickerOpen(false);
             }}
           />
@@ -999,6 +1076,19 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
         </button>
       </header>
 
+      {roomData.books?.length > 1 ? (
+        <div className="cr-room-books" role="tablist" aria-label="共读书籍">
+          {roomData.books.map((book) => (
+            <button type="button" key={book.id} role="tab"
+              aria-selected={book.id === roomData.book.id}
+              className={book.id === roomData.book.id ? 'on' : ''}
+              onClick={() => switchRoomBook(book.id)}>
+              <IconBookOpen size={14} /><span>{book.title}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+
       {roomArchived ? (
         <div className="cr-history-banner">
           这次共读已结束，已纳入历史共读；家长和孩子仍可查看和修改笔记。
@@ -1049,10 +1139,10 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
                   scrollRef={scrollRef}
                   onActiveChange={(index) => {
                     setActiveChapter(index);
-                    writeUiState(`coread:${roomData.room.id}:pos`, { chapterIndex: index });
+                    writeUiState(`coread:${roomData.room.id}:${roomData.book.id}:pos`, { chapterIndex: index });
                   }}
                   onPositionChange={(index, ratio) => {
-                    writeUiState(`coread:${roomData.room.id}:pos`, { chapterIndex: index, scrollRatio: ratio });
+                    writeUiState(`coread:${roomData.room.id}:${roomData.book.id}:pos`, { chapterIndex: index, scrollRatio: ratio });
                   }}
                   onAnnotationClick={(id) => {
                     setNotesOpen(true);

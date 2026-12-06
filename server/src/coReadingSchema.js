@@ -48,6 +48,15 @@ export function ensureCoReadingSchema(db) {
     CREATE INDEX IF NOT EXISTS idx_co_read_learners_learner
       ON reading_co_read_learners(learner_id, co_read_id);
 
+    CREATE TABLE IF NOT EXISTS reading_co_read_books (
+      co_read_id  TEXT NOT NULL REFERENCES reading_co_reads(id) ON DELETE CASCADE,
+      book_id     TEXT NOT NULL REFERENCES reading_library(id) ON DELETE CASCADE,
+      created_at  TEXT NOT NULL,
+      PRIMARY KEY(co_read_id, book_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_co_read_books_book
+      ON reading_co_read_books(book_id, co_read_id);
+
     CREATE TABLE IF NOT EXISTS reading_co_read_notes (
       id                TEXT PRIMARY KEY,
       co_read_id        TEXT NOT NULL REFERENCES reading_co_reads(id) ON DELETE CASCADE,
@@ -106,5 +115,13 @@ export function ensureCoReadingSchema(db) {
     SELECT r.id, r.learner_id, COALESCE(r.updated_at, r.created_at)
       FROM reading_co_reads r
       JOIN learners l ON l.id = r.learner_id;
+  `);
+
+  // 旧房间只有一本书；升级时把原书写入书籍清单。
+  db.exec(`
+    INSERT OR IGNORE INTO reading_co_read_books(co_read_id, book_id, created_at)
+    SELECT r.id, r.book_id, COALESCE(r.updated_at, r.created_at)
+      FROM reading_co_reads r
+      JOIN reading_library b ON b.id = r.book_id;
   `);
 }

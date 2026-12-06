@@ -1521,12 +1521,12 @@ export default function Kid() {
                       }}>
                       <span className="kid-cohistory-icon"><IconBookOpen size={17} /></span>
                       <span className="kid-cohistory-copy">
-                        <b>{item.bookTitle}</b>
+                        <b>{item.bookTitles || item.bookTitle}</b>
                         <span>
                           <span className={`pill ${item.status === 'archived' ? '' : 'ok'}`}>
                             {item.status === 'archived' ? '已结束' : '进行中'}
                           </span>
-                          {item.noteCount} 条共读笔记
+                          {item.bookCount > 1 ? `${item.bookCount} 本书 · ` : ''}{item.noteCount} 条共读笔记
                         </span>
                       </span>
                       <IconChevronRight size={16} />
