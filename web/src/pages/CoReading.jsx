@@ -20,6 +20,8 @@ import {
 } from '../icons.jsx';
 import '../coReading.css';
 
+const HISTORY_PAGE_SIZE = 10;
+
 function when(value) {
   if (!value) return '';
   const date = new Date(value);
@@ -229,6 +231,9 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
   const [selectedBookIds, setSelectedBookIds] = useState([]);
   const [unauthorizedByBook, setUnauthorizedByBook] = useState({});
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyPage, setHistoryPage] = useState(1);
   const [creating, setCreating] = useState(false);
   const [roomDeleting, setRoomDeleting] = useState(false);
   const [selection, setSelection] = useState(null);
@@ -249,6 +254,12 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
   const selectedParents = profiles.filter((profile) => selectedParentIds.includes(profile.id));
   const activeRooms = rooms.filter((room) => room.status !== 'archived');
   const archivedRooms = rooms.filter((room) => room.status === 'archived');
+  const historyPageCount = Math.max(1, Math.ceil(archivedRooms.length / HISTORY_PAGE_SIZE));
+  const historyPageSafe = Math.min(historyPage, historyPageCount);
+  const pagedArchivedRooms = archivedRooms.slice(
+    (historyPageSafe - 1) * HISTORY_PAGE_SIZE,
+    historyPageSafe * HISTORY_PAGE_SIZE,
+  );
   const roomParents = roomData?.parents || [];
   const activeAuthor = roomParents.find((profile) => profile.id === activeAuthorId)
     || roomParents[0]
@@ -308,7 +319,7 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
       const out = await coReadingApi.rooms();
       setRooms(Array.isArray(out.items) ? out.items : []);
     } catch (e) {
-      toast(e.message || '读取共读房间失败');
+      toast(e.message || '读取共读频道失败');
     }
   }, [toast]);
 
@@ -409,10 +420,12 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
         parentProfileIds: selectedParentIds,
       });
       await loadRooms();
+      setCreateOpen(false);
+      setPickerOpen(false);
       openRoom(out);
-      toast(out.reused ? '已进入共读房间' : '共读房间已创建');
+      toast(out.reused ? '已进入共读频道' : '共读频道已创建');
     } catch (e) {
-      toast(e.message || '创建共读房间失败');
+      toast(e.message || '创建共读频道失败');
     } finally {
       setCreating(false);
     }
@@ -451,11 +464,14 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
 
   async function openRoomById(id) {
     setRoomLoading(true);
+    setCreateOpen(false);
+    setHistoryOpen(false);
+    setPickerOpen(false);
     try {
       const out = await coReadingApi.room(id);
       openRoom(out);
     } catch (e) {
-      toast(e.message || '打开共读房间失败');
+      toast(e.message || '打开共读频道失败');
     } finally {
       setRoomLoading(false);
     }
@@ -670,7 +686,7 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
   }
 
   function addNoteFromDraft(draft, values = {}) {
-    if (!roomData?.room) throw new Error('共读房间不存在');
+    if (!roomData?.room) throw new Error('共读频道不存在');
     if (!activeAuthor) throw new Error('请先选择本次共读的记录人');
     return coReadingApi.addNote(roomData.room.id, {
       ...draft,
@@ -836,136 +852,43 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
     );
   }
 
+  function renderHistoryCard(room) {
+    return (
+      <button type="button" className="cr-history-card" key={room.id}
+        onClick={() => { setHistoryOpen(false); openRoomById(room.id); }} disabled={roomLoading}>
+        <span className="cr-history-icon" aria-hidden="true"><IconBookOpen size={16} /></span>
+        <span className="cr-history-copy">
+          <b>{room.bookTitles || room.bookTitle}{room.bookCount > 1 ? `（共 ${room.bookCount} 本）` : ''}</b>
+          <small>{room.learnerNames || room.learnerName} · {room.noteCount} 条笔记</small>
+          {room.lastNoteAt ? <small>{when(room.lastNoteAt)}</small> : null}
+        </span>
+        <IconChevronRight size={14} />
+      </button>
+    );
+  }
+
   if (!roomData) {
     return (
       <div className="cr-page">
         <PageHead
           icon={IconBookOpen}
           title="家庭共读"
-          desc="家长和孩子一起读一本或多本书，在同一个房间里共享划线、笔记和阅读心得。共读时可以选择多个孩子、多本书和多位家长，每条笔记都会记录当前记录人。"
+          desc="家长和孩子一起读一本或多本书，在同一个共读频道里共享划线、笔记和阅读心得。可以选择多个孩子、多本书和多位家长，每条笔记都会记录当前记录人。"
         >
           <button type="button" className="btn ghost mini" onClick={loadRooms}>
             <IconRefresh size={15} />刷新
           </button>
+          <button type="button" className="btn pri mini" onClick={() => setCreateOpen(true)}>
+            <IconPlus size={14} />新建共读频道
+          </button>
         </PageHead>
 
-        <section className="card cr-parents-card">
-          <div className="cr-parents-head">
-            <span className="cr-parents-icon"><IconUsers size={18} /></span>
-            <div>
-              <b>参与这次共读的家长</b>
-              <span>
-                {selectedParents.length
-                  ? `已选 ${selectedParents.length} 位：${selectedParents.map((profile) => profile.name).join('、')}`
-                  : '选择一位或多位家长；笔记会记录当前记录人。'}
-              </span>
-            </div>
-          </div>
-          <div className="cr-parent-picker">
-            {profiles.map((profile) => {
-              const on = selectedParentIds.includes(profile.id);
-              return (
-                <button type="button" key={profile.id}
-                  className={`cr-parent-chip${on ? ' on' : ''}`}
-                  aria-pressed={on}
-                  onClick={() => toggleParent(profile.id)}>
-                  <LearnerAvatar
-                    learner={{ name: profile.name, avatar: profile.avatar || '', initial: profileInitial(profile) }}
-                    className="xs"
-                  />
-                  <span>{profile.name}</span>
-                </button>
-              );
-            })}
-            {!profiles.length ? (
-              <p className="cr-empty-line">
-                还没有家长管理员。
-                {onOpenSettings ? (
-                  <button type="button" className="cr-linklike" onClick={onOpenSettings}>去系统设置添加</button>
-                ) : '请先在「系统设置 → 管理员」里添加家长。'}
-              </p>
-            ) : null}
-          </div>
-        </section>
-
-        <section className="card cr-create">
-          <div className="cr-create-copy">
-            <b>开一个共读房间</b>
-            <span>选择一个或多个孩子，以及一本或多本有章节的课外书；同一批书可以多次进入，笔记会保存在同一个房间。</span>
-          </div>
-          <div className="cr-create-learners">
-            <span className="cr-create-label">一起读的孩子</span>
-            <div className="cr-parent-picker">
-              {learners.filter((item) => !item.disabled).map((item) => {
-                const on = selectedLearnerIds.includes(item.id);
-                return (
-                  <button type="button" key={item.id}
-                    className={`cr-parent-chip${on ? ' on' : ''}`}
-                    aria-pressed={on}
-                    onClick={() => setSelectedLearnerIds((cur) => (
-                      cur.includes(item.id) ? cur.filter((id) => id !== item.id) : [...cur, item.id]
-                    ))}>
-                    <LearnerAvatar learner={item} className="xs" />
-                    <span>{item.name}{item.grade ? ` · ${item.grade}` : ''}</span>
-                  </button>
-                );
-              })}
-              {!learners.some((item) => !item.disabled) ? (
-                <p className="cr-empty-line">还没有可参与共读的孩子。</p>
-              ) : null}
-            </div>
-          </div>
-          <div className="cr-create-books">
-            <span className="cr-create-label">共读书籍</span>
-            {selectedBooks.length ? (
-              <div className="cr-book-summary">
-                {selectedBooks.map((book) => {
-                  const missing = unauthorizedNamesFor(book.id);
-                  return (
-                    <div className="cr-book-summary-row" key={book.id}>
-                      <span className="cr-book-summary-icon"><IconBookOpen size={14} /></span>
-                      <div className="cr-book-summary-copy">
-                        <b>{book.title}</b>
-                        <small>{bookPath(book)}</small>
-                        <small className={missing.length ? 'warn' : 'ok'}>
-                          {missing.length
-                            ? `未授权：${missing.join('、')}`
-                            : (selectedLearnerIds.length ? '所选孩子都已单独授权' : '请先选择孩子查看授权情况')}
-                        </small>
-                      </div>
-                    </div>
-                  );
-                })}
-                {selectedBooks.some((book) => unauthorizedNamesFor(book.id).length) ? (
-                  <p className="cr-book-summary-note">未单独授权的孩子仍可通过本次共读阅读；未授权信息只用于提醒。</p>
-                ) : null}
-              </div>
-            ) : (
-              <p className="cr-empty-line">还没有选择书籍。</p>
-            )}
-            <button type="button" className="cr-add-book"
-              onClick={() => setPickerOpen(true)}
-              disabled={!books.length}>
-              <IconPlus size={14} />{selectedBooks.length ? '添加书籍' : '选择书籍'}
-            </button>
-            {!books.length ? (
-              <p className="cr-empty-line">书库里还没有可共读的章节书；请先在「课外阅读」上传可解析的电子书。</p>
-            ) : null}
-          </div>
-          <div className="cr-create-actions">
-            <button type="button" className="btn pri" onClick={createRoom}
-              disabled={creating || !selectedLearnerIds.length || !selectedBookIds.length || !selectedParents.length}>
-              <IconPlus size={16} />{creating ? '创建中…' : '开始共读'}
-            </button>
-          </div>
-        </section>
-
-        <div className="cr-room-column">
-          <section className="cr-rooms">
+        <div className="cr-home">
+          <section className="cr-home-main">
             <div className="cr-section-head">
               <div>
                 <h3>正在共读</h3>
-                <p>家长和孩子共享的阅读房间</p>
+                <p>家长和孩子正在一起读的书</p>
               </div>
               <span className="pill pen">{activeRooms.length} 个进行中</span>
             </div>
@@ -976,33 +899,188 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
             ) : (
               <div className="card cr-empty">
                 <IconUsers size={24} />
-                <b>没有进行中的共读</b>
-                <p>选好孩子和书后，点「开始共读」。已结束的共读会保留在下方历史共读里。</p>
+                <b>还没有正在进行的共读</b>
+                <p>新建一个共读频道，选好孩子、家长和书籍，就能一起读。</p>
+                <button type="button" className="btn pri mini" onClick={() => setCreateOpen(true)}>
+                  <IconPlus size={14} />新建共读频道
+                </button>
               </div>
             )}
           </section>
 
-          <section className="cr-rooms cr-history">
+          <aside className="cr-home-side">
             <div className="cr-section-head">
               <div>
                 <h3>历史共读</h3>
-                <p>已结束的共读，家长和孩子仍可查看和修改笔记</p>
+                <p>已结束，仍可查看和修改笔记</p>
               </div>
-              <span className="pill">{archivedRooms.length} 个已结束</span>
+              <span className="pill">{archivedRooms.length}</span>
             </div>
             {archivedRooms.length ? (
-              <div className="cr-room-grid">
-                {archivedRooms.map(renderRoomCard)}
+              <div className="cr-history-mini">
+                {archivedRooms.slice(0, HISTORY_PAGE_SIZE).map(renderHistoryCard)}
               </div>
             ) : (
-              <div className="card cr-empty">
-                <IconUsers size={24} />
-                <b>还没有历史共读</b>
-                <p>结束一次共读后，它会出现在这里。</p>
+              <p className="cr-muted">还没有历史共读。</p>
+            )}
+            {archivedRooms.length > HISTORY_PAGE_SIZE ? (
+              <button type="button" className="cr-history-more"
+                onClick={() => { setHistoryPage(1); setHistoryOpen(true); }}>
+                查看全部 {archivedRooms.length} 个
+                <IconChevronRight size={14} />
+              </button>
+            ) : null}
+          </aside>
+        </div>
+
+        {createOpen ? (
+          <Modal
+            title="新建共读频道"
+            onClose={() => { if (!creating) setCreateOpen(false); }}
+            wide
+            sheetStyle={{ width: 'min(760px, 96vw)' }}
+            footer={(
+              <div className="cr-create-actions">
+                <button type="button" className="btn ghost mini"
+                  onClick={() => setCreateOpen(false)} disabled={creating}>取消</button>
+                <button type="button" className="btn pri" onClick={createRoom}
+                  disabled={creating || !selectedLearnerIds.length || !selectedBookIds.length || !selectedParents.length}>
+                  <IconPlus size={16} />{creating ? '创建中…' : '开始共读'}
+                </button>
               </div>
             )}
-          </section>
-        </div>
+          >
+            <div className="cr-create-modal">
+              <p className="cr-create-intro">选择参与的家长、孩子和一本或多本书；同一批书可以多次进入，笔记会保存在同一个共读频道。</p>
+
+              <section className="cr-create-section">
+                <div className="cr-create-label-row">
+                  <b>参与家长</b>
+                  <span>{selectedParents.length ? `已选 ${selectedParents.length} 位` : '至少选择一位家长'}</span>
+                </div>
+                <div className="cr-parent-picker">
+                  {profiles.map((profile) => {
+                    const on = selectedParentIds.includes(profile.id);
+                    return (
+                      <button type="button" key={profile.id}
+                        className={`cr-parent-chip${on ? ' on' : ''}`}
+                        aria-pressed={on}
+                        onClick={() => toggleParent(profile.id)}>
+                        <LearnerAvatar
+                          learner={{ name: profile.name, avatar: profile.avatar || '', initial: profileInitial(profile) }}
+                          className="xs"
+                        />
+                        <span>{profile.name}</span>
+                      </button>
+                    );
+                  })}
+                  {!profiles.length ? (
+                    <p className="cr-empty-line">
+                      还没有家长管理员。
+                      {onOpenSettings ? (
+                        <button type="button" className="cr-linklike" onClick={onOpenSettings}>去系统设置添加</button>
+                      ) : '请先在「系统设置 → 管理员」里添加家长。'}
+                    </p>
+                  ) : null}
+                </div>
+              </section>
+
+              <section className="cr-create-section">
+                <div className="cr-create-label-row">
+                  <b>一起读的孩子</b>
+                  <span>{selectedLearnerIds.length ? `已选 ${selectedLearnerIds.length} 位` : '至少选择一位孩子'}</span>
+                </div>
+                <div className="cr-parent-picker">
+                  {learners.filter((item) => !item.disabled).map((item) => {
+                    const on = selectedLearnerIds.includes(item.id);
+                    return (
+                      <button type="button" key={item.id}
+                        className={`cr-parent-chip${on ? ' on' : ''}`}
+                        aria-pressed={on}
+                        onClick={() => setSelectedLearnerIds((cur) => (
+                          cur.includes(item.id) ? cur.filter((id) => id !== item.id) : [...cur, item.id]
+                        ))}>
+                        <LearnerAvatar learner={item} className="xs" />
+                        <span>{item.name}{item.grade ? ` · ${item.grade}` : ''}</span>
+                      </button>
+                    );
+                  })}
+                  {!learners.some((item) => !item.disabled) ? (
+                    <p className="cr-empty-line">还没有可参与共读的孩子。</p>
+                  ) : null}
+                </div>
+              </section>
+
+              <section className="cr-create-section">
+                <div className="cr-create-label-row">
+                  <b>共读书籍</b>
+                  <span>{selectedBooks.length ? `已选 ${selectedBooks.length} 本` : '可多选'}</span>
+                </div>
+                {selectedBooks.length ? (
+                  <div className="cr-book-summary">
+                    {selectedBooks.map((book) => {
+                      const missing = unauthorizedNamesFor(book.id);
+                      return (
+                        <div className="cr-book-summary-row" key={book.id}>
+                          <span className="cr-book-summary-icon"><IconBookOpen size={14} /></span>
+                          <div className="cr-book-summary-copy">
+                            <b>{book.title}</b>
+                            <small>{bookPath(book)}</small>
+                            <small className={missing.length ? 'warn' : 'ok'}>
+                              {missing.length
+                                ? `未授权：${missing.join('、')}`
+                                : (selectedLearnerIds.length ? '所选孩子都已单独授权' : '请先选择孩子查看授权情况')}
+                            </small>
+                          </div>
+                        </div>
+                      );
+                    })}
+                    {selectedBooks.some((book) => unauthorizedNamesFor(book.id).length) ? (
+                      <p className="cr-book-summary-note">未单独授权的孩子仍可通过本次共读阅读；未授权信息只用于提醒。</p>
+                    ) : null}
+                  </div>
+                ) : (
+                  <p className="cr-empty-line">还没有选择书籍。</p>
+                )}
+                <button type="button" className="cr-add-book"
+                  onClick={() => setPickerOpen(true)}
+                  disabled={!books.length}>
+                  <IconPlus size={14} />{selectedBooks.length ? '添加书籍' : '选择书籍'}
+                </button>
+                {!books.length ? (
+                  <p className="cr-empty-line">书库里还没有可共读的章节书；请先在「课外阅读」上传可解析的电子书。</p>
+                ) : null}
+              </section>
+            </div>
+          </Modal>
+        ) : null}
+
+        {historyOpen ? (
+          <Modal
+            title="历史共读"
+            onClose={() => setHistoryOpen(false)}
+            wide
+            sheetStyle={{ width: 'min(720px, 96vw)' }}
+            footer={(
+              <div className="cr-history-pager">
+                <span>第 {historyPageSafe} / {historyPageCount} 页 · 共 {archivedRooms.length} 个</span>
+                <div className="modal-actions">
+                  <button type="button" className="btn ghost mini"
+                    disabled={historyPageSafe <= 1}
+                    onClick={() => setHistoryPage((page) => Math.max(1, page - 1))}>上一页</button>
+                  <button type="button" className="btn ghost mini"
+                    disabled={historyPageSafe >= historyPageCount}
+                    onClick={() => setHistoryPage((page) => Math.min(historyPageCount, page + 1))}>下一页</button>
+                </div>
+              </div>
+            )}
+          >
+            <div className="cr-history-list">
+              {pagedArchivedRooms.map(renderHistoryCard)}
+              {!pagedArchivedRooms.length ? <p className="cr-muted">还没有历史共读。</p> : null}
+            </div>
+          </Modal>
+        ) : null}
 
         {pickerOpen ? (
           <BookPicker
