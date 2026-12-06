@@ -1253,14 +1253,20 @@ html[data-theme='dark'] .admin[data-mode='family'] {
 .ai-chat-empty-ic { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 10px; background: var(--pen-tint); color: var(--pen-deep); margin-bottom: 3px; }
 .ai-chat-empty b, .ai-pane-empty b { color: var(--ink); font-size: .88rem; }
 .ai-chat-empty p, .ai-pane-empty p { margin: 0; max-width: 36ch; font-size: .76rem; line-height: 1.6; }
-.ai-msg { max-width: 92%; padding: 9px 12px; border: 1px solid var(--rule); border-radius: 10px; font-size: .84rem; line-height: 1.7; }
-.ai-msg.user { align-self: flex-end; background: var(--pen-tint); border-color: color-mix(in srgb, var(--pen) 20%, var(--rule)); }
-.ai-msg.assistant { align-self: flex-start; background: var(--card-2); }
+/* 消息行：外层负责左右对齐和操作行，气泡本身不再承担定位。 */
+.ai-msg-row { display: flex; flex-direction: column; gap: 6px; min-width: 0; max-width: 92%; }
+.ai-msg-row.user { align-self: flex-end; align-items: flex-end; }
+.ai-msg-row.assistant { align-self: flex-start; align-items: flex-start; }
+.ai-msg { max-width: 100%; min-width: 0; padding: 9px 12px; border: 1px solid var(--rule); border-radius: 10px; font-size: .84rem; line-height: 1.7; }
+.ai-msg.user { background: var(--pen-tint); border-color: color-mix(in srgb, var(--pen) 20%, var(--rule)); }
+.ai-msg.assistant { background: var(--card-2); }
+/* 流式卡片直接挂在列表下，没有操作行。 */
+.ai-msg-live { align-self: flex-start; max-width: 92%; }
 .ai-msg-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ai-msg-role { margin-bottom: 2px; color: var(--ink3); font-size: .62rem; font-weight: 700; }
 /* 消息级操作：hover 才出现，高度常留，避免鼠标移入时消息跳动。 */
 .ai-msg-actions { display: flex; align-items: center; gap: 4px; height: 18px; margin-top: 1px; opacity: 0; transition: opacity .12s ease; }
-.ai-msg:hover .ai-msg-actions, .ai-msg:focus-within .ai-msg-actions { opacity: 1; }
+.ai-msg-row:hover .ai-msg-actions, .ai-msg-row:focus-within .ai-msg-actions { opacity: 1; }
 .ai-msg-actions.user { justify-content: flex-end; }
 .ai-msg-action {
   display: inline-flex; align-items: center; gap: 3px;

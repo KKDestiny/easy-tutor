@@ -28,7 +28,7 @@ function CopyButton({ role }) {
   const [copied, setCopied] = useState(false);
 
   async function copy(e) {
-    const root = e.currentTarget.closest('.ai-msg');
+    const root = e.currentTarget.closest('.ai-msg-row');
     const body = root?.querySelector('.ai-md') || root?.querySelector('.ai-msg-body');
     const text = String(body?.innerText || '').trim();
     if (!text) return;
@@ -106,23 +106,25 @@ export default function ChatMessages({
       ) : null}
       {!messages.length && !busy ? empty : null}
       {messages.map((message) => (
-        <div key={message.id} className={`ai-msg ${message.role === 'user' ? 'user' : 'assistant'}`}>
-          <div className="ai-msg-head">
-            <div className="ai-msg-role">{labelOf(message.role)}</div>
-          </div>
-          {message.role === 'assistant' ? (
-            <div className="ai-msg-body ai-md">
-              <ReactMarkdown remarkPlugins={[remarkGfm]}>{String(message.content || '')}</ReactMarkdown>
+        <div key={message.id} className={`ai-msg-row ${message.role === 'user' ? 'user' : 'assistant'}`}>
+          <div className={`ai-msg ${message.role === 'user' ? 'user' : 'assistant'}`}>
+            <div className="ai-msg-head">
+              <div className="ai-msg-role">{labelOf(message.role)}</div>
             </div>
-          ) : (
-            <UserMessageBody content={message.content} onHoverElement={onHoverElement} />
-          )}
-          {renderExtra ? renderExtra(message) : null}
+            {message.role === 'assistant' ? (
+              <div className="ai-msg-body ai-md">
+                <ReactMarkdown remarkPlugins={[remarkGfm]}>{String(message.content || '')}</ReactMarkdown>
+              </div>
+            ) : (
+              <UserMessageBody content={message.content} onHoverElement={onHoverElement} />
+            )}
+            {renderExtra ? renderExtra(message) : null}
+          </div>
           <CopyButton role={message.role} />
         </div>
       ))}
       {busy ? (
-        <div className="ai-msg assistant">
+        <div className="ai-msg assistant ai-msg-live">
           <div className="ai-msg-head">
             <div className="ai-msg-role">{labelOf('assistant')}</div>
           </div>
