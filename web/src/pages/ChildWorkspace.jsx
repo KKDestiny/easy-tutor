@@ -4,7 +4,7 @@ import './ChildWorkspace.css';
 import { LearnerAvatar, LearnerGenderMark, Modal, PageHead, Select, useToast } from '../components.jsx';
 import AvatarCrop from '../components/AvatarCrop.jsx';
 import AIAvatar from '../components/AIAvatar.jsx';
-import { stageLabelOfGrade } from '../aiStages.js';
+import { isPreschoolGrade, stageLabelOfGrade } from '../aiStages.js';
 import { readUiState, useUiState } from '../uiState.js';
 import { isAiRunning, useAiActivity } from '../aiActivity.js';
 import { GROUPED_SEMESTER_OPTIONS, SEMESTER_GRADES } from '../semester.js';
@@ -428,9 +428,12 @@ export default function ChildWorkspace({ learner, learners, lid, setLid, onReloa
                 <span className="child-nav-label">{group.label}</span>
                 {group.items.map((item) => {
                   const Icon = item.icon;
+                  const label = item.key === 'schoolteachers' && isPreschoolGrade(learner.grade)
+                    ? '班级老师'
+                    : item.label;
                   return (
                     <button type="button" key={item.key} className={tab === item.key ? 'on' : ''} onClick={() => setTab(item.key)}>
-                      <Icon size={17} /><span>{item.label}</span>
+                      <Icon size={17} /><span>{label}</span>
                       {isAiRunning(aiActivity, item.key) ? (
                         <span className="ai-live-badge" title="AI 正在运行">AI</span>
                       ) : null}
