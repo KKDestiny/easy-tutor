@@ -669,23 +669,9 @@
   color: var(--warn); border-color: color-mix(in srgb, var(--warn) 26%, var(--rule));
 }
 .rw-action-consequence:hover { border-color: var(--warn); background: var(--warn-tint); color: var(--warn); }
-.rw-bound-chip {
-  display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 34px;
-  padding: 0 10px 0 6px; border: 1px solid var(--rule); border-radius: 999px;
-  background: var(--card); color: var(--ink2); font-size: .7rem; white-space: nowrap;
-}
-.rw-bound-chip .avatar { width: 26px; height: 26px; font-size: .65rem; }
-.rw-bound-chip small { color: var(--ink3); font-size: .62rem; }
-.rw-bound-child {
-  display: flex; align-items: center; gap: 6px; min-height: 36px;
-  padding: 0 10px; border: 1px dashed var(--rule); border-radius: 8px;
-  background: var(--paper-2); color: var(--ink2); font-size: .7rem;
-}
-.rw-bound-child .avatar { width: 24px; height: 24px; font-size: .62rem; }
-.rw-bound-child > span { color: var(--ink3); font-size: .64rem; }
-.rw-bound-child > b { font-size: .72rem; }
-.rw-bound-child > small { margin-left: auto; color: var(--ink3); font-size: .62rem; }
+
 @media (max-width: 760px) {
-  .rw-bound-chip { min-height: 32px; }
-  .rw-bound-child { grid-column: 1 / -1; }
+  .rw-actionbar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+  .rw-actionbar-main, .rw-actionbar-tools { display: contents; }
+  .rw-actionbar .btn { width: 100%; }
 }

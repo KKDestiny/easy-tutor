@@ -361,14 +361,7 @@ function CreateForm({ learners, defaultLearnerId, defaultKind = 'reward', initia
       {!isEdit ? <TemplatePicker templates={templates} onPick={pickTemplate} /> : null}
 
       <div className="rw-form-grid">
-        {locked ? (
-          <div className="rw-bound-child">
-            <LearnerAvatar learner={learner} />
-            <span>当前孩子</span>
-            <b>{learner?.name || '当前孩子'}</b>
-            {learner?.grade ? <small>{learner.grade}</small> : null}
-          </div>
-        ) : (
+        {locked ? null : (
           <label className="f">
             <span>孩子</span>
             <Select
@@ -916,17 +909,11 @@ export default function Rewards({ learners = [], learner, lid, setLid, embedded 
         <div className="rw-summary-card"><span>进行中</span><b>{summary.active ?? 0}</b><small>奖励和修复计划</small></div>
         <div className="rw-summary-card gold"><span>待发放</span><b>{summary.pending ?? 0}</b><small>达成后等兑现</small></div>
         <div className="rw-summary-card"><span>本月已发放</span><b>{summary.fulfilledMonth ?? 0}</b><small>已经兑现的奖励</small></div>
-        <div className="rw-summary-card star"><span>星星余额</span><b>{summary.balance ?? 0}</b><small>{currentLearner?.name || '当前孩子'}</small></div>
+        <div className="rw-summary-card star"><span>星星余额</span><b>{summary.balance ?? 0}</b><small>{locked ? '可积累与兑换' : (currentLearner?.name || '当前孩子')}</small></div>
       </div>
 
       <div className="rw-toolbar">
-        {locked ? (
-          <div className="rw-bound-chip">
-            <LearnerAvatar learner={currentLearner} />
-            <span>{currentLearner?.name || '当前孩子'}</span>
-            {currentLearner?.grade ? <small>{currentLearner.grade}</small> : null}
-          </div>
-        ) : (
+        {locked ? null : (
           <div className="rw-learner-select">
             <LearnerAvatar learner={currentLearner} />
             <Select
@@ -981,7 +968,7 @@ export default function Rewards({ learners = [], learner, lid, setLid, embedded 
                 className={`rw-card${selectedId === item.id ? ' on' : ''}${item.kind === 'penalty' ? ' penalty' : ''}`}
                 onClick={() => setSelectedId(item.id)}
               >
-                <span className="rw-card-avatar"><LearnerAvatar learner={child} /></span>
+                {locked ? null : <span className="rw-card-avatar"><LearnerAvatar learner={child} /></span>}
                 <span className="rw-card-main">
                   <span className="rw-card-title"><b>{item.title}</b><StatusChip status={item.status} kind={item.kind} /></span>
                   <span className="rw-card-meta">
@@ -1030,11 +1017,13 @@ export default function Rewards({ learners = [], learner, lid, setLid, embedded 
                 <div>
                   <span className="rw-detail-kind">{KIND_LABELS[selectedContract.kind]}</span>
                   <h3>{selectedContract.title}</h3>
-                  <span className="rw-detail-child">
-                    <LearnerAvatar learner={contractLearner(selectedContract, learners)} />
-                    {selectedContract.learnerName || currentLearner?.name}
-                    {selectedContract.learnerGrade ? ` · ${selectedContract.learnerGrade}` : ''}
-                  </span>
+                  {locked ? null : (
+                    <span className="rw-detail-child">
+                      <LearnerAvatar learner={contractLearner(selectedContract, learners)} />
+                      {selectedContract.learnerName || currentLearner?.name}
+                      {selectedContract.learnerGrade ? ` · ${selectedContract.learnerGrade}` : ''}
+                    </span>
+                  )}
                 </div>
                 <div className="rw-detail-head-actions">
                   <StatusChip status={selectedContract.status} kind={selectedContract.kind} />
