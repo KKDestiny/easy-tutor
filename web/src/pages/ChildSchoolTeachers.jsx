@@ -31,6 +31,7 @@ function todayLocal() {
 function emptyTeacherForm(subject) {
   return {
     subject: subject || '语文',
+    customSubject: '',
     name: '',
     gender: '',
     teachYears: '',
@@ -42,9 +43,13 @@ function emptyTeacherForm(subject) {
   };
 }
 
-function teacherForm(teacher) {
+function teacherForm(teacher, isPreschool = false) {
+  const isCustomRole = isPreschool
+    && Boolean(teacher.subject)
+    && !PRESCHOOL_TEACHER_ROLE_OPTIONS.some((option) => option.value === teacher.subject);
   return {
-    subject: teacher.subject || '',
+    subject: isCustomRole ? '其他' : (teacher.subject || ''),
+    customSubject: isCustomRole ? teacher.subject : '',
     name: teacher.name || '',
     gender: teacher.gender || '',
     teachYears: teacher.teachYears ? String(teacher.teachYears) : '',
@@ -150,7 +155,7 @@ export default function ChildSchoolTeachers({ learner, grade = '', term = '' }) 
   }
 
   function openEditTeacher(teacher) {
-    setEditor({ mode: 'edit', id: teacher.id, form: teacherForm(teacher) });
+    setEditor({ mode: 'edit', id: teacher.id, form: teacherForm(teacher, isPreschool) });
   }
 
   function openAddNote(teacher) {
@@ -164,20 +169,25 @@ export default function ChildSchoolTeachers({ learner, grade = '', term = '' }) 
   async function saveTeacher() {
     if (!editor) return;
     const form = editor.form;
+    const customRole = isPreschool && form.subject === '其他';
+    const subject = customRole ? form.customSubject.trim() : form.subject.trim();
+    if (!subject) {
+      toast(customRole ? '请填写具体岗位名称' : '请选择学科');
+      return;
+    }
     const payload = {
       grade: targetGrade,
       term: targetTerm,
-      subject: form.subject.trim(),
+      subject,
       name: form.name.trim(),
       gender: form.gender,
       teachYears: Number(form.teachYears) || 0,
-      isHeadTeacher: isPreschool ? PRESCHOOL_HEAD_ROLES.has(form.subject) : Boolean(form.isHeadTeacher),
+      isHeadTeacher: isPreschool ? PRESCHOOL_HEAD_ROLES.has(subject) : Boolean(form.isHeadTeacher),
       traits: form.traits.trim(),
       contact: form.contact.trim(),
       comment: form.comment.trim(),
       advice: form.advice.trim(),
     };
-    if (!payload.subject) { toast('请选择学科'); return; }
     if (!payload.name) { toast('请填写老师姓名'); return; }
     setBusy(true);
     try {
@@ -240,10 +250,11 @@ export default function ChildSchoolTeachers({ learner, grade = '', term = '' }) 
   }
 
   const editorSubjectOptions = useMemo(() => {
+    if (isPreschool) return subjectOptions;
     const current = editor?.form?.subject;
     if (!current || subjectOptions.some((item) => item.value === current)) return subjectOptions;
     return [...subjectOptions, { value: current, label: current }];
-  }, [editor?.form?.subject, subjectOptions]);
+  }, [isPreschool, editor?.form?.subject, subjectOptions]);
 
   return (
     <>
@@ -385,7 +396,8 @@ export default function ChildSchoolTeachers({ learner, grade = '', term = '' }) 
             <div className="grid2">
               <label className="f">
                 <span>{isPreschool ? '岗位' : '学科'}</span>
-                <Select value={editor.form.subject} onChange={(value) => patchForm({ subject: value })}
+                <Select value={editor.form.subject}
+                  onChange={(value) => patchForm({ subject: value, customSubject: value === '其他' ? editor.form.customSubject : '' })}
                   options={editorSubjectOptions} ariaLabel={isPreschool ? '岗位' : '学科'} />
               </label>
               <label className="f">
@@ -395,6 +407,14 @@ export default function ChildSchoolTeachers({ learner, grade = '', term = '' }) 
                   onChange={(event) => patchForm({ name: event.target.value })} />
               </label>
             </div>
+            {isPreschool && editor.form.subject === '其他' ? (
+              <label className="f">
+                <span>具体岗位名称</span>
+                <input className="i" value={editor.form.customSubject} maxLength={40}
+                  placeholder="如：保安、炊事员、图书管理员"
+                  onChange={(event) => patchForm({ customSubject: event.target.value })} />
+              </label>
+            ) : null}
             <div className="grid2">
               <label className="f">
                 <span>性别</span>
