@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 import './ChildWorkspace.css';
-import { LearnerAvatar, Modal, PageHead, Select, useToast } from '../components.jsx';
+import { LearnerAvatar, LearnerGenderMark, Modal, PageHead, Select, useToast } from '../components.jsx';
 import AvatarCrop from '../components/AvatarCrop.jsx';
 import AIAvatar from '../components/AIAvatar.jsx';
 import { stageLabelOfGrade } from '../aiStages.js';
@@ -172,7 +172,10 @@ function ChildHero({ learner, teachers, pairCode, onGo, onHomework, onTeacher, o
         <div className="child-hero-copy">
           <div className="child-hero-eyebrow">孩子工作台 · 所有学习事务从这里开始</div>
           <div className="child-hero-title-row">
-            <h1>{learner.name}</h1>
+            <h1>
+              {learner.name}
+              <LearnerGenderMark gender={learner.gender} className="child-hero-gender" />
+            </h1>
             <button type="button" className="btn ghost mini child-hero-open"
               title="在新标签页打开当前孩子页" aria-label="在新标签页打开当前孩子页"
               onClick={() => openChildWorkspace(learner.id)}>

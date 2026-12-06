@@ -1,0 +1,22 @@
+.learner-gender {
+  display: inline-block;
+  margin-left: 4px;
+  font-size: .82em;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0;
+  vertical-align: .04em;
+}
+
+.learner-gender.male { color: #2f6fd0; }
+.learner-gender.female { color: #c94f82; }
+
+html[data-theme='dark'] .learner-gender.male { color: #6aa9ff; }
+html[data-theme='dark'] .learner-gender.female { color: #f08bb4; }
+
+/* 孩子页顶部姓名旁，跟随大标题等比缩小 */
+.child-hero-gender {
+  margin-left: 8px;
+  font-size: .48em;
+  vertical-align: .14em;
+}

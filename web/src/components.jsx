@@ -3,6 +3,7 @@ import React, {
 } from 'react';
 import { createPortal } from 'react-dom';
 import './selectGroups.css';
+import './learnerGender.css';
 import { IconCheck, IconChevronDown, IconClose, IconMoon, IconSun } from './icons.jsx';
 
 /* ---------- 主题 ---------- */
@@ -73,6 +74,21 @@ export function LearnerAvatar({ learner, className = '', title }) {
       {learner.avatar
         ? <img src={learner.avatar} alt="" />
         : learner.initial}
+    </span>
+  );
+}
+
+/** 孩子性别符号：男 ♂ 蓝、女 ♀ 粉；未填写时不渲染。 */
+export function LearnerGenderMark({ gender, className = '' }) {
+  const mark = gender === '男' ? '♂' : gender === '女' ? '♀' : '';
+  if (!mark) return null;
+  return (
+    <span
+      className={`learner-gender ${gender === '男' ? 'male' : 'female'}${className ? ` ${className}` : ''}`}
+      title={gender}
+      aria-label={gender}
+    >
+      {mark}
     </span>
   );
 }

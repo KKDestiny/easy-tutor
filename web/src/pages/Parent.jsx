@@ -13,12 +13,11 @@ import { isAiRunning, useAiActivity } from '../aiActivity.js';
 import { USAGE_CATEGORIES, fmtSeconds, usageCategory } from '../screenTime.js';
 import { GROUPED_GRADE_OPTIONS } from '../semester.js';
 import { isPreschoolGrade } from '../aiStages.js';
-import { ConfirmDialog, ErrBox, LearnerAvatar, Loading, Meter, Modal, PageHead, Select, ThemeToggle, useToast } from '../components.jsx';
+import { ConfirmDialog, ErrBox, LearnerAvatar, LearnerGenderMark, Loading, Meter, Modal, PageHead, Select, ThemeToggle, useToast } from '../components.jsx';
 import ServiceRestartButton from '../components/ServiceRestart.jsx';
 import { AUDIT_PAGE_SIZES, AUDIT_RANGES, AuditPager, AuditRangeBar, auditRangeQuery, ymd } from '../auditUi.jsx';
 import ProviderLogo from '../ProviderLogo.jsx';
 import { fmtInt, shortTokens } from '../usageFormat.js';
-import './parentSidebar.css';
 import {
   IconArrowRight, IconArrowUpRight, IconAudit, IconBookMarked, IconCalendar, IconCheck, IconCheckCircle, IconChevronDown, IconClock,
   IconChevronRight, IconDashboard, IconDatabase, IconEye, IconEyeOff, IconHome, IconKey, IconLibrary, IconLogout, IconMail, IconMessages, IconModel, IconServer, IconShield,
@@ -210,7 +209,6 @@ function SortableChildEntry({ learner, active, onPick }) {
     attributes, listeners, setNodeRef, transform, transition, isDragging,
   } = useSortable({ id: learner.id });
   const style = { transform: CSS.Transform.toString(transform), transition };
-  const genderMark = learner.gender === '男' ? '♂' : learner.gender === '女' ? '♀' : '';
   return (
     <div ref={setNodeRef} style={style}
       className={`side-child-entry${active ? ' on' : ''}${isDragging ? ' is-dragging' : ''}`}>
@@ -220,12 +218,7 @@ function SortableChildEntry({ learner, active, onPick }) {
         <span className="side-child-copy">
           <b>
             {learner.name}
-            {genderMark ? (
-              <span className={`side-child-gender ${learner.gender === '男' ? 'male' : 'female'}`}
-                title={learner.gender} aria-label={learner.gender}>
-                {genderMark}
-              </span>
-            ) : null}
+            <LearnerGenderMark gender={learner.gender} />
           </b>
           <small>{learner.grade} · {learner.term}学期</small>
         </span>
