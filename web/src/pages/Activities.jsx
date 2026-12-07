@@ -157,14 +157,17 @@ function PersonAvatar({ person, size = 24 }) {
   );
 }
 
-function AvatarStack({ people, max = 4 }) {
-  if (!people.length) return <span className="act-av-none">未填参与者</span>;
-  const shown = people.slice(0, max);
-  const rest = people.length - shown.length;
+/** 头像 + 完整姓名，不用缩写；多人时自动换行。 */
+function PeopleList({ people, size = 22, empty = '未填参与者' }) {
+  if (!people.length) return <span className="act-av-none">{empty}</span>;
   return (
-    <span className="act-avstack">
-      {shown.map((p, i) => <PersonAvatar key={`${p.kind}-${p.id || p.name}-${i}`} person={p} />)}
-      {rest > 0 ? <span className="act-av act-av-more">+{rest}</span> : null}
+    <span className="act-people">
+      {people.map((p, i) => (
+        <span className="act-person" key={`${p.kind}-${p.id || p.name}-${i}`}>
+          <PersonAvatar person={p} size={size} />
+          <span>{p.name}</span>
+        </span>
+      ))}
     </span>
   );
 }
@@ -282,7 +285,7 @@ export default function Activities() {
             <b>{ongoing.title}</b>
             <small>{[ongoing.location, dateRange(ongoing.startDate, ongoing.endDate)].filter(Boolean).join(' · ')}</small>
           </span>
-          <AvatarStack people={ongoing.participants || []} />
+          <PeopleList people={ongoing.participants || []} size={20} />
           <IconChevronRight size={16} />
         </button>
       ) : null}
@@ -321,7 +324,7 @@ export default function Activities() {
                         {a.startDate && a.endDate && a.endDate !== a.startDate ? ` · ${dayCount(a.startDate, a.endDate)} 天` : ''}
                       </span>
                       <span className="act-card-foot">
-                        <AvatarStack people={a.participants || []} max={4} />
+                        <PeopleList people={a.participants || []} size={20} />
                         <span className="act-card-stats">{statsText(a)}</span>
                       </span>
                     </span>
@@ -672,7 +675,7 @@ function ActivityDetail({ id, onBack }) {
           </span>
         </div>
         <div className="act-head-people">
-          <AvatarStack people={[...admins, ...kids]} max={5} />
+          <PeopleList people={[...admins, ...kids]} size={20} />
           {guests.length ? <span className="act-head-guests">同行：{guests.map((g) => g.name).join('、')}</span> : null}
         </div>
         <Select value={a.status} onChange={setStatus} ariaLabel="活动状态" className="act-status-select"
