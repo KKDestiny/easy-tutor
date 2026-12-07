@@ -208,7 +208,7 @@ html[data-theme='dark'] .kid-selection-btn.coread {
 }
 .cr-room-card:hover { border-color: var(--pen); transform: translateY(-1px); }
 .cr-room-card:active { transform: scale(.99); }
-.cr-room-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.cr-room-card-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .cr-room-cover {
   flex: none; width: 26px; height: 26px; display: grid; place-items: center;
   border-radius: 8px; background: var(--pen-tint); color: var(--pen-deep);

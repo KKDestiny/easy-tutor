@@ -916,7 +916,7 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
     return (
       <button type="button" className={`card cr-room-card${upcoming ? ' upcoming' : ''}`} key={room.id}
         onClick={() => openRoomById(room.id)} disabled={roomLoading}>
-        <span className="cr-room-head">
+        <span className="cr-room-card-head">
           <span className="cr-room-cover" aria-hidden="true"><IconBookOpen size={16} /></span>
           <span className={`cr-room-badge${upcoming ? ' upcoming' : ''}`}>
             {upcoming ? '未开始' : '共读中'}
