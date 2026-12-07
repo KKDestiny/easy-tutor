@@ -1876,6 +1876,7 @@ export const paths = {
   IMPORTS_DIR: path.join(DATA_DIR, 'imports'),
   RESEARCH_DIR: path.join(DATA_DIR, 'research'),
   MEDIA_DIR: path.join(DATA_DIR, 'media'),
+  ACTIVITIES_DIR: path.join(DATA_DIR, 'activities'),
   HOMEWORK_DIR: path.join(DATA_DIR, 'homework'),
   REWARDS_DIR: path.join(DATA_DIR, 'rewards'),
   AI_APPS_DIR: path.join(DATA_DIR, 'ai-apps'),

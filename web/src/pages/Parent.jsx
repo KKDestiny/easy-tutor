@@ -20,7 +20,7 @@ import ProviderLogo from '../ProviderLogo.jsx';
 import { fmtInt, shortTokens } from '../usageFormat.js';
 import {
   IconArrowRight, IconArrowUpRight, IconAudit, IconBookMarked, IconBookOpen, IconCalendar, IconCheck, IconCheckCircle, IconChevronDown, IconClock,
-  IconChevronRight, IconDashboard, IconDatabase, IconEye, IconEyeOff, IconHome, IconKey, IconLibrary, IconLogout, IconMail, IconMessages, IconModel, IconServer, IconShield,
+  IconChevronRight, IconDashboard, IconDatabase, IconEye, IconEyeOff, IconHome, IconKey, IconLibrary, IconLogout, IconMail, IconMessages, IconModel, IconServer, IconShield, IconSun,
   IconCopy, IconDownload, IconFlask, IconGrip, IconHomework, IconInfo, IconMonitor, IconMusic, IconPlus, IconRefresh, IconReport, IconSchool, IconSettings, IconSparkles, IconTarget, IconTeacher, IconTrash, IconUpload, IconUsage, IconUsers, IconVideo, SubjectIcon,
 } from '../icons.jsx';
 import ModelSettings from './ModelSettings.jsx';
@@ -60,6 +60,7 @@ import Experts from './Experts.jsx';
 import CreativeStudio from './CreativeStudio.jsx';
 import ChildUsage from './ChildUsage.jsx';
 import ChildWorkspace from './ChildWorkspace.jsx';
+import Activities from './Activities.jsx';
 import { PreschoolGuideMiniCards, PreschoolGuideModal, PreschoolSourceLinks } from '../components/PreschoolGuide.jsx';
 
 const CONTENT_SECTIONS = [
@@ -131,6 +132,7 @@ const MODES = {
       { key: 'dash', label: '概览', icon: IconDashboard },
       { key: 'child', label: '孩子工作台', icon: IconUsers, group: '__hidden' },
       ...FAMILY_CONTENT_SECTIONS,
+      { key: 'activities', label: '活动', icon: IconSun, group: '活动' },
       { key: 'coread', label: '家庭共读', icon: IconBookOpen, group: '活动' },
       ...TEACHING_SECTIONS,
       ...AI_TEACHING_SECTIONS,
@@ -700,6 +702,7 @@ export default function Parent() {
           )}
           {section === 'content' && <Content learner={learner} learners={learners} lid={lid} setLid={setLid} />}
           {section === 'readinglib' && <ReadingLib />}
+          {section === 'activities' && <Activities />}
           {mode === 'family' && section === 'coread' && (
             <CoReading
               learners={learners}

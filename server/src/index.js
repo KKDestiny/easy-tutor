@@ -9,6 +9,7 @@ const { version: APP_VERSION } = createRequire(import.meta.url)('../package.json
 import { paths, withEachDb } from './db.js';
 import { ensureReadingNotesSchema } from './readingNotesSchema.js';
 import { ensureCoReadingSchema } from './coReadingSchema.js';
+import { ensureActivitySchema } from './activitySchema.js';
 import { ensureAdminUsers } from './adminUsers.js';
 import { ensureReadingAccessSchema } from './readingAccessSchema.js';
 import { ensureTextbookNotesSchema } from './textbookNotesSchema.js';
@@ -65,6 +66,7 @@ import semesterRoutes from './routes/semester.js';
 import schoolTeacherRoutes from './routes/schoolTeachers.js';
 import readingNotesRoutes from './routes/readingNotes.js';
 import coReadingRoutes from './routes/coReading.js';
+import activityRoutes from './routes/activities.js';
 import rewardsRoutes from './routes/rewards.js';
 import appCredentialRoutes from './routes/appCredentials.js';
 import openRoutes from './routes/open.js';
@@ -92,6 +94,7 @@ withEachDb(() => {
 withEachDb((conn) => ensureReadingNotesSchema(conn));
 // 家庭共读：家长身份、共读房间、共享笔记。
 withEachDb((conn) => ensureCoReadingSchema(conn));
+withEachDb((conn) => ensureActivitySchema(conn));
 // 管理员/家长账号：主管理员与共读署名的账号关联。
 ensureAdminUsers();
 // 课外书文件夹/书籍授权范围。
@@ -166,6 +169,7 @@ app.use('/api', homeworkRoutes);
 app.use('/api', learnRoutes);
 app.use('/api', readingNotesRoutes);
 app.use('/api', coReadingRoutes);
+app.use('/api/activities', activityRoutes);
 app.use('/api', rewardsRoutes);
 app.use('/api', qaRoutes);
 // 真实科任老师与家校沟通：家庭模式专属，自带全局家长门禁；
