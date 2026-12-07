@@ -408,7 +408,7 @@ function OpenBook() {
           </div>
         </div>
       </div>
-      <figcaption className="plate__caption"><span className="fig-no">图二</span><span>课本、提问与引用，在同一页上。</span></figcaption>
+      <figcaption className="plate__caption"><span className="fig-no">图二</span><span>课本、提问与引用示意。</span></figcaption>
     </figure>
   );
 }
@@ -442,7 +442,7 @@ function HomeworkPlate() {
           </div>
         </div>
       </div>
-      <figcaption className="plate__caption"><span className="fig-no">图三</span><span>家长先批改，AI 再把分析交给家长。</span></figcaption>
+      <figcaption className="plate__caption"><span className="fig-no">图三</span><span>家长批改与 AI 分析示意。</span></figcaption>
     </figure>
   );
 }
@@ -665,34 +665,17 @@ export default function Home({ mode }) {
               </div>
 
               <figure className="plate plate--hero cover__plate">
-                <div className="plate__mat">
-                  <div className="app-page">
-                    <div className="app-head">
-                      <div className="app-head__title"><b>学习台</b><span>小满 · 三年级</span></div>
-                      <span className="app-head__meta">今天 · 12 月 7 日</span>
-                    </div>
-                    <div className="app-body">
-                      <div className="lesson">
-                        <div className="lesson__meta"><span>数学 · 第三单元</span><span>第 1 课时</span></div>
-                        <p className="lesson__title">认识钟表</p>
-                        <Clock />
-                        <p className="lesson__caption">今天的数学课，从课本第 78 页开始。</p>
-                        <div className="progress" aria-hidden="true"><i style={{ width: '38%' }} /></div>
-                        <div className="lesson__foot"><span>第 3 页 / 共 6 页</span><span>继续学习</span></div>
-                      </div>
-                      <div className="side-notes">
-                        <div className="paper-slip"><span>今日作业</span><b>口算 · 20 题</b><em>待完成</em></div>
-                        <div className="paper-slip paper-slip--quiet"><span>书架</span><b>《西游记》第一回</b><em>已读 12 分钟</em></div>
-                      </div>
-                    </div>
-                    <div className="teacher-strip">
-                      <span className="avatar avatar--ai">师</span>
-                      <div><b>数学老师</b><p>先别急着算，说说你卡在哪一步？</p></div>
-                      <span className="ask">追问</span>
-                    </div>
+                <div className="plate__mat plate__mat--shot">
+                  <div className="shot-set shot-set--light">
+                    <img className="shot-desktop" src="/home/kid-light.png?v=4" alt="易生花学习台真实页面：孩子今天要做、各科进度和快速入口" loading="eager" />
+                    <img className="shot-mobile" src="/home/kid-light-mobile.png?v=4" alt="手机上的易生花学习台：今天要做、各科进度和底部导航" loading="lazy" />
+                  </div>
+                  <div className="shot-set shot-set--dark">
+                    <img className="shot-desktop" src="/home/kid-dark.png?v=4" alt="易生花学习台真实页面：孩子今天要做、各科进度和快速入口" loading="eager" />
+                    <img className="shot-mobile" src="/home/kid-dark-mobile.png?v=4" alt="手机上的易生花学习台：今天要做、各科进度和底部导航" loading="lazy" />
                   </div>
                 </div>
-                <figcaption className="plate__caption"><span className="fig-no">图一</span><span>孩子打开浏览器，今天的学习已经在等。</span></figcaption>
+                <figcaption className="plate__caption"><span className="fig-no">图一</span><span>真实学习台：今天要做的事、各科进度和快速入口，都在孩子打开浏览器后的第一页。</span></figcaption>
               </figure>
             </div>
           </section>

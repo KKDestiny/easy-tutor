@@ -656,3 +656,19 @@ html[data-theme='dark'] .folio-home{
   .folio-home .runhead__side{gap:8px}
   .folio-home .menu-btn{width:38px;height:38px}
 }
+
+/* 封面：真实学习台截图 */
+.folio-home .cover__grid{display:block}
+.folio-home .cover__copy{max-width:860px}
+.folio-home .cover__plate{width:100%;max-width:none;margin:clamp(32px,4.5vw,52px) 0 0}
+.folio-home .plate__mat--shot{padding:6px;background:var(--paper-2)}
+.folio-home .shot-set--dark{display:none}
+html[data-theme='dark'] .folio-home .shot-set--light{display:none}
+html[data-theme='dark'] .folio-home .shot-set--dark{display:block}
+.folio-home .shot-desktop,
+.folio-home .shot-mobile{display:block;width:100%;height:auto;border:1px solid var(--line);background:var(--paper)}
+.folio-home .shot-mobile{display:none}
+@media (max-width:760px){
+  .folio-home .shot-desktop{display:none}
+  .folio-home .shot-mobile{display:block}
+}
