@@ -551,3 +551,18 @@ html[data-theme='dark'] .kid-selection-btn.coread {
 }
 .kid-coread-go { display: inline-flex; align-items: center; gap: 1px; color: var(--pen-deep); font-weight: 600; }
 .kid-coread-card.upcoming .kid-coread-go { color: var(--ink3); }
+
+/* 历史共读空状态 */
+.cr-history-empty {
+  display: flex; flex-direction: column; align-items: center; gap: 5px;
+  margin-top: 9px; padding: 18px 14px; text-align: center;
+  border: 1px dashed var(--rule-strong); border-radius: 10px;
+  background: var(--paper-2); color: var(--ink3);
+}
+.cr-history-empty-icon {
+  display: grid; place-items: center; width: 30px; height: 30px;
+  border-radius: 9px; background: var(--card); color: var(--ink3);
+}
+.cr-history-empty b { color: var(--ink2); font-size: .74rem; }
+.cr-history-empty p { margin: 0; max-width: 26ch; font-size: .64rem; line-height: 1.6; }
+.cr-history-list .cr-history-empty { margin-top: 0; }

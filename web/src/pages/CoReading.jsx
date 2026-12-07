@@ -15,7 +15,7 @@ import { readerTextStyle, themeOf, useReaderPrefs } from '../readerPrefs.js';
 import { readingAccessApi } from '../readingAccessApi.js';
 import { readUiState, writeUiState } from '../uiState.js';
 import {
-  IconBookOpen, IconCheck, IconChevronLeft, IconChevronRight, IconFolderTree,
+  IconBookOpen, IconCheck, IconChevronLeft, IconChevronRight, IconClock, IconFolderTree,
   IconPencil, IconPlus, IconRefresh, IconTrash, IconUsers,
 } from '../icons.jsx';
 import '../coReading.css';
@@ -1021,7 +1021,11 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
                 {archivedRooms.slice(0, HISTORY_PAGE_SIZE).map(renderHistoryCard)}
               </div>
             ) : (
-              <p className="cr-muted">还没有历史共读。</p>
+              <div className="cr-history-empty">
+                <span className="cr-history-empty-icon" aria-hidden="true"><IconClock size={18} /></span>
+                <b>还没有历史共读</b>
+                <p>结束的共读会归档到这里，笔记仍可查看。</p>
+              </div>
             )}
             {archivedRooms.length > HISTORY_PAGE_SIZE ? (
               <button type="button" className="cr-history-more"
@@ -1202,7 +1206,13 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
           >
             <div className="cr-history-list">
               {pagedArchivedRooms.map(renderHistoryCard)}
-              {!pagedArchivedRooms.length ? <p className="cr-muted">还没有历史共读。</p> : null}
+              {!pagedArchivedRooms.length ? (
+                <div className="cr-history-empty">
+                  <span className="cr-history-empty-icon" aria-hidden="true"><IconClock size={18} /></span>
+                  <b>还没有历史共读</b>
+                  <p>结束的共读会归档到这里，笔记仍可查看。</p>
+                </div>
+              ) : null}
             </div>
           </Modal>
         ) : null}
