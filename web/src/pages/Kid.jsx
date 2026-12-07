@@ -1195,26 +1195,35 @@ export default function Kid() {
                 <span className="pill pen">{activeCoReads.length} 个频道</span>
               </div>
               <div className="kid-cohistory-list">
-                {activeCoReads.map((item) => (
-                  <button type="button" className="kid-cohistory-card" key={item.id}
-                    onClick={() => openCoReadChannel(item)}>
-                    <span className="kid-cohistory-icon"><IconBookOpen size={17} /></span>
-                    <span className="kid-cohistory-copy">
-                      <b>{item.title || item.bookTitles || item.bookTitle}</b>
-                      <span>
-                        <span className={`pill ${item.dateStatus === 'upcoming' ? '' : 'ok'}`}>
-                          {item.dateStatus === 'upcoming' ? '未开始' : '共读中'}
+                {activeCoReads.map((item) => {
+                  const upcoming = item.dateStatus === 'upcoming';
+                  const bookLine = item.bookCount > 1
+                    ? `${item.bookTitle || item.bookTitles} 等 ${item.bookCount} 本`
+                    : (item.bookTitles || item.bookTitle);
+                  return (
+                    <button type="button"
+                      className={`kid-coread-card${upcoming ? ' upcoming' : ''}`}
+                      key={item.id}
+                      onClick={() => openCoReadChannel(item)}>
+                      <span className="kid-coread-head">
+                        <span className="kid-coread-mark" aria-hidden="true"><IconBookOpen size={16} /></span>
+                        <span className={`kid-coread-badge${upcoming ? ' upcoming' : ''}`}>
+                          {upcoming ? '未开始' : '共读中'}
                         </span>
-                        {item.bookTitles || item.bookTitle}
+                        <span className="kid-coread-time">{coReadTimeLabel(item)}</span>
                       </span>
-                      <span>
-                        {coReadTimeLabel(item)}
-                        {' · '}{item.noteCount} 条共读笔记
+                      <b className="kid-coread-title">{item.title || item.bookTitles || item.bookTitle}</b>
+                      <span className="kid-coread-books">{bookLine}</span>
+                      <span className="kid-coread-foot">
+                        <span>{item.noteCount} 条共读笔记</span>
+                        <span className="kid-coread-go">
+                          {upcoming ? '等待开始' : '进入共读'}
+                          <IconChevronRight size={13} />
+                        </span>
                       </span>
-                    </span>
-                    <IconChevronRight size={16} />
-                  </button>
-                ))}
+                    </button>
+                  );
+                })}
               </div>
             </section>
           ) : null}

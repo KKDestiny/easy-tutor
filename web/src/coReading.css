@@ -493,3 +493,41 @@ html[data-theme='dark'] .kid-selection-btn.coread {
 /* 共读频道标题与日期 */
 .cr-channel-dates { display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
 .cr-channel-dates .f { flex: 1 1 160px; }
+
+/* 今天页：共读频道卡片 */
+.kid-coread-card {
+  display: flex; flex-direction: column; gap: 7px;
+  width: 100%; padding: 12px 13px;
+  border: 1px solid var(--rule); border-radius: 12px;
+  background: var(--card); color: var(--ink);
+  font: inherit; text-align: left; cursor: pointer;
+  transition: border-color .15s ease, transform .15s ease;
+}
+.kid-coread-card:hover { border-color: var(--pen); transform: translateY(-1px); }
+.kid-coread-card:active { transform: scale(.99); }
+.kid-coread-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.kid-coread-mark {
+  flex: none; display: grid; place-items: center; width: 26px; height: 26px;
+  border-radius: 8px; background: var(--pen-tint); color: var(--pen-deep);
+}
+.kid-coread-badge {
+  flex: none; padding: 2px 7px; border-radius: 999px;
+  background: var(--ok-tint); color: var(--ok); font-size: .6rem; font-weight: 700;
+}
+.kid-coread-badge.upcoming { background: var(--paper-2); color: var(--ink3); }
+.kid-coread-time { margin-left: auto; color: var(--ink3); font-size: .62rem; white-space: nowrap; }
+.kid-coread-title {
+  display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  font-size: .82rem; font-weight: 700; line-height: 1.45;
+}
+.kid-coread-books {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--ink3); font-size: .64rem;
+}
+.kid-coread-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding-top: 7px; border-top: 1px dashed var(--rule);
+  color: var(--ink3); font-size: .62rem;
+}
+.kid-coread-go { display: inline-flex; align-items: center; gap: 1px; color: var(--pen-deep); font-weight: 600; }
+.kid-coread-card.upcoming .kid-coread-go { color: var(--ink3); }
