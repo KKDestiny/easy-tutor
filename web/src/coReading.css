@@ -569,5 +569,5 @@ html[data-theme='dark'] .kid-selection-btn.coread {
 
 /* 桌面端右侧互动栏常驻，不再需要打开按钮 */
 @media (min-width: 761px) {
-  .cr-notes-toggle { display: none; }
+  .btn.cr-notes-toggle { display: none; }
 }
