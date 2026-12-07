@@ -4,7 +4,7 @@ import { ErrBox, Loading, Modal, PageHead, Select, useToast } from '../component
 import {
   IconRoute, IconTrain, IconHotel, IconMeal, IconTrees, IconPin, IconTicket,
   IconPlus, IconTrash, IconPencil, IconVideo, IconSparkles, IconCheck,
-  IconChevronRight, IconChevronLeft, IconCamera, IconRefresh,
+  IconChevronRight, IconChevronLeft, IconCamera, IconRefresh, IconCalendar, IconSchool,
 } from '../icons.jsx';
 
 /* ---------------- 常量与工具 ---------------- */
@@ -20,12 +20,76 @@ const CATEGORY = {
   free: { label: '自由安排', Icon: IconTrees },
   other: { label: '其他', Icon: IconTicket },
 };
+const TYPE_ICON = { travel: IconRoute, outdoor: IconTrees, school: IconSchool, other: IconTicket };
+
 const CAPTION_STYLE = {
   moments: { label: '朋友圈', hint: '轻松有温度，200 字内' },
   journal: { label: '游记长文', hint: '按时间线叙述，400-600 字' },
   diary: { label: '孩子日记', hint: '孩子口吻，150-250 字' },
 };
 const WEEK = ['日', '一', '二', '三', '四', '五', '六'];
+
+const RANGE_PRESETS = [
+  { key: 'all', label: '全部' },
+  { key: '30', label: '近 30 天' },
+  { key: '90', label: '近 90 天' },
+  { key: 'year', label: '今年' },
+];
+
+function isoDay(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** 快捷区间换算成闭区间 [from, to]；all 返回 null。 */
+function rangeBounds(range) {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  if (range.key === '30' || range.key === '90') {
+    const days = Number(range.key);
+    const from = new Date(today);
+    from.setDate(from.getDate() - (days - 1));
+    return { from: isoDay(from), to: isoDay(today) };
+  }
+  if (range.key === 'year') {
+    return { from: `${today.getFullYear()}-01-01`, to: `${today.getFullYear()}-12-31` };
+  }
+  if (range.key === 'custom') {
+    if (!range.from && !range.to) return null;
+    return { from: range.from || '0000-01-01', to: range.to || '9999-12-31' };
+  }
+  return null;
+}
+
+/** 活动时段与筛选区间有重叠就算命中；没有日期的工作用创建日期。 */
+function inRange(activity, bounds) {
+  if (!bounds) return true;
+  const start = activity.startDate || activity.endDate || String(activity.createdAt || '').slice(0, 10);
+  const end = activity.endDate || activity.startDate || start;
+  if (!start) return false;
+  return start <= bounds.to && end >= bounds.from;
+}
+
+function describeRange(range) {
+  if (range.key === 'all') return '全部时间';
+  if (range.key === '30') return '近 30 天';
+  if (range.key === '90') return '近 90 天';
+  if (range.key === 'year') return `${new Date().getFullYear()} 年`;
+  if (range.key === 'custom') {
+    if (range.from && range.to) return `${range.from} 至 ${range.to}`;
+    if (range.from) return `${range.from} 之后`;
+    if (range.to) return `${range.to} 之前`;
+  }
+  return '全部时间';
+}
+
+function statsText(a) {
+  const parts = [];
+  if (a.dayCount) parts.push(`${a.dayCount} 天记录`);
+  if (a.mediaCount) parts.push(`${a.mediaCount} 张照片视频`);
+  if (a.logCount) parts.push(`${a.logCount} 条文字`);
+  return parts.length ? parts.join('，') : '还没有内容';
+}
+
 
 function parseDate(value) {
   if (!value) return null;
@@ -116,6 +180,9 @@ export default function Activities() {
   const [error, setError] = useState(null);
   const [openId, setOpenId] = useState('');
   const [formOpen, setFormOpen] = useState(false);
+  const [range, setRange] = useState({ key: 'all', from: '', to: '' });
+  const [rangeOpen, setRangeOpen] = useState(false);
+  const [draft, setDraft] = useState({ from: '', to: '' });
 
   const load = useCallback(() => {
     api.activities().then((d) => setList(d.activities || [])).catch(setError);
@@ -126,14 +193,35 @@ export default function Activities() {
   if (!list) return <Loading />;
   if (openId) return <ActivityDetail id={openId} onBack={() => { setOpenId(''); load(); }} />;
 
+  const bounds = rangeBounds(range);
+  const filtered = list.filter((a) => inRange(a, bounds));
+
   const groups = [];
   const seen = new Map();
-  for (const a of list) {
+  for (const a of filtered) {
     const key = monthKey(a);
     if (!seen.has(key)) { seen.set(key, []); groups.push([key, seen.get(key)]); }
     seen.get(key).push(a);
   }
-  const ongoing = list.find((a) => a.status === 'ongoing');
+  const ongoing = filtered.find((a) => a.status === 'ongoing');
+  const rangeText = describeRange(range);
+  const narrowed = range.key !== 'all';
+
+  function applyPreset(key) {
+    setRangeOpen(false);
+    setRange({ key, from: '', to: '' });
+  }
+  function applyCustom() {
+    if (!draft.from && !draft.to) { setRange({ key: 'all', from: '', to: '' }); setRangeOpen(false); return; }
+    const from = draft.from && draft.to && draft.from > draft.to ? draft.to : draft.from;
+    const to = draft.from && draft.to && draft.from > draft.to ? draft.from : draft.to;
+    setRange({ key: 'custom', from, to });
+    setRangeOpen(false);
+  }
+  function openRange() {
+    setDraft({ from: range.from, to: range.to });
+    setRangeOpen((v) => !v);
+  }
 
   return (
     <>
@@ -144,7 +232,50 @@ export default function Activities() {
         </button>
       </PageHead>
 
-      {ongoing ? (
+      <div className="act-filter">
+        <div className="act-filter-quick" role="group" aria-label="时间范围">
+          {RANGE_PRESETS.map((p) => (
+            <button type="button" key={p.key}
+              className={`act-filter-pill${range.key === p.key ? ' on' : ''}`}
+              aria-pressed={range.key === p.key}
+              onClick={() => applyPreset(p.key)}>{p.label}</button>
+          ))}
+          <button type="button" className={`act-filter-pill${range.key === 'custom' ? ' on' : ''}`}
+            aria-expanded={rangeOpen} onClick={openRange}>
+            <IconCalendar size={13} />自定义
+          </button>
+        </div>
+        {narrowed ? (
+          <span className="act-filter-summary">
+            {rangeText}
+            <button type="button" className="act-filter-clear" title="清除时间范围" onClick={() => applyPreset('all')}>×</button>
+          </span>
+        ) : null}
+        <span className="act-filter-count">共 {filtered.length} 个活动</span>
+      </div>
+
+      {rangeOpen ? (
+        <div className="act-range-panel">
+          <div className="act-range-row">
+            <label className="act-range-field"><span>开始</span>
+              <input type="date" value={draft.from} max={draft.to || undefined}
+                onChange={(e) => setDraft((cur) => ({ ...cur, from: e.target.value }))} />
+            </label>
+            <span className="act-range-dash" aria-hidden="true" />
+            <label className="act-range-field"><span>结束</span>
+              <input type="date" value={draft.to} min={draft.from || undefined}
+                onChange={(e) => setDraft((cur) => ({ ...cur, to: e.target.value }))} />
+            </label>
+          </div>
+          <div className="act-range-actions">
+            <span className="act-range-hint">按活动日期与范围有重叠即算在内；只填一端表示开放区间。</span>
+            <button type="button" className="btn ghost mini" onClick={() => { setDraft({ from: '', to: '' }); }}>清空</button>
+            <button type="button" className="btn pri mini" onClick={applyCustom}>应用</button>
+          </div>
+        </div>
+      ) : null}
+
+      {ongoing && filtered.length > 1 ? (
         <button type="button" className="act-now" onClick={() => setOpenId(ongoing.id)}>
           <span className="act-now-label"><span className="act-now-dot" />正在进行</span>
           <span className="act-now-main">
@@ -156,57 +287,65 @@ export default function Activities() {
         </button>
       ) : null}
 
-      {list.length ? (
+      {filtered.length ? (
         <div className="act-index">
           {groups.map(([month, rows]) => (
             <section key={month} className="act-month">
               <h3 className="act-month-label">{month}</h3>
-              {rows.map((a) => {
-                const start = parseDate(a.startDate);
-                return (
-                  <button type="button" key={a.id} className="act-row" onClick={() => setOpenId(a.id)}>
-                    <span className="act-row-date">
-                      {start ? (
-                        <>
-                          <b>{String(start.getDate()).padStart(2, '0')}</b>
-                          <small>{weekday(a.startDate)}</small>
-                        </>
-                      ) : <small>待定</small>}
+              <div className="act-cards">
+                {rows.map((a) => (
+                  <button type="button" key={a.id} className="act-card" onClick={() => setOpenId(a.id)}>
+                    <span className={`act-card-cover${a.coverMediaId ? ' has' : ''}`}>
+                      {a.coverMediaId
+                        ? <img src={api.activityMediaUrl(a.id, a.coverMediaId)} alt="" loading="lazy" />
+                        : (() => {
+                          const TypeIcon = TYPE_ICON[a.type] || IconRoute;
+                          return (
+                            <span className="act-card-cover-fallback">
+                              <TypeIcon size={22} />
+                              <small>{TYPE_LABEL[a.type] || a.type}</small>
+                            </span>
+                          );
+                        })()}
                     </span>
-                    <span className="act-row-main">
-                      <span className="act-row-title">
-                        {a.title}
+                    <span className="act-card-body">
+                      <span className="act-card-top">
+                        <b>{a.title}</b>
                         {a.status !== 'done' ? <StatusPill status={a.status} /> : null}
                       </span>
-                      <span className="act-row-meta">
-                        {[TYPE_LABEL[a.type] || a.type, a.location].filter(Boolean).join(' · ')}
-                        {a.startDate && a.endDate && a.endDate !== a.startDate ? ` · ${dayCount(a.startDate, a.endDate)} 天` : ''}
+                      <span className="act-card-sub">
+                        {[TYPE_LABEL[a.type] || a.type, a.location].filter(Boolean).join(' / ')}
                       </span>
-                      <span className="act-row-foot">
-                        <AvatarStack people={a.participants || []} max={5} />
-                        <span className="act-row-stats">
-                          {a.dayCount ? `${a.dayCount} 天记录` : ''}
-                          {a.mediaCount ? `${a.dayCount ? ' · ' : ''}${a.mediaCount} 照片视频` : ''}
-                          {a.logCount ? `${a.dayCount || a.mediaCount ? ' · ' : ''}${a.logCount} 条感想` : ''}
-                          {!a.dayCount && !a.mediaCount && !a.logCount ? '还没有内容' : ''}
-                        </span>
+                      <span className="act-card-date">
+                        {dateRange(a.startDate, a.endDate)}
+                        {a.startDate && a.endDate && a.endDate !== a.startDate ? `（${dayCount(a.startDate, a.endDate)} 天）` : ''}
+                      </span>
+                      <span className="act-card-foot">
+                        <AvatarStack people={a.participants || []} max={4} />
+                        <span className="act-card-stats">{statsText(a)}</span>
                       </span>
                     </span>
-                    <IconChevronRight size={15} className="act-row-go" />
+                    <span className="act-card-go" aria-hidden="true"><IconChevronRight size={15} /></span>
                   </button>
-                );
-              })}
+                ))}
+              </div>
             </section>
           ))}
         </div>
       ) : (
         <div className="act-empty">
           <span className="act-empty-icon"><IconRoute size={26} /></span>
-          <b>还没有活动</b>
-          <p>新建一次旅行或户外活动，先排行程，再按天记录照片和文字，结束后生成文案和视频。</p>
-          <button type="button" className="btn pri mini" onClick={() => setFormOpen(true)}>
-            <IconPlus size={14} />新建第一个活动
-          </button>
+          <b>{narrowed ? '这个时间范围内没有活动' : '还没有活动'}</b>
+          <p>{narrowed
+            ? `当前筛选：${rangeText}。换个范围，或者清除筛选看看全部活动。`
+            : '新建一次旅行或户外活动，先排行程，再按天记录照片和文字，结束后生成文案和视频。'}</p>
+          {narrowed ? (
+            <button type="button" className="btn ghost mini" onClick={() => applyPreset('all')}>清除筛选</button>
+          ) : (
+            <button type="button" className="btn pri mini" onClick={() => setFormOpen(true)}>
+              <IconPlus size={14} />新建第一个活动
+            </button>
+          )}
         </div>
       )}
 

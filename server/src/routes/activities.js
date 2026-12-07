@@ -39,14 +39,15 @@ function activityView(row) {
   const mediaCount = db.prepare('SELECT COUNT(*) AS c FROM activity_media WHERE activity_id=?').get(row.id).c;
   const logCount = db.prepare('SELECT COUNT(*) AS c FROM activity_logs WHERE activity_id=?').get(row.id).c;
   const dayCount = db.prepare('SELECT COUNT(*) AS c FROM activity_days WHERE activity_id=?').get(row.id).c;
+  // 封面：显式指定的优先，否则取第一张照片，列表里能直接看到活动画面。
   const cover = row.cover
     ? db.prepare('SELECT id, kind FROM activity_media WHERE id=?').get(row.cover)
-    : null;
+    : db.prepare("SELECT id, kind FROM activity_media WHERE activity_id=? AND kind='photo' ORDER BY sort, created_at LIMIT 1").get(row.id);
   return {
     id: row.id, title: row.title, type: row.type, status: row.status,
     location: row.location, startDate: row.start_date, endDate: row.end_date,
     description: row.description, participants: participantsParse(row),
-    coverMediaId: cover ? cover.id : (mediaCount ? '' : ''),
+    coverMediaId: cover ? cover.id : '',
     coverKind: cover ? cover.kind : '',
     dayCount, mediaCount, logCount,
     createdAt: row.created_at, updatedAt: row.updated_at,
