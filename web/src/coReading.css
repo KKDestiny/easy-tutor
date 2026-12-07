@@ -487,7 +487,7 @@ html[data-theme='dark'] .kid-selection-btn.coread {
 }
 
 /* 今天页：正在共读的频道 */
-.kid-today-coread { margin: 12px 0 2px; }
+.kid-today-coread { margin: 12px 0 20px; }
 .kid-today-coread .kid-cohistory-list { margin-top: 8px; }
 
 /* 共读频道标题与日期 */
