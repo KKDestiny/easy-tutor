@@ -202,7 +202,6 @@ function PreviewRoomSheet({ room, onClose }) {
             <blockquote>
               窗外的风停了一会儿。两个人都没有接着往下翻。
             </blockquote>
-            <p className="preview-room__hint">以上为预览用示例文字，真实频道会显示所选书籍的章节。</p>
           </section>
           <aside className="preview-room__notes">
             <span className="preview-room__label">共读笔记 · {ROOM_NOTES.length} 条</span>

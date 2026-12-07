@@ -1141,7 +1141,7 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
         <PageHead
           icon={IconBookOpen}
           title="家庭共读"
-          desc="家长和孩子一起读一本或多本书，在同一个共读频道里共享划线、笔记和阅读心得。可以选择多个孩子、多本书和多位家长，每条笔记都会记录当前记录人。"
+          desc="家长和孩子一起读书。划线、笔记和读后感受都留在同一个频道里；可以选多个孩子、多本书、多位家长，每条笔记都会写明是谁写的。"
         >
           <button type="button" className="btn ghost mini" onClick={loadRooms}>
             <IconRefresh size={15} />刷新

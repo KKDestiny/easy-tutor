@@ -674,10 +674,6 @@ html[data-theme='dark'] .folio-home{
 .folio-home .preview-console__intro b{
   font-family:var(--serif);font-size:clamp(20px,2.2vw,27px);font-weight:700;line-height:1.35;letter-spacing:-.01em;
 }
-.folio-home .preview-console__note{
-  flex:none;padding-bottom:3px;
-  font-family:var(--mono);font-size:12px;letter-spacing:.04em;color:var(--ink-3);
-}
 .folio-home .preview-console .cover__plate{margin-top:18px}
 .folio-home .plate__mat--preview{padding:6px;background:var(--paper-2)}
 .folio-home .preview-frame{
@@ -704,6 +700,6 @@ html[data-theme='dark'] .folio-home{
 }
 .folio-home .folio-backtop.is-visible{opacity:1;visibility:visible;pointer-events:auto;transform:translateY(-50%)}
 .folio-home .folio-backtop:hover{border-color:var(--amber-3);color:var(--amber-3);background:var(--paper-2)}
-@media (max-width:560px){
-  .folio-home .folio-backtop{right:16px;width:42px;height:42px}
+@media (max-width: 980px){
+  .folio-home .folio-backtop{display:none}
 }
