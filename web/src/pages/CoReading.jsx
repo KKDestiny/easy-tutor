@@ -963,81 +963,10 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
     );
   }
 
-  if (!roomData) {
+
+  function renderChannelEditor() {
+    if (!createOpen) return null;
     return (
-      <div className="cr-page">
-        <PageHead
-          icon={IconBookOpen}
-          title="家庭共读"
-          desc="家长和孩子一起读一本或多本书，在同一个共读频道里共享划线、笔记和阅读心得。可以选择多个孩子、多本书和多位家长，每条笔记都会记录当前记录人。"
-        >
-          <button type="button" className="btn ghost mini" onClick={loadRooms}>
-            <IconRefresh size={15} />刷新
-          </button>
-          <button type="button" className="btn pri mini" onClick={openCreateChannel}>
-            <IconPlus size={14} />新建共读频道
-          </button>
-        </PageHead>
-
-        <div className="cr-home">
-          <section className="cr-home-main">
-            <div className="cr-section-head">
-              <div>
-                <div className="cr-home-title-row">
-                  <h3>正在共读</h3>
-                  <span className="pill pen">{activeRooms.length} 个频道</span>
-                </div>
-                <p>家长和孩子正在一起读的书</p>
-              </div>
-            </div>
-            {activeRooms.length ? (
-              <div className="cr-room-grid">
-                {activeRooms.map(renderRoomCard)}
-              </div>
-            ) : (
-              <div className="card cr-empty">
-                <IconUsers size={24} />
-                <b>还没有正在进行的共读</b>
-                <p>新建一个共读频道，选好孩子、家长和书籍，就能一起读。</p>
-                <button type="button" className="btn pri mini" onClick={openCreateChannel}>
-                  <IconPlus size={14} />新建共读频道
-                </button>
-              </div>
-            )}
-          </section>
-
-          <aside className="cr-home-side">
-            <div className="cr-section-head">
-              <div>
-                <div className="cr-home-title-row">
-                  <h3>历史共读</h3>
-                  <span className="pill">{archivedRooms.length}</span>
-                </div>
-                <p>已结束，仍可查看和修改笔记</p>
-              </div>
-            </div>
-            {archivedRooms.length ? (
-              <div className="cr-history-mini">
-                {archivedRooms.slice(0, HISTORY_PAGE_SIZE).map(renderHistoryCard)}
-              </div>
-            ) : (
-              <div className="cr-history-empty">
-                <span className="cr-history-empty-icon" aria-hidden="true"><IconClock size={18} /></span>
-                <b>还没有历史共读</b>
-                <p>结束的共读会归档到这里，笔记仍可查看。</p>
-              </div>
-            )}
-            {archivedRooms.length > HISTORY_PAGE_SIZE ? (
-              <button type="button" className="cr-history-more"
-                onClick={() => { setHistoryPage(1); setHistoryOpen(true); }}>
-                查看全部 {archivedRooms.length} 个
-                <IconChevronRight size={14} />
-              </button>
-            ) : null}
-          </aside>
-        </div>
-
-        {createOpen ? (
           <Modal
             title={editingRoom ? '编辑共读频道' : '新建共读频道'}
             onClose={() => { if (!creating) setCreateOpen(false); }}
@@ -1182,7 +1111,84 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
               </section>
             </div>
           </Modal>
-        ) : null}
+    );
+  }
+
+  if (!roomData) {
+    return (
+      <div className="cr-page">
+        <PageHead
+          icon={IconBookOpen}
+          title="家庭共读"
+          desc="家长和孩子一起读一本或多本书，在同一个共读频道里共享划线、笔记和阅读心得。可以选择多个孩子、多本书和多位家长，每条笔记都会记录当前记录人。"
+        >
+          <button type="button" className="btn ghost mini" onClick={loadRooms}>
+            <IconRefresh size={15} />刷新
+          </button>
+          <button type="button" className="btn pri mini" onClick={openCreateChannel}>
+            <IconPlus size={14} />新建共读频道
+          </button>
+        </PageHead>
+
+        <div className="cr-home">
+          <section className="cr-home-main">
+            <div className="cr-section-head">
+              <div>
+                <div className="cr-home-title-row">
+                  <h3>正在共读</h3>
+                  <span className="pill pen">{activeRooms.length} 个频道</span>
+                </div>
+                <p>家长和孩子正在一起读的书</p>
+              </div>
+            </div>
+            {activeRooms.length ? (
+              <div className="cr-room-grid">
+                {activeRooms.map(renderRoomCard)}
+              </div>
+            ) : (
+              <div className="card cr-empty">
+                <IconUsers size={24} />
+                <b>还没有正在进行的共读</b>
+                <p>新建一个共读频道，选好孩子、家长和书籍，就能一起读。</p>
+                <button type="button" className="btn pri mini" onClick={openCreateChannel}>
+                  <IconPlus size={14} />新建共读频道
+                </button>
+              </div>
+            )}
+          </section>
+
+          <aside className="cr-home-side">
+            <div className="cr-section-head">
+              <div>
+                <div className="cr-home-title-row">
+                  <h3>历史共读</h3>
+                  <span className="pill">{archivedRooms.length}</span>
+                </div>
+                <p>已结束，仍可查看和修改笔记</p>
+              </div>
+            </div>
+            {archivedRooms.length ? (
+              <div className="cr-history-mini">
+                {archivedRooms.slice(0, HISTORY_PAGE_SIZE).map(renderHistoryCard)}
+              </div>
+            ) : (
+              <div className="cr-history-empty">
+                <span className="cr-history-empty-icon" aria-hidden="true"><IconClock size={18} /></span>
+                <b>还没有历史共读</b>
+                <p>结束的共读会归档到这里，笔记仍可查看。</p>
+              </div>
+            )}
+            {archivedRooms.length > HISTORY_PAGE_SIZE ? (
+              <button type="button" className="cr-history-more"
+                onClick={() => { setHistoryPage(1); setHistoryOpen(true); }}>
+                查看全部 {archivedRooms.length} 个
+                <IconChevronRight size={14} />
+              </button>
+            ) : null}
+          </aside>
+        </div>
+
+        {renderChannelEditor()}
 
         {historyOpen ? (
           <Modal
@@ -1529,6 +1535,22 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
             </div>
           </aside>
         </div>
+      ) : null}
+
+      {renderChannelEditor()}
+
+      {pickerOpen ? (
+        <BookPicker
+          books={books}
+          groups={groups}
+          value={selectedBookIds}
+          unauthorizedNamesFor={unauthorizedNamesFor}
+          onClose={() => setPickerOpen(false)}
+          onSelect={(bookIds) => {
+            setSelectedBookIds(bookIds);
+            setPickerOpen(false);
+          }}
+        />
       ) : null}
 
       <MobileReaderMenu
