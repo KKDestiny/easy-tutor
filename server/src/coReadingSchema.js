@@ -21,6 +21,9 @@ export function ensureCoReadingSchema(db) {
       tenant_id             TEXT NOT NULL DEFAULT 'default',
       learner_id            TEXT NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
       book_id               TEXT NOT NULL REFERENCES reading_library(id) ON DELETE CASCADE,
+      title                 TEXT NOT NULL DEFAULT '',
+      start_date            TEXT NOT NULL DEFAULT '',
+      end_date              TEXT NOT NULL DEFAULT '',
       created_by_profile_id TEXT NOT NULL DEFAULT '',
       status                TEXT NOT NULL DEFAULT 'active',
       created_at            TEXT NOT NULL,
@@ -94,6 +97,23 @@ export function ensureCoReadingSchema(db) {
   db.exec(`
     CREATE UNIQUE INDEX IF NOT EXISTS idx_parent_profiles_admin
       ON parent_profiles(admin_user_id) WHERE admin_user_id <> '';
+  `);
+
+  // 共读频道补充标题和起止日期；旧频道用创建日期作为开始日期。
+  const roomColumns = db.prepare('PRAGMA table_info(reading_co_reads)').all();
+  if (!roomColumns.some((column) => column.name === 'title')) {
+    db.exec("ALTER TABLE reading_co_reads ADD COLUMN title TEXT NOT NULL DEFAULT ''");
+  }
+  if (!roomColumns.some((column) => column.name === 'start_date')) {
+    db.exec("ALTER TABLE reading_co_reads ADD COLUMN start_date TEXT NOT NULL DEFAULT ''");
+  }
+  if (!roomColumns.some((column) => column.name === 'end_date')) {
+    db.exec("ALTER TABLE reading_co_reads ADD COLUMN end_date TEXT NOT NULL DEFAULT ''");
+  }
+  db.exec(`
+    UPDATE reading_co_reads
+       SET start_date = substr(created_at, 1, 10)
+     WHERE start_date = '';
   `);
 
   // 旧房间只有一个创建者，首次升级时为没有任何参与记录的旧房间补一位家长；

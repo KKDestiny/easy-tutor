@@ -46,6 +46,16 @@ const TAB_KEYS = TABS.map((tab) => tab.key);
 // 手机底部显示用户排序后的前 4 个入口，其余收进「更多」；顺序完全由导航设置决定。
 const PRIMARY_TAB_COUNT = 4;
 
+function coReadTimeLabel(item) {
+  if (!item) return '';
+  if (item.dateStatus === 'upcoming') return `${item.daysUntilStart || 0} 天后开始`;
+  if (item.dateStatus === 'active') {
+    if (item.daysLeft == null) return '进行中';
+    return item.daysLeft === 0 ? '今天结束' : `还剩 ${item.daysLeft} 天`;
+  }
+  return '已结束';
+}
+
 const USAGE_ICONS = {
   ai: IconAsk,
   video: IconVideo,
@@ -412,6 +422,20 @@ export default function Kid() {
     }
     // 弹窗被拦截时退回当前标签页，仍然进入阅读台。
     window.location.assign(url);
+  }
+
+  function openCoReadChannel(item) {
+    if (!item) return;
+    if (item.dateStatus === 'upcoming') {
+      toast(`共读还没开始，${item.daysUntilStart || 0} 天后开始`);
+      return;
+    }
+    const book = reading.find((row) => row.id === item.bookId);
+    if (!book) {
+      toast('这本书暂时不可读');
+      return;
+    }
+    openReadingTab(book);
   }
 
   function openChapter(i) {
@@ -941,7 +965,9 @@ export default function Kid() {
   const currentReading = reading.find((b) => b.id === bookId);
   const readingIsPdf = String(currentReading?.fileType || '').toLowerCase() === 'pdf';
   const readingHasTextChapters = Boolean(currentReading?.hasChapters && !readingIsPdf);
-  const activeCoReads = coReadHistory.filter((item) => item.status !== 'archived');
+  const activeCoReads = coReadHistory.filter((item) => (
+    item.dateStatus !== 'archived' && item.dateStatus !== 'ended'
+  ));
 
   const readingLearningPanel = currentReading ? (
     <div className="kid-read-learning">
@@ -1169,26 +1195,26 @@ export default function Kid() {
                 <span className="pill pen">{activeCoReads.length} 个频道</span>
               </div>
               <div className="kid-cohistory-list">
-                {activeCoReads.map((item) => {
-                  const book = reading.find((row) => row.id === item.bookId);
-                  return (
-                    <button type="button" className="kid-cohistory-card" key={item.id}
-                      onClick={() => {
-                        if (!book) { toast('这本书暂时不可读'); return; }
-                        openReadingTab(book);
-                      }}>
-                      <span className="kid-cohistory-icon"><IconBookOpen size={17} /></span>
-                      <span className="kid-cohistory-copy">
-                        <b>{item.bookTitles || item.bookTitle}</b>
-                        <span>
-                          <span className="pill ok">共读中</span>
-                          {item.bookCount > 1 ? `${item.bookCount} 本书 · ` : ''}{item.noteCount} 条共读笔记
+                {activeCoReads.map((item) => (
+                  <button type="button" className="kid-cohistory-card" key={item.id}
+                    onClick={() => openCoReadChannel(item)}>
+                    <span className="kid-cohistory-icon"><IconBookOpen size={17} /></span>
+                    <span className="kid-cohistory-copy">
+                      <b>{item.title || item.bookTitles || item.bookTitle}</b>
+                      <span>
+                        <span className={`pill ${item.dateStatus === 'upcoming' ? '' : 'ok'}`}>
+                          {item.dateStatus === 'upcoming' ? '未开始' : '共读中'}
                         </span>
+                        {item.bookTitles || item.bookTitle}
                       </span>
-                      <IconChevronRight size={16} />
-                    </button>
-                  );
-                })}
+                      <span>
+                        {coReadTimeLabel(item)}
+                        {' · '}{item.noteCount} 条共读笔记
+                      </span>
+                    </span>
+                    <IconChevronRight size={16} />
+                  </button>
+                ))}
               </div>
             </section>
           ) : null}
@@ -1546,28 +1572,26 @@ export default function Kid() {
             </div>
             {coReadHistory.length ? (
               <div className="kid-cohistory-list">
-                {coReadHistory.map((item) => {
-                  const book = reading.find((row) => row.id === item.bookId);
-                  return (
-                    <button type="button" className="kid-cohistory-card" key={item.id}
-                      onClick={() => {
-                        if (!book) { toast('这本书暂时不可读'); return; }
-                        openReadingTab(book);
-                      }}>
-                      <span className="kid-cohistory-icon"><IconBookOpen size={17} /></span>
-                      <span className="kid-cohistory-copy">
-                        <b>{item.bookTitles || item.bookTitle}</b>
-                        <span>
-                          <span className={`pill ${item.status === 'archived' ? '' : 'ok'}`}>
-                            {item.status === 'archived' ? '已结束' : '进行中'}
-                          </span>
-                          {item.bookCount > 1 ? `${item.bookCount} 本书 · ` : ''}{item.noteCount} 条共读笔记
+                {coReadHistory.map((item) => (
+                  <button type="button" className="kid-cohistory-card" key={item.id}
+                    onClick={() => openCoReadChannel(item)}>
+                    <span className="kid-cohistory-icon"><IconBookOpen size={17} /></span>
+                    <span className="kid-cohistory-copy">
+                      <b>{item.title || item.bookTitles || item.bookTitle}</b>
+                      <span>
+                        <span className={`pill ${item.dateStatus === 'active' ? 'ok' : ''}`}>
+                          {item.dateStatus === 'upcoming' ? '未开始' : (item.dateStatus === 'active' ? '共读中' : '已结束')}
                         </span>
+                        {item.bookTitles || item.bookTitle}
                       </span>
-                      <IconChevronRight size={16} />
-                    </button>
-                  );
-                })}
+                      <span>
+                        {coReadTimeLabel(item)}
+                        {' · '}{item.noteCount} 条共读笔记
+                      </span>
+                    </span>
+                    <IconChevronRight size={16} />
+                  </button>
+                ))}
               </div>
             ) : (
               <div className="card kid-cohistory-empty">

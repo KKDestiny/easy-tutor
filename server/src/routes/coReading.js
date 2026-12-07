@@ -24,6 +24,58 @@ function clampRatio(value) {
   return Math.max(0, Math.min(1, n));
 }
 
+function todayKey() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function dateKey(value) {
+  const text = String(value || '').trim();
+  return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : '';
+}
+
+function dayDiff(fromKey, toKey) {
+  const from = new Date(`${fromKey}T12:00:00`);
+  const to = new Date(`${toKey}T12:00:00`);
+  if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) return 0;
+  return Math.round((to - from) / 86400000);
+}
+
+/** 共读频道的日期状态：未开始 / 进行中 / 已结束 / 已归档。 */
+function roomSchedule(room) {
+  const today = todayKey();
+  const start = dateKey(room.start_date);
+  const end = dateKey(room.end_date);
+  if (room.status === 'archived') {
+    return { dateStatus: 'archived', daysLeft: null, daysUntilStart: 0, canWriteNotes: true };
+  }
+  if (start && today < start) {
+    return {
+      dateStatus: 'upcoming',
+      daysLeft: null,
+      daysUntilStart: Math.max(1, dayDiff(today, start)),
+      canWriteNotes: false,
+    };
+  }
+  if (end && today > end) {
+    return { dateStatus: 'ended', daysLeft: 0, daysUntilStart: 0, canWriteNotes: true };
+  }
+  return {
+    dateStatus: 'active',
+    daysLeft: end ? Math.max(0, dayDiff(today, end)) : null,
+    daysUntilStart: 0,
+    canWriteNotes: true,
+  };
+}
+
+function roomTitle(room, books = []) {
+  const title = clean(room.title, 80);
+  if (title) return title;
+  return books.length
+    ? `${books.map((book) => `《${book.title}》`).join('')}共读`
+    : '家庭共读';
+}
+
 function isParent(req) {
   return req.session?.role === 'parent';
 }
@@ -50,7 +102,9 @@ function roomAccess(req, roomId) {
   const participants = roomLearners(room.id);
   if (!participants.length) return null;
   if (req.session.role === 'learner') {
-    return participants.some((learner) => learner.id === req.session.learner_id) ? room : null;
+    if (!participants.some((learner) => learner.id === req.session.learner_id)) return null;
+    // 未开始的共读不向孩子开放房间和书内笔记；书架里已单独授权的书不受影响。
+    return roomSchedule(room).dateStatus === 'upcoming' ? null : room;
   }
   if (req.session.role === 'parent' && participants.every((learner) => canAccessLearner(req, learner.id))) {
     return room;
@@ -211,10 +265,18 @@ function roomPayload(req, room, preferredBookId = '') {
   const self = req.session?.role === 'learner'
     ? (learners.find((item) => item.id === req.session.learner_id) || null)
     : null;
+  const schedule = roomSchedule(room);
   return {
     room: {
       id: room.id,
+      title: roomTitle(room, bookRows),
       status: room.status,
+      dateStatus: schedule.dateStatus,
+      startDate: dateKey(room.start_date),
+      endDate: dateKey(room.end_date),
+      daysLeft: schedule.daysLeft,
+      daysUntilStart: schedule.daysUntilStart,
+      canWriteNotes: schedule.canWriteNotes,
       createdByProfileId: room.created_by_profile_id || '',
       createdAt: room.created_at,
       updatedAt: room.updated_at,
@@ -276,31 +338,41 @@ r.get('/co-reads', (req, res) => {
       ORDER BY r.status='active' DESC, COALESCE(last_note_at, r.updated_at) DESC`,
   ).all(...[tenantOf(req), ...(status ? [status] : []), ...(learnerId ? [learnerId] : [])]);
   res.json({
-    items: rows.map((row) => ({
-      id: row.id,
-      status: row.status || 'active',
-      learnerId: row.learner_id,
-      learnerName: row.learner_name || '',
-      learnerAvatar: row.learner_avatar || '',
-      learnerInitial: Array.from(row.learner_name || '')[0] || '学',
-      learnerCount: Number(row.learner_count) || 0,
-      learnerNames: row.learner_names || row.learner_name || '',
-      bookId: row.book_id,
-      bookTitle: row.book_title || '',
-      bookAuthor: row.book_author || '',
-      bookCount: Number(row.book_count) || 0,
-      bookTitles: row.book_titles || row.book_title || '',
-      total: Number(row.book_total) || 0,
-      noteCount: Number(row.note_count) || 0,
-      parentCount: Number(row.parent_count) || (row.creator_name ? 1 : 0),
-      parentNames: row.parent_names || row.creator_name || '',
-      lastNoteAt: row.last_note_at || '',
-      createdAt: row.created_at,
-      updatedAt: row.updated_at,
-      creatorName: row.creator_name || '',
-      creatorAvatar: row.creator_avatar || '',
-      creatorProfileId: row.created_by_profile_id || '',
-    })),
+    items: rows.map((row) => {
+      const schedule = roomSchedule(row);
+      return {
+        id: row.id,
+        title: row.title || row.book_titles || row.book_title || '家庭共读',
+        status: row.status || 'active',
+        dateStatus: schedule.dateStatus,
+        startDate: dateKey(row.start_date),
+        endDate: dateKey(row.end_date),
+        daysLeft: schedule.daysLeft,
+        daysUntilStart: schedule.daysUntilStart,
+        canWriteNotes: schedule.canWriteNotes,
+        learnerId: row.learner_id,
+        learnerName: row.learner_name || '',
+        learnerAvatar: row.learner_avatar || '',
+        learnerInitial: Array.from(row.learner_name || '')[0] || '学',
+        learnerCount: Number(row.learner_count) || 0,
+        learnerNames: row.learner_names || row.learner_name || '',
+        bookId: row.book_id,
+        bookTitle: row.book_title || '',
+        bookAuthor: row.book_author || '',
+        bookCount: Number(row.book_count) || 0,
+        bookTitles: row.book_titles || row.book_title || '',
+        total: Number(row.book_total) || 0,
+        noteCount: Number(row.note_count) || 0,
+        parentCount: Number(row.parent_count) || (row.creator_name ? 1 : 0),
+        parentNames: row.parent_names || row.creator_name || '',
+        lastNoteAt: row.last_note_at || '',
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+        creatorName: row.creator_name || '',
+        creatorAvatar: row.creator_avatar || '',
+        creatorProfileId: row.created_by_profile_id || '',
+      };
+    }),
   });
 });
 
@@ -354,6 +426,12 @@ r.post('/co-reads', (req, res) => {
   }
   const owner = selectedLearners[0];
   const primaryBook = selectedBooks[0].book;
+  const startDate = dateKey(req.body?.startDate) || todayKey();
+  const endDate = dateKey(req.body?.endDate);
+  if (endDate && endDate < startDate) {
+    return res.status(400).json({ error: 'bad_dates', message: '结束日期不能早于开始日期' });
+  }
+  const title = clean(req.body?.title, 80) || roomTitle({}, selectedBooks.map((item) => item.book));
   let existing = db.prepare(
     'SELECT * FROM reading_co_reads WHERE learner_id=? AND book_id=?',
   ).get(owner.id, primaryBook.id);
@@ -384,10 +462,10 @@ r.post('/co-reads', (req, res) => {
     if (existing) {
       db.prepare(
         `UPDATE reading_co_reads
-            SET status='active', updated_at=?,
+            SET status='active', updated_at=?, title=?, start_date=?, end_date=?,
                 created_by_profile_id=CASE WHEN created_by_profile_id='' THEN ? ELSE created_by_profile_id END
           WHERE id=?`,
-      ).run(now, selectedProfiles[0].id, existing.id);
+      ).run(now, title, startDate, endDate, selectedProfiles[0].id, existing.id);
       if (existing.learner_id !== owner.id) {
         // 复用了其他孩子发起过的房间时，把主孩子改成本次选择的第一位。
         db.prepare('UPDATE reading_co_reads SET learner_id=? WHERE id=?').run(owner.id, existing.id);
@@ -403,9 +481,13 @@ r.post('/co-reads', (req, res) => {
       roomId = uid('cr_');
       db.prepare(
         `INSERT INTO reading_co_reads(
-           id,tenant_id,learner_id,book_id,created_by_profile_id,status,created_at,updated_at
-         ) VALUES(?,?,?,?,?,?,?,?)`,
-      ).run(roomId, tenantOf(req), owner.id, primaryBook.id, selectedProfiles[0].id, 'active', now, now);
+           id,tenant_id,learner_id,book_id,title,start_date,end_date,
+           created_by_profile_id,status,created_at,updated_at
+         ) VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
+      ).run(
+        roomId, tenantOf(req), owner.id, primaryBook.id, title, startDate, endDate,
+        selectedProfiles[0].id, 'active', now, now,
+      );
     }
     for (const profile of selectedProfiles) addParent.run(roomId, profile.id, now);
     for (const learner of selectedLearners) addLearner.run(roomId, learner.id, now);
@@ -419,6 +501,114 @@ r.post('/co-reads', (req, res) => {
   res.status(existing ? 200 : 201).json({ ...roomPayload(req, room), reused: Boolean(existing) });
 });
 
+/** 编辑共读频道：标题、起止日期、家长、孩子和书籍。 */
+r.patch('/co-reads/:id', (req, res) => {
+  if (!isParent(req)) return res.status(403).json({ error: 'parent_only' });
+  const room = roomAccess(req, req.params.id);
+  if (!room) return res.status(404).json({ error: 'co_read_not_found' });
+
+  const existingLearnerIds = roomLearners(room.id).map((learner) => learner.id);
+  const existingBookIds = roomBooks(room.id).map((book) => book.id);
+  const existingParentIds = roomParents(room.id).map((profile) => profile.id);
+
+  const rawLearnerIds = Array.isArray(req.body?.learnerIds) ? req.body.learnerIds : existingLearnerIds;
+  const learnerIds = [...new Set(rawLearnerIds.map((id) => String(id || '').trim()).filter(Boolean))];
+  if (!learnerIds.length) {
+    return res.status(400).json({ error: 'learner_required', message: '请先选择至少一个孩子' });
+  }
+  const selectedLearners = [];
+  for (const id of learnerIds) {
+    const learner = learnerFor(req, id);
+    if (!learner) return res.status(404).json({ error: 'learner_not_found', message: '孩子不存在或无权访问' });
+    selectedLearners.push(learner);
+  }
+
+  const rawBookIds = Array.isArray(req.body?.bookIds) ? req.body.bookIds : existingBookIds;
+  const bookIds = [...new Set(rawBookIds.map((id) => String(id || '').trim()).filter(Boolean))];
+  if (!bookIds.length) {
+    return res.status(400).json({ error: 'book_required', message: '请先选择至少一本书' });
+  }
+  const selectedBooks = [];
+  for (const id of bookIds) {
+    const bookHit = bookForRoom(id, tenantOf(req));
+    if (!bookHit) return res.status(404).json({ error: 'book_not_found', message: '这本书还没有解析出可读章节' });
+    selectedBooks.push(bookHit);
+  }
+
+  const rawParentIds = Array.isArray(req.body?.parentProfileIds) ? req.body.parentProfileIds : existingParentIds;
+  const parentIds = [...new Set(rawParentIds.map((id) => String(id || '').trim()).filter(Boolean))];
+  if (!parentIds.length) {
+    return res.status(400).json({ error: 'parent_profile_required', message: '请先选择至少一位共读家长' });
+  }
+  const selectedProfiles = [];
+  for (const id of parentIds) {
+    const profile = parentProfile(req, id);
+    const admin = profile?.admin_user_id ? getAdminUser(profile.admin_user_id) : null;
+    if (!profile || !admin || admin.disabled) {
+      return res.status(400).json({ error: 'parent_profile_not_found', message: '共读家长账号不存在、已停用或已删除' });
+    }
+    selectedProfiles.push(profile);
+  }
+
+  const rawStart = req.body?.startDate;
+  const startDate = rawStart !== undefined ? dateKey(rawStart) : (dateKey(room.start_date) || todayKey());
+  if (!startDate) {
+    return res.status(400).json({ error: 'bad_start_date', message: '开始日期格式不正确' });
+  }
+  const rawEnd = req.body?.endDate;
+  const endDate = rawEnd !== undefined ? dateKey(rawEnd) : dateKey(room.end_date);
+  if (rawEnd !== undefined && String(rawEnd || '').trim() && !endDate) {
+    return res.status(400).json({ error: 'bad_end_date', message: '结束日期格式不正确' });
+  }
+  if (endDate && endDate < startDate) {
+    return res.status(400).json({ error: 'bad_dates', message: '结束日期不能早于开始日期' });
+  }
+
+  const owner = selectedLearners[0];
+  const primaryBook = selectedBooks[0].book;
+  const title = clean(req.body?.title, 80) || roomTitle({}, selectedBooks.map((item) => item.book));
+  const conflict = db.prepare(
+    'SELECT 1 FROM reading_co_reads WHERE learner_id=? AND book_id=? AND id<>?',
+  ).get(owner.id, primaryBook.id, room.id);
+  if (conflict) {
+    return res.status(409).json({
+      error: 'room_conflict',
+      message: '同一本书已经有这个孩子的共读频道，请调整第一个孩子或书籍',
+    });
+  }
+
+  const now = nowIso();
+  const addParent = db.prepare(
+    'INSERT OR IGNORE INTO reading_co_read_parents(co_read_id,parent_profile_id,created_at) VALUES(?,?,?)',
+  );
+  const addLearner = db.prepare(
+    'INSERT OR IGNORE INTO reading_co_read_learners(co_read_id,learner_id,created_at) VALUES(?,?,?)',
+  );
+  const addBook = db.prepare(
+    'INSERT OR IGNORE INTO reading_co_read_books(co_read_id,book_id,created_at) VALUES(?,?,?)',
+  );
+  db.exec('BEGIN');
+  try {
+    db.prepare(
+      `UPDATE reading_co_reads
+          SET title=?, start_date=?, end_date=?, learner_id=?, book_id=?, updated_at=?
+        WHERE id=?`,
+    ).run(title, startDate, endDate, owner.id, primaryBook.id, now, room.id);
+    db.prepare('DELETE FROM reading_co_read_parents WHERE co_read_id=?').run(room.id);
+    db.prepare('DELETE FROM reading_co_read_learners WHERE co_read_id=?').run(room.id);
+    db.prepare('DELETE FROM reading_co_read_books WHERE co_read_id=?').run(room.id);
+    for (const profile of selectedProfiles) addParent.run(room.id, profile.id, now);
+    for (const learner of selectedLearners) addLearner.run(room.id, learner.id, now);
+    for (const item of selectedBooks) addBook.run(room.id, item.book.id, now);
+    db.exec('COMMIT');
+  } catch (e) {
+    try { db.exec('ROLLBACK'); } catch { /* ignore */ }
+    throw e;
+  }
+  const fresh = db.prepare('SELECT * FROM reading_co_reads WHERE id=?').get(room.id);
+  res.json(roomPayload(req, fresh));
+});
+
 r.get('/co-reads/by-book/:bookId', (req, res) => {
   let learner = null;
   if (req.session.role === 'learner') {
@@ -428,20 +618,23 @@ r.get('/co-reads/by-book/:bookId', (req, res) => {
   }
   if (!learner) return res.status(403).json({ error: 'forbidden' });
   const bookId = String(req.params.bookId || '');
+  const today = todayKey();
   const activeRoom = () => db.prepare(
     `SELECT r.* FROM reading_co_reads r
        JOIN reading_co_read_learners rl ON rl.co_read_id=r.id
        JOIN reading_co_read_books rb ON rb.co_read_id=r.id
       WHERE rl.learner_id=? AND rb.book_id=? AND r.status='active'
+        AND (r.start_date='' OR r.start_date<=?)
       ORDER BY r.updated_at DESC LIMIT 1`,
-  ).get(learner.id, bookId);
+  ).get(learner.id, bookId, today);
   const archivedRoom = () => db.prepare(
     `SELECT r.* FROM reading_co_reads r
        JOIN reading_co_read_learners rl ON rl.co_read_id=r.id
        JOIN reading_co_read_books rb ON rb.co_read_id=r.id
       WHERE rl.learner_id=? AND rb.book_id=? AND r.status='archived'
+        AND (r.start_date='' OR r.start_date<=?)
       ORDER BY r.updated_at DESC LIMIT 1`,
-  ).get(learner.id, bookId);
+  ).get(learner.id, bookId, today);
   const room = activeRoom() || archivedRoom();
   if (!room) return res.json({ room: null });
   res.json(roomPayload(req, room, bookId));
@@ -467,21 +660,31 @@ r.get('/co-reads/mine', (req, res) => {
       ORDER BY r.status='active' DESC, r.updated_at DESC`,
   ).all(req.session.learner_id, tenantOf(req));
   res.json({
-    items: rows.map((row) => ({
-      id: row.id,
-      bookId: row.book_id,
-      bookTitle: row.book_title || '',
-      bookCount: Number(row.book_count) || 0,
-      bookTitles: row.book_titles || row.book_title || '',
-      books: db.prepare(
-        `SELECT b.id, b.title FROM reading_co_read_books rb
-           JOIN reading_library b ON b.id=rb.book_id
-          WHERE rb.co_read_id=? ORDER BY rb.created_at, b.title`,
-      ).all(row.id),
-      status: row.status || 'active',
-      noteCount: Number(row.note_count) || 0,
-      updatedAt: row.updated_at,
-    })),
+    items: rows.map((row) => {
+      const schedule = roomSchedule(row);
+      return {
+        id: row.id,
+        title: row.title || row.book_titles || row.book_title || '家庭共读',
+        bookId: row.book_id,
+        bookTitle: row.book_title || '',
+        bookCount: Number(row.book_count) || 0,
+        bookTitles: row.book_titles || row.book_title || '',
+        books: db.prepare(
+          `SELECT b.id, b.title FROM reading_co_read_books rb
+             JOIN reading_library b ON b.id=rb.book_id
+            WHERE rb.co_read_id=? ORDER BY rb.created_at, b.title`,
+        ).all(row.id),
+        status: row.status || 'active',
+        dateStatus: schedule.dateStatus,
+        startDate: dateKey(row.start_date),
+        endDate: dateKey(row.end_date),
+        daysLeft: schedule.daysLeft,
+        daysUntilStart: schedule.daysUntilStart,
+        canWriteNotes: schedule.canWriteNotes,
+        noteCount: Number(row.note_count) || 0,
+        updatedAt: row.updated_at,
+      };
+    }),
   });
 });
 
@@ -534,6 +737,9 @@ r.get('/co-reads/:id/notes', (req, res) => {
 r.post('/co-reads/:id/notes', (req, res) => {
   const room = roomAccess(req, req.params.id);
   if (!room) return res.status(404).json({ error: 'co_read_not_found' });
+  if (!roomSchedule(room).canWriteNotes) {
+    return res.status(409).json({ error: 'not_started', message: '共读还没开始，暂时不能写笔记' });
+  }
   const noteBookId = String(req.body?.bookId || room.book_id || '');
   const inRoom = db.prepare(
     'SELECT 1 FROM reading_co_read_books WHERE co_read_id=? AND book_id=?',

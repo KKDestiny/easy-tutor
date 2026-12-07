@@ -4,13 +4,16 @@ import { loadReadingAccessContext, canLearnerAccessBook } from './readingAccess.
 /** 孩子作为共读成员可以读的书；共读本身即授权，不再要求单独的书本授权。 */
 function coReadBookIds(learnerId) {
   try {
+    const d = new Date();
+    const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     return new Set(db.prepare(
       `SELECT DISTINCT rb.book_id
          FROM reading_co_reads r
          JOIN reading_co_read_learners rl ON rl.co_read_id=r.id
          JOIN reading_co_read_books rb ON rb.co_read_id=r.id
-        WHERE rl.learner_id=? AND r.status IN ('active','archived')`,
-    ).all(String(learnerId || '')).map((row) => row.book_id));
+        WHERE rl.learner_id=? AND r.status IN ('active','archived')
+          AND (r.start_date='' OR r.start_date<=?)`,
+    ).all(String(learnerId || ''), today).map((row) => row.book_id));
   } catch {
     return new Set();
   }

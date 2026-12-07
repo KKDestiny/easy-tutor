@@ -67,6 +67,15 @@ export function KidReadingLibrary({
   const coReadLearners = coRead?.learners?.length
     ? coRead.learners
     : (coRead?.learner ? [coRead.learner] : []);
+  const coReadRoom = coRead?.room;
+  const coReadTime = !coReadRoom ? ''
+    : coReadRoom.dateStatus === 'active'
+      ? (coReadRoom.daysLeft == null
+        ? '本次共读进行中。'
+        : (coReadRoom.daysLeft === 0 ? '今天是共读最后一天。' : `本次共读还剩 ${coReadRoom.daysLeft} 天。`))
+      : (coReadRoom.dateStatus === 'upcoming'
+        ? `共读将在 ${coReadRoom.daysUntilStart || 0} 天后开始。`
+        : '本次共读已结束。');
   const content = tab === 'bookmarks' ? (
         <div className="kid-reading-list">
           <button type="button" className="btn pri mini kid-reading-add" disabled={busy}
@@ -120,7 +129,9 @@ export function KidReadingLibrary({
             </button>
           </div>
           <p className="kid-coread-hint">
-            {coRead?.room?.status === 'archived'
+            {coReadTime}
+            {' '}
+            {coReadRoom?.status === 'archived'
               ? '这次共读已经结束，已进入历史共读；笔记仍可查看、修改和继续补充。'
               : '共读笔记会同时出现在家长和孩子的阅读记录里；选中正文点「共读」也可以写。'}
           </p>

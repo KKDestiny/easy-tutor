@@ -31,6 +31,39 @@ function when(value) {
   }).format(date);
 }
 
+function todayInput() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function shiftDateInput(dateKey, days) {
+  const d = new Date(`${dateKey}T12:00:00`);
+  if (Number.isNaN(d.getTime())) return dateKey;
+  d.setDate(d.getDate() + days);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function coReadDateText(room) {
+  if (!room) return '';
+  const range = [room.startDate, room.endDate].filter(Boolean).join(' 至 ');
+  const prefix = range ? `${range} · ` : '';
+  if (room.dateStatus === 'upcoming') return `${prefix}${room.daysUntilStart || 0} 天后开始`;
+  if (room.dateStatus === 'active') {
+    if (room.daysLeft == null) return `${prefix}进行中`;
+    return `${prefix}${room.daysLeft === 0 ? '今天结束' : `还剩 ${room.daysLeft} 天`}`;
+  }
+  return `${prefix}已结束`;
+}
+
+function coReadShortStatus(room) {
+  if (!room) return '';
+  if (room.dateStatus === 'upcoming') return `${room.daysUntilStart || 0} 天后开始`;
+  if (room.dateStatus === 'active') {
+    return room.daysLeft == null ? '进行中' : (room.daysLeft === 0 ? '今天结束' : `还剩 ${room.daysLeft} 天`);
+  }
+  return '已结束';
+}
+
 function elementOf(node) {
   if (!node) return null;
   return node.nodeType === Node.TEXT_NODE ? node.parentElement : node;
@@ -232,6 +265,10 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
   const [unauthorizedByBook, setUnauthorizedByBook] = useState({});
   const [pickerOpen, setPickerOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
+  const [editingRoom, setEditingRoom] = useState(null);
+  const [channelTitle, setChannelTitle] = useState('');
+  const [channelStart, setChannelStart] = useState(todayInput);
+  const [channelEnd, setChannelEnd] = useState(() => shiftDateInput(todayInput(), 30));
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyPage, setHistoryPage] = useState(1);
   const [creating, setCreating] = useState(false);
@@ -253,8 +290,8 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
   const selectionTimerRef = useRef(0);
 
   const selectedParents = profiles.filter((profile) => selectedParentIds.includes(profile.id));
-  const activeRooms = rooms.filter((room) => room.status !== 'archived');
-  const archivedRooms = rooms.filter((room) => room.status === 'archived');
+  const activeRooms = rooms.filter((room) => room.status !== 'archived' && room.dateStatus !== 'ended');
+  const archivedRooms = rooms.filter((room) => room.status === 'archived' || room.dateStatus === 'ended');
   const historyPageCount = Math.max(1, Math.ceil(archivedRooms.length / HISTORY_PAGE_SIZE));
   const historyPageSafe = Math.min(historyPage, historyPageCount);
   const pagedArchivedRooms = archivedRooms.slice(
@@ -266,6 +303,7 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
     || roomParents[0]
     || null;
   const roomArchived = roomData?.room?.status === 'archived';
+  const roomUpcoming = roomData?.room?.dateStatus === 'upcoming';
   const readerTheme = themeOf(prefs.theme);
   const total = Number(roomData?.book?.total) || 0;
   const chapterTitles = roomData?.book?.chapterTitles || [];
@@ -404,7 +442,29 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
     toast(`当前记录人：${profileOf(roomParents, id)?.name || '家长'}`);
   }
 
-  async function createRoom() {
+  function openCreateChannel() {
+    setEditingRoom(null);
+    setChannelTitle('');
+    setChannelStart(todayInput());
+    setChannelEnd(shiftDateInput(todayInput(), 30));
+    setSelectedBookIds([]);
+    setCreateOpen(true);
+  }
+
+  function openEditChannel() {
+    if (!roomData?.room) return;
+    const room = roomData.room;
+    setEditingRoom(room);
+    setChannelTitle(room.title || '');
+    setChannelStart(room.startDate || todayInput());
+    setChannelEnd(room.endDate || shiftDateInput(todayInput(), 30));
+    setSelectedParentIds((roomData.parents || []).map((profile) => profile.id));
+    setSelectedLearnerIds((roomData.learners || []).map((learner) => learner.id));
+    setSelectedBookIds((roomData.books || []).map((book) => book.id));
+    setCreateOpen(true);
+  }
+
+  async function saveChannel() {
     if (!selectedParents.length) {
       toast('请先选择至少一位共读家长');
       return;
@@ -413,20 +473,36 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
       toast('请选择孩子和至少一本有章节的课外书');
       return;
     }
+    if (!channelStart) {
+      toast('请选择开始日期');
+      return;
+    }
+    if (channelEnd && channelEnd < channelStart) {
+      toast('结束日期不能早于开始日期');
+      return;
+    }
+    const isEdit = Boolean(editingRoom);
     setCreating(true);
     try {
-      const out = await coReadingApi.createRoom({
+      const payload = {
+        title: channelTitle.trim(),
+        startDate: channelStart,
+        endDate: channelEnd,
         learnerIds: selectedLearnerIds,
         bookIds: selectedBookIds,
         parentProfileIds: selectedParentIds,
-      });
+      };
+      const out = isEdit
+        ? await coReadingApi.updateRoom(editingRoom.id, payload)
+        : await coReadingApi.createRoom(payload);
       await loadRooms();
       setCreateOpen(false);
       setPickerOpen(false);
+      setEditingRoom(null);
       openRoom(out);
-      toast(out.reused ? '已进入共读频道' : '共读频道已创建');
+      toast(isEdit ? '共读频道已保存' : (out.reused ? '已进入共读频道' : '共读频道已创建'));
     } catch (e) {
-      toast(e.message || '创建共读频道失败');
+      toast(e.message || (isEdit ? '保存共读频道失败' : '创建共读频道失败'));
     } finally {
       setCreating(false);
     }
@@ -688,6 +764,7 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
 
   function addNoteFromDraft(draft, values = {}) {
     if (!roomData?.room) throw new Error('共读频道不存在');
+    if (roomData.room.dateStatus === 'upcoming') throw new Error('共读还没开始，暂时不能写笔记');
     if (!activeAuthor) throw new Error('请先选择本次共读的记录人');
     return coReadingApi.addNote(roomData.room.id, {
       ...draft,
@@ -731,6 +808,10 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
   }
 
   function addNoteAtChapter() {
+    if (roomUpcoming) {
+      toast('共读还没开始，暂时不能写笔记');
+      return;
+    }
     if (!activeAuthor) {
       toast('本次共读还没有选择记录人');
       return;
@@ -833,19 +914,22 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
         onClick={() => openRoomById(room.id)} disabled={roomLoading}>
         <span className="cr-room-cover" aria-hidden="true"><IconBookOpen size={24} /></span>
         <span className="cr-room-copy">
-          <b>{room.bookTitles || room.bookTitle}{room.bookCount > 1 ? `（共 ${room.bookCount} 本）` : ''}</b>
+          <b>{room.title || room.bookTitles || room.bookTitle}</b>
           <span className="cr-room-child">
             <LearnerAvatar
               learner={{ name: room.learnerName, avatar: room.learnerAvatar, initial: room.learnerInitial }}
               className="xs"
             />
             {room.learnerNames || room.learnerName}
-            {room.status === 'archived' ? <span className="pill">已结束</span> : null}
+            <span className={`pill ${room.dateStatus === 'upcoming' ? '' : 'ok'}`}>
+              {room.dateStatus === 'upcoming' ? `${room.daysUntilStart || 0} 天后开始` : '共读中'}
+            </span>
           </span>
           <span className="cr-room-meta">
-            {room.parentNames ? `家长：${room.parentNames} · ` : ''}
-            {room.noteCount} 条共享笔记
-            {room.lastNoteAt ? ` · ${when(room.lastNoteAt)}` : ''}
+            {room.bookTitles || room.bookTitle}
+            {room.parentNames ? ` · 家长：${room.parentNames}` : ''}
+            {' · '}{room.noteCount} 条共享笔记
+            {' · '}{coReadShortStatus(room)}
           </span>
         </span>
         <span className="cr-room-go"><IconChevronLeft size={16} /></span>
@@ -859,9 +943,9 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
         onClick={() => { setHistoryOpen(false); openRoomById(room.id); }} disabled={roomLoading}>
         <span className="cr-history-icon" aria-hidden="true"><IconBookOpen size={16} /></span>
         <span className="cr-history-copy">
-          <b>{room.bookTitles || room.bookTitle}{room.bookCount > 1 ? `（共 ${room.bookCount} 本）` : ''}</b>
-          <small>{room.learnerNames || room.learnerName} · {room.noteCount} 条笔记</small>
-          {room.lastNoteAt ? <small>{when(room.lastNoteAt)}</small> : null}
+          <b>{room.title || room.bookTitles || room.bookTitle}</b>
+          <small>{room.bookTitles || room.bookTitle}</small>
+          <small>{room.learnerNames || room.learnerName} · {room.noteCount} 条笔记 · {coReadShortStatus(room)}</small>
         </span>
         <IconChevronRight size={14} />
       </button>
@@ -879,7 +963,7 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
           <button type="button" className="btn ghost mini" onClick={loadRooms}>
             <IconRefresh size={15} />刷新
           </button>
-          <button type="button" className="btn pri mini" onClick={() => setCreateOpen(true)}>
+          <button type="button" className="btn pri mini" onClick={openCreateChannel}>
             <IconPlus size={14} />新建共读频道
           </button>
         </PageHead>
@@ -890,7 +974,7 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
               <div>
                 <div className="cr-home-title-row">
                   <h3>正在共读</h3>
-                  <span className="pill pen">{activeRooms.length} 个进行中</span>
+                  <span className="pill pen">{activeRooms.length} 个频道</span>
                 </div>
                 <p>家长和孩子正在一起读的书</p>
               </div>
@@ -904,7 +988,7 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
                 <IconUsers size={24} />
                 <b>还没有正在进行的共读</b>
                 <p>新建一个共读频道，选好孩子、家长和书籍，就能一起读。</p>
-                <button type="button" className="btn pri mini" onClick={() => setCreateOpen(true)}>
+                <button type="button" className="btn pri mini" onClick={openCreateChannel}>
                   <IconPlus size={14} />新建共读频道
                 </button>
               </div>
@@ -940,7 +1024,7 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
 
         {createOpen ? (
           <Modal
-            title="新建共读频道"
+            title={editingRoom ? '编辑共读频道' : '新建共读频道'}
             onClose={() => { if (!creating) setCreateOpen(false); }}
             wide
             sheetStyle={{ width: 'min(760px, 96vw)' }}
@@ -948,15 +1032,40 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
               <div className="cr-create-actions">
                 <button type="button" className="btn ghost mini"
                   onClick={() => setCreateOpen(false)} disabled={creating}>取消</button>
-                <button type="button" className="btn pri" onClick={createRoom}
+                <button type="button" className="btn pri" onClick={saveChannel}
                   disabled={creating || !selectedLearnerIds.length || !selectedBookIds.length || !selectedParents.length}>
-                  <IconPlus size={16} />{creating ? '创建中…' : '开始共读'}
+                  <IconPlus size={16} />
+                  {creating
+                    ? (editingRoom ? '保存中…' : '创建中…')
+                    : (editingRoom ? '保存修改' : '开始共读')}
                 </button>
               </div>
             )}
           >
             <div className="cr-create-modal">
-              <p className="cr-create-intro">选择参与的家长、孩子和一本或多本书；同一批书可以多次进入，笔记会保存在同一个共读频道。</p>
+              <p className="cr-create-intro">设置频道标题和共读起止日期，选择参与的家长、孩子和一本或多本书；开始后才能写共读笔记。</p>
+
+              <section className="cr-create-section">
+                <div className="cr-create-label-row">
+                  <b>频道标题</b>
+                  <span>留空则使用书名</span>
+                </div>
+                <input className="i" value={channelTitle} maxLength={80}
+                  onChange={(event) => setChannelTitle(event.target.value)}
+                  placeholder="例如：周末一起读《诡秘之主》" />
+                <div className="cr-channel-dates">
+                  <label className="f">
+                    <span>开始日期</span>
+                    <input className="i" type="date" value={channelStart}
+                      onChange={(event) => setChannelStart(event.target.value)} />
+                  </label>
+                  <label className="f">
+                    <span>结束日期</span>
+                    <input className="i" type="date" value={channelEnd} min={channelStart}
+                      onChange={(event) => setChannelEnd(event.target.value)} />
+                  </label>
+                </div>
+              </section>
 
               <section className="cr-create-section">
                 <div className="cr-create-label-row">
@@ -1111,10 +1220,12 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
           <IconChevronLeft size={17} />共读列表
         </button>
         <div className="cr-room-heading">
-          <b>{roomData.book.title}</b>
+          <b>{roomData.room.title || roomData.book.title}</b>
           <span>
-            {chapterTitles[activeChapter] || `第 ${activeChapter + 1} 章`}
-            {roomData.books?.length > 1 ? ` · 共 ${roomData.books.length} 本书` : ''}
+            {roomData.book.title}
+            {roomData.books?.length > 1 ? ` 等 ${roomData.books.length} 本` : ''}
+            {' · '}{chapterTitles[activeChapter] || `第 ${activeChapter + 1} 章`}
+            {' · '}{coReadDateText(roomData.room)}
           </span>
         </div>
         <div className="cr-room-identity">
@@ -1142,6 +1253,9 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
         <button type="button" className="btn ghost mini" onClick={() => setNotesOpen((cur) => !cur)}>
           <IconUsers size={15} />共读互动 {notesCount}
         </button>
+        <button type="button" className="btn ghost mini" onClick={openEditChannel}>
+          <IconPencil size={13} />编辑频道
+        </button>
         {!roomArchived ? (
           <button type="button" className="btn ghost mini danger-text" onClick={archiveRoom}>结束共读</button>
         ) : null}
@@ -1160,6 +1274,12 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
               <IconBookOpen size={14} /><span>{book.title}</span>
             </button>
           ))}
+        </div>
+      ) : null}
+
+      {roomUpcoming ? (
+        <div className="cr-history-banner">
+          共读将于 {roomData.room.startDate} 开始（{roomData.room.daysUntilStart} 天后）。开始前可以查看和编辑频道信息，暂时不能写共读笔记。
         </div>
       ) : null}
 
@@ -1256,12 +1376,16 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
           <div className="cr-notes-body">
             {sidebarTab === 'notes' ? (
               <>
-                <button type="button" className="btn pri mini cr-note-add" onClick={addNoteAtChapter}>
-                  <IconPlus size={14} />写一条共读笔记
-                </button>
+                {roomUpcoming ? (
+                  <p className="cr-notes-empty">共读还没开始，暂时不能写笔记；开始后即可记录。</p>
+                ) : (
+                  <button type="button" className="btn pri mini cr-note-add" onClick={addNoteAtChapter}>
+                    <IconPlus size={14} />写一条共读笔记
+                  </button>
+                )}
                 {roomData.notes.length ? roomData.notes.map((note) => {
                   const author = authorForNote(note);
-                  const own = note.parentProfileId === activeAuthor?.id && note.authorKind === 'parent';
+                  const own = !roomUpcoming && note.parentProfileId === activeAuthor?.id && note.authorKind === 'parent';
                   return (
                     <article className={`cr-note${focusNoteId === note.id ? ' focus' : ''}`}
                       data-coread-note={note.id} key={note.id}>
@@ -1345,14 +1469,16 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
         </aside>
       </div>
 
-      <SelectionToolbar
-        selection={selection}
-        onHighlight={highlightSelection}
-        onNote={shareNoteSelection}
-        onCancel={clearSelection}
-        highlightLabel="共读划线"
-        noteLabel="写共读笔记"
-      />
+      {!roomUpcoming ? (
+        <SelectionToolbar
+          selection={selection}
+          onHighlight={highlightSelection}
+          onNote={shareNoteSelection}
+          onCancel={clearSelection}
+          highlightLabel="共读划线"
+          noteLabel="写共读笔记"
+        />
+      ) : null}
 
       <AnnotationEditor
         draft={noteEditor}
