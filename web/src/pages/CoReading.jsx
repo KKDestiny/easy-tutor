@@ -286,6 +286,8 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
   const [chapterText, setChapterText] = useState('');
   const [chapterLoading, setChapterLoading] = useState(false);
   const [pagerPageStart, setPagerPageStart] = useState(0);
+  const [pagerInitialPage, setPagerInitialPage] = useState(0);
+  const parentPosRef = useRef({ chapterIndex: 0, pageIndex: 0, scrollRatio: 0 });
   const scrollRef = useRef(null);
   const selectionTimerRef = useRef(0);
 
@@ -316,9 +318,14 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
     if (!roomId || !bookId) return;
     if (activeAuthor?.kind === 'learner') return;
     const idx = Math.max(0, Math.min(Number(chapterIndex) || 0, Math.max(0, total - 1)));
-    const init = initialPosRef.current;
-    if (!override && init.key === `${roomId}:${bookId}` && init.chapter === idx) return;
-    const key = `${roomId}:${bookId}:${idx}`;
+    const pos = override?.position || parentPosRef.current || {};
+    const initial = initialPosRef.current;
+    // 打开房间后的第一个事件只是恢复位置，跳过；之后滚动/翻页都会更新停留点。
+    if (!override && !initial.done && initial.key === `${roomId}:${bookId}` && initial.chapter === idx) {
+      initial.done = true;
+      return;
+    }
+    const key = `${roomId}:${bookId}:${idx}:${Number(pos.pageIndex) || 0}`;
     const now = Date.now();
     const last = progressSentRef.current;
     if (last.key === key && now - last.at < 4000) return;
@@ -327,6 +334,8 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
     coReadingApi.reportProgress(roomId, {
       bookId,
       chapterIndex: idx,
+      pageIndex: Number(pos.pageIndex) || 0,
+      scrollRatio: Number(pos.scrollRatio) || 0,
       parentProfileId: profileId,
     }).then((out) => {
       setRoomData((cur) => (cur ? {
@@ -543,15 +552,21 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
 
   function openRoom(out) {
     const saved = readUiState(`coread:${out.room.id}:${out.book?.id || ''}:pos`, null);
-    const idx = Number.isInteger(saved?.chapterIndex)
-      ? saved.chapterIndex
-      : (out.notes?.[0]?.chapterIndex || 0);
     const parents = Array.isArray(out.parents) ? out.parents : [];
     const self = parents.find((profile) => profile.adminUserId === currentAdminId);
     const lastAuthor = readActiveParentProfileId();
     const nextAuthor = self?.id || (parents.some((profile) => profile.id === lastAuthor)
       ? lastAuthor
       : (parents[0]?.id || ''));
+    // 位置：本机记录优先，其次服务端这位家长在该书上的进度（换设备/重开也能回到原处）。
+    const serverProgress = parents.find((profile) => profile.id === nextAuthor)?.progress || null;
+    const idx = Number.isInteger(saved?.chapterIndex)
+      ? saved.chapterIndex
+      : (serverProgress?.chapterIndex ?? (out.notes?.[0]?.chapterIndex || 0));
+    const ratio = Number(saved?.scrollRatio) || Number(serverProgress?.scrollRatio) || 0;
+    const pageIndex = Number(saved?.pageIndex) || Number(serverProgress?.pageIndex) || 0;
+    parentPosRef.current = { chapterIndex: idx, pageIndex, scrollRatio: ratio };
+    setPagerInitialPage(pageIndex);
     setActiveAuthorId(nextAuthor);
     writeActiveParentProfileId(nextAuthor);
     if (parents.length) {
@@ -564,14 +579,14 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
     setPickerOpen(false);
     setActiveChapter(idx);
     setFeedStart(idx);
-    setFeedStartRatio(Number(saved?.scrollRatio) || 0);
+    setFeedStartRatio(ratio);
     setFeedSession((cur) => cur + 1);
     setSelection(null);
     setNoteEditor(null);
     setNotesOpen(false);
     setFocusNoteId('');
-    initialPosRef.current = { key: `${out.room.id}:${out.book.id}`, chapter: idx };
-    if (saved) reportProgress(idx, { roomId: out.room.id, bookId: out.book.id, profileId: nextAuthor });
+    initialPosRef.current = { key: `${out.room.id}:${out.book.id}`, chapter: idx, done: false };
+    reportProgress(idx, { roomId: out.room.id, bookId: out.book.id, profileId: nextAuthor, position: { chapterIndex: idx, pageIndex, scrollRatio: ratio } });
   }
 
   async function openRoomById(id) {
@@ -580,7 +595,17 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
     setHistoryOpen(false);
     setPickerOpen(false);
     try {
-      const out = await coReadingApi.room(id);
+      let out = await coReadingApi.room(id);
+      // 打开这位家长上次读的那一本，而不是频道默认书。
+      const parents = Array.isArray(out.parents) ? out.parents : [];
+      const me = parents.find((profile) => profile.adminUserId === currentAdminId)
+        || parents.find((profile) => profile.id === readActiveParentProfileId())
+        || parents[0];
+      const lastBookId = me?.lastBookId || '';
+      if (lastBookId && lastBookId !== out.book?.id
+        && (out.books || []).some((book) => book.id === lastBookId)) {
+        out = await coReadingApi.room(id, lastBookId);
+      }
       openRoom(out);
     } catch (e) {
       toast(e.message || '打开共读频道失败');
@@ -594,9 +619,14 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
     try {
       const out = await coReadingApi.room(roomData.room.id, bookId);
       const saved = readUiState(`coread:${out.room.id}:${bookId}:pos`, null);
+      const serverProgress = (out.parents || []).find((profile) => profile.id === activeAuthorId)?.progress || null;
       const idx = Number.isInteger(saved?.chapterIndex)
         ? saved.chapterIndex
-        : (out.notes?.[0]?.chapterIndex || 0);
+        : (serverProgress?.chapterIndex ?? (out.notes?.[0]?.chapterIndex || 0));
+      const ratio = Number(saved?.scrollRatio) || Number(serverProgress?.scrollRatio) || 0;
+      const pageIndex = Number(saved?.pageIndex) || Number(serverProgress?.pageIndex) || 0;
+      parentPosRef.current = { chapterIndex: idx, pageIndex, scrollRatio: ratio };
+      setPagerInitialPage(pageIndex);
       setRoomData({ ...out, notes: Array.isArray(out.notes) ? out.notes : [] });
       setActiveChapter(idx);
       setFeedStart(idx);
@@ -608,8 +638,8 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
       setNoteEditor(null);
       setNotesOpen(false);
       setFocusNoteId('');
-      initialPosRef.current = { key: `${out.room.id}:${bookId}`, chapter: idx };
-      if (saved) reportProgress(idx, { roomId: out.room.id, bookId });
+      initialPosRef.current = { key: `${out.room.id}:${bookId}`, chapter: idx, done: false };
+      reportProgress(idx, { roomId: out.room.id, bookId, position: { chapterIndex: idx, pageIndex, scrollRatio: ratio } });
     } catch (e) {
       toast(e.message || '切换共读书籍失败');
     }
@@ -1372,11 +1402,22 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
                 className="cr-reader-pager"
                 text={chapterText}
                 prefs={prefs}
+                initialPage={pagerInitialPage}
                 hasPrevChapter={activeChapter > 0}
                 hasNextChapter={activeChapter < Math.max(0, total - 1)}
                 onPrevChapter={() => jumpToChapter(activeChapter - 1)}
                 onNextChapter={() => jumpToChapter(activeChapter + 1)}
-                onPageChange={(info) => setPagerPageStart(Number(info?.pageStart) || 0)}
+                onPageChange={(info) => {
+                  const start = Number(info?.pageStart) || 0;
+                  setPagerPageStart(start);
+                  const length = Math.max(1, String(chapterText || '').length);
+                  parentPosRef.current = {
+                    chapterIndex: activeChapter,
+                    pageIndex: Number(info?.pageIndex) || 0,
+                    scrollRatio: Math.min(1, start / length),
+                  };
+                  reportProgress(activeChapter);
+                }}
                 annotations={sharedAnnotations.filter((note) => Number(note.chapterIndex) === Number(activeChapter))}
                 onAnnotationClick={(id) => {
                   setNotesOpen(true);
@@ -1397,10 +1438,12 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
                   scrollRef={scrollRef}
                   onActiveChange={(index) => {
                     setActiveChapter(index);
+                    parentPosRef.current = { ...parentPosRef.current, chapterIndex: index };
                     reportProgress(index);
                     writeUiState(`coread:${roomData.room.id}:${roomData.book.id}:pos`, { chapterIndex: index });
                   }}
                   onPositionChange={(index, ratio) => {
+                    parentPosRef.current = { chapterIndex: index, pageIndex: 0, scrollRatio: ratio };
                     reportProgress(index);
                     writeUiState(`coread:${roomData.room.id}:${roomData.book.id}:pos`, { chapterIndex: index, scrollRatio: ratio });
                   }}

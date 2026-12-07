@@ -168,4 +168,12 @@ export function ensureCoReadingSchema(db) {
       PRIMARY KEY (co_read_id, parent_profile_id, book_id)
     );
   `);
+  // 记录家长在章节内停留的页码/比例，重新打开时能回到原处。
+  const parentProgressCols = db.prepare('PRAGMA table_info(reading_co_read_parent_progress)').all();
+  if (!parentProgressCols.some((c) => c.name === 'page_index')) {
+    db.exec("ALTER TABLE reading_co_read_parent_progress ADD COLUMN page_index INTEGER NOT NULL DEFAULT 0");
+  }
+  if (!parentProgressCols.some((c) => c.name === 'scroll_ratio')) {
+    db.exec("ALTER TABLE reading_co_read_parent_progress ADD COLUMN scroll_ratio REAL NOT NULL DEFAULT 0");
+  }
 }

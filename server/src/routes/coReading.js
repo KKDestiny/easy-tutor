@@ -241,13 +241,15 @@ function learnerProgress(learnerId, bookId, total) {
 /** 家长在某本书上的阅读进度；没有记录返回 null（还没开始读）。 */
 function parentProgress(coReadId, profileId, bookId) {
   const row = db.prepare(
-    `SELECT chapter_index, percent, updated_at FROM reading_co_read_parent_progress
+    `SELECT chapter_index, percent, page_index, scroll_ratio, updated_at FROM reading_co_read_parent_progress
       WHERE co_read_id=? AND parent_profile_id=? AND book_id=?`,
   ).get(coReadId, profileId, bookId);
   if (!row) return null;
   return {
     chapterIndex: Number(row.chapter_index) || 0,
     percent: Number(row.percent) || 0,
+    pageIndex: Number(row.page_index) || 0,
+    scrollRatio: Number(row.scroll_ratio) || 0,
     updatedAt: row.updated_at,
   };
 }
@@ -273,6 +275,11 @@ function roomPayload(req, room, preferredBookId = '') {
   parents = parents.map((profile) => ({
     ...profile,
     progress: parentProgress(room.id, profile.id, currentRow.id),
+    lastBookId: db.prepare(
+      `SELECT book_id FROM reading_co_read_parent_progress
+        WHERE co_read_id=? AND parent_profile_id=?
+        ORDER BY updated_at DESC LIMIT 1`,
+    ).get(room.id, profile.id)?.book_id || '',
   }));
   const learners = participants.map((participant) => learnerView(
     participant,
@@ -766,14 +773,18 @@ r.post('/co-reads/:id/progress', (req, res) => {
   const total = Math.max(1, Number(hit.book.total) || hit.chapters.length);
   const chapterIndex = clampInt(req.body?.chapterIndex, 0, total - 1, 0);
   const percent = Math.round(((chapterIndex + 1) / total) * 100);
+  const pageIndex = clampInt(req.body?.pageIndex, 0, 100000, 0);
+  const scrollRatio = Math.max(0, Math.min(1, Number(req.body?.scrollRatio) || 0));
   db.prepare(
     `INSERT INTO reading_co_read_parent_progress
-       (co_read_id, parent_profile_id, book_id, chapter_index, percent, updated_at)
-     VALUES (?,?,?,?,?,?)
+       (co_read_id, parent_profile_id, book_id, chapter_index, percent, page_index, scroll_ratio, updated_at)
+     VALUES (?,?,?,?,?,?,?,?)
      ON CONFLICT(co_read_id, parent_profile_id, book_id)
-     DO UPDATE SET chapter_index=excluded.chapter_index, percent=excluded.percent, updated_at=excluded.updated_at`,
-  ).run(room.id, profile.id, bookId, chapterIndex, percent, nowIso());
-  res.json({ chapterIndex, percent });
+     DO UPDATE SET chapter_index=excluded.chapter_index, percent=excluded.percent,
+                   page_index=excluded.page_index, scroll_ratio=excluded.scroll_ratio,
+                   updated_at=excluded.updated_at`,
+  ).run(room.id, profile.id, bookId, chapterIndex, percent, pageIndex, scrollRatio, nowIso());
+  res.json({ chapterIndex, percent, pageIndex, scrollRatio });
 });
 
 r.post('/co-reads/:id/archive', (req, res) => {
