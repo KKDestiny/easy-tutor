@@ -344,6 +344,8 @@ export const api = {
   updateActivityMedia: (id, mediaId, body) => request(`/activities/${id}/media/${mediaId}`, { method: 'PATCH', body }),
   deleteActivityMedia: (id, mediaId) => request(`/activities/${id}/media/${mediaId}`, { method: 'DELETE' }),
   activityMediaUrl: (id, mediaId) => `/api/activities/${id}/media/${mediaId}/file?token=${encodeURIComponent(auth.token)}`,
+  uploadActivityCover: (id, form) => request(`/activities/${id}/cover`, { method: 'POST', form }),
+  activityCoverUrl: (id, version = '') => `/api/activities/${id}/cover/file?token=${encodeURIComponent(auth.token)}${version ? `&v=${encodeURIComponent(version)}` : ''}`,
   aiActivityItinerary: (id, body) => request(`/activities/${id}/ai/itinerary`, { method: 'POST', body }),
   aiActivityCaption: (id, body) => request(`/activities/${id}/ai/caption`, { method: 'POST', body }),
   createActivityVideo: (id, body) => request(`/activities/${id}/videos`, { method: 'POST', body }),

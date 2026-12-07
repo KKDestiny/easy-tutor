@@ -4,7 +4,7 @@ import { ErrBox, Loading, Modal, PageHead, Select, useToast } from '../component
 import {
   IconRoute, IconTrain, IconHotel, IconMeal, IconTrees, IconPin, IconTicket,
   IconPlus, IconTrash, IconPencil, IconVideo, IconSparkles, IconCheck,
-  IconChevronRight, IconChevronLeft, IconCamera, IconRefresh, IconCalendar, IconSchool, IconImage,
+  IconChevronRight, IconChevronLeft, IconCamera, IconRefresh, IconCalendar, IconSchool, IconImage, IconUpload,
 } from '../icons.jsx';
 
 /* ---------------- 常量与工具 ---------------- */
@@ -296,8 +296,8 @@ export default function Activities() {
                 {rows.map((a) => (
                   <button type="button" key={a.id} className="act-card" onClick={() => setOpenId(a.id)}>
                     <span className={`act-card-cover${a.coverMediaId ? ' has' : ''}`}>
-                      {a.coverMediaId
-                        ? <img src={api.activityMediaUrl(a.id, a.coverMediaId)} alt="" loading="lazy" />
+                      {(a.coverUrl || a.coverMediaId)
+                        ? <img src={a.coverUrl ? api.activityCoverUrl(a.id, a.updatedAt) : api.activityMediaUrl(a.id, a.coverMediaId)} alt="" loading="lazy" />
                         : (() => {
                           const TypeIcon = TYPE_ICON[a.type] || IconRoute;
                           return (
@@ -387,6 +387,10 @@ function ActivityFormModal({ id, onClose, onDone }) {
   const [guestInput, setGuestInput] = useState('');
   const [photos, setPhotos] = useState([]);
   const [coverId, setCoverId] = useState('');
+  const [coverMode, setCoverMode] = useState('keep'); // keep | auto | media | upload
+  const [uploadedCoverUrl, setUploadedCoverUrl] = useState('');
+  const [coverBusy, setCoverBusy] = useState(false);
+  const coverInputRef = useRef(null);
 
   useEffect(() => {
     let alive = true;
@@ -410,7 +414,9 @@ function ActivityFormModal({ id, onClose, onDone }) {
         setLearnerIds(people.filter((p) => p.kind === 'learner').map((p) => p.id));
         setGuests(people.filter((p) => p.kind === 'guest').map((p) => p.name));
         setPhotos((full.media || []).filter((m) => m.kind === 'photo'));
-        setCoverId(a.coverIsCustom ? (a.coverMediaId || '') : '');
+        setCoverId(a.coverIsCustom && a.coverMediaId ? a.coverMediaId : '');
+        setUploadedCoverUrl(a.coverUrl ? api.activityCoverUrl(id, a.updatedAt) : '');
+        setCoverMode(a.coverUrl ? 'upload' : (a.coverIsCustom && a.coverMediaId ? 'media' : 'auto'));
       } else if (adminData.currentId) {
         // 新建时默认带上当前登录的管理员
         setAdminIds([adminData.currentId]);
@@ -428,6 +434,20 @@ function ActivityFormModal({ id, onClose, onDone }) {
     if (!parts.length) return;
     setGuests((cur) => Array.from(new Set([...cur, ...parts])).slice(0, 20));
     setGuestInput('');
+  }
+
+  async function uploadCover(file) {
+    if (!file || !editing) return;
+    setCoverBusy(true);
+    try {
+      const form = new FormData();
+      form.append('file', file);
+      const out = await api.uploadActivityCover(id, form);
+      setUploadedCoverUrl(api.activityCoverUrl(id, out.updatedAt || Date.now()));
+      setCoverMode('upload');
+      setCoverId('');
+      toast('封面已上传');
+    } catch (e) { toast(e.message); } finally { setCoverBusy(false); }
   }
 
   async function submit() {
@@ -449,7 +469,8 @@ function ActivityFormModal({ id, onClose, onDone }) {
       const body = {
         title: title.trim(), type, status, location: location.trim(),
         startDate, endDate, description: description.trim(), participants,
-        ...(editing ? { coverMediaId: coverId } : {}),
+        ...(editing && coverMode === 'media' ? { coverMediaId: coverId } : {}),
+        ...(editing && coverMode === 'auto' ? { coverMediaId: '' } : {}),
       };
       const out = editing ? await api.updateActivity(id, body) : await api.createActivity(body);
       toast(editing ? '活动已保存' : '活动已创建');
@@ -498,20 +519,34 @@ function ActivityFormModal({ id, onClose, onDone }) {
               <div className="f">
                 <span>封面</span>
                 <div className="act-cover-picker">
-                  <button type="button" className={`act-cover-opt${coverId ? '' : ' on'}`}
-                    onClick={() => setCoverId('')}>
+                  <button type="button" className={`act-cover-opt${coverMode === 'auto' ? ' on' : ''}`}
+                    onClick={() => { setCoverMode('auto'); setCoverId(''); }}>
                     <span className="act-cover-auto">自动</span>
                     <small>用第一张照片</small>
                   </button>
+                  {uploadedCoverUrl ? (
+                    <button type="button"
+                      className={`act-cover-opt img${coverMode === 'upload' ? ' on' : ''}`}
+                      aria-label="使用已上传的封面" aria-pressed={coverMode === 'upload'}
+                      onClick={() => { setCoverMode('upload'); setCoverId(''); }}>
+                      <img src={uploadedCoverUrl} alt="" />
+                    </button>
+                  ) : null}
                   {photos.slice(0, 12).map((m) => (
                     <button type="button" key={m.id}
-                      className={`act-cover-opt img${coverId === m.id ? ' on' : ''}`}
-                      aria-label="设为封面" aria-pressed={coverId === m.id}
-                      onClick={() => setCoverId(m.id)}>
+                      className={`act-cover-opt img${coverMode === 'media' && coverId === m.id ? ' on' : ''}`}
+                      aria-label="设为封面" aria-pressed={coverMode === 'media' && coverId === m.id}
+                      onClick={() => { setCoverMode('media'); setCoverId(m.id); }}>
                       <img src={api.activityMediaUrl(id, m.id)} alt="" loading="lazy" />
                     </button>
                   ))}
-                  {!photos.length ? <span className="muted" style={{ fontSize: '.72rem' }}>还没有照片，可以先在相册上传。</span> : null}
+                  <button type="button" className="act-cover-upload" disabled={coverBusy}
+                    onClick={() => coverInputRef.current?.click()}>
+                    <IconUpload size={14} />{coverBusy ? '上传中…' : '上传封面'}
+                  </button>
+                  <input ref={coverInputRef} type="file" accept="image/*" style={{ display: 'none' }}
+                    onChange={(e) => { uploadCover(e.target.files?.[0]); e.target.value = ''; }} />
+                  <p className="act-cover-hint">可以单独上传一张封面，不必来自相册。</p>
                 </div>
               </div>
             ) : null}

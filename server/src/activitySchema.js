@@ -115,4 +115,10 @@ export function ensureActivitySchema(db) {
     CREATE INDEX IF NOT EXISTS idx_activity_videos_activity
       ON activity_videos(activity_id, created_at);
   `);
+
+  // 支持单独上传活动封面（不必来自相册照片）。
+  const cols = db.prepare('PRAGMA table_info(activities)').all();
+  if (!cols.some((c) => c.name === 'cover_path')) {
+    db.exec("ALTER TABLE activities ADD COLUMN cover_path TEXT NOT NULL DEFAULT ''");
+  }
 }

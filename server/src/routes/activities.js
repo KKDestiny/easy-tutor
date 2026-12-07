@@ -40,18 +40,20 @@ function activityView(row) {
   const logCount = db.prepare('SELECT COUNT(*) AS c FROM activity_logs WHERE activity_id=?').get(row.id).c;
   const dayCount = db.prepare('SELECT COUNT(*) AS c FROM activity_days WHERE activity_id=?').get(row.id).c;
   // 封面：显式指定的优先，否则取第一张照片，列表里能直接看到活动画面。
+  const uploadedCover = Boolean(row.cover_path && fs.existsSync(row.cover_path));
   const explicitCover = row.cover
     ? db.prepare("SELECT id, kind FROM activity_media WHERE id=? AND activity_id=? AND kind='photo'").get(row.cover, row.id)
     : null;
-  const cover = explicitCover
-    || db.prepare("SELECT id, kind FROM activity_media WHERE activity_id=? AND kind='photo' ORDER BY sort, created_at LIMIT 1").get(row.id);
+  const cover = uploadedCover ? null : (explicitCover
+    || db.prepare("SELECT id, kind FROM activity_media WHERE activity_id=? AND kind='photo' ORDER BY sort, created_at LIMIT 1").get(row.id));
   return {
     id: row.id, title: row.title, type: row.type, status: row.status,
     location: row.location, startDate: row.start_date, endDate: row.end_date,
     description: row.description, participants: participantsParse(row),
     coverMediaId: cover ? cover.id : '',
-    coverKind: cover ? cover.kind : '',
-    coverIsCustom: Boolean(explicitCover),
+    coverKind: uploadedCover ? 'upload' : (cover ? cover.kind : ''),
+    coverUrl: uploadedCover ? `/api/activities/${row.id}/cover/file` : '',
+    coverIsCustom: Boolean(uploadedCover || explicitCover),
     dayCount, mediaCount, logCount,
     createdAt: row.created_at, updatedAt: row.updated_at,
   };
@@ -124,16 +126,21 @@ r.patch('/:id', (req, res) => {
   const type = b.type == null ? cur.type : (ACTIVITY_TYPES.has(b.type) ? b.type : cur.type);
   const status = b.status == null ? cur.status : (['planning', 'ongoing', 'done'].includes(b.status) ? b.status : cur.status);
   let cover = cur.cover;
+  let coverPath = cur.cover_path;
   if (b.coverMediaId !== undefined) {
     const next = String(b.coverMediaId || '').trim();
     if (next) {
       const media = db.prepare("SELECT id FROM activity_media WHERE id=? AND activity_id=? AND kind='photo'").get(next, cur.id);
-      if (!media) return res.status(400).json({ error: 'bad_cover', message: '封面必须是这个活动里的照片' });
+      if (!media) return res.status(400).json({ error: 'bad_cover', message: '封面必须是这个活动里的照片，或单独上传一张' });
+    } else if (coverPath) {
+      // 回到「自动」：删除单独上传的封面文件
+      try { fs.unlinkSync(coverPath); } catch { /* ignore */ }
+      coverPath = '';
     }
     cover = next;
   }
   db.prepare(
-    'UPDATE activities SET title=?, type=?, status=?, location=?, start_date=?, end_date=?, description=?, participants=?, cover=?, updated_at=? WHERE id=?',
+    'UPDATE activities SET title=?, type=?, status=?, location=?, start_date=?, end_date=?, description=?, participants=?, cover=?, cover_path=?, updated_at=? WHERE id=?',
   ).run(
     title, type, status,
     b.location == null ? cur.location : String(b.location).trim().slice(0, 120),
@@ -141,7 +148,7 @@ r.patch('/:id', (req, res) => {
     b.endDate == null ? cur.end_date : String(b.endDate).slice(0, 10),
     b.description == null ? cur.description : String(b.description).slice(0, 2000),
     b.participants == null ? cur.participants : JSON.stringify(Array.isArray(b.participants) ? b.participants.slice(0, 30) : participantsParse(cur)),
-    cover, nowIso(), cur.id,
+    cover, coverPath, nowIso(), cur.id,
   );
   res.json(activityView(activityOr404(cur.id, tenantId)));
 });
@@ -181,6 +188,44 @@ r.get('/:id/full', (req, res) => {
     })),
   });
 });
+
+/** 单独上传一张活动封面（不必是相册里的照片）。 */
+r.post('/:id/cover', upload.single('file'), (req, res) => {
+  const tenantId = tenantOfReq(req);
+  const cur = activityOr404(req.params.id, tenantId);
+  if (!cur) return res.status(404).json({ error: 'not_found' });
+  const f = req.file;
+  if (!f) return res.status(400).json({ error: 'bad_request', message: '请选择图片文件' });
+  const ext = path.extname(f.originalname || '').toLowerCase();
+  if (!PHOTO_EXT.has(ext)) return res.status(400).json({ error: 'bad_request', message: '封面只支持图片格式' });
+  const dir = activityDir(cur.id);
+  const filePath = path.join(dir, `cover-${Date.now()}${ext}`);
+  fs.writeFileSync(filePath, f.buffer);
+  if (cur.cover_path && cur.cover_path !== filePath) {
+    try { fs.unlinkSync(cur.cover_path); } catch { /* ignore */ }
+  }
+  db.prepare("UPDATE activities SET cover_path=?, cover='', updated_at=? WHERE id=?").run(filePath, nowIso(), cur.id);
+  res.status(201).json(activityView(activityOr404(cur.id, tenantId)));
+});
+
+r.get('/:id/cover/file', (req, res) => {
+  const tenantId = tenantOfReq(req);
+  const cur = activityOr404(req.params.id, tenantId);
+  if (!cur || !cur.cover_path || !fs.existsSync(cur.cover_path)) {
+    return res.status(404).json({ error: 'not_found' });
+  }
+  res.setHeader('content-type', mimeOfCover(cur.cover_path));
+  fs.createReadStream(cur.cover_path).pipe(res);
+});
+
+function mimeOfCover(filePath) {
+  const ext = path.extname(filePath).toLowerCase();
+  if (ext === '.png') return 'image/png';
+  if (ext === '.webp') return 'image/webp';
+  if (ext === '.gif') return 'image/gif';
+  if (ext === '.heic') return 'image/heic';
+  return 'image/jpeg';
+}
 
 /* ---------- 每日 ---------- */
 r.post('/:id/days', (req, res) => {
