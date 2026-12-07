@@ -8278,12 +8278,50 @@ table.lmx.preschool-lmx { min-width: 1050px; }
 
 /* ============ 家庭活动 ============ */
 /* 列表：按月分组的时间索引，日期数字在左，内容在右。 */
-.act-back {
-  display: inline-flex; align-items: center; gap: 4px; margin: 0 0 10px;
-  border: none; background: transparent; padding: 0; cursor: pointer;
-  font-size: .74rem; color: var(--ink3);
+/* 详情：与家庭共读频道详情同构（单行头部 + 页签 + 左内容右信息栏） */
+.act-detail { display: flex; flex-direction: column; min-width: 0; }
+.act-head {
+  display: flex; align-items: center; gap: 9px; flex-wrap: wrap;
+  padding: 8px 0 10px; border-bottom: 1px solid var(--rule);
 }
-.act-back:hover { color: var(--pen-deep); }
+.act-back-btn {
+  display: inline-flex; align-items: center; gap: 3px; min-height: 32px;
+  padding: 0 9px; border: 1px solid var(--rule); border-radius: 8px;
+  background: var(--paper); color: var(--ink2); font: inherit; font-size: .7rem;
+  font-weight: 600; cursor: pointer;
+}
+.act-back-btn:hover { border-color: var(--pen); color: var(--pen-deep); }
+.act-head-copy { flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: 2px; }
+.act-head-copy b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .96rem; }
+.act-head-copy span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink3); font-size: .68rem; }
+.act-head-people { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; color: var(--ink2); font-size: .72rem; }
+.act-head-guests { font-size: .64rem; color: var(--ink3); max-width: 26ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.act-status-select { width: auto; flex: none; }
+.act-status-select .select-trigger { min-width: 104px; min-height: 32px; font-size: .76rem; }
+
+.act-body {
+  display: grid; grid-template-columns: minmax(0, 1fr) 340px;
+  margin-top: 10px; border: 1px solid var(--rule); border-radius: var(--radius);
+  overflow: hidden; background: var(--paper);
+}
+.act-main { min-width: 0; padding: 14px 16px 20px; }
+.act-aside {
+  display: flex; flex-direction: column; gap: 18px;
+  padding: 14px 16px; border-left: 1px solid var(--rule); background: var(--paper);
+}
+.act-aside section { display: flex; flex-direction: column; gap: 6px; }
+.act-aside h4 { margin: 0; font-size: .64rem; font-weight: 600; color: var(--ink3); }
+.act-aside-rows { display: flex; flex-direction: column; }
+.act-aside-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 4px 0; font-size: .72rem; }
+.act-aside-row span { flex: none; color: var(--ink3); }
+.act-aside-row b { font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+.act-aside-desc { margin: 2px 0 0; font-size: .72rem; line-height: 1.7; color: var(--ink2); }
+.act-aside-group { display: flex; flex-direction: column; gap: 4px; }
+.act-aside-label { font-size: .64rem; color: var(--ink3); }
+.act-aside-people { display: flex; flex-direction: column; gap: 4px; }
+.act-aside-person { display: inline-flex; align-items: center; gap: 6px; font-size: .72rem; }
+.act-aside-guests { margin: 0; font-size: .72rem; line-height: 1.6; }
+.act-aside-empty { margin: 0; font-size: .7rem; color: var(--ink3); }
 
 .act-now {
   width: 100%; display: flex; align-items: center; gap: 14px;
@@ -8418,35 +8456,16 @@ table.lmx.preschool-lmx { min-width: 1050px; }
 .act-av-none { font-size: .68rem; color: var(--ink3); }
 
 /* 详情头部 */
-.act-hero {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px;
-  padding-bottom: 18px; border-bottom: 1px solid var(--rule);
-}
-.act-hero-tags { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
-.act-hero h1 { margin: 0 0 6px; font-size: 1.5rem; font-weight: 600; letter-spacing: -.01em; line-height: 1.25; }
-.act-hero-meta { margin: 0; font-size: .78rem; color: var(--ink2); }
-.act-hero-desc { margin: 8px 0 0; max-width: 62ch; font-size: .8rem; line-height: 1.75; color: var(--ink2); }
-.act-hero-side { display: grid; gap: 12px; justify-items: end; align-content: start; }
-.act-hero-people { display: grid; gap: 5px; justify-items: end; text-align: right; }
-.act-hero-guests { font-size: .68rem; color: var(--ink3); max-width: 30ch; }
-.act-hero-actions { display: flex; align-items: center; gap: 8px; }
-.act-status-select { width: auto; }
-.act-status-select .select-trigger { min-width: 104px; min-height: 32px; font-size: .76rem; }
-
-/* 页签 */
-.act-tabs {
-  display: inline-flex; gap: 2px; margin: 16px 0 18px;
-  padding: 3px; border-radius: 999px; background: var(--paper-2);
-}
+.act-tabs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 8px 0 2px; }
 .act-tab {
-  border: none; background: transparent; cursor: pointer;
-  padding: 6px 16px; border-radius: 999px; font-size: .78rem; color: var(--ink2);
-  transition: background .15s ease, color .15s ease, box-shadow .15s ease;
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 5px 12px; border: 1px solid var(--rule); border-radius: 999px;
+  background: var(--paper); color: var(--ink2); font: inherit; font-size: .7rem; cursor: pointer;
+  transition: border-color .15s ease, background .15s ease, color .15s ease;
 }
-.act-tab:hover { color: var(--ink); }
-.act-tab.on { background: var(--card); color: var(--pen-deep); font-weight: 600; box-shadow: 0 1px 3px rgba(20, 24, 22, .08); }
+.act-tab:hover { border-color: var(--pen); color: var(--pen-deep); }
+.act-tab.on { border-color: var(--pen); background: var(--pen-tint); color: var(--pen-deep); font-weight: 700; }
 
-/* 通用工具条 */
 .act-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
 .act-toolbar-left { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .act-toolbar > .select { width: auto; min-width: 168px; }
@@ -8710,9 +8729,9 @@ table.lmx.preschool-lmx { min-width: 1050px; }
   .act-form-split { grid-template-columns: 1fr; }
 }
 @media (max-width: 720px) {
-  .act-hero { grid-template-columns: 1fr; gap: 14px; }
-  .act-hero-side { justify-items: start; }
-  .act-hero-people { justify-items: start; text-align: left; }
+  .act-body { grid-template-columns: 1fr; }
+  .act-aside { border-left: none; border-top: 1px solid var(--rule); }
+  .act-head-people { order: 3; }
   .act-form-grid { grid-template-columns: 1fr; }
   .act-cat-picker { grid-template-columns: repeat(3, 1fr); }
   .act-seg { grid-template-columns: 1fr; }

@@ -592,65 +592,126 @@ function ActivityDetail({ id, onBack }) {
   const admins = people.filter((p) => p.kind === 'admin');
   const kids = people.filter((p) => p.kind === 'learner');
   const guests = people.filter((p) => p.kind === 'guest');
+  const days = dayCount(a.startDate, a.endDate);
 
   const setStatus = async (status) => {
     try { await api.updateActivity(id, { status }); load(); } catch (e) { toast(e.message); }
   };
 
   return (
-    <>
-      <button type="button" className="act-back" onClick={onBack}>
-        <IconChevronLeft size={14} />全部活动
-      </button>
-
-      <header className="act-hero">
-        <div className="act-hero-copy">
-          <div className="act-hero-tags">
-            <StatusPill status={a.status} />
-            <span className="act-type-tag">{TYPE_LABEL[a.type] || a.type}</span>
-          </div>
-          <h1>{a.title}</h1>
-          <p className="act-hero-meta">
-            {[a.location, dateRange(a.startDate, a.endDate), dayCount(a.startDate, a.endDate) ? `${dayCount(a.startDate, a.endDate)} 天` : '']
+    <div className="act-detail">
+      <header className="act-head">
+        <button type="button" className="act-back-btn" onClick={onBack}>
+          <IconChevronLeft size={15} />活动列表
+        </button>
+        <div className="act-head-copy">
+          <b>{a.title}</b>
+          <span>
+            {[TYPE_LABEL[a.type] || a.type, a.location, dateRange(a.startDate, a.endDate), days ? `${days} 天` : '']
               .filter(Boolean).join(' · ')}
-          </p>
-          {a.description ? <p className="act-hero-desc">{a.description}</p> : null}
+          </span>
         </div>
-        <div className="act-hero-side">
-          <div className="act-hero-people">
-            <AvatarStack people={[...admins, ...kids]} max={6} />
-            {guests.length ? (
-              <span className="act-hero-guests">同行：{guests.map((g) => g.name).join('、')}</span>
-            ) : null}
-          </div>
-          <div className="act-hero-actions">
-            <Select value={a.status} onChange={setStatus} ariaLabel="活动状态" className="act-status-select"
-              options={Object.entries(STATUS_LABEL).map(([value, label]) => ({ value, label }))} />
-            <button type="button" className="btn ghost mini" onClick={() => setEditOpen(true)}>
-              <IconPencil size={13} />编辑
-            </button>
-          </div>
+        <div className="act-head-people">
+          <AvatarStack people={[...admins, ...kids]} max={5} />
+          {guests.length ? <span className="act-head-guests">同行：{guests.map((g) => g.name).join('、')}</span> : null}
         </div>
+        <Select value={a.status} onChange={setStatus} ariaLabel="活动状态" className="act-status-select"
+          options={Object.entries(STATUS_LABEL).map(([value, label]) => ({ value, label }))} />
+        <button type="button" className="btn ghost mini" onClick={() => setEditOpen(true)}>
+          <IconPencil size={13} />编辑
+        </button>
       </header>
 
-      <nav className="act-tabs" aria-label="活动内容">
+      <nav className="act-tabs" role="tablist" aria-label="活动内容">
         {TABS.map((t) => (
-          <button type="button" key={t.key} className={`act-tab${tab === t.key ? ' on' : ''}`}
-            aria-current={tab === t.key ? 'page' : undefined}
+          <button type="button" key={t.key} role="tab" aria-selected={tab === t.key}
+            className={`act-tab${tab === t.key ? ' on' : ''}`}
             onClick={() => setTab(t.key)}>{t.label}</button>
         ))}
       </nav>
 
-      {tab === 'itinerary' ? <ItineraryTab data={data} reload={load} />
-        : tab === 'records' ? <RecordsTab data={data} reload={load} />
-          : tab === 'gallery' ? <GalleryTab data={data} reload={load} />
-            : <AiTab data={data} reload={load} />}
+      <div className="act-body">
+        <section className="act-main">
+          {tab === 'itinerary' ? <ItineraryTab data={data} reload={load} />
+            : tab === 'records' ? <RecordsTab data={data} reload={load} />
+              : tab === 'gallery' ? <GalleryTab data={data} reload={load} />
+                : <AiTab data={data} reload={load} />}
+        </section>
+        <ActivityAside data={data} />
+      </div>
 
       {editOpen ? (
         <ActivityFormModal id={id} onClose={() => setEditOpen(false)}
           onDone={() => { setEditOpen(false); load(); }} />
       ) : null}
-    </>
+    </div>
+  );
+}
+
+/** 右侧信息栏：与家庭共读频道详情一致的「信息 + 参与者」结构。 */
+function ActivityAside({ data }) {
+  const a = data.activity;
+  const people = normalizeParticipants(a.participants || []);
+  const admins = people.filter((p) => p.kind === 'admin');
+  const kids = people.filter((p) => p.kind === 'learner');
+  const guests = people.filter((p) => p.kind === 'guest');
+  const days = dayCount(a.startDate, a.endDate);
+
+  const PersonLines = ({ list, empty }) => (
+    list.length ? (
+      <div className="act-aside-people">
+        {list.map((p, i) => (
+          <span key={`${p.id || p.name}-${i}`} className="act-aside-person">
+            <PersonAvatar person={p} size={22} />
+            <span>{p.name}</span>
+          </span>
+        ))}
+      </div>
+    ) : <p className="act-aside-empty">{empty}</p>
+  );
+
+  return (
+    <aside className="act-aside" aria-label="活动信息">
+      <section>
+        <h4>活动信息</h4>
+        <div className="act-aside-rows">
+          <div className="act-aside-row"><span>类型</span><b>{TYPE_LABEL[a.type] || a.type}</b></div>
+          <div className="act-aside-row"><span>日期</span><b>{dateRange(a.startDate, a.endDate)}</b></div>
+          {days ? <div className="act-aside-row"><span>天数</span><b>{days} 天</b></div> : null}
+          <div className="act-aside-row"><span>地点</span><b>{a.location || '未填'}</b></div>
+          <div className="act-aside-row"><span>状态</span><b>{STATUS_LABEL[a.status] || a.status}</b></div>
+        </div>
+        {a.description ? <p className="act-aside-desc">{a.description}</p> : null}
+      </section>
+
+      <section>
+        <h4>参与者</h4>
+        <div className="act-aside-group">
+          <span className="act-aside-label">家长</span>
+          <PersonLines list={admins} empty="未选择家长" />
+        </div>
+        <div className="act-aside-group">
+          <span className="act-aside-label">孩子</span>
+          <PersonLines list={kids} empty="未选择孩子" />
+        </div>
+        <div className="act-aside-group">
+          <span className="act-aside-label">其他同行</span>
+          {guests.length ? (
+            <p className="act-aside-guests">{guests.map((g) => g.name).join('、')}</p>
+          ) : <p className="act-aside-empty">没有其他同行人员</p>}
+        </div>
+      </section>
+
+      <section>
+        <h4>内容</h4>
+        <div className="act-aside-rows">
+          <div className="act-aside-row"><span>行程天数</span><b>{data.days.length} 天</b></div>
+          <div className="act-aside-row"><span>照片视频</span><b>{data.media.length} 个</b></div>
+          <div className="act-aside-row"><span>文字记录</span><b>{data.logs.length} 条</b></div>
+          <div className="act-aside-row"><span>活动视频</span><b>{data.videos.filter((v) => v.status === 'done').length} 支</b></div>
+        </div>
+      </section>
+    </aside>
   );
 }
 
