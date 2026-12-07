@@ -4,7 +4,7 @@ import { ErrBox, Loading, Modal, PageHead, Select, useToast } from '../component
 import {
   IconRoute, IconTrain, IconHotel, IconMeal, IconTrees, IconPin, IconTicket,
   IconPlus, IconTrash, IconPencil, IconVideo, IconSparkles, IconCheck,
-  IconChevronRight, IconChevronLeft, IconCamera, IconRefresh, IconCalendar, IconSchool,
+  IconChevronRight, IconChevronLeft, IconCamera, IconRefresh, IconCalendar, IconSchool, IconImage,
 } from '../icons.jsx';
 
 /* ---------------- 常量与工具 ---------------- */
@@ -302,30 +302,29 @@ export default function Activities() {
                           const TypeIcon = TYPE_ICON[a.type] || IconRoute;
                           return (
                             <span className="act-card-cover-fallback">
-                              <TypeIcon size={22} />
+                              <TypeIcon size={26} />
                               <small>{TYPE_LABEL[a.type] || a.type}</small>
                             </span>
                           );
                         })()}
                     </span>
                     <span className="act-card-body">
-                      <span className="act-card-top">
-                        <b>{a.title}</b>
+                      <span className="act-card-head">
+                        <b className="act-card-title">{a.title}</b>
                         {a.status !== 'done' ? <StatusPill status={a.status} /> : null}
                       </span>
                       <span className="act-card-sub">
-                        {[TYPE_LABEL[a.type] || a.type, a.location].filter(Boolean).join(' / ')}
+                        {[TYPE_LABEL[a.type] || a.type, a.location].filter(Boolean).join(' · ')}
                       </span>
                       <span className="act-card-date">
                         {dateRange(a.startDate, a.endDate)}
-                        {a.startDate && a.endDate && a.endDate !== a.startDate ? `（${dayCount(a.startDate, a.endDate)} 天）` : ''}
+                        {a.startDate && a.endDate && a.endDate !== a.startDate ? ` · ${dayCount(a.startDate, a.endDate)} 天` : ''}
                       </span>
                       <span className="act-card-foot">
                         <AvatarStack people={a.participants || []} max={4} />
                         <span className="act-card-stats">{statsText(a)}</span>
                       </span>
                     </span>
-                    <span className="act-card-go" aria-hidden="true"><IconChevronRight size={15} /></span>
                   </button>
                 ))}
               </div>
@@ -386,6 +385,8 @@ function ActivityFormModal({ id, onClose, onDone }) {
   const [learnerIds, setLearnerIds] = useState([]);
   const [guests, setGuests] = useState([]);
   const [guestInput, setGuestInput] = useState('');
+  const [photos, setPhotos] = useState([]);
+  const [coverId, setCoverId] = useState('');
 
   useEffect(() => {
     let alive = true;
@@ -408,6 +409,8 @@ function ActivityFormModal({ id, onClose, onDone }) {
         setAdminIds(people.filter((p) => p.kind === 'admin').map((p) => p.id).filter(Boolean));
         setLearnerIds(people.filter((p) => p.kind === 'learner').map((p) => p.id));
         setGuests(people.filter((p) => p.kind === 'guest').map((p) => p.name));
+        setPhotos((full.media || []).filter((m) => m.kind === 'photo'));
+        setCoverId(a.coverIsCustom ? (a.coverMediaId || '') : '');
       } else if (adminData.currentId) {
         // 新建时默认带上当前登录的管理员
         setAdminIds([adminData.currentId]);
@@ -446,6 +449,7 @@ function ActivityFormModal({ id, onClose, onDone }) {
       const body = {
         title: title.trim(), type, status, location: location.trim(),
         startDate, endDate, description: description.trim(), participants,
+        ...(editing ? { coverMediaId: coverId } : {}),
       };
       const out = editing ? await api.updateActivity(id, body) : await api.createActivity(body);
       toast(editing ? '活动已保存' : '活动已创建');
@@ -490,6 +494,27 @@ function ActivityFormModal({ id, onClose, onDone }) {
               <input className="i" value={location} maxLength={120} placeholder="城市或具体地点，如 杭州·千岛湖"
                 onChange={(e) => setLocation(e.target.value)} />
             </label>
+            {editing ? (
+              <div className="f">
+                <span>封面</span>
+                <div className="act-cover-picker">
+                  <button type="button" className={`act-cover-opt${coverId ? '' : ' on'}`}
+                    onClick={() => setCoverId('')}>
+                    <span className="act-cover-auto">自动</span>
+                    <small>用第一张照片</small>
+                  </button>
+                  {photos.slice(0, 12).map((m) => (
+                    <button type="button" key={m.id}
+                      className={`act-cover-opt img${coverId === m.id ? ' on' : ''}`}
+                      aria-label="设为封面" aria-pressed={coverId === m.id}
+                      onClick={() => setCoverId(m.id)}>
+                      <img src={api.activityMediaUrl(id, m.id)} alt="" loading="lazy" />
+                    </button>
+                  ))}
+                  {!photos.length ? <span className="muted" style={{ fontSize: '.72rem' }}>还没有照片，可以先在相册上传。</span> : null}
+                </div>
+              </div>
+            ) : null}
             <label className="f"><span>简介</span>
               <textarea className="i" value={description} maxLength={2000} rows={2}
                 placeholder="一两句话说明这次活动的由来或安排"
@@ -1235,7 +1260,10 @@ function GalleryTab({ data, reload }) {
               {m.kind === 'photo'
                 ? <img src={api.activityMediaUrl(a.id, m.id)} alt={m.caption || ''} loading="lazy" />
                 : <video src={api.activityMediaUrl(a.id, m.id)} preload="metadata" />}
-              <span className="act-gal-tag">{m.kind === 'video' ? '视频' : dayLabel(m.dayId)}</span>
+              <span className="act-gal-tag">
+                {m.kind === 'video' ? '视频' : dayLabel(m.dayId)}
+                {a.coverIsCustom && a.coverMediaId === m.id ? <em className="act-gal-cover">封面</em> : null}
+              </span>
             </button>
           ))}
         </div>
@@ -1250,6 +1278,20 @@ function GalleryTab({ data, reload }) {
               onClick={async () => {
                 try { await api.deleteActivityMedia(a.id, preview.id); setPreview(null); reload(); } catch (e) { toast(e.message); }
               }}><IconTrash size={12} />删除</button>
+            {preview.kind === 'photo' ? (
+              <button type="button" className="btn ghost mini"
+                disabled={a.coverIsCustom && a.coverMediaId === preview.id}
+                onClick={async () => {
+                  try {
+                    await api.updateActivity(a.id, { coverMediaId: preview.id });
+                    toast('已设为活动封面');
+                    setPreview(null);
+                    reload();
+                  } catch (e) { toast(e.message); }
+                }}>
+                <IconImage size={12} />{a.coverIsCustom && a.coverMediaId === preview.id ? '当前封面' : '设为封面'}
+              </button>
+            ) : null}
             <button type="button" className="btn pri mini" onClick={() => setPreview(null)}>关闭</button>
           </div>}>
           <div className="act-preview">

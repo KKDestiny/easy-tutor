@@ -40,15 +40,18 @@ function activityView(row) {
   const logCount = db.prepare('SELECT COUNT(*) AS c FROM activity_logs WHERE activity_id=?').get(row.id).c;
   const dayCount = db.prepare('SELECT COUNT(*) AS c FROM activity_days WHERE activity_id=?').get(row.id).c;
   // 封面：显式指定的优先，否则取第一张照片，列表里能直接看到活动画面。
-  const cover = row.cover
-    ? db.prepare('SELECT id, kind FROM activity_media WHERE id=?').get(row.cover)
-    : db.prepare("SELECT id, kind FROM activity_media WHERE activity_id=? AND kind='photo' ORDER BY sort, created_at LIMIT 1").get(row.id);
+  const explicitCover = row.cover
+    ? db.prepare("SELECT id, kind FROM activity_media WHERE id=? AND activity_id=? AND kind='photo'").get(row.cover, row.id)
+    : null;
+  const cover = explicitCover
+    || db.prepare("SELECT id, kind FROM activity_media WHERE activity_id=? AND kind='photo' ORDER BY sort, created_at LIMIT 1").get(row.id);
   return {
     id: row.id, title: row.title, type: row.type, status: row.status,
     location: row.location, startDate: row.start_date, endDate: row.end_date,
     description: row.description, participants: participantsParse(row),
     coverMediaId: cover ? cover.id : '',
     coverKind: cover ? cover.kind : '',
+    coverIsCustom: Boolean(explicitCover),
     dayCount, mediaCount, logCount,
     createdAt: row.created_at, updatedAt: row.updated_at,
   };
@@ -120,8 +123,17 @@ r.patch('/:id', (req, res) => {
   const title = b.title == null ? cur.title : String(b.title).trim().slice(0, 120) || cur.title;
   const type = b.type == null ? cur.type : (ACTIVITY_TYPES.has(b.type) ? b.type : cur.type);
   const status = b.status == null ? cur.status : (['planning', 'ongoing', 'done'].includes(b.status) ? b.status : cur.status);
+  let cover = cur.cover;
+  if (b.coverMediaId !== undefined) {
+    const next = String(b.coverMediaId || '').trim();
+    if (next) {
+      const media = db.prepare("SELECT id FROM activity_media WHERE id=? AND activity_id=? AND kind='photo'").get(next, cur.id);
+      if (!media) return res.status(400).json({ error: 'bad_cover', message: '封面必须是这个活动里的照片' });
+    }
+    cover = next;
+  }
   db.prepare(
-    'UPDATE activities SET title=?, type=?, status=?, location=?, start_date=?, end_date=?, description=?, participants=?, updated_at=? WHERE id=?',
+    'UPDATE activities SET title=?, type=?, status=?, location=?, start_date=?, end_date=?, description=?, participants=?, cover=?, updated_at=? WHERE id=?',
   ).run(
     title, type, status,
     b.location == null ? cur.location : String(b.location).trim().slice(0, 120),
@@ -129,7 +141,7 @@ r.patch('/:id', (req, res) => {
     b.endDate == null ? cur.end_date : String(b.endDate).slice(0, 10),
     b.description == null ? cur.description : String(b.description).slice(0, 2000),
     b.participants == null ? cur.participants : JSON.stringify(Array.isArray(b.participants) ? b.participants.slice(0, 30) : participantsParse(cur)),
-    nowIso(), cur.id,
+    cover, nowIso(), cur.id,
   );
   res.json(activityView(activityOr404(cur.id, tenantId)));
 });
