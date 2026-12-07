@@ -941,6 +941,7 @@ export default function Kid() {
   const currentReading = reading.find((b) => b.id === bookId);
   const readingIsPdf = String(currentReading?.fileType || '').toLowerCase() === 'pdf';
   const readingHasTextChapters = Boolean(currentReading?.hasChapters && !readingIsPdf);
+  const activeCoReads = coReadHistory.filter((item) => item.status !== 'archived');
 
   const readingLearningPanel = currentReading ? (
     <div className="kid-read-learning">
@@ -1157,6 +1158,40 @@ export default function Kid() {
             <span className="kid-reward-entry-copy"><b>我的奖励</b><small>看约定进度、礼物和星星</small></span>
             <IconChevronRight size={16} />
           </button>
+
+          {activeCoReads.length ? (
+            <section className="kid-today-coread">
+              <div className="section-head">
+                <div>
+                  <h2>正在共读</h2>
+                  <p>和家人一起读的书，打开后能看到共享笔记</p>
+                </div>
+                <span className="pill pen">{activeCoReads.length} 个频道</span>
+              </div>
+              <div className="kid-cohistory-list">
+                {activeCoReads.map((item) => {
+                  const book = reading.find((row) => row.id === item.bookId);
+                  return (
+                    <button type="button" className="kid-cohistory-card" key={item.id}
+                      onClick={() => {
+                        if (!book) { toast('这本书暂时不可读'); return; }
+                        openReadingTab(book);
+                      }}>
+                      <span className="kid-cohistory-icon"><IconBookOpen size={17} /></span>
+                      <span className="kid-cohistory-copy">
+                        <b>{item.bookTitles || item.bookTitle}</b>
+                        <span>
+                          <span className="pill ok">共读中</span>
+                          {item.bookCount > 1 ? `${item.bookCount} 本书 · ` : ''}{item.noteCount} 条共读笔记
+                        </span>
+                      </span>
+                      <IconChevronRight size={16} />
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          ) : null}
 
           <div className="today-grid">
             <section className="today-tasks">

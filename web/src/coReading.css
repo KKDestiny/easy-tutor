@@ -485,3 +485,7 @@ html[data-theme='dark'] .kid-selection-btn.coread {
   }
   .kid-read-mask.desktop .kid-read-shade { display: none; }
 }
+
+/* 今天页：正在共读的频道 */
+.kid-today-coread { margin: 12px 0 2px; }
+.kid-today-coread .kid-cohistory-list { margin-top: 8px; }
