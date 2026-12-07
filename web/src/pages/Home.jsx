@@ -701,7 +701,7 @@ export default function Home({ mode }) {
             <div className="chapter__margin">
               <span className="chapter__no">卷一</span>
               <span className="chapter__label">跟课本走</span>
-              <p className="chapter__note">先定位，再讲。引用不到，就直说找不到。</p>
+              <p className="chapter__note">先定位，再讲。</p>
             </div>
             <div className="chapter__body">
               <header className="chapter__head">
@@ -719,7 +719,7 @@ export default function Home({ mode }) {
             <div className="chapter__margin">
               <span className="chapter__no">卷二</span>
               <span className="chapter__label">作业与 AI 老师</span>
-              <p className="chapter__note">先批改，再辅导。AI 的分析只给家长看。</p>
+              <p className="chapter__note">先批改，再辅导。</p>
             </div>
             <div className="chapter__body">
               <header className="chapter__head">
@@ -754,7 +754,7 @@ export default function Home({ mode }) {
             <div className="chapter__margin">
               <span className="chapter__no">卷三</span>
               <span className="chapter__label">两种用法</span>
-              <p className="chapter__note">同一套部署，两个独立空间。</p>
+              <p className="chapter__note">同一套部署，两个空间。</p>
             </div>
             <div className="chapter__body">
               <header className="chapter__head">
@@ -772,7 +772,7 @@ export default function Home({ mode }) {
             <div className="chapter__margin">
               <span className="chapter__no">卷四</span>
               <span className="chapter__label">本机部署</span>
-              <p className="chapter__note">复制 data，就是备份。换台机器，接着用。</p>
+              <p className="chapter__note">data 即备份。</p>
             </div>
             <div className="chapter__body">
               <header className="chapter__head">
