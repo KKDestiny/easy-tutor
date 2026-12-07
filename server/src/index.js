@@ -47,6 +47,7 @@ import agentPlatformRoutes from './routes/agentPlatform.js';
 import aiActivityRoutes from './routes/aiActivity.js';
 import kbRoutes from './routes/kb.js';
 import visualRoutes from './routes/visuals.js';
+import licenseRoutes from './routes/licenses.js';
 import researchRoutes from './routes/research.js';
 import partnerRoutes from './routes/partners.js';
 import creativeRoutes from './routes/creative.js';
@@ -138,6 +139,8 @@ app.get('/api/health', (req, res) => {
   });
 });
 
+// 许可与第三方声明必须公开可读，放在所有带 auth 的 /api 路由之前。
+app.use('/api/licenses', licenseRoutes);
 app.use('/api/setup', setupRoutes);
 app.use('/api/auth', authRoutes);
 // AI 应用预览/孩子端托管把登录令牌放在路径里，必须早于带全局 auth 的 /api 路由

@@ -29,6 +29,9 @@ RUN npm config set registry $NPM_REGISTRY && cd server && npm ci --omit=dev --no
 
 COPY server/ ./server/
 COPY --from=web /app/web/dist ./web/dist
+# Apache-2.0 / AGPL-3.0 notices must travel with the distributed image.
+COPY LICENSE THIRD_PARTY_NOTICES.md ./
+COPY licenses ./licenses
 
 RUN mkdir -p /data \
  && addgroup -S app && adduser -S app -G app \

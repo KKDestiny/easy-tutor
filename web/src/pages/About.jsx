@@ -70,6 +70,25 @@ export default function About({ mode = 'family' }) {
             </a>
           </div>
         </section>
+
+        <section className="card about-card">
+          <h3>开源许可</h3>
+          <p className="hint">本项目以 AGPL-3.0 分发；可视化模块包含改编自 DeepTutor 的 Apache-2.0 代码。</p>
+          <div className="about-links">
+            <a className="btn ghost mini" href="/api/licenses/third-party" target="_blank" rel="noreferrer">
+              第三方声明
+              <IconArrowUpRight size={13} />
+            </a>
+            <a className="btn ghost mini" href="/api/licenses/apache-2.0" target="_blank" rel="noreferrer">
+              Apache-2.0
+              <IconArrowUpRight size={13} />
+            </a>
+            <a className="btn ghost mini" href="/api/licenses/agpl-3.0" target="_blank" rel="noreferrer">
+              AGPL-3.0
+              <IconArrowUpRight size={13} />
+            </a>
+          </div>
+        </section>
       </div>
 
       <p className="about-foot">
