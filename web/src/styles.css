@@ -8599,6 +8599,10 @@ table.lmx.preschool-lmx { min-width: 1050px; }
 }
 .act-chip:hover { border-color: var(--rule-strong); color: var(--ink); }
 .act-chip.on { border-color: var(--pen); background: var(--pen-tint); color: var(--pen-deep); font-weight: 500; }
+.act-chip-tag {
+  padding: 0 4px; border-radius: 4px; background: var(--paper-2);
+  font-size: .6rem; font-weight: 500; color: var(--ink3); line-height: 1.6;
+}
 
 .act-guest-box {
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px;

@@ -362,18 +362,19 @@ function ActivityFormModal({ id, onClose, onDone }) {
             <h4>参与者</h4>
 
             <div className="f">
-              <span>管理员（家长）</span>
+              <span>家长</span>
               <div className="act-chips">
                 {admins.map((a) => {
                   const on = adminIds.includes(a.id);
                   return (
                     <Chip key={a.id} on={on} onClick={() => toggle(adminIds, setAdminIds, a.id)}>
                       <PersonAvatar person={{ kind: 'admin', name: a.name, avatar: a.avatar }} size={20} />
-                      {a.name}{a.isPrimary ? '（主）' : ''}
+                      {a.name}
+                      {a.isPrimary ? <span className="act-chip-tag">主</span> : null}
                     </Chip>
                   );
                 })}
-                {!admins.length ? <span className="muted">没有其他管理员账号。</span> : null}
+                {!admins.length ? <span className="muted">还没有家长账号。</span> : null}
               </div>
             </div>
 
