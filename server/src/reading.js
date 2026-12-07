@@ -19,13 +19,12 @@ function coReadBookIds(learnerId) {
   }
 }
 
-/** 某个孩子所在学段的公共书库 + 共读书目 + 这个孩子的独立进度 */
+/** 某个孩子书架：只包含单独授权的书；共读的书通过共读入口打开，不进入书架。 */
 export function readingBooksForLearner(learnerId) {
   const learner = db.prepare('SELECT * FROM learners WHERE id=?').get(learnerId);
   if (!learner) return [];
   const tenantId = learner.tenant_id || 'default';
   const ctx = loadReadingAccessContext(tenantId);
-  const coReadIds = coReadBookIds(learnerId);
   return db.prepare(
     `SELECT b.*, COALESCE(p.chapter,0) AS progress_chapter, p.status AS progress_status,
             p.position_chapter AS position_chapter, p.page_index AS position_page,
@@ -34,9 +33,7 @@ export function readingBooksForLearner(learnerId) {
        LEFT JOIN reading_progress p ON p.book_id=b.id AND p.learner_id=?
       WHERE b.tenant_id=?
       ORDER BY b.band, b.sort, b.title`,
-  ).all(learnerId, tenantId).filter((book) => (
-    coReadIds.has(book.id) || canLearnerAccessBook(learner, book, ctx)
-  ));
+  ).all(learnerId, tenantId).filter((book) => canLearnerAccessBook(learner, book, ctx));
 }
 
 export function publicReadingBook(b) {

@@ -10,12 +10,13 @@ import {
   FONT_MAX, FONT_MIN, READER_THEMES, clampFont, readerTextStyle, themeOf, useReaderPrefs,
 } from '../readerPrefs.js';
 import { useMediaQuery } from '../useMediaQuery.js';
+import { writeUiState } from '../uiState.js';
 import { readingSessionApi } from '../readingSessionApi.js';
 import { coReadingApi } from '../coReadingApi.js';
 import '../coReading.css';
 import { normalizeParagraphText } from '../textPager.js';
 import {
-  IconBookMarked, IconBookOpen, IconChevronLeft, IconNotebook, IconPalette, IconPencil, IconToc, IconUsage, IconUsers,
+  IconBookMarked, IconBookOpen, IconChevronDown, IconChevronLeft, IconNotebook, IconPalette, IconPencil, IconToc, IconUsage, IconUsers,
 } from '../icons.jsx';
 
 function clampIndex(value, total) {
@@ -65,6 +66,7 @@ export default function KidReadingDesk({
   requesting = false,
   onRequestMore,
   learningPanel = null,
+  onSwitchBook = null,
 }) {
   const toast = useToast();
   const desktop = useMediaQuery('(min-width: 1060px)');
@@ -86,6 +88,13 @@ export default function KidReadingDesk({
   const [stateReady, setStateReady] = useState(false);
   const [coRead, setCoRead] = useState(null);
   const [coReadNotes, setCoReadNotes] = useState([]);
+  const [bookSwitchOpen, setBookSwitchOpen] = useState(false);
+
+  // 记住这个共读频道最后读的是哪本书，下次从共读入口进来直接打开它。
+  useEffect(() => {
+    if (!coRead?.room?.id || !book?.id) return;
+    writeUiState(`coread:kid:${coRead.room.id}:book`, book.id);
+  }, [coRead?.room?.id, book?.id]);
 
   useEffect(() => {
     if (!settingsOpen) return undefined;
@@ -871,6 +880,38 @@ export default function KidReadingDesk({
                 ? `${chapterTitle}${chapterStatus.percent ? ` · ${chapterStatus.percent}` : ''}`
                 : (book?.mode || '')}</span>
             </div>
+            {coRead?.room && (coRead.books?.length || 0) > 1 ? (
+              <div className="kid-book-switch">
+                <button type="button" className="kid-book-switch-btn"
+                  aria-expanded={bookSwitchOpen} aria-haspopup="listbox"
+                  onClick={() => setBookSwitchOpen((v) => !v)}>
+                  <IconBookOpen size={14} />
+                  <span>{coRead.books.find((item) => item.id === book?.id)?.title || book?.title || '切换书籍'}</span>
+                  <IconChevronDown size={13} />
+                </button>
+                {bookSwitchOpen ? (
+                  <>
+                    <button type="button" className="kid-book-switch-shade" aria-label="关闭书籍列表"
+                      onClick={() => setBookSwitchOpen(false)} />
+                    <div className="kid-book-switch-menu" role="listbox" aria-label="共读书籍">
+                      <div className="kid-book-switch-head">共读里的书 · {coRead.books.length} 本</div>
+                      {coRead.books.map((item) => (
+                        <button type="button" key={item.id} role="option"
+                          aria-selected={item.id === book?.id}
+                          className={`kid-book-switch-item${item.id === book?.id ? ' on' : ''}`}
+                          onClick={() => {
+                            setBookSwitchOpen(false);
+                            if (item.id !== book?.id) onSwitchBook?.(item.id, coRead.room.id);
+                          }}>
+                          <span>{item.title}</span>
+                          {item.id === book?.id ? <em>当前</em> : null}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                ) : null}
+              </div>
+            ) : null}
             {desktop ? (
               <div className="kid-chrome-tools">
                 <button type="button"

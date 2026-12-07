@@ -438,6 +438,12 @@ const READING_MIME = {
 r.get('/reading/:bookId', (req, res) => {
   const book = readingBookForRequest(req, req.params.bookId);
   if (!book) return res.status(404).json({ error: 'not_found' });
+  const learnerId = resolveLearner(req, req.query.learnerId);
+  const progress = learnerId
+    ? db.prepare(
+      'SELECT chapter,status,position_chapter,page_index,scroll_ratio FROM reading_progress WHERE learner_id=? AND book_id=?',
+    ).get(learnerId, book.id)
+    : null;
   const chapters = JSON.parse(book.chapters || '[]');
   const sample = String(chapters[0]?.text || '').slice(0, 4000);
   let fileSize = 0;
@@ -450,8 +456,20 @@ r.get('/reading/:bookId', (req, res) => {
     total: Number(book.total) || chapters.length, status: book.status,
     fileType: book.file_type || '', fileName: book.file_name || '', hasFile: Boolean(book.file_path),
     fileSize,
+    hasChapters: chapters.length > 0,
     chapterCount: chapters.length,
     chapterTitles: chapters.map((c) => String(c?.title || '')),
+    chapter: Number(progress?.chapter) || 0,
+    readingStatus: progress?.status || 'reading',
+    // 上次停留的位置：共读切书/重新打开时回到这里。
+    position: progress && progress.position_chapter !== null && progress.position_chapter !== undefined
+      && Number(progress.position_chapter) >= 0
+      ? {
+        chapter: Number(progress.position_chapter),
+        pageIndex: Number(progress.page_index) || 0,
+        scrollRatio: Number(progress.scroll_ratio) || 0,
+      }
+      : null,
     needsReparse: looksGarbled(sample),
     groupId: book.group_id || '', source: book.source || '', createdAt: book.created_at || '',
   });

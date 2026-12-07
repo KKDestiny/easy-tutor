@@ -206,6 +206,7 @@ export default function Kid() {
   const [today, setToday] = useState(null);
   const [curriculum, setCurriculum] = useState([]);
   const [reading, setReading] = useState([]);
+  const [extraReadingBooks, setExtraReadingBooks] = useState([]);
   const [coReadHistory, setCoReadHistory] = useState([]);
   const [specials, setSpecials] = useState([]);
   const [aiApps, setAiApps] = useState([]);
@@ -247,6 +248,9 @@ export default function Kid() {
   const [autoReadPractice, setAutoReadPractice] = useState(
     () => stageOfGrade(learner?.grade) === 'pre_k',
   );
+
+  // 阅读台里可打开的书：书架里的 + 共读带来但未单独授权的（后者不显示在书架）。
+  const allReading = [...reading, ...extraReadingBooks.filter((b) => !reading.some((r) => r.id === b.id))];
 
   const [bookId, setBookId] = useUiState(`${kidScope}:book`, null);
   const [readingOpen, setReadingOpen] = useState(false);
@@ -385,7 +389,7 @@ export default function Kid() {
   useEffect(() => { if (msgRef.current) msgRef.current.scrollTop = msgRef.current.scrollHeight; }, [msgs]);
 
   useEffect(() => {
-    const b = reading.find((x) => x.id === bookId);
+    const b = allReading.find((x) => x.id === bookId);
     if (!b || !b.hasChapters || b.status !== 'ready') { setChapterData(null); return; }
     const max = Math.max(0, b.total - 1);
     let idx;
@@ -424,23 +428,51 @@ export default function Kid() {
     window.location.assign(url);
   }
 
+  function openReadingById(bookIdToOpen) {
+    if (!bookIdToOpen) return;
+    if (readingBlocked) {
+      toast('今天的课外阅读时间已经用完');
+      return;
+    }
+    const url = `/kid?read=${encodeURIComponent(bookIdToOpen)}`;
+    const win = window.open(url, '_blank');
+    if (win) {
+      try { win.opener = null; } catch { /* ignore */ }
+      return;
+    }
+    window.location.assign(url);
+  }
+
   function openCoReadChannel(item) {
     if (!item) return;
     if (item.dateStatus === 'upcoming') {
       toast(`共读还没开始，${item.daysUntilStart || 0} 天后开始`);
       return;
     }
-    const book = reading.find((row) => row.id === item.bookId);
+    // 打开这个共读最后读的那本；没有记录就用频道默认书。
+    const last = readUiState(`coread:kid:${item.id}:book`, null);
+    openReadingById(last || item.bookId);
+  }
+
+  /** 共读里切书：同一标签页内换书，回到该书上次的位置。 */
+  async function switchReadingBook(bookIdToOpen, roomId = '') {
+    if (!bookIdToOpen || bookIdToOpen === bookId) return;
+    let book = allReading.find((row) => row.id === bookIdToOpen && row.status === 'ready');
     if (!book) {
-      toast('这本书暂时不可读');
-      return;
+      book = await api.readingBook(bookIdToOpen, learner?.id).catch(() => null);
     }
-    openReadingTab(book);
+    if (!book) { toast('这本书暂时不可读'); return; }
+    if (book.status !== 'ready') { toast('这本书还在等家长上传'); return; }
+    setExtraReadingBooks((cur) => (cur.some((row) => row.id === book.id) ? cur : [...cur, book]));
+    if (roomId) writeUiState(`coread:kid:${roomId}:book`, book.id);
+    setBookId(book.id);
+    setView('shelf');
+    setReadingOpen(true);
   }
 
   function openChapter(i) {
     if (!guardReading()) return;
-    const b = reading.find((x) => x.id === bookId);
+    const b = allReading.find((x) => x.id === bookId);
     if (!b) return;
     setChapterIdx(i);
     setBookCards(null);
@@ -451,7 +483,7 @@ export default function Kid() {
   }
 
   function handleReadingActive(i) {
-    const b = reading.find((x) => x.id === bookId);
+    const b = allReading.find((x) => x.id === bookId);
     if (!b) return;
     const max = Math.max(0, (b.total || 1) - 1);
     const index = Math.max(0, Math.min(max, Number(i) || 0));
@@ -699,7 +731,7 @@ export default function Kid() {
   const mediaActive = mediaPlaying && Boolean(mediaCategory)
     && (mediaCategory === 'audio' || pageVisible);
   const readingEnabled = view === 'shelf' && readingOpen && pageVisible && !readingBlocked && !askOpen && !mediaPlayer
-    && reading.some((book) => book.id === bookId && book.status === 'ready');
+    && allReading.some((book) => book.id === bookId && book.status === 'ready');
   const readingActive = useReadingActivity(readingEnabled);
   useActiveUsage({ learnerId: learner?.id, category: 'ai', active: aiActive, report: reportUsage });
   useActiveUsage({ learnerId: learner?.id, category: mediaCategory, active: mediaActive, report: reportUsage });
@@ -710,17 +742,34 @@ export default function Kid() {
     if (openedReadQueryRef.current || !reading.length) return;
     const requested = new URLSearchParams(window.location.search).get('read');
     if (!requested) return;
-    const book = reading.find((item) => item.id === requested && item.status === 'ready');
-    if (!book) return;
-    openedReadQueryRef.current = true;
-    setBookId(book.id);
-    setView('shelf');
-    if (readingBlocked) {
-      toast('今天的课外阅读时间已经用完');
+    const known = allReading.find((item) => item.id === requested && item.status === 'ready');
+    if (known) {
+      openedReadQueryRef.current = true;
+      setBookId(known.id);
+      setView('shelf');
+      if (readingBlocked) {
+        toast('今天的课外阅读时间已经用完');
+        return;
+      }
+      setReadingOpen(true);
       return;
     }
-    setReadingOpen(true);
-  }, [reading, readingBlocked]); // eslint-disable-line react-hooks/exhaustive-deps
+    // 书架里没有（例如只在共读里的书）：按共读成员身份取书后打开。
+    openedReadQueryRef.current = true;
+    api.readingBook(requested, learner?.id)
+      .then((book) => {
+        if (!book || book.status !== 'ready') { toast('这本书暂时不可读'); return; }
+        setExtraReadingBooks((cur) => (cur.some((row) => row.id === book.id) ? cur : [...cur, book]));
+        setBookId(book.id);
+        setView('shelf');
+        if (readingBlocked) {
+          toast('今天的课外阅读时间已经用完');
+          return;
+        }
+        setReadingOpen(true);
+      })
+      .catch(() => toast('这本书暂时不可读'));
+  }, [reading, allReading, readingBlocked, learner?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function requestMoreTime(category) {
     if (!learner?.id || requestingUsage) return;
@@ -962,7 +1011,7 @@ export default function Kid() {
     ? `${currentBook.subject} · ${currentBook.grade}${currentBook.term === '全' ? '全一册' : `${currentBook.term}册`}`
     : '我的课本';
   const currentLesson = currentBook?.lessons.find((l) => l.id === lessonId) || currentBook?.lessons[0];
-  const currentReading = reading.find((b) => b.id === bookId);
+  const currentReading = allReading.find((b) => b.id === bookId);
   const readingIsPdf = String(currentReading?.fileType || '').toLowerCase() === 'pdf';
   const readingHasTextChapters = Boolean(currentReading?.hasChapters && !readingIsPdf);
   const activeCoReads = coReadHistory.filter((item) => (
@@ -1634,6 +1683,7 @@ export default function Kid() {
               requesting={requestingUsage === 'reading'}
               onRequestMore={() => requestMoreTime('reading')}
               learningPanel={readingLearningPanel}
+              onSwitchBook={switchReadingBook}
             />
           ) : null}
         </>
