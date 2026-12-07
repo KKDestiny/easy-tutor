@@ -4,7 +4,7 @@ import { auth } from '../api.js';
 import { ThemeToggle, useToast } from '../components.jsx';
 import { BrandIcon } from '../brand/BrandLogo.jsx';
 import {
-  IconArrowRight, IconArrowUpRight, IconBookOpen, IconCheck,
+  IconArrowRight, IconArrowUp, IconArrowUpRight, IconBookOpen, IconCheck,
   IconChevronDown, IconClose, IconCopy, IconDatabase, IconEye,
   IconLibrary, IconLock, IconMonitor, IconShield, IconTeacher, IconUsers,
 } from '../icons.jsx';
@@ -518,6 +518,7 @@ export default function Home({ mode }) {
 
   const [mobileOpen, setMobileOpen] = useState(false);
   const [activeSection, setActiveSection] = useState('');
+  const [showBackTop, setShowBackTop] = useState(false);
   const [copyLabel, setCopyLabel] = useState('复制命令');
   const codeRef = useRef(null);
   const copyTimer = useRef(null);
@@ -548,6 +549,13 @@ export default function Home({ mode }) {
       window.removeEventListener('scroll', update);
       window.removeEventListener('resize', update);
     };
+  }, []);
+
+  useEffect(() => {
+    const onScroll = () => setShowBackTop(window.scrollY > 600);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
   useEffect(() => {
@@ -860,6 +868,19 @@ export default function Home({ mode }) {
           </footer>
         </main>
       </div>
+      <button
+        type="button"
+        className={`folio-backtop${showBackTop ? ' is-visible' : ''}`}
+        aria-label="回到顶部"
+        title="回到顶部"
+        onClick={() => {
+          setShowBackTop(false);
+          const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+          window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
+        }}
+      >
+        <IconArrowUp size={18} />
+      </button>
     </div>
   );
 }
