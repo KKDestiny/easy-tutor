@@ -449,9 +449,9 @@ export default function Kid() {
       toast(`共读还没开始，${item.daysUntilStart || 0} 天后开始`);
       return;
     }
-    // 打开这个共读最后读的那本；没有记录就用频道默认书。
-    const last = readUiState(`coread:kid:${item.id}:book`, null);
-    openReadingById(last || item.bookId);
+    // 打开这个共读最后读的那本：服务端记录（跨设备）优先，其次本机，最后才是频道默认书。
+    const local = readUiState(`coread:kid:${item.id}:book`, null);
+    openReadingById(item.lastBookId || local || item.bookId);
   }
 
   /** 共读里切书：同一标签页内换书，回到该书上次的位置。 */

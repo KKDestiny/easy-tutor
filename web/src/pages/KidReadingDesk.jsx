@@ -90,10 +90,16 @@ export default function KidReadingDesk({
   const [coReadNotes, setCoReadNotes] = useState([]);
   const [bookSwitchOpen, setBookSwitchOpen] = useState(false);
 
-  // 记住这个共读频道最后读的是哪本书，下次从共读入口进来直接打开它。
+  // 记住这个共读频道最后读的是哪本书：本地立即生效，同时上报服务端，跨设备重开也能回到这本。
+  const lastBookSentRef = useRef('');
   useEffect(() => {
-    if (!coRead?.room?.id || !book?.id) return;
-    writeUiState(`coread:kid:${coRead.room.id}:book`, book.id);
+    const roomId = coRead?.room?.id;
+    if (!roomId || !book?.id) return;
+    writeUiState(`coread:kid:${roomId}:book`, book.id);
+    const key = `${roomId}:${book.id}`;
+    if (lastBookSentRef.current === key) return;
+    lastBookSentRef.current = key;
+    coReadingApi.lastBook(roomId, book.id).catch(() => { /* 记录失败不影响阅读 */ });
   }, [coRead?.room?.id, book?.id]);
 
   useEffect(() => {

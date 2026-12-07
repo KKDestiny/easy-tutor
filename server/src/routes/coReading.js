@@ -692,6 +692,11 @@ r.get('/co-reads/mine', (req, res) => {
              JOIN reading_library b ON b.id=rb.book_id
             WHERE rb.co_read_id=? ORDER BY rb.created_at, b.title`,
         ).all(row.id),
+        lastBookId: db.prepare(
+          `SELECT s.last_book_id FROM reading_co_read_learner_state s
+             JOIN reading_co_read_books rb ON rb.co_read_id=s.co_read_id AND rb.book_id=s.last_book_id
+            WHERE s.co_read_id=? AND s.learner_id=?`,
+        ).get(row.id, req.session.learner_id)?.last_book_id || '',
         status: row.status || 'active',
         dateStatus: schedule.dateStatus,
         startDate: dateKey(row.start_date),
@@ -704,6 +709,27 @@ r.get('/co-reads/mine', (req, res) => {
       };
     }),
   });
+});
+
+/** 孩子记录本次共读最后读的书（跨设备），下次从共读入口回到这本。 */
+r.post('/co-reads/:id/last-book', (req, res) => {
+  if (req.session.role !== 'learner' || !req.session.learner_id) {
+    return res.status(403).json({ error: 'learner_only' });
+  }
+  const room = roomAccess(req, req.params.id);
+  if (!room) return res.status(404).json({ error: 'not_found' });
+  const bookId = String(req.body?.bookId || '');
+  const inRoom = db.prepare(
+    'SELECT 1 FROM reading_co_read_books WHERE co_read_id=? AND book_id=?',
+  ).get(room.id, bookId);
+  if (!inRoom) return res.status(400).json({ error: 'book_not_in_room' });
+  db.prepare(
+    `INSERT INTO reading_co_read_learner_state (co_read_id, learner_id, last_book_id, updated_at)
+     VALUES (?,?,?,?)
+     ON CONFLICT(co_read_id, learner_id)
+     DO UPDATE SET last_book_id=excluded.last_book_id, updated_at=excluded.updated_at`,
+  ).run(room.id, req.session.learner_id, bookId, nowIso());
+  res.json({ ok: true, bookId });
 });
 
 r.get('/co-reads/:id', (req, res) => {

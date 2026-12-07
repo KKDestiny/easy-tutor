@@ -145,6 +145,17 @@ export function ensureCoReadingSchema(db) {
       JOIN reading_library b ON b.id = r.book_id;
   `);
 
+  // 孩子在这个共读里最后读的是哪本书；跨设备/重开都能回到同一本。
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS reading_co_read_learner_state (
+      co_read_id   TEXT NOT NULL,
+      learner_id   TEXT NOT NULL,
+      last_book_id TEXT NOT NULL DEFAULT '',
+      updated_at   TEXT NOT NULL,
+      PRIMARY KEY (co_read_id, learner_id)
+    );
+  `);
+
   // 家长阅读进度：成员列表里与孩子的进度并列展示。
   db.exec(`
     CREATE TABLE IF NOT EXISTS reading_co_read_parent_progress (
