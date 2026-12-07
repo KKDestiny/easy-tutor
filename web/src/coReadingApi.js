@@ -68,6 +68,8 @@ export const coReadingApi = {
   archiveRoom: (id) => request(`/co-reads/${id}/archive`, { method: 'POST', body: {} }),
   deleteRoom: (id) => request(`/co-reads/${id}`, { method: 'DELETE' }),
 
+  reportProgress: (roomId, body) => request(`/co-reads/${roomId}/progress`, { method: 'POST', body }),
+
   notes: (roomId) => request(`/co-reads/${roomId}/notes`),
   addNote: (roomId, body) => request(`/co-reads/${roomId}/notes`, { method: 'POST', body }),
   updateNote: (roomId, noteId, body) => request(

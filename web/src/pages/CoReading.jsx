@@ -306,6 +306,39 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
   const roomUpcoming = roomData?.room?.dateStatus === 'upcoming';
   const readerTheme = themeOf(prefs.theme);
   const total = Number(roomData?.book?.total) || 0;
+  const progressSentRef = useRef({ key: '', at: 0 });
+  const initialPosRef = useRef({ key: '', chapter: -1 });
+
+  /** 家长端上报阅读进度：换章立即上报，滚动位置同一章内最多 4 秒一次。 */
+  function reportProgress(chapterIndex, override = null) {
+    const roomId = override?.roomId || roomData?.room?.id || '';
+    const bookId = override?.bookId || roomData?.book?.id || '';
+    if (!roomId || !bookId) return;
+    if (activeAuthor?.kind === 'learner') return;
+    const idx = Math.max(0, Math.min(Number(chapterIndex) || 0, Math.max(0, total - 1)));
+    const init = initialPosRef.current;
+    if (!override && init.key === `${roomId}:${bookId}` && init.chapter === idx) return;
+    const key = `${roomId}:${bookId}:${idx}`;
+    const now = Date.now();
+    const last = progressSentRef.current;
+    if (last.key === key && now - last.at < 4000) return;
+    const profileId = override?.profileId || activeAuthor?.id || '';
+    progressSentRef.current = { key, at: now };
+    coReadingApi.reportProgress(roomId, {
+      bookId,
+      chapterIndex: idx,
+      parentProfileId: profileId,
+    }).then((out) => {
+      setRoomData((cur) => (cur ? {
+        ...cur,
+        parents: (cur.parents || []).map((p) => (
+          p.id === (profileId || p.id) ? { ...p, progress: out } : p
+        )),
+      } : cur));
+    }).catch(() => { /* 进度上报失败不打断阅读 */ });
+  }
+
+
   const chapterTitles = roomData?.book?.chapterTitles || [];
   const roomLearners = roomData?.learners?.length
     ? roomData.learners
@@ -537,6 +570,8 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
     setNoteEditor(null);
     setNotesOpen(false);
     setFocusNoteId('');
+    initialPosRef.current = { key: `${out.room.id}:${out.book.id}`, chapter: idx };
+    if (saved) reportProgress(idx, { roomId: out.room.id, bookId: out.book.id, profileId: nextAuthor });
   }
 
   async function openRoomById(id) {
@@ -573,6 +608,8 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
       setNoteEditor(null);
       setNotesOpen(false);
       setFocusNoteId('');
+      initialPosRef.current = { key: `${out.room.id}:${bookId}`, chapter: idx };
+      if (saved) reportProgress(idx, { roomId: out.room.id, bookId });
     } catch (e) {
       toast(e.message || '切换共读书籍失败');
     }
@@ -1360,9 +1397,11 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
                   scrollRef={scrollRef}
                   onActiveChange={(index) => {
                     setActiveChapter(index);
+                    reportProgress(index);
                     writeUiState(`coread:${roomData.room.id}:${roomData.book.id}:pos`, { chapterIndex: index });
                   }}
                   onPositionChange={(index, ratio) => {
+                    reportProgress(index);
                     writeUiState(`coread:${roomData.room.id}:${roomData.book.id}:pos`, { chapterIndex: index, scrollRatio: ratio });
                   }}
                   onAnnotationClick={(id) => {
@@ -1465,8 +1504,15 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
                       />
                       <div className="cr-member-row-copy">
                         <b>{profile.name}</b>
-                        <small>{profile.id === activeAuthor?.id ? '家长 · 当前记录人' : '家长 · 参与共读'}</small>
+                        <small>
+                          {(profile.id === activeAuthor?.id ? '家长 · 当前记录人' : '家长')}
+                          {' · '}
+                          {profile.progress ? `阅读进度 ${profile.progress.percent}%` : '尚未开始阅读'}
+                        </small>
                       </div>
+                      <span className="cr-member-bar" aria-hidden="true">
+                        <i style={{ width: `${profile.progress?.percent || 0}%` }} />
+                      </span>
                     </div>
                   )) : <p className="cr-notes-empty">还没有选择家长。</p>}
                 </section>

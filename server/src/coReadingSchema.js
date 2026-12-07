@@ -144,4 +144,17 @@ export function ensureCoReadingSchema(db) {
       FROM reading_co_reads r
       JOIN reading_library b ON b.id = r.book_id;
   `);
+
+  // 家长阅读进度：成员列表里与孩子的进度并列展示。
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS reading_co_read_parent_progress (
+      co_read_id        TEXT NOT NULL,
+      parent_profile_id TEXT NOT NULL,
+      book_id           TEXT NOT NULL,
+      chapter_index     INTEGER NOT NULL DEFAULT 0,
+      percent           INTEGER NOT NULL DEFAULT 0,
+      updated_at        TEXT NOT NULL,
+      PRIMARY KEY (co_read_id, parent_profile_id, book_id)
+    );
+  `);
 }

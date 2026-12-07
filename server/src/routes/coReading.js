@@ -238,6 +238,20 @@ function learnerProgress(learnerId, bookId, total) {
   };
 }
 
+/** 家长在某本书上的阅读进度；没有记录返回 null（还没开始读）。 */
+function parentProgress(coReadId, profileId, bookId) {
+  const row = db.prepare(
+    `SELECT chapter_index, percent, updated_at FROM reading_co_read_parent_progress
+      WHERE co_read_id=? AND parent_profile_id=? AND book_id=?`,
+  ).get(coReadId, profileId, bookId);
+  if (!row) return null;
+  return {
+    chapterIndex: Number(row.chapter_index) || 0,
+    percent: Number(row.percent) || 0,
+    updatedAt: row.updated_at,
+  };
+}
+
 function roomPayload(req, room, preferredBookId = '') {
   const participants = roomLearners(room.id);
   const bookRows = roomBooks(room.id);
@@ -256,6 +270,10 @@ function roomPayload(req, room, preferredBookId = '') {
     const creator = db.prepare('SELECT * FROM parent_profiles WHERE id=?').get(room.created_by_profile_id);
     if (creator) parents = [profileView(creator)];
   }
+  parents = parents.map((profile) => ({
+    ...profile,
+    progress: parentProgress(room.id, profile.id, currentRow.id),
+  }));
   const learners = participants.map((participant) => learnerView(
     participant,
     learnerProgress(participant.id, currentRow.id, current.total),
@@ -697,6 +715,41 @@ r.get('/co-reads/:id', (req, res) => {
 });
 
 /** 结束共读：保留房间和笔记，移入历史共读。 */
+/** 家长上报阅读进度：按频道 + 家长 + 书记录，供成员列表展示。 */
+r.post('/co-reads/:id/progress', (req, res) => {
+  const room = roomAccess(req, req.params.id);
+  if (!room) return res.status(404).json({ error: 'not_found' });
+  if (!isParent(req)) return res.status(403).json({ error: 'parent_only' });
+  const bookId = String(req.body?.bookId || room.book_id || '');
+  const inRoom = db.prepare(
+    'SELECT 1 FROM reading_co_read_books WHERE co_read_id=? AND book_id=?',
+  ).get(room.id, bookId);
+  if (!inRoom) return res.status(400).json({ error: 'book_not_in_room', message: '这本书不在本次共读里' });
+  const profile = parentProfile(req, req.body?.parentProfileId)
+    || db.prepare('SELECT * FROM parent_profiles WHERE admin_user_id=? AND tenant_id=?')
+      .get(req.admin?.id || '', tenantOf(req));
+  if (!profile) return res.status(400).json({ error: 'parent_profile_required', message: '请先选择本次共读的家长' });
+  const participant = db.prepare(
+    'SELECT 1 FROM reading_co_read_parents WHERE co_read_id=? AND parent_profile_id=?',
+  ).get(room.id, profile.id);
+  if (!participant && room.created_by_profile_id !== profile.id) {
+    return res.status(400).json({ error: 'parent_not_in_room', message: '这位家长不在本次共读的参与名单里' });
+  }
+  const hit = bookForRoom(bookId, room.tenant_id || tenantOf(req));
+  if (!hit) return res.status(404).json({ error: 'book_not_found' });
+  const total = Math.max(1, Number(hit.book.total) || hit.chapters.length);
+  const chapterIndex = clampInt(req.body?.chapterIndex, 0, total - 1, 0);
+  const percent = Math.round(((chapterIndex + 1) / total) * 100);
+  db.prepare(
+    `INSERT INTO reading_co_read_parent_progress
+       (co_read_id, parent_profile_id, book_id, chapter_index, percent, updated_at)
+     VALUES (?,?,?,?,?,?)
+     ON CONFLICT(co_read_id, parent_profile_id, book_id)
+     DO UPDATE SET chapter_index=excluded.chapter_index, percent=excluded.percent, updated_at=excluded.updated_at`,
+  ).run(room.id, profile.id, bookId, chapterIndex, percent, nowIso());
+  res.json({ chapterIndex, percent });
+});
+
 r.post('/co-reads/:id/archive', (req, res) => {
   if (!isParent(req)) return res.status(403).json({ error: 'parent_only' });
   const room = roomAccess(req, req.params.id);
