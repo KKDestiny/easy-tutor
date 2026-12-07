@@ -6,24 +6,41 @@ export const BUNDLED_FONT_LABEL = '霞鹜文楷';
 export const DEFAULT_FONT_STACK = '"Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", "SimSun", Georgia, serif';
 
 // 常见的中文系统字体；扫描系统字体不可用时，至少还能在这些字体里切换。
+// 这里不做可用性探测：canvas 对中文衬线字体的探测不可靠，漏掉字体比多列几个更糟。
 const COMMON_SYSTEM_FONTS = [
   'PingFang SC',
-  'Songti SC',
-  'Kaiti SC',
-  'Yuanti SC',
   'Hiragino Sans GB',
+  'Heiti SC',
+  'Songti SC',
+  'STSong',
+  'Kaiti SC',
+  'STKaiti',
+  'Yuanti SC',
+  'Lantinghei SC',
+  'Baoli SC',
+  'Weibei SC',
+  'Xingkai SC',
+  'Hannotate SC',
+  'Hanzipen SC',
+  'Wawati SC',
+  'Yuppy SC',
+  'Libian SC',
+  'STFangsong',
   'STHeiti',
   'Microsoft YaHei',
+  'Microsoft JhengHei',
   'SimSun',
   'SimHei',
   'KaiTi',
   'FangSong',
   'DengXian',
+  'MingLiU',
   'Noto Sans CJK SC',
   'Noto Serif CJK SC',
   'Source Han Sans SC',
   'Source Han Serif SC',
   'WenQuanYi Micro Hei',
+  'WenQuanYi Zen Hei',
 ];
 
 let scannedFamiliesCache = null;
@@ -69,11 +86,7 @@ function canvasSignature(text, family = '') {
 }
 
 function commonFontOptions() {
-  const baseline = canvasSignature('永A读b读A永');
-  if (!baseline) return [];
-  return COMMON_SYSTEM_FONTS
-    .filter((family) => canvasSignature('永A读b读A永', family) !== baseline)
-    .map((family) => ({ value: family, label: family }));
+  return COMMON_SYSTEM_FONTS.map((family) => ({ value: family, label: family }));
 }
 
 /** 只保留能渲染中文的字体，避免系统字体列表里混进大量西文字体。 */

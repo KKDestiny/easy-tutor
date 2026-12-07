@@ -5,6 +5,9 @@
   background: var(--card); color: var(--ink); font: inherit; font-size: .76rem;
 }
 .reader-font-select:focus { outline: 2px solid color-mix(in srgb, var(--pen) 35%, transparent); outline-offset: 1px; }
+.reader-font-select-row { display: flex; align-items: center; gap: 6px; }
+.reader-font-select-row .reader-font-select { flex: 1; min-width: 0; }
+.reader-font-select-row .reader-font-scan-btn { flex: none; min-height: 34px; padding: 0 9px; }
 .reader-font-preview {
   padding: 9px 11px; border: 1px dashed var(--rule-strong); border-radius: 8px;
   background: var(--paper-2); color: var(--ink2);
