@@ -888,10 +888,12 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
           <section className="cr-home-main">
             <div className="cr-section-head">
               <div>
-                <h3>正在共读</h3>
+                <div className="cr-home-title-row">
+                  <h3>正在共读</h3>
+                  <span className="pill pen">{activeRooms.length} 个进行中</span>
+                </div>
                 <p>家长和孩子正在一起读的书</p>
               </div>
-              <span className="pill pen">{activeRooms.length} 个进行中</span>
             </div>
             {activeRooms.length ? (
               <div className="cr-room-grid">
@@ -912,10 +914,12 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
           <aside className="cr-home-side">
             <div className="cr-section-head">
               <div>
-                <h3>历史共读</h3>
+                <div className="cr-home-title-row">
+                  <h3>历史共读</h3>
+                  <span className="pill">{archivedRooms.length}</span>
+                </div>
                 <p>已结束，仍可查看和修改笔记</p>
               </div>
-              <span className="pill">{archivedRooms.length}</span>
             </div>
             {archivedRooms.length ? (
               <div className="cr-history-mini">
