@@ -909,30 +909,41 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
   const notesCount = roomData?.notes?.length || 0;
 
   function renderRoomCard(room) {
+    const upcoming = room.dateStatus === 'upcoming';
+    const bookLine = room.bookCount > 1
+      ? `${room.bookTitle || room.bookTitles} 等 ${room.bookCount} 本`
+      : (room.bookTitles || room.bookTitle);
     return (
-      <button type="button" className="card cr-room-card" key={room.id}
+      <button type="button" className={`card cr-room-card${upcoming ? ' upcoming' : ''}`} key={room.id}
         onClick={() => openRoomById(room.id)} disabled={roomLoading}>
-        <span className="cr-room-cover" aria-hidden="true"><IconBookOpen size={24} /></span>
-        <span className="cr-room-copy">
-          <b>{room.title || room.bookTitles || room.bookTitle}</b>
-          <span className="cr-room-child">
-            <LearnerAvatar
-              learner={{ name: room.learnerName, avatar: room.learnerAvatar, initial: room.learnerInitial }}
-              className="xs"
-            />
-            {room.learnerNames || room.learnerName}
-            <span className={`pill ${room.dateStatus === 'upcoming' ? '' : 'ok'}`}>
-              {room.dateStatus === 'upcoming' ? `${room.daysUntilStart || 0} 天后开始` : '共读中'}
+        <span className="cr-room-head">
+          <span className="cr-room-cover" aria-hidden="true"><IconBookOpen size={16} /></span>
+          <span className={`cr-room-badge${upcoming ? ' upcoming' : ''}`}>
+            {upcoming ? '未开始' : '共读中'}
+          </span>
+          <span className="cr-room-time">{coReadShortStatus(room)}</span>
+        </span>
+        <b className="cr-room-title">{room.title || room.bookTitles || room.bookTitle}</b>
+        <span className="cr-room-books">{bookLine}</span>
+        <span className="cr-room-learners">
+          <LearnerAvatar
+            learner={{ name: room.learnerName, avatar: room.learnerAvatar, initial: room.learnerInitial }}
+            className="xs"
+          />
+          <span>{room.learnerNames || room.learnerName}</span>
+        </span>
+        <span className="cr-room-foot">
+          <span className="cr-room-parents">
+            {room.parentNames ? `家长：${room.parentNames}` : '未选择家长'}
+          </span>
+          <span className="cr-room-foot-right">
+            <span>{room.noteCount} 条笔记</span>
+            <span className="cr-room-go">
+              {upcoming ? '查看' : '进入'}
+              <IconChevronRight size={13} />
             </span>
           </span>
-          <span className="cr-room-meta">
-            {room.bookTitles || room.bookTitle}
-            {room.parentNames ? ` · 家长：${room.parentNames}` : ''}
-            {' · '}{room.noteCount} 条共享笔记
-            {' · '}{coReadShortStatus(room)}
-          </span>
         </span>
-        <span className="cr-room-go"><IconChevronLeft size={16} /></span>
       </button>
     );
   }

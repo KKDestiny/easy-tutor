@@ -202,20 +202,40 @@ html[data-theme='dark'] .kid-selection-btn.coread {
   gap: 10px; margin-top: 12px;
 }
 .cr-room-card {
-  display: flex; align-items: center; gap: 11px; width: 100%;
+  display: flex; flex-direction: column; gap: 7px; width: 100%;
   padding: 13px 14px; text-align: left; color: var(--ink); cursor: pointer;
   transition: border-color .15s ease, transform .15s ease;
 }
 .cr-room-card:hover { border-color: var(--pen); transform: translateY(-1px); }
+.cr-room-card:active { transform: scale(.99); }
+.cr-room-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .cr-room-cover {
-  flex: none; width: 44px; height: 54px; display: grid; place-items: center;
+  flex: none; width: 26px; height: 26px; display: grid; place-items: center;
   border-radius: 8px; background: var(--pen-tint); color: var(--pen-deep);
 }
-.cr-room-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-.cr-room-copy > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .84rem; }
-.cr-room-child { display: flex; align-items: center; gap: 5px; color: var(--ink2); font-size: .7rem; }
-.cr-room-meta { color: var(--ink3); font-size: .64rem; }
-.cr-room-go { flex: none; color: var(--ink3); transform: rotate(180deg); }
+.cr-room-card.upcoming .cr-room-cover { background: var(--paper-2); color: var(--ink3); }
+.cr-room-badge {
+  flex: none; padding: 2px 7px; border-radius: 999px;
+  background: var(--ok-tint); color: var(--ok); font-size: .6rem; font-weight: 700;
+}
+.cr-room-badge.upcoming { background: var(--paper-2); color: var(--ink3); }
+.cr-room-time { margin-left: auto; color: var(--ink3); font-size: .62rem; white-space: nowrap; }
+.cr-room-title {
+  display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  font-size: .86rem; font-weight: 700; line-height: 1.45;
+}
+.cr-room-books { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink3); font-size: .64rem; }
+.cr-room-learners { display: flex; align-items: center; gap: 5px; min-width: 0; color: var(--ink2); font-size: .68rem; }
+.cr-room-learners > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cr-room-learners .avatar { width: 22px; height: 22px; font-size: .58rem; }
+.cr-room-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding-top: 7px; border-top: 1px dashed var(--rule); color: var(--ink3); font-size: .62rem;
+}
+.cr-room-parents { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cr-room-foot-right { flex: none; display: flex; align-items: center; gap: 8px; }
+.cr-room-go { flex: none; display: inline-flex; align-items: center; gap: 1px; color: var(--pen-deep); font-weight: 600; }
+.cr-room-card.upcoming .cr-room-go { color: var(--ink3); }
 .cr-empty {
   display: flex; flex-direction: column; align-items: center; gap: 7px;
   margin-top: 12px; padding: 32px 20px; text-align: center; color: var(--ink3);
