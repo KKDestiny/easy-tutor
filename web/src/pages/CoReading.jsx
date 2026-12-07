@@ -1277,7 +1277,7 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
           ) : <span>本次共读未选择家长</span>}
         </div>
         {roomArchived ? <span className="pill">历史共读</span> : null}
-        <button type="button" className="btn ghost mini" onClick={() => setNotesOpen((cur) => !cur)}>
+        <button type="button" className="btn ghost mini cr-notes-toggle" onClick={() => setNotesOpen((cur) => !cur)}>
           <IconUsers size={15} />共读互动 {notesCount}
         </button>
         <button type="button" className="btn ghost mini" onClick={openEditChannel}>

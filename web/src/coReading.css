@@ -566,3 +566,8 @@ html[data-theme='dark'] .kid-selection-btn.coread {
 .cr-history-empty b { color: var(--ink2); font-size: .74rem; }
 .cr-history-empty p { margin: 0; max-width: 26ch; font-size: .64rem; line-height: 1.6; }
 .cr-history-list .cr-history-empty { margin-top: 0; }
+
+/* 桌面端右侧互动栏常驻，不再需要打开按钮 */
+@media (min-width: 761px) {
+  .cr-notes-toggle { display: none; }
+}
