@@ -155,11 +155,17 @@ r.get('/:id/full', (req, res) => {
     authorName: l.author_name, kind: l.kind, mood: l.mood, text: l.text, createdAt: l.created_at,
   }));
   const media = db.prepare('SELECT * FROM activity_media WHERE activity_id=? ORDER BY day_id, sort, created_at').all(cur.id).map(mediaView);
-  const videos = db.prepare('SELECT id, title, style, caption, status, message, file_size, photo_count, duration, created_at, updated_at FROM activity_videos WHERE activity_id=? ORDER BY created_at DESC').all(cur.id);
+  const videoRows = db.prepare('SELECT * FROM activity_videos WHERE activity_id=? ORDER BY created_at DESC').all(cur.id);
   res.json({
     activity: activityView(cur),
     days, items, logs, media,
-    videos: videos.map((v) => ({ ...v, url: v.status === 'done' ? `/api/activities/${cur.id}/videos/${v.id}/file` : '' })),
+    videos: videoRows.map((v) => ({
+      id: v.id, title: v.title, style: v.style, caption: v.caption,
+      status: v.status, message: v.message,
+      fileSize: v.file_size, photoCount: v.photo_count, duration: v.duration,
+      createdAt: v.created_at,
+      url: v.status === 'done' ? `/api/activities/${cur.id}/videos/${v.id}/file` : '',
+    })),
   });
 });
 
@@ -430,7 +436,12 @@ r.get('/:id/videos/:videoId/status', (req, res) => {
   const v = db.prepare('SELECT id, status, message, file_size, photo_count, duration, updated_at FROM activity_videos WHERE id=? AND activity_id=?')
     .get(req.params.videoId, cur.id);
   if (!v) return res.status(404).json({ error: 'not_found' });
-  res.json({ ...v, url: v.status === 'done' ? `/api/activities/${cur.id}/videos/${v.id}/file` : '' });
+  res.json({
+    id: v.id, status: v.status, message: v.message,
+    fileSize: v.file_size, photoCount: v.photo_count, duration: v.duration,
+    updatedAt: v.updated_at,
+    url: v.status === 'done' ? `/api/activities/${cur.id}/videos/${v.id}/file` : '',
+  });
 });
 
 r.get('/:id/videos/:videoId/file', (req, res) => {

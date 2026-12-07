@@ -9,6 +9,7 @@ import {
   Plus, Scale, ScrollText, Send, Settings2, SlidersHorizontal, Sparkles, Sun, Target, Trash2, Upload,
   Users, X, Image as ImageIcon, Video as VideoIcon, FolderTree, FolderPlus, Play, Pause, ExternalLink, DownloadCloud, Link2 as LinkIcon, Mic,
   Volume2, Square, Maximize2, Minimize2,
+  Route, TrainFront, Hotel, UtensilsCrossed, Trees, MapPin, Camera, Ticket,
 } from 'lucide-react';
 
 /* 全站统一图标尺寸与线宽，避免同一界面出现粗细不一的图标。 */
@@ -17,6 +18,14 @@ const wrap = (Glyph) => function Icon({ size = 18, strokeWidth = 1.8, ...rest })
 };
 
 export const IconLamp = wrap(Lamp);
+export const IconRoute = wrap(Route);
+export const IconTrain = wrap(TrainFront);
+export const IconHotel = wrap(Hotel);
+export const IconMeal = wrap(UtensilsCrossed);
+export const IconTrees = wrap(Trees);
+export const IconPin = wrap(MapPin);
+export const IconCamera = wrap(Camera);
+export const IconTicket = wrap(Ticket);
 export const IconSchool = wrap(School);
 export const IconDashboard = wrap(BarChart3);
 export const IconUsers = wrap(Users);
