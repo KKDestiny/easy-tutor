@@ -213,7 +213,17 @@
 .folio-home .chapter__head p {margin-top:16px;max-width:60ch;font-size:16px;line-height:1.85;color:var(--ink-2)}/* ---------- 目录 ---------- */
 
 
-.folio-home .toc {border-top:1px solid var(--line-2)}
+.folio-home .toc {
+  background:transparent;
+  border:0;
+  border-top:1px solid var(--line-2);
+  border-radius:0;
+  padding:0;
+  height:auto;
+  max-height:none;
+  overflow:visible;
+  align-self:start;
+}
 .folio-home .toc__item {padding:15px 0;border-bottom:1px solid var(--line)}
 .folio-home .toc__row {display:flex;align-items:baseline;gap:9px}
 .folio-home .toc__no {width:26px;flex:none;font-family:var(--serif);font-size:16px;color:var(--amber-3)}
@@ -256,9 +266,9 @@
 .folio-home .qa-follow {margin-top:auto;padding-top:14px;border-top:1px solid var(--line);font-size:12.5px;line-height:1.7;color:var(--ink-3)}/* ---------- 作业 ---------- */
 
 
-.folio-home .hw-board {display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);background:var(--card);border:1px solid var(--line-2);box-shadow:0 20px 40px -40px rgba(27,36,31,.5)}
+.folio-home .hw-board {display:grid;grid-template-columns:1fr;background:var(--card);border:1px solid var(--line-2);box-shadow:0 20px 40px -40px rgba(27,36,31,.5)}
 .folio-home .hw-board__page {padding:22px;min-width:0}
-.folio-home .hw-board__page--left {border-right:1px solid var(--line)}
+.folio-home .hw-board__page--left {border-bottom:1px solid var(--line)}
 .folio-home .hw-board__page--right {background:var(--paper-2)}
 .folio-home .hw-head {display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line);padding-bottom:8px;font-family:var(--mono);font-size:12px;color:var(--ink-3)}
 .folio-home .hw-list {margin-top:4px}
