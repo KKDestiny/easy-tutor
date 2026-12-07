@@ -61,7 +61,6 @@ export function KidReadingLibrary({
   onDeleteCoReadNote,
   onRefreshCoRead,
 }) {
-  const [coReadTab, setCoReadTab] = useState('notes');
   if (!open) return null;
   const coReadParents = coRead?.parents || [];
   const coReadLearners = coRead?.learners?.length
@@ -103,21 +102,9 @@ export function KidReadingLibrary({
             <p className="kid-reading-empty">还没有书签。读到哪里想记住，点上面的按钮存一下。</p>
           )}
         </div>
-      ) : tab === 'coread' ? (
+      ) : tab === 'coread' || tab === 'coread-notes' || tab === 'coread-members' ? (
         <div className="kid-reading-list">
-          <div className="kid-coread-subtabs" role="tablist" aria-label="共读信息">
-            <button type="button" role="tab" aria-selected={coReadTab === 'notes'}
-              className={coReadTab === 'notes' ? 'on' : ''}
-              onClick={() => setCoReadTab('notes')}>
-              共读笔记 <em>{coReadNotes.length}</em>
-            </button>
-            <button type="button" role="tab" aria-selected={coReadTab === 'members'}
-              className={coReadTab === 'members' ? 'on' : ''}
-              onClick={() => setCoReadTab('members')}>
-              家庭成员 <em>{coReadParents.length + coReadLearners.length}</em>
-            </button>
-          </div>
-          {coReadTab === 'notes' ? (
+          {tab !== 'coread-members' ? (
             <>
           <div className="kid-coread-toolbar">
             <button type="button" className="btn pri mini kid-reading-add" disabled={busy}

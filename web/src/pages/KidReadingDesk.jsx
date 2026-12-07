@@ -15,7 +15,7 @@ import { coReadingApi } from '../coReadingApi.js';
 import '../coReading.css';
 import { normalizeParagraphText } from '../textPager.js';
 import {
-  IconBookMarked, IconChevronLeft, IconNotebook, IconPalette, IconPencil, IconToc, IconUsage, IconUsers,
+  IconBookMarked, IconBookOpen, IconChevronLeft, IconNotebook, IconPalette, IconPencil, IconToc, IconUsage, IconUsers,
 } from '../icons.jsx';
 
 function clampIndex(value, total) {
@@ -70,6 +70,7 @@ export default function KidReadingDesk({
   const desktop = useMediaQuery('(min-width: 1060px)');
   const [prefs, updatePrefs] = useReaderPrefs();
   const [sideTab, setSideTab] = useState('learning');
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [tocOpen, setTocOpen] = useState(false);
   const [sideOpen, setSideOpen] = useState(false);
   const [chromeOpen, setChromeOpen] = useState(false);
@@ -87,9 +88,36 @@ export default function KidReadingDesk({
   const [coReadNotes, setCoReadNotes] = useState([]);
 
   useEffect(() => {
+    if (!settingsOpen) return undefined;
+    const onDown = (event) => {
+      if (event.target.closest('.kid-settings-pop') || event.target.closest('.kid-chrome-tool')) return;
+      setSettingsOpen(false);
+    };
+    const onKey = (event) => { if (event.key === 'Escape') setSettingsOpen(false); };
+    document.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [settingsOpen]);
+
+  // 首次进入阅读台：共读的书默认打开共读笔记，其他书默认书签。
+  const sideTabInitRef = useRef(false);
+  useEffect(() => {
+    if (!desktop || sideTabInitRef.current) return;
+    if (coRead?.room) { setSideTab('coread-notes'); sideTabInitRef.current = true; }
+    else if (!learningPanel) { setSideTab('bookmarks'); sideTabInitRef.current = true; }
+  }, [desktop, coRead?.room, learningPanel]);
+
+  useEffect(() => {
     if (!desktop) return;
-    if (sideTab === 'learning' && !learningPanel) setSideTab('bookmarks');
+    const fallback = coRead?.room ? 'coread-notes' : 'bookmarks';
+    if (sideTab === 'learning' && !learningPanel) setSideTab(fallback);
     if (sideTab === 'coread' && !coRead?.room) setSideTab('bookmarks');
+    if ((sideTab === 'coread-notes' || sideTab === 'coread-members') && !coRead?.room) {
+      setSideTab('bookmarks');
+    }
   }, [desktop, learningPanel, coRead?.room, sideTab]);
   const [activeIndex, setActiveIndex] = useState(chapterIndex || 0);
   const [feedStart, setFeedStart] = useState(chapterIndex || 0);
@@ -754,71 +782,57 @@ export default function KidReadingDesk({
   }
 
   const chapterPercent = total ? Math.round(((displayIndex + 1) / total) * 100) : 0;
+  const coReadLabel = coRead?.room?.status === 'archived' ? '历史共读' : '共读';
   const sideTabs = [
+    coRead?.room ? { key: 'coread-notes', label: `${coReadLabel}笔记`, Icon: IconBookOpen } : null,
+    coRead?.room ? { key: 'coread-members', label: '家庭成员', Icon: IconUsers } : null,
     learningPanel ? { key: 'learning', label: '学习卡', Icon: IconNotebook } : null,
-    { key: 'progress', label: '进度', Icon: IconUsage },
     { key: 'bookmarks', label: '书签', Icon: IconBookMarked },
     { key: 'notes', label: '笔记', Icon: IconPencil },
-    coRead?.room ? {
-      key: 'coread',
-      label: coRead.room.status === 'archived' ? '历史共读' : '共读',
-      Icon: IconUsers,
-    } : null,
-    { key: 'settings', label: '设置', Icon: IconPalette },
   ].filter(Boolean);
-  const sideContent = sideTab === 'learning' ? learningPanel
-    : sideTab === 'progress' ? (
-      <div className="kid-side-progress">
+  const settingsContent = (
+    <div className="kid-side-settings">
+      <ReaderFontPicker value={prefs.fontFamily}
+        onChange={(fontFamily) => updatePrefs({ fontFamily })} />
+      <section className="kid-side-block">
         <div className="kid-side-block-head">
-          <b>{chapterTitle}</b>
-          <span>{displayIndex + 1} / {Math.max(1, total)} 章 · {chapterPercent}%</span>
+          <b>字号</b><span>{prefs.fontSize}px</span>
         </div>
-        <input type="range" className="kid-side-range"
-          min={1} max={Math.max(1, total)} value={displayIndex + 1}
-          disabled={total <= 1}
-          onChange={(event) => jumpTo(Number(event.target.value) - 1)} />
-        <p className="kid-side-hint">拖动滑块可以跳到其他章节；阅读进度会自动保存。</p>
-      </div>
-    ) : sideTab === 'settings' ? (
-      <div className="kid-side-settings">
-        <ReaderFontPicker value={prefs.fontFamily}
-          onChange={(fontFamily) => updatePrefs({ fontFamily })} />
-        <section className="kid-side-block">
-          <div className="kid-side-block-head">
-            <b>字号</b><span>{prefs.fontSize}px</span>
-          </div>
-          <div className="kid-side-row">
-            <button type="button" className="reader-step" disabled={prefs.fontSize <= FONT_MIN}
-              onClick={() => updatePrefs({ fontSize: clampFont(prefs.fontSize - 1) })}>A−</button>
-            <button type="button" className="reader-step" disabled={prefs.fontSize >= FONT_MAX}
-              onClick={() => updatePrefs({ fontSize: clampFont(prefs.fontSize + 1) })}>A+</button>
-          </div>
-        </section>
-        <section className="kid-side-block">
-          <div className="kid-side-block-head"><b>行距</b></div>
-          <div className="kid-side-row">
-            {[{ value: 1.7, label: '紧凑' }, { value: 1.95, label: '标准' }, { value: 2.2, label: '宽松' }].map((item) => (
-              <button type="button" key={item.value}
-                className={`reader-choice${Math.abs(prefs.lineHeight - item.value) < 0.01 ? ' on' : ''}`}
-                onClick={() => updatePrefs({ lineHeight: item.value })}>{item.label}</button>
-            ))}
-          </div>
-        </section>
-        <section className="kid-side-block">
-          <div className="kid-side-block-head"><b>阅读背景</b></div>
-          <div className="reader-theme-grid">
-            {READER_THEMES.map((item) => (
-              <button type="button" key={item.value}
-                className={`reader-theme${prefs.theme === item.value ? ' on' : ''}`}
-                onClick={() => updatePrefs({ theme: item.value })}>
-                <i style={{ background: item.bg, borderColor: item.rule }} />
-                <span>{item.label}</span>
-              </button>
-            ))}
-          </div>
-        </section>
-      </div>
-    ) : (
+        <div className="kid-side-row">
+          <button type="button" className="reader-step" disabled={prefs.fontSize <= FONT_MIN}
+            onClick={() => updatePrefs({ fontSize: clampFont(prefs.fontSize - 1) })}>A−</button>
+          <button type="button" className="reader-step" disabled={prefs.fontSize >= FONT_MAX}
+            onClick={() => updatePrefs({ fontSize: clampFont(prefs.fontSize + 1) })}>A+</button>
+        </div>
+      </section>
+      <section className="kid-side-block">
+        <div className="kid-side-block-head"><b>行距</b></div>
+        <div className="kid-side-row">
+          {[{ value: 1.7, label: '紧凑' }, { value: 1.95, label: '标准' }, { value: 2.2, label: '宽松' }].map((item) => (
+            <button type="button" key={item.value}
+              className={`reader-choice${Math.abs(prefs.lineHeight - item.value) < 0.01 ? ' on' : ''}`}
+              onClick={() => updatePrefs({ lineHeight: item.value })}>{item.label}</button>
+          ))}
+        </div>
+      </section>
+      <section className="kid-side-block">
+        <div className="kid-side-block-head"><b>阅读背景</b></div>
+        <div className="reader-theme-grid">
+          {READER_THEMES.map((item) => (
+            <button type="button" key={item.value}
+              className={`reader-theme${prefs.theme === item.value ? ' on' : ''}`}
+              onClick={() => updatePrefs({ theme: item.value })}>
+              <i style={{ background: item.bg, borderColor: item.rule }} />
+              <span>{item.label}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+
+  const sideContent = sideTab === 'learning' ? learningPanel
+    : (
       <KidReadingLibrary
         inline
         open
@@ -857,7 +871,28 @@ export default function KidReadingDesk({
                 ? `${chapterTitle}${chapterStatus.percent ? ` · ${chapterStatus.percent}` : ''}`
                 : (book?.mode || '')}</span>
             </div>
+            {desktop ? (
+              <div className="kid-chrome-tools">
+                <button type="button"
+                  className={`kid-chrome-tool${settingsOpen ? ' on' : ''}`}
+                  aria-expanded={settingsOpen} aria-haspopup="dialog"
+                  onClick={() => setSettingsOpen((v) => !v)}>
+                  <IconPalette size={17} />
+                  <span>设置</span>
+                </button>
+              </div>
+            ) : null}
           </header>
+
+          {desktop && settingsOpen ? (
+            <div className="kid-settings-pop" role="dialog" aria-label="阅读设置">
+              <div className="kid-settings-pop-head">
+                <b>阅读设置</b>
+                <button type="button" aria-label="关闭设置" onClick={() => setSettingsOpen(false)}>×</button>
+              </div>
+              <div className="kid-settings-pop-body">{settingsContent}</div>
+            </div>
+          ) : null}
 
           {!desktop ? (
           <div className={`kid-chrome-bottom${actionCount > 5 ? ' dense' : ''}${chromeOpen ? ' open' : ''}`}
@@ -1048,6 +1083,17 @@ export default function KidReadingDesk({
             onClick={() => { setTocOpen(false); setSideOpen(false); }} />
         ) : null}
       </div>
+
+      {desktop && hasChapters && !blocked ? (
+        <div className="kid-read-progressbar" role="group" aria-label="阅读进度">
+          <span className="kid-pb-title" title={chapterTitle}>{chapterTitle}</span>
+          <input type="range" className="kid-pb-range"
+            min={1} max={Math.max(1, total)} value={displayIndex + 1}
+            disabled={total <= 1} aria-label="跳转章节"
+            onChange={(event) => jumpTo(Number(event.target.value) - 1)} />
+          <span className="kid-pb-meta">{displayIndex + 1} / {Math.max(1, total)} 章 · {chapterPercent}%</span>
+        </div>
+      ) : null}
 
       <MobileReaderMenu
         force
