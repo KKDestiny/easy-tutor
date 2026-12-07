@@ -378,12 +378,12 @@ export default function ChildContent({ learner, onOpenCoread = null }) {
 
         <Section icon={IconFlask} title="实验室功能" extra="可视化工具">
           <div className="pill-row" style={{ gap: 6, flexWrap: 'wrap' }}>
-            {['分数条', '数轴', '长方形面积', '钟面', '天平方程', '坐标'].map((tool) => (
+            {['示意图', '流程图', '思维导图', '数据图表', '交互演示', '几何构造'].map((tool) => (
               <span className="pill" key={tool}>{tool}</span>
             ))}
           </div>
           <p className="hint" style={{ margin: '8px 0 0' }}>
-            把分数、数轴、面积、钟面、等式和坐标直接画出来，规则确定、可回放；在管理后台「实验室」里使用。
+            用大模型生成示意图、流程图、思维导图、数据图表、交互演示和几何构造；在管理后台「实验室」里使用。
           </p>
         </Section>
       </div>

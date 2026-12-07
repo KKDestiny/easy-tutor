@@ -1,0 +1,85 @@
+/**
+ * SVG theming for generated figures.
+ * Adapted from HKUDS/DeepTutor (Apache-2.0), web/components/visualize/svg-theme.css
+ * Ramp values follow DeepTutor's 9-color palette; the surrounding tokens are
+ * easy-tutor's so figures follow the app's light/dark theme.
+ */
+
+.et-svg-root svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.et-svg-root,
+.et-svg-root text {
+  font-family: var(--sans, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif);
+}
+
+.et-svg-root text {
+  dominant-baseline: central;
+}
+
+.et-svg-root text.t,
+.et-svg-root text.th {
+  font-size: 14px;
+  fill: var(--ink);
+}
+.et-svg-root text.th { font-weight: 500; }
+.et-svg-root text.ts {
+  font-size: 12px;
+  fill: var(--ink3);
+}
+
+.et-svg-root .box {
+  fill: var(--paper-2);
+  stroke: var(--rule);
+  stroke-width: 0.5;
+}
+.et-svg-root .arr {
+  stroke: var(--ink3);
+  stroke-width: 1.5;
+  fill: none;
+}
+.et-svg-root .leader {
+  stroke: var(--ink3);
+  stroke-width: 0.5;
+  stroke-dasharray: 3 3;
+  fill: none;
+}
+
+.et-svg-root .node,
+.et-svg-root [data-prompt] { cursor: pointer; }
+.et-svg-root .node { transition: opacity 0.15s ease; }
+.et-svg-root .node:hover,
+.et-svg-root [data-prompt]:hover { opacity: 0.82; }
+
+/* Color ramps — each publishes --fill / --stroke / --text. */
+.et-svg-root .c-gray { --fill: #f1efe8; --stroke: #5f5e5a; --text: #2c2c2a; }
+.et-svg-root .c-blue { --fill: #e6f1fb; --stroke: #185fa5; --text: #0c447c; }
+.et-svg-root .c-teal { --fill: #e1f5ee; --stroke: #0f6e56; --text: #085041; }
+.et-svg-root .c-coral { --fill: #faece7; --stroke: #993c1d; --text: #712b13; }
+.et-svg-root .c-pink { --fill: #fbeaf0; --stroke: #993556; --text: #72243e; }
+.et-svg-root .c-purple { --fill: #eeedfe; --stroke: #534ab7; --text: #3c3489; }
+.et-svg-root .c-green { --fill: #eaf3de; --stroke: #3b6d11; --text: #27500a; }
+.et-svg-root .c-amber { --fill: #faeeda; --stroke: #854f0b; --text: #633806; }
+.et-svg-root .c-red { --fill: #fcebeb; --stroke: #a32d2d; --text: #791f1f; }
+
+html[data-theme='dark'] .et-svg-root .c-gray { --fill: #444441; --stroke: #b4b2a9; --text: #d3d1c7; }
+html[data-theme='dark'] .et-svg-root .c-blue { --fill: #0c447c; --stroke: #85b7eb; --text: #b5d4f4; }
+html[data-theme='dark'] .et-svg-root .c-teal { --fill: #085041; --stroke: #5dcaa5; --text: #9fe1cb; }
+html[data-theme='dark'] .et-svg-root .c-coral { --fill: #712b13; --stroke: #f0997b; --text: #f5c4b3; }
+html[data-theme='dark'] .et-svg-root .c-pink { --fill: #72243e; --stroke: #ed93b1; --text: #f4c0d1; }
+html[data-theme='dark'] .et-svg-root .c-purple { --fill: #3c3489; --stroke: #afa9ec; --text: #cecbf6; }
+html[data-theme='dark'] .et-svg-root .c-green { --fill: #27500a; --stroke: #97c459; --text: #c0dd97; }
+html[data-theme='dark'] .et-svg-root .c-amber { --fill: #633806; --stroke: #ef9f27; --text: #fac775; }
+html[data-theme='dark'] .et-svg-root .c-red { --fill: #791f1f; --stroke: #f09595; --text: #f7c1c1; }
+
+.et-svg-root :is(.c-gray, .c-blue, .c-teal, .c-coral, .c-pink, .c-purple, .c-green, .c-amber, .c-red) > :is(rect, circle, ellipse, polygon),
+.et-svg-root :is(rect, circle, ellipse, polygon):is(.c-gray, .c-blue, .c-teal, .c-coral, .c-pink, .c-purple, .c-green, .c-amber, .c-red) {
+  fill: var(--fill);
+  stroke: var(--stroke);
+}
+.et-svg-root :is(.c-gray, .c-blue, .c-teal, .c-coral, .c-pink, .c-purple, .c-green, .c-amber, .c-red) text {
+  fill: var(--text);
+}

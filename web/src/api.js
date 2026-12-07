@@ -753,7 +753,8 @@ export const api = {
   agentPlanApproveTask: (id, taskId) => request(`/agent-platform/plans/${id}/tasks/${taskId}/approve`, { method: 'POST', body: {} }),
   agentPlanDiscardTask: (id, taskId) => request(`/agent-platform/plans/${id}/tasks/${taskId}/discard`, { method: 'POST', body: {} }),
 
-  visualPlan: (body) => request('/visuals/plan', { method: 'POST', body }),
+  visualCatalog: () => request('/visuals/catalog'),
+  visualGenerate: (body) => request('/visuals/generate', { method: 'POST', body }),
   researchCreate: (body) => request('/research', { method: 'POST', body }),
   researchList: (params = {}) => {
     const qs = new URLSearchParams();

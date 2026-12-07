@@ -251,7 +251,7 @@ function parseText(protocol, data) {
  *
  * trace 用于 AI 用量统计:feature(qa/prep/...)、learnerId、learnerName、meta。
  */
-export async function chat({ system, user, images = [], temperature = 0.3, timeoutMs = 60000, trace = null, providerId = '', modelId = '' }) {
+export async function chat({ system, user, images = [], temperature = 0.3, timeoutMs = 60000, trace = null, providerId = '', modelId = '', maxTokens = 0 }) {
   const started = Date.now();
   const cfg = readConfig();
   const enabled = cfg.providers.filter((x) => x.enabled !== false);
@@ -262,7 +262,7 @@ export async function chat({ system, user, images = [], temperature = 0.3, timeo
   const base = normalizeBaseUrl(p.protocol, p.baseUrl);
   const custom = buildRequestHeaders(p.headers, p.apiKey);
   const modelConf = (p.models || []).find((m) => m.id === model);
-  const maxOut = Math.min(8192, Math.max(256, Number(modelConf?.maxTokens) || 8192));
+  const maxOut = Math.min(Math.max(256, Number(modelConf?.maxTokens) || 8192), maxTokens ? Math.max(256, Number(maxTokens) || 8192) : 8192, 32768);
   const imageUrls = (Array.isArray(images) ? images : []).filter((url) => /^data:image\/[a-z0-9.+-]+;base64,/i.test(String(url || '')));
   let url;
   let headers;

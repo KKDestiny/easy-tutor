@@ -19,6 +19,7 @@
     "adm-zip": "^0.5.18",
     "archiver": "^7.0.1",
     "express": "^4.21.2",
+    "fast-xml-parser": "^5.12.1",
     "mammoth": "^1.13.0",
     "msedge-tts": "^2.1.1",
     "multer": "^2.5.0",

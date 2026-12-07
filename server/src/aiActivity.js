@@ -23,6 +23,7 @@ const FEATURE_MODULES = {
   media_study: ['media'],
   creative_art: ['creative'],
   creative: ['creative'],
+  visualize: ['visuals'],
   app: ['aiapps', 'apps'],
   agent_platform: ['agentchat', 'teachers'],
   agent_eval: ['agentquality'],
