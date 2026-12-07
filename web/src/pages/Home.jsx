@@ -672,18 +672,30 @@ export default function Home({ mode }) {
                 </ul>
               </div>
 
-              <figure className="plate plate--hero cover__plate">
-                <div className="plate__mat plate__mat--shot">
-                  <div className="shot-set shot-set--light">
-                    <img className="shot-desktop" src="/home/kid-light.png?v=4" alt="易生花学习台真实页面：孩子今天要做、各科进度和快速入口" loading="eager" />
-                    <img className="shot-mobile" src="/home/kid-light-mobile.png?v=4" alt="手机上的易生花学习台：今天要做、各科进度和底部导航" loading="lazy" />
-                  </div>
-                  <div className="shot-set shot-set--dark">
-                    <img className="shot-desktop" src="/home/kid-dark.png?v=4" alt="易生花学习台真实页面：孩子今天要做、各科进度和快速入口" loading="eager" />
-                    <img className="shot-mobile" src="/home/kid-dark-mobile.png?v=4" alt="手机上的易生花学习台：今天要做、各科进度和底部导航" loading="lazy" />
-                  </div>
+            </div>
+
+            <div className="preview-console">
+              <div className="preview-console__head">
+                <div className="preview-console__intro">
+                  <span className="preview-console__kicker">产品预览 · 真实组件 / 模拟数据</span>
+                  <b>家庭模式 · 管理员 · 家庭共读</b>
                 </div>
-                <figcaption className="plate__caption"><span className="fig-no">图一</span><span>真实学习台：今天要做的事、各科进度和快速入口，都在孩子打开浏览器后的第一页。</span></figcaption>
+                <span className="preview-console__note">20 个在读频道 · 10 个历史频道 · 点击卡片查看内容</span>
+              </div>
+
+              <figure className="plate plate--hero cover__plate">
+                <div className="plate__mat plate__mat--preview">
+                  <iframe
+                    className="preview-frame"
+                    src="/preview/family-coread"
+                    title="家庭模式 · 管理员 · 家庭共读页面预览（真实侧边栏、真实组件与模拟数据）"
+                    loading="eager"
+                  />
+                </div>
+                <figcaption className="plate__caption">
+                  <span className="fig-no">图一</span>
+                  <span>家庭模式 · 管理员 · 家庭共读：真实左侧边栏与共读页，20 个在读频道、10 个历史频道（模拟数据，点击任一频道可查看正文与笔记）。</span>
+                </figcaption>
               </figure>
             </div>
           </section>
@@ -780,7 +792,7 @@ export default function Home({ mode }) {
                     <a className="btn btn--nightline" href={DEPLOY_README} target="_blank" rel="noopener noreferrer">使用说明</a>
                   </div>
                   <ul className="deploy-facts">
-                    <li><IconLock size={13} />数据本机</li>
+                    <li><IconLock size={13} />数据留在本机</li>
                     <li><IconUsers size={13} />家庭与学校空间隔离</li>
                     <li><IconDatabase size={13} />复制 data 即备份</li>
                     <li><IconMonitor size={13} />平板 / 电脑 / 手机</li>
@@ -791,7 +803,7 @@ export default function Home({ mode }) {
                   <div className="deploy-card__inner">
                     <div className="deploy-card__head">
                       <div><b>部署单 · 单机</b><small>一台电脑，一个浏览器</small></div>
-                      <span className="stamp stamp--tiny">数据本机</span>
+                      <span className="stamp stamp--tiny">本机保存</span>
                     </div>
                     <dl className="deploy-table">
                       <div><dt>运行</dt><dd>1 台电脑</dd></div>
