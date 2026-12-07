@@ -307,7 +307,7 @@
 .folio-home .index-card {position:relative;padding:24px 20px 20px;border-right:1px solid var(--line-2);min-width:0}
 .folio-home .index-card:last-child {border-right:0}
 .folio-home .index-card__tab {
-  position:absolute;left:16px;top:0;transform:translateY(-100%);
+  position:absolute;left:0;top:0;transform:translateY(-100%);
   background:var(--paper);border:1px solid var(--line-2);border-bottom:0;
   padding:4px 10px;font-family:var(--mono);font-size:12px;letter-spacing:.04em;color:var(--ink-2);
 }
@@ -323,7 +323,7 @@
 .folio-home .volumes {display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:64px}
 .folio-home .volume {position:relative;background:var(--card);border:1px solid var(--line-2);padding:24px 22px 20px}
 .folio-home .volume__tab {
-  position:absolute;left:50%;top:0;transform:translate(-50%,-100%);
+  position:absolute;left:0;top:0;transform:translateY(-100%);
   background:var(--paper);border:1px solid var(--line-2);border-bottom:0;
   padding:4px 12px;font-family:var(--serif);font-size:13px;letter-spacing:.12em;color:var(--pine);
   white-space:nowrap;
@@ -462,10 +462,9 @@
   .folio-home .cards {grid-template-columns:1fr}
   .folio-home .index-card {border-right:0;border-bottom:1px solid var(--line-2);padding-top:26px}
   .folio-home .index-card:last-child {border-bottom:0}
-  .folio-home .index-card__tab {left:14px}
   .folio-home .cards {margin-top:52px}
   .folio-home .volumes {grid-template-columns:1fr;margin-top:56px}
-  .folio-home .volume__tab {left:50%}}
+}
 @media (max-width:760px){
   .folio-home .brand__en {display:none}
   .folio-home .runhead__inner {min-height:66px}
