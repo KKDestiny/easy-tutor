@@ -5,7 +5,11 @@ import MobileReaderMenu from '../MobileReaderMenu.jsx';
 import ReaderStatusBar, { chapterProgress } from '../ReaderStatusBar.jsx';
 import { useToast } from '../components.jsx';
 import { AnnotationEditor, KidReadingLibrary, SelectionToolbar } from '../KidReadingExtras.jsx';
-import { readerTextStyle, themeOf, useReaderPrefs } from '../readerPrefs.js';
+import ReaderFontPicker from '../ReaderFontPicker.jsx';
+import {
+  FONT_MAX, FONT_MIN, READER_THEMES, clampFont, readerTextStyle, themeOf, useReaderPrefs,
+} from '../readerPrefs.js';
+import { useMediaQuery } from '../useMediaQuery.js';
 import { readingSessionApi } from '../readingSessionApi.js';
 import { coReadingApi } from '../coReadingApi.js';
 import '../coReading.css';
@@ -63,7 +67,9 @@ export default function KidReadingDesk({
   learningPanel = null,
 }) {
   const toast = useToast();
+  const desktop = useMediaQuery('(min-width: 1060px)');
   const [prefs, updatePrefs] = useReaderPrefs();
+  const [sideTab, setSideTab] = useState('learning');
   const [tocOpen, setTocOpen] = useState(false);
   const [sideOpen, setSideOpen] = useState(false);
   const [chromeOpen, setChromeOpen] = useState(false);
@@ -79,6 +85,12 @@ export default function KidReadingDesk({
   const [stateReady, setStateReady] = useState(false);
   const [coRead, setCoRead] = useState(null);
   const [coReadNotes, setCoReadNotes] = useState([]);
+
+  useEffect(() => {
+    if (!desktop) return;
+    if (sideTab === 'learning' && !learningPanel) setSideTab('bookmarks');
+    if (sideTab === 'coread' && !coRead?.room) setSideTab('bookmarks');
+  }, [desktop, learningPanel, coRead?.room, sideTab]);
   const [activeIndex, setActiveIndex] = useState(chapterIndex || 0);
   const [feedStart, setFeedStart] = useState(chapterIndex || 0);
   const [feedStartRatio, setFeedStartRatio] = useState(0);
@@ -741,12 +753,101 @@ export default function KidReadingDesk({
     else onNextChapter?.();
   }
 
+  const chapterPercent = total ? Math.round(((displayIndex + 1) / total) * 100) : 0;
+  const sideTabs = [
+    learningPanel ? { key: 'learning', label: '学习卡', Icon: IconNotebook } : null,
+    { key: 'progress', label: '进度', Icon: IconUsage },
+    { key: 'bookmarks', label: '书签', Icon: IconBookMarked },
+    { key: 'notes', label: '笔记', Icon: IconPencil },
+    coRead?.room ? {
+      key: 'coread',
+      label: coRead.room.status === 'archived' ? '历史共读' : '共读',
+      Icon: IconUsers,
+    } : null,
+    { key: 'settings', label: '设置', Icon: IconPalette },
+  ].filter(Boolean);
+  const sideContent = sideTab === 'learning' ? learningPanel
+    : sideTab === 'progress' ? (
+      <div className="kid-side-progress">
+        <div className="kid-side-block-head">
+          <b>{chapterTitle}</b>
+          <span>{displayIndex + 1} / {Math.max(1, total)} 章 · {chapterPercent}%</span>
+        </div>
+        <input type="range" className="kid-side-range"
+          min={1} max={Math.max(1, total)} value={displayIndex + 1}
+          disabled={total <= 1}
+          onChange={(event) => jumpTo(Number(event.target.value) - 1)} />
+        <p className="kid-side-hint">拖动滑块可以跳到其他章节；阅读进度会自动保存。</p>
+      </div>
+    ) : sideTab === 'settings' ? (
+      <div className="kid-side-settings">
+        <ReaderFontPicker value={prefs.fontFamily}
+          onChange={(fontFamily) => updatePrefs({ fontFamily })} />
+        <section className="kid-side-block">
+          <div className="kid-side-block-head">
+            <b>字号</b><span>{prefs.fontSize}px</span>
+          </div>
+          <div className="kid-side-row">
+            <button type="button" className="reader-step" disabled={prefs.fontSize <= FONT_MIN}
+              onClick={() => updatePrefs({ fontSize: clampFont(prefs.fontSize - 1) })}>A−</button>
+            <button type="button" className="reader-step" disabled={prefs.fontSize >= FONT_MAX}
+              onClick={() => updatePrefs({ fontSize: clampFont(prefs.fontSize + 1) })}>A+</button>
+          </div>
+        </section>
+        <section className="kid-side-block">
+          <div className="kid-side-block-head"><b>行距</b></div>
+          <div className="kid-side-row">
+            {[{ value: 1.7, label: '紧凑' }, { value: 1.95, label: '标准' }, { value: 2.2, label: '宽松' }].map((item) => (
+              <button type="button" key={item.value}
+                className={`reader-choice${Math.abs(prefs.lineHeight - item.value) < 0.01 ? ' on' : ''}`}
+                onClick={() => updatePrefs({ lineHeight: item.value })}>{item.label}</button>
+            ))}
+          </div>
+        </section>
+        <section className="kid-side-block">
+          <div className="kid-side-block-head"><b>阅读背景</b></div>
+          <div className="reader-theme-grid">
+            {READER_THEMES.map((item) => (
+              <button type="button" key={item.value}
+                className={`reader-theme${prefs.theme === item.value ? ' on' : ''}`}
+                onClick={() => updatePrefs({ theme: item.value })}>
+                <i style={{ background: item.bg, borderColor: item.rule }} />
+                <span>{item.label}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      </div>
+    ) : (
+      <KidReadingLibrary
+        inline
+        open
+        tab={sideTab}
+        bookmarks={bookmarks}
+        annotations={annotations}
+        onAddBookmark={addBookmark}
+        onJumpBookmark={jumpToBookmark}
+        onDeleteBookmark={removeBookmark}
+        onJumpAnnotation={jumpToAnnotation}
+        onEditAnnotation={editAnnotation}
+        onDeleteAnnotation={removeAnnotation}
+        busy={busy}
+        coRead={coRead}
+        coReadNotes={coReadNotes}
+        onAddCoReadNote={addCoReadNote}
+        onJumpCoRead={jumpToCoReadNote}
+        onEditCoRead={editCoReadNote}
+        onDeleteCoReadNote={removeCoReadNote}
+        onRefreshCoRead={refreshCoRead}
+      />
+    );
+
   const actionCount = (hasChapters ? 5 : 0) + 2 + (learningPanel ? 1 : 0);
 
   return (
-    <div className={`kid-read-mask${chromeOpen ? ' chrome-open' : ''}`}>
+    <div className={`kid-read-mask${!desktop && chromeOpen ? ' chrome-open' : ''}${desktop ? ' desktop' : ''}`}>
       <>
-          <header className={`kid-chrome-top${chromeOpen ? ' open' : ''}`} aria-hidden={!chromeOpen}>
+          <header className={`kid-chrome-top${chromeOpen ? ' open' : ''}`} aria-hidden={!desktop && !chromeOpen}>
             <button type="button" className="kid-chrome-back" aria-label="返回书架" onClick={handleClose}>
               <IconChevronLeft size={22} />
             </button>
@@ -758,6 +859,7 @@ export default function KidReadingDesk({
             </div>
           </header>
 
+          {!desktop ? (
           <div className={`kid-chrome-bottom${actionCount > 5 ? ' dense' : ''}${chromeOpen ? ' open' : ''}`}
             aria-hidden={!chromeOpen}
             style={{ gridTemplateColumns: `repeat(${Math.max(1, actionCount)}, minmax(0, 1fr))` }}>
@@ -806,6 +908,7 @@ export default function KidReadingDesk({
               </button>
             ) : null}
           </div>
+          ) : null}
         </>
 
       {hasChapters && !blocked ? (
@@ -870,12 +973,12 @@ export default function KidReadingDesk({
                   hasNextChapter={chapterIndex < total - 1}
                   onPrevChapter={() => goChapter(-1)}
                   onNextChapter={() => goChapter(1)}
-                  onTap={toggleChrome}
+                  onTap={desktop ? undefined : toggleChrome}
                   onSwipe={() => setChromeOpen(false)}
                 />
               ) : <div className="kid-read-state">正在打开这一章…</div>
             ) : (
-              <div className="kid-read-scroll" ref={scrollRef} onClick={toggleChrome}>
+              <div className="kid-read-scroll" ref={scrollRef} onClick={desktop ? undefined : toggleChrome}>
                 <div className="kid-read-text" style={readerTextStyle(prefs)}>
                   <ChapterFeed
                     key={`kid-feed-${feedSession}`}
@@ -910,14 +1013,32 @@ export default function KidReadingDesk({
           ) : null}
         </main>
 
-        {learningPanel ? (
-          <aside className={`kid-read-side${sideOpen ? ' open' : ''}`}>
-            <div className="kid-read-side-head">
-              <b>本章学习卡</b>
-              <button type="button" className="kid-read-drawer-close side-close"
-                aria-label="关闭学习卡" onClick={() => setSideOpen(false)}>×</button>
-            </div>
-            <div className="kid-read-side-scroll">{learningPanel}</div>
+        {(learningPanel || desktop) ? (
+          <aside className={`kid-read-side${sideOpen ? ' open' : ''}${desktop ? ' desktop' : ''}`}>
+            {desktop ? (
+              <>
+                <div className="kid-side-tabs" role="tablist" aria-label="阅读侧栏">
+                  {sideTabs.map(({ key, label, Icon }) => (
+                    <button type="button" key={key} role="tab" aria-selected={sideTab === key}
+                      className={sideTab === key ? 'on' : ''}
+                      onClick={() => setSideTab(key)}>
+                      <Icon size={16} />
+                      <span>{label}</span>
+                    </button>
+                  ))}
+                </div>
+                <div className="kid-read-side-scroll">{sideContent}</div>
+              </>
+            ) : (
+              <>
+                <div className="kid-read-side-head">
+                  <b>本章学习卡</b>
+                  <button type="button" className="kid-read-drawer-close side-close"
+                    aria-label="关闭学习卡" onClick={() => setSideOpen(false)}>×</button>
+                </div>
+                <div className="kid-read-side-scroll">{learningPanel}</div>
+              </>
+            )}
           </aside>
         ) : null}
 
@@ -982,7 +1103,7 @@ export default function KidReadingDesk({
         busy={Boolean(busy)}
       />
 
-      {!chromeOpen && !hintDone ? <div className="kid-tap-hint">轻触屏幕显示菜单</div> : null}
+      {!desktop && !chromeOpen && !hintDone ? <div className="kid-tap-hint">轻触屏幕显示菜单</div> : null}
     </div>
   );
 }

@@ -446,3 +446,42 @@ html[data-theme='dark'] .kid-selection-btn.coread {
   .cr-reader-scroll { padding: 12px 12px 30px; }
   .cr-reader-text { padding: 18px 15px; }
 }
+
+/* 孩子端桌面阅读台：右侧栏 Tabs */
+.kid-side-tabs {
+  flex: none; display: flex; gap: 2px; overflow-x: auto; padding: 6px 8px 0;
+  border-bottom: 1px solid var(--rule); scrollbar-width: none;
+}
+.kid-side-tabs::-webkit-scrollbar { display: none; }
+.kid-side-tabs button {
+  flex: none; display: inline-flex; align-items: center; gap: 3px; white-space: nowrap;
+  padding: 8px 5px 7px; border: 0; border-bottom: 2px solid transparent;
+  background: transparent; color: var(--ink3); font: inherit; font-size: .64rem; cursor: pointer;
+}
+.kid-side-tabs button:hover { color: var(--pen-deep); }
+.kid-side-tabs button.on { color: var(--pen-deep); border-bottom-color: var(--pen); font-weight: 700; }
+.kid-side-progress { display: flex; flex-direction: column; gap: 10px; }
+.kid-side-block { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--rule); }
+.kid-side-block-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.kid-side-block-head b { font-size: .8rem; }
+.kid-side-block-head span { color: var(--ink3); font-size: .64rem; }
+.kid-side-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.kid-side-range { width: 100%; accent-color: var(--pen); }
+.kid-side-hint { margin: 0; color: var(--ink3); font-size: .66rem; line-height: 1.7; }
+.kid-side-settings { display: flex; flex-direction: column; gap: 4px; }
+.kid-side-settings .reader-panel-sec { padding-top: 0; border-top: 0; }
+.kid-side-settings .reader-theme-grid { margin-top: 2px; }
+@media (min-width: 1060px) {
+  .kid-read-mask.desktop .kid-chrome-top {
+    position: relative; opacity: 1; visibility: visible; pointer-events: auto;
+    transform: none; box-shadow: none; min-height: 56px; padding: 0 16px;
+  }
+  .kid-read-mask.desktop .kid-chrome-bottom,
+  .kid-read-mask.desktop .kid-tap-hint,
+  .kid-read-mask.desktop .kid-statusbar { display: none; }
+  .kid-read-mask.desktop .kid-read-side {
+    position: relative; width: auto; transform: none; box-shadow: none;
+    border-left: 1px solid var(--rule);
+  }
+  .kid-read-mask.desktop .kid-read-shade { display: none; }
+}

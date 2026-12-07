@@ -40,6 +40,7 @@ function noteAuthor(note, coRead) {
 /** 书签 / 划线笔记列表。两者是不同东西：书签存位置，笔记存原文和文字。 */
 export function KidReadingLibrary({
   open,
+  inline = false,
   tab = 'bookmarks',
   onTabChange,
   onClose,
@@ -66,33 +67,7 @@ export function KidReadingLibrary({
   const coReadLearners = coRead?.learners?.length
     ? coRead.learners
     : (coRead?.learner ? [coRead.learner] : []);
-  return (
-    <Modal
-      title="阅读记录"
-      onClose={onClose}
-      sheetClassName="kid-reading-library-sheet"
-      sheetStyle={{ height: 'min(680px, 88dvh)' }}
-      bodyClassName="kid-reading-library-body"
-      footer={(
-        <div className="kid-reading-tabs">
-          <button type="button" className={tab === 'bookmarks' ? 'on' : ''}
-            onClick={() => onTabChange?.('bookmarks')}>
-            <IconBookMarked size={15} />书签 {bookmarks.length}
-          </button>
-          <button type="button" className={tab === 'notes' ? 'on' : ''}
-            onClick={() => onTabChange?.('notes')}>
-            <IconPencil size={15} />划线笔记 {annotations.length}
-          </button>
-          {coRead?.room ? (
-            <button type="button" className={tab === 'coread' ? 'on' : ''}
-              onClick={() => onTabChange?.('coread')}>
-              <IconUsers size={15} />{coRead?.room?.status === 'archived' ? '历史共读' : '共读'} {coReadNotes.length}
-            </button>
-          ) : null}
-        </div>
-      )}
-    >
-      {tab === 'bookmarks' ? (
+  const content = tab === 'bookmarks' ? (
         <div className="kid-reading-list">
           <button type="button" className="btn pri mini kid-reading-add" disabled={busy}
             onClick={onAddBookmark}>
@@ -250,7 +225,37 @@ export function KidReadingLibrary({
             <p className="kid-reading-empty">还没有划线笔记。选中正文里的句子，就能划线并写笔记、记心得。</p>
           )}
         </div>
+      );
+
+  if (inline) return <div className="kid-reading-inline">{content}</div>;
+
+  return (
+    <Modal
+      title="阅读记录"
+      onClose={onClose}
+      sheetClassName="kid-reading-library-sheet"
+      sheetStyle={{ height: 'min(680px, 88dvh)' }}
+      bodyClassName="kid-reading-library-body"
+      footer={(
+        <div className="kid-reading-tabs">
+          <button type="button" className={tab === 'bookmarks' ? 'on' : ''}
+            onClick={() => onTabChange?.('bookmarks')}>
+            <IconBookMarked size={15} />书签 {bookmarks.length}
+          </button>
+          <button type="button" className={tab === 'notes' ? 'on' : ''}
+            onClick={() => onTabChange?.('notes')}>
+            <IconPencil size={15} />划线笔记 {annotations.length}
+          </button>
+          {coRead?.room ? (
+            <button type="button" className={tab === 'coread' ? 'on' : ''}
+              onClick={() => onTabChange?.('coread')}>
+              <IconUsers size={15} />{coRead?.room?.status === 'archived' ? '历史共读' : '共读'} {coReadNotes.length}
+            </button>
+          ) : null}
+        </div>
       )}
+    >
+      {content}
     </Modal>
   );
 }
