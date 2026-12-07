@@ -583,7 +583,7 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
     try {
       const out = await coReadingApi.room(roomData.room.id);
       setRoomData((prev) => ({ ...out, notes: Array.isArray(out.notes) ? out.notes : (prev?.notes || []) }));
-      toast('共读笔记已刷新');
+      toast('共读信息已刷新');
     } catch (e) {
       toast(e.message || '刷新共读笔记失败');
     }
@@ -1391,11 +1391,9 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
               </button>
             </div>
             <div className="cr-notes-head-actions">
-              {sidebarTab === 'notes' ? (
-                <button type="button" className="cr-notes-refresh" onClick={refreshRoom} title="刷新共读笔记">
-                  <IconRefresh size={14} />
-                </button>
-              ) : null}
+              <button type="button" className="cr-notes-refresh" onClick={refreshRoom} title="刷新共读信息">
+                <IconRefresh size={14} />
+              </button>
               <button type="button" className="cr-notes-close" aria-label="关闭侧栏"
                 onClick={() => setNotesOpen(false)}>×</button>
             </div>
