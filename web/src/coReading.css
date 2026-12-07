@@ -201,9 +201,9 @@ html[data-theme='dark'] .kid-selection-btn.coread {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   gap: 10px; margin-top: 12px;
 }
-.cr-room-card {
-  display: flex; flex-direction: column; gap: 7px; width: 100%;
-  padding: 13px 14px; text-align: left; color: var(--ink); cursor: pointer;
+.card.cr-room-card {
+  display: flex; flex-direction: column; gap: 6px; width: 100%; margin: 0;
+  padding: 9px 12px 11px; text-align: left; color: var(--ink); cursor: pointer;
   transition: border-color .15s ease, transform .15s ease;
 }
 .cr-room-card:hover { border-color: var(--pen); transform: translateY(-1px); }
