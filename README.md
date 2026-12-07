@@ -322,4 +322,6 @@ docker compose up -d --build
 
 本项目以 [GNU Affero General Public License v3.0](./LICENSE) 发布。
 
+第三方组件、版权与许可证声明见 [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)；可视化模块包含改编自 DeepTutor 的 Apache-2.0 代码。
+
 你可以自部署、修改和分发；如果修改后的版本通过网络向用户提供服务，需要按 AGPL-3.0 的要求提供对应源码。

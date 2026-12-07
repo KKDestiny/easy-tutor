@@ -79,3 +79,5 @@ Open `http://localhost:5173`.
 ## License
 
 [AGPL-3.0](./LICENSE)
+
+Third-party copyright and license notices are in [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md); the visualization module includes code adapted from DeepTutor under Apache-2.0.
