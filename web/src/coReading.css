@@ -274,10 +274,11 @@ html[data-theme='dark'] .kid-selection-btn.coread {
 .cr-room-books button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cr-room-books button:hover { border-color: var(--pen); color: var(--pen-deep); }
 .cr-room-books button.on { border-color: var(--pen); background: var(--pen-tint); color: var(--pen-deep); font-weight: 700; }
-.cr-notes-tabs { flex: none; display: flex; align-items: stretch; gap: 4px; padding: 6px 10px 0; border-bottom: 1px solid var(--rule); }
+.cr-notes-tabs { flex: 1; min-width: 0; display: flex; align-items: stretch; gap: 4px; }
 .cr-notes-tabs button {
   flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 4px;
-  padding: 7px 4px; border: 0; border-bottom: 2px solid transparent; background: transparent;
+  margin-bottom: -1px; padding: 9px 4px 7px;
+  border: 0; border-bottom: 2px solid transparent; background: transparent;
   color: var(--ink3); font: inherit; font-size: .7rem; cursor: pointer;
 }
 .cr-notes-tabs button span { color: var(--ink3); font-size: .6rem; }
@@ -349,13 +350,10 @@ html[data-theme='dark'] .kid-selection-btn.coread {
   border-left: 1px solid var(--rule); background: var(--card);
 }
 .cr-notes-head {
-  flex: none; display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;
-  padding: 11px 13px; border-bottom: 1px solid var(--rule);
+  flex: none; display: flex; align-items: flex-end; gap: 6px;
+  padding: 0 10px; border-bottom: 1px solid var(--rule);
 }
-.cr-notes-head > div { display: flex; flex-direction: column; gap: 2px; }
-.cr-notes-head b { font-size: .84rem; }
-.cr-notes-head span { color: var(--ink3); font-size: .64rem; }
-.cr-notes-head-actions { flex: none; display: flex; align-items: center; gap: 4px; }
+.cr-notes-head-actions { flex: none; display: flex; align-items: center; gap: 4px; padding-bottom: 6px; }
 .cr-notes-refresh {
   width: 28px; height: 28px; display: grid; place-items: center;
   border: 1px solid var(--rule); border-radius: 7px; background: transparent;

@@ -1231,11 +1231,17 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
 
         <aside className={`cr-notes${notesOpen ? ' open' : ''}`}>
           <div className="cr-notes-head">
-            <div>
-              <b>{sidebarTab === 'notes' ? '共读笔记' : '家庭成员'}</b>
-              <span>{sidebarTab === 'notes'
-                ? `${notesCount} 条 · 家长和孩子都能看到`
-                : `${roomParents.length} 位家长 · ${roomLearners.length} 个孩子`}</span>
+            <div className="cr-notes-tabs" role="tablist" aria-label="共读侧栏">
+              <button type="button" role="tab" aria-selected={sidebarTab === 'notes'}
+                className={sidebarTab === 'notes' ? 'on' : ''}
+                onClick={() => setSidebarTab('notes')}>
+                共读笔记<span>{notesCount}</span>
+              </button>
+              <button type="button" role="tab" aria-selected={sidebarTab === 'members'}
+                className={sidebarTab === 'members' ? 'on' : ''}
+                onClick={() => setSidebarTab('members')}>
+                家庭成员<span>{roomParents.length + roomLearners.length}</span>
+              </button>
             </div>
             <div className="cr-notes-head-actions">
               {sidebarTab === 'notes' ? (
@@ -1246,18 +1252,6 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
               <button type="button" className="cr-notes-close" aria-label="关闭侧栏"
                 onClick={() => setNotesOpen(false)}>×</button>
             </div>
-          </div>
-          <div className="cr-notes-tabs" role="tablist" aria-label="共读侧栏">
-            <button type="button" role="tab" aria-selected={sidebarTab === 'notes'}
-              className={sidebarTab === 'notes' ? 'on' : ''}
-              onClick={() => setSidebarTab('notes')}>
-              共读笔记<span>{notesCount}</span>
-            </button>
-            <button type="button" role="tab" aria-selected={sidebarTab === 'members'}
-              className={sidebarTab === 'members' ? 'on' : ''}
-              onClick={() => setSidebarTab('members')}>
-              家庭成员<span>{roomParents.length + roomLearners.length}</span>
-            </button>
           </div>
           <div className="cr-notes-body">
             {sidebarTab === 'notes' ? (
