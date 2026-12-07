@@ -3,7 +3,6 @@ import { Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import { auth, api } from './api.js';
 import { BrandLockup } from './brand/BrandLogo.jsx';
 import Home from './pages/Home.jsx';
-import FamilyCoReadingPreview from './pages/FamilyCoReadingPreview.jsx';
 import Pair from './pages/Pair.jsx';
 import Kid from './pages/Kid.jsx';
 import Parent from './pages/Parent.jsx';
@@ -132,7 +131,6 @@ export default function App() {
   return (
     <Routes>
       <Route path="/" element={<Home mode={status.mode} />} />
-      <Route path="/preview/family-coread" element={<FamilyCoReadingPreview />} />
       <Route path="/pair" element={<Pair mode={status.mode} />} />
       <Route path="/kid/*" element={<KidGate />} />
       <Route path="/parent/login" element={<ParentLogin mode={status.mode} />} />

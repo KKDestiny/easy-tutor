@@ -247,7 +247,7 @@ function BookPicker({ books = [], groups = [], value = [], onClose, onSelect, un
   );
 }
 
-export default function CoReading({ learners = [], currentAdminId = '', onOpenSettings = null, previewData = null, onPreviewRoom = null, previewPageSize = 0 }) {
+export default function CoReading({ learners = [], currentAdminId = '', onOpenSettings = null }) {
   const toast = useToast();
   const [prefs, updatePrefs] = useReaderPrefs();
   const [readerPanel, setReaderPanel] = useState(null);
@@ -271,7 +271,6 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
   const [channelEnd, setChannelEnd] = useState(() => shiftDateInput(todayInput(), 30));
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyPage, setHistoryPage] = useState(1);
-  const [previewActivePage, setPreviewActivePage] = useState(1);
   const [creating, setCreating] = useState(false);
   const [roomDeleting, setRoomDeleting] = useState(false);
   const [selection, setSelection] = useState(null);
@@ -293,12 +292,6 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
   const selectedParents = profiles.filter((profile) => selectedParentIds.includes(profile.id));
   const activeRooms = rooms.filter((room) => room.status !== 'archived' && room.dateStatus !== 'ended');
   const archivedRooms = rooms.filter((room) => room.status === 'archived' || room.dateStatus === 'ended');
-  const activePageSize = previewPageSize > 0 ? previewPageSize : Math.max(1, activeRooms.length);
-  const activePageCount = Math.max(1, Math.ceil(activeRooms.length / activePageSize));
-  const activePageSafe = Math.min(previewActivePage, activePageCount);
-  const visibleActiveRooms = previewPageSize > 0
-    ? activeRooms.slice((activePageSafe - 1) * activePageSize, activePageSafe * activePageSize)
-    : activeRooms;
   const historyPageCount = Math.max(1, Math.ceil(archivedRooms.length / HISTORY_PAGE_SIZE));
   const historyPageSafe = Math.min(historyPage, historyPageCount);
   const pagedArchivedRooms = archivedRooms.slice(
@@ -370,25 +363,17 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
   }, [toast]);
 
   useEffect(() => {
-    if (previewData) {
-      setProfiles(previewData.profiles || []);
-      setRooms(previewData.rooms || []);
-      setSelectedParentIds((previewData.profiles || []).map((profile) => profile.id));
-      return undefined;
-    }
     loadProfiles();
     loadRooms();
-    return undefined;
-  }, [loadProfiles, loadRooms, previewData]);
+  }, [loadProfiles, loadRooms]);
 
   useEffect(() => {
-    if (previewData) return undefined;
     let alive = true;
     api.readingGroups()
       .then((out) => { if (alive) setGroups(Array.isArray(out?.groups) ? out.groups : []); })
       .catch(() => { if (alive) setGroups([]); });
     return () => { alive = false; };
-  }, [previewData]);
+  }, []);
 
   useEffect(() => {
     setSelectedLearnerIds((current) => {
@@ -403,7 +388,6 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
   }, [learners]);
 
   useEffect(() => {
-    if (previewData) return undefined;
     let alive = true;
     api.readingLibrary()
       .then((out) => {
@@ -428,7 +412,7 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
       })
       .catch(() => { if (alive) setBooks([]); });
     return () => { alive = false; };
-  }, [previewData]);
+  }, []);
 
   useEffect(() => {
     if (!selectedLearnerIds.length || !books.length) {
@@ -556,11 +540,6 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
   }
 
   async function openRoomById(id) {
-    if (onPreviewRoom) {
-      const room = rooms.find((item) => item.id === id);
-      if (room) onPreviewRoom(room);
-      return;
-    }
     setRoomLoading(true);
     setCreateOpen(false);
     setHistoryOpen(false);
@@ -1141,7 +1120,7 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
         <PageHead
           icon={IconBookOpen}
           title="家庭共读"
-          desc="家长和孩子一起读书。划线、笔记和读后感受都留在同一个频道里；可以选多个孩子、多本书、多位家长，每条笔记都会写明是谁写的。"
+          desc="家长和孩子一起读一本或多本书，在同一个共读频道里共享划线、笔记和阅读心得。可以选择多个孩子、多本书和多位家长，每条笔记都会记录当前记录人。"
         >
           <button type="button" className="btn ghost mini" onClick={loadRooms}>
             <IconRefresh size={15} />刷新
@@ -1164,7 +1143,7 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
             </div>
             {activeRooms.length ? (
               <div className="cr-room-grid">
-                {visibleActiveRooms.map(renderRoomCard)}
+                {activeRooms.map(renderRoomCard)}
               </div>
             ) : (
               <div className="card cr-empty">
@@ -1176,19 +1155,6 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
                 </button>
               </div>
             )}
-            {previewPageSize > 0 && activePageCount > 1 ? (
-              <div className="cr-history-pager cr-preview-pager">
-                <span>第 {activePageSafe} / {activePageCount} 页 · 共 {activeRooms.length} 个频道</span>
-                <div className="modal-actions">
-                  <button type="button" className="btn ghost mini"
-                    disabled={activePageSafe <= 1}
-                    onClick={() => setPreviewActivePage((page) => Math.max(1, page - 1))}>上一页</button>
-                  <button type="button" className="btn ghost mini"
-                    disabled={activePageSafe >= activePageCount}
-                    onClick={() => setPreviewActivePage((page) => Math.min(activePageCount, page + 1))}>下一页</button>
-                </div>
-              </div>
-            ) : null}
           </section>
 
           <aside className="cr-home-side">

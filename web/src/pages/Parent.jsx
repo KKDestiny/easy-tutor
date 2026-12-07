@@ -118,7 +118,7 @@ const TEACHING_SECTIONS = [
   { key: 'partners', label: 'AI 教育专家', icon: IconMessages, group: '教学' },
 ];
 
-export const MODES = {
+const MODES = {
   family: {
     key: 'family',
     label: '家庭',
