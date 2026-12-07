@@ -728,8 +728,7 @@ export default function Home({ mode }) {
             </div>
             <HeroMock mode="family" />
           </div>
-          <a className="hl-scroll" href="#idea">
-            <span>往下看，还有 6 个模块</span>
+          <a className="hl-scroll" href="#idea" aria-label="往下看">
             <IconChevronDown size={18} />
           </a>
         </section>
