@@ -1,4 +1,5 @@
 /**
+ * SPDX-License-Identifier: Apache-2.0
  * Native renderers for generated visualizations.
  *
  * Adapted from HKUDS/DeepTutor (Apache-2.0):

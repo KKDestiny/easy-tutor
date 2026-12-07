@@ -1,4 +1,5 @@
 /**
+ * SPDX-License-Identifier: Apache-2.0
  * Payload validators for the visualization catalog.
  *
  * Adapted from HKUDS/DeepTutor (Apache-2.0):

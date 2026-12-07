@@ -1,4 +1,5 @@
 /**
+ * SPDX-License-Identifier: Apache-2.0
  * Visualization type catalog.
  *
  * Adapted from HKUDS/DeepTutor (Apache-2.0):

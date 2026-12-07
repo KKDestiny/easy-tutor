@@ -1,4 +1,5 @@
 /**
+ * SPDX-License-Identifier: Apache-2.0
  * 实验室：生成式可视化。
  * Adapted from HKUDS/DeepTutor (Apache-2.0), visualization capability.
  */

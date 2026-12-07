@@ -1,0 +1,13 @@
+DeepTutor
+Copyright 2025 Data Intelligence Lab, The University of Hong Kong
+
+This product includes software adapted from DeepTutor
+(https://github.com/HKUDS/DeepTutor), licensed under the
+Apache License, Version 2.0.
+
+The full license text is included at:
+licenses/DeepTutor-APACHE-2.0.txt
+
+The adapted files carry the original attribution and state the changes made
+when porting them to easy-tutor's Express/React/Vite stack. They remain under
+Apache-2.0; the rest of easy-tutor remains under AGPL-3.0.

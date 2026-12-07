@@ -1,4 +1,5 @@
 /**
+ * SPDX-License-Identifier: Apache-2.0
  * GeoGebra applet loader and command runner.
  *
  * Adapted from HKUDS/DeepTutor (Apache-2.0):

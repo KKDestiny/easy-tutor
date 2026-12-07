@@ -1,3 +1,9 @@
+/**
+ * SPDX-License-Identifier: Apache-2.0
+ * Visualization API routes.
+ * Adapted from HKUDS/DeepTutor (Apache-2.0), deeptutor/api/routers/visualizers.py
+ */
+
 import { Router } from 'express';
 import { auth } from '../auth.js';
 import { publicCatalog } from '../visualize/catalog.js';

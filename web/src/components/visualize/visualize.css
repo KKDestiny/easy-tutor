@@ -1,4 +1,9 @@
-/* Viewer shell for the 实验室 visualizations. */
+/**
+ * SPDX-License-Identifier: Apache-2.0
+ * Viewer shell for the 实验室 visualizations.
+ * Adapted from HKUDS/DeepTutor (Apache-2.0), web/components/visualize/VisualizationViewer.tsx
+ * Layout rewritten with easy-tutor design tokens.
+ */
 
 .et-viz { display: flex; flex-direction: column; gap: 10px; }
 .et-viz-head {
