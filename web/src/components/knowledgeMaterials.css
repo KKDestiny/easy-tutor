@@ -28,6 +28,8 @@
 }
 .kb-material-toolbar { align-items: center; margin: 4px 0 10px; }
 .kb-materials { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* 弹窗内容区足够宽，hint 不要再被全局 68ch 限制挤成两行。 */
+.kb-materials .hint { max-width: none; }
 .kb-materials .table-wrap { flex: 1; min-height: 0; overflow: auto; max-width: 100%; }
 .kb-materials .ug-table thead th {
   position: sticky; top: 0; z-index: 2;

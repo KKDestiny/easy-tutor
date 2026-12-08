@@ -572,7 +572,7 @@ export default function KnowledgeMaterials({ open = false, onClose }) {
                 <span className="muted">{filteredFiles.length} / {files.length} 个文件</span>
               </div>
               <p className="hint" style={{ margin: '0 0 8px' }}>
-                这里是你已保存到知识库的原始文件。删除一份文件会同时移出检索索引，下一次提问就不会再引用它。
+                这里只列出已保存的原文件。删除会同时移出检索索引，下次提问不会再引用。
               </p>
               {filesBusy ? <p className="muted">正在读取原始文件…</p> : null}
               <div className="table-wrap">
@@ -656,7 +656,7 @@ export default function KnowledgeMaterials({ open = false, onClose }) {
                 <span className="muted">{filteredSources.length} / {sources.length} 个来源</span>
               </div>
               <p className="hint" style={{ margin: '0 0 8px' }}>
-                这里按检索来源列出教材、课标、课外书和专项。每一行都可以直接编辑、更新或移出索引；要按原文件查看和删除，用「原始文件」。
+                按检索来源列出教材、课标、课外书和专项；要按原文件查看和删除，用「原始文件」。
               </p>
               {sourcesBusy ? <p className="muted">正在读取资料…</p> : null}
               <div className="table-wrap">
