@@ -4,27 +4,28 @@ import 'react-image-crop/dist/ReactCrop.css';
 import { Modal, useToast } from '../components.jsx';
 import { IconImage, IconUpload } from '../icons.jsx';
 
-/** 头像输出最长边；再按质量递减压到目标体积以内。 */
-const MAX_OUTPUT_PX = 320;
-const MAX_SIZE_KB = 60;
-
 function base64SizeKB(base64) {
   const raw = String(base64).split(',')[1] || '';
   try { return window.atob(raw).length / 1024; } catch { return 0; }
 }
 
 /**
- * 头像选择与 1:1 裁剪。
- * 裁剪框默认铺满图片中央最大正方形，可拖动、可缩放；确认后按显示尺寸与原始分辨率换算裁剪，
- * 输出先缩到最长边 320px，再按质量递减压到 60KB 以内，避免把原图塞进数据库。
+ * 图片选择与裁剪。默认用于头像（1:1、320px、60KB），
+ * 也可以通过 aspect / outputMaxPx / maxSizeKB 复用到活动封面等其它比例。
  */
-export default function AvatarCrop({ onClose, onCropped }) {
+export default function AvatarCrop({
+  onClose, onCropped, aspect = 1, outputMaxPx = 320, maxSizeKB = 60, title = '设置头像', hint = '',
+}) {
   const toast = useToast();
   const [src, setSrc] = useState('');
   const [crop, setCrop] = useState({ unit: 'px', x: 0, y: 0, width: 0, height: 0 });
   const [busy, setBusy] = useState(false);
   const inputRef = useRef(null);
   const imgRef = useRef(null);
+  const ratio = Math.max(0.05, Number(aspect) || 1);
+  const aspectText = Math.abs(ratio - 1) < 0.01
+    ? '正方形'
+    : (Math.abs(ratio - 1.6) < 0.01 ? '16:10' : `${ratio.toFixed(2)}:1`);
 
   function pickFile(file) {
     if (!file) return;
@@ -45,13 +46,19 @@ export default function AvatarCrop({ onClose, onCropped }) {
     const img = e.currentTarget;
     const { width, height } = img.getBoundingClientRect();
     if (!width || !height) return;
-    const side = Math.min(width, height);
+    const ratio = Math.max(0.05, Number(aspect) || 1);
+    let cropW = width;
+    let cropH = width / ratio;
+    if (cropH > height) {
+      cropH = height;
+      cropW = height * ratio;
+    }
     setCrop({
       unit: 'px',
-      x: (width - side) / 2,
-      y: (height - side) / 2,
-      width: side,
-      height: side,
+      x: (width - cropW) / 2,
+      y: (height - cropH) / 2,
+      width: cropW,
+      height: cropH,
     });
   }
 
@@ -64,7 +71,9 @@ export default function AvatarCrop({ onClose, onCropped }) {
     const scaleY = image.naturalHeight / rect.height;
     const sourceW = crop.width * scaleX;
     const sourceH = crop.height * scaleY;
-    const shrink = Math.min(1, MAX_OUTPUT_PX / Math.max(sourceW, sourceH));
+    const maxW = Math.max(1, Number(outputMaxPx) || 320);
+    const maxH = Math.max(1, maxW / Math.max(0.05, Number(aspect) || 1));
+    const shrink = Math.min(1, maxW / sourceW, maxH / sourceH);
 
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(sourceW * shrink));
@@ -80,13 +89,17 @@ export default function AvatarCrop({ onClose, onCropped }) {
     const type = canvas.toDataURL('image/webp').startsWith('data:image/webp') ? 'image/webp' : 'image/jpeg';
     let quality = 0.9;
     let dataUrl = canvas.toDataURL(type, quality);
-    while (base64SizeKB(dataUrl) > MAX_SIZE_KB && quality > 0.1) {
+    const limit = Math.max(1, Number(maxSizeKB) || 60);
+    while (base64SizeKB(dataUrl) > limit && quality > 0.1) {
       quality = Math.round((quality - 0.1) * 10) / 10;
       dataUrl = canvas.toDataURL(type, quality);
     }
+    const blob = await new Promise((resolve) => {
+      canvas.toBlob(resolve, type, quality);
+    });
     setBusy(true);
     try {
-      onCropped(dataUrl);
+      onCropped(dataUrl, blob);
     } finally {
       setBusy(false);
     }
@@ -94,7 +107,7 @@ export default function AvatarCrop({ onClose, onCropped }) {
 
   return (
     <Modal
-      title="设置头像"
+      title={title}
       onClose={onClose}
       wide
       footer={(
@@ -114,10 +127,12 @@ export default function AvatarCrop({ onClose, onCropped }) {
 
       {src ? (
         <div className="avatar-crop-stage">
-          <ReactCrop crop={crop} onChange={setCrop} aspect={1} keepSelection>
-            <img ref={imgRef} src={src} onLoad={onImageLoad} alt="待裁剪的头像" />
+          <ReactCrop crop={crop} onChange={setCrop} aspect={aspect} keepSelection>
+            <img ref={imgRef} src={src} onLoad={onImageLoad} alt={title} />
           </ReactCrop>
-          <p className="hint">拖动裁剪框选择要显示的区域，可拖四角缩放。输出为正方形，自动压缩到 {MAX_SIZE_KB}KB 以内。</p>
+          <p className="hint">
+            {hint || `拖动裁剪框选择要显示的区域，可拖四角缩放。输出为${aspectText}，自动压缩到 ${maxSizeKB}KB 以内。`}
+          </p>
         </div>
       ) : (
         <button type="button" className="avatar-crop-empty" onClick={() => inputRef.current?.click()}>

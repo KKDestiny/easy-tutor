@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { ErrBox, Loading, Modal, PageHead, Select, useToast } from '../components.jsx';
+import AvatarCrop from '../components/AvatarCrop.jsx';
 import {
   IconRoute, IconTrain, IconHotel, IconMeal, IconTrees, IconPin, IconTicket,
   IconPlus, IconTrash, IconPencil, IconVideo, IconSparkles, IconCheck,
@@ -393,7 +394,7 @@ function ActivityFormModal({ id, onClose, onDone }) {
   const [coverMode, setCoverMode] = useState('keep'); // keep | auto | media | upload
   const [uploadedCoverUrl, setUploadedCoverUrl] = useState('');
   const [coverBusy, setCoverBusy] = useState(false);
-  const coverInputRef = useRef(null);
+  const [coverCropOpen, setCoverCropOpen] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -453,6 +454,22 @@ function ActivityFormModal({ id, onClose, onDone }) {
     } catch (e) { toast(e.message); } finally { setCoverBusy(false); }
   }
 
+  async function handleCoverCropped(dataUrl, blob) {
+    setCoverCropOpen(false);
+    let file = null;
+    if (blob) {
+      const type = blob.type || 'image/jpeg';
+      const ext = type.includes('webp') ? 'webp' : type.includes('png') ? 'png' : 'jpg';
+      file = new File([blob], `activity-cover.${ext}`, { type });
+    } else if (dataUrl) {
+      const res = await fetch(dataUrl);
+      const fallback = await res.blob();
+      const ext = fallback.type.includes('webp') ? 'webp' : 'jpg';
+      file = new File([fallback], `activity-cover.${ext}`, { type: fallback.type });
+    }
+    if (file) await uploadCover(file);
+  }
+
   async function submit() {
     if (!title.trim()) { toast('先填活动名称'); return; }
     if (endDate && startDate && endDate < startDate) { toast('结束日期不能早于开始日期'); return; }
@@ -482,6 +499,7 @@ function ActivityFormModal({ id, onClose, onDone }) {
   }
 
   return (
+    <>
     <Modal title={editing ? '编辑活动' : '新建活动'} onClose={onClose} wide
       footer={<div className="modal-actions">
         <button type="button" className="btn ghost mini" onClick={onClose}>取消</button>
@@ -544,12 +562,10 @@ function ActivityFormModal({ id, onClose, onDone }) {
                     </button>
                   ))}
                   <button type="button" className="act-cover-upload" disabled={coverBusy}
-                    onClick={() => coverInputRef.current?.click()}>
-                    <IconUpload size={14} />{coverBusy ? '上传中…' : '上传封面'}
+                    onClick={() => setCoverCropOpen(true)}>
+                    <IconUpload size={14} />{coverBusy ? '上传中…' : '上传并裁剪封面'}
                   </button>
-                  <input ref={coverInputRef} type="file" accept="image/*" style={{ display: 'none' }}
-                    onChange={(e) => { uploadCover(e.target.files?.[0]); e.target.value = ''; }} />
-                  <p className="act-cover-hint">可以单独上传一张封面，不必来自相册。</p>
+                  <p className="act-cover-hint">上传后拖动裁剪框选择封面区域，输出 16:10 横图，可拖四角缩放。</p>
                 </div>
               </div>
             ) : null}
@@ -623,6 +639,18 @@ function ActivityFormModal({ id, onClose, onDone }) {
         </div>
       )}
     </Modal>
+    {coverCropOpen ? (
+      <AvatarCrop
+        title="裁剪活动封面"
+        aspect={16 / 10}
+        outputMaxPx={1280}
+        maxSizeKB={400}
+        hint="拖动裁剪框选择封面区域，输出比例 16:10，可拖四角缩放。图片会自动压缩。"
+        onClose={() => setCoverCropOpen(false)}
+        onCropped={handleCoverCropped}
+      />
+    ) : null}
+    </>
   );
 }
 
