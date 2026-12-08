@@ -1,0 +1,92 @@
+/* 活动页：在现有深色卡片体系上整体上调字号，并补充详情侧栏封面。 */
+
+.act-page,
+.act-detail { font-size: 15px; }
+
+/* 列表与筛选 */
+.act-page .act-filter-pill { font-size: .84rem; }
+.act-page .act-filter-summary,
+.act-page .act-filter-count { font-size: .8rem; }
+.act-page .act-filter-range { font-size: .82rem; }
+.act-page .act-range-field { font-size: .8rem; }
+.act-page .act-range-hint { font-size: .78rem; }
+.act-page .act-month-label { font-size: .8rem; }
+.act-page .act-month-label span { font-size: .74rem; }
+.act-page .act-card-title { font-size: 1rem; }
+.act-page .act-card-sub,
+.act-page .act-card-date { font-size: .82rem; }
+.act-page .act-card-stats { font-size: .76rem; }
+.act-page .act-status,
+.act-page .act-type-tag { font-size: .76rem; }
+.act-page .act-person,
+.act-page .act-av-none { font-size: .8rem; }
+.act-page .act-empty p { font-size: .86rem; }
+
+/* 详情头部与标签 */
+.act-detail .act-back-btn { font-size: .82rem; }
+.act-detail .act-head-copy b { font-size: 1.15rem; }
+.act-detail .act-head-copy span { font-size: .82rem; }
+.act-detail .act-head-people { font-size: .82rem; }
+.act-detail .act-head-guests { font-size: .76rem; }
+.act-detail .act-status-select .select-trigger { font-size: .84rem; }
+.act-detail .act-tab { padding: 6px 14px; font-size: .84rem; }
+
+/* 右侧信息栏 */
+.act-detail .act-aside h4 { font-size: .8rem; }
+.act-detail .act-aside-row { padding: 5px 0; font-size: .86rem; }
+.act-detail .act-aside-desc { font-size: .86rem; }
+.act-detail .act-aside-label { font-size: .76rem; }
+.act-detail .act-aside-person { font-size: .86rem; }
+.act-detail .act-aside-guests,
+.act-detail .act-aside-empty { font-size: .82rem; }
+
+/* 行程 / 记录 / 相册 / AI */
+.act-detail .act-toolbar-hint,
+.act-detail .act-inline-note { font-size: .8rem; }
+.act-detail .act-blank p { font-size: .84rem; }
+.act-detail .act-day-when,
+.act-detail .act-day-weather { font-size: .8rem; }
+.act-detail .act-day-title { font-size: .88rem; }
+.act-detail .act-day-empty { font-size: .82rem; }
+.act-detail .act-ticket-meta,
+.act-detail .act-ticket-note,
+.act-detail .act-stop-meta { font-size: .8rem; }
+.act-detail .act-ticket-route b,
+.act-detail .act-stop-card b { font-size: .92rem; }
+.act-detail .act-rec-when { font-size: .8rem; }
+.act-detail .act-log-text { font-size: .88rem; }
+.act-detail .act-log-meta,
+.act-detail .act-gal-tag { font-size: .74rem; }
+.act-detail .act-ai-head p { font-size: .82rem; }
+.act-detail .act-ai-source,
+.act-detail .act-ai-hint { font-size: .76rem; }
+.act-detail .act-seg-btn small { font-size: .74rem; }
+.act-detail .act-cover-hint { font-size: .76rem; }
+
+/* 详情侧栏封面 */
+.act-aside-cover { gap: 0; }
+.act-aside-cover-card,
+.act-aside-cover-empty {
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  width: 100%; aspect-ratio: 16 / 10; overflow: hidden;
+  border: 1px solid var(--rule); border-radius: 12px;
+  background: var(--paper-2); color: var(--ink2); font: inherit; cursor: pointer;
+}
+.act-aside-cover-card img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.act-aside-cover-edit {
+  position: absolute; right: 8px; bottom: 8px;
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 4px 9px; border-radius: 999px;
+  background: rgba(10, 14, 18, .64); color: #fff;
+  font-size: .74rem; backdrop-filter: blur(4px);
+}
+.act-aside-cover-empty {
+  gap: 6px; border-style: dashed; border-color: var(--rule-strong);
+  color: var(--ink3);
+}
+.act-aside-cover-empty svg { color: var(--ink3); }
+.act-aside-cover-empty b { font-size: .9rem; color: var(--ink); }
+.act-aside-cover-empty span { font-size: .76rem; color: var(--ink3); }
+.act-aside-cover-empty:hover,
+.act-aside-cover-card:hover { border-color: var(--pen); }
+.act-aside-cover-empty:hover { background: var(--pen-tint); }

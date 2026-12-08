@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { ErrBox, Loading, Modal, PageHead, Select, useToast } from '../components.jsx';
 import AvatarCrop from '../components/AvatarCrop.jsx';
+import '../activities.css';
 import {
   IconRoute, IconTrain, IconHotel, IconMeal, IconTrees, IconPin, IconTicket,
   IconPlus, IconTrash, IconPencil, IconVideo, IconSparkles, IconCheck,
@@ -228,7 +229,7 @@ export default function Activities() {
   }
 
   return (
-    <>
+    <div className="act-page">
       <PageHead icon={IconRoute} title="活动"
         desc="记录旅行与户外：规划行程，按天留下文字和照片，最后让 AI 写文案、剪视频。">
         <button type="button" className="btn pri mini" onClick={() => setFormOpen(true)}>
@@ -357,7 +358,7 @@ export default function Activities() {
           onClose={() => setFormOpen(false)}
           onDone={(created) => { setFormOpen(false); load(); if (created?.id) setOpenId(created.id); }} />
       ) : null}
-    </>
+    </div>
   );
 }
 
@@ -669,6 +670,7 @@ function ActivityDetail({ id, onBack }) {
   const [error, setError] = useState(null);
   const [tab, setTab] = useState('itinerary');
   const [editOpen, setEditOpen] = useState(false);
+  const [coverCropOpen, setCoverCropOpen] = useState(false);
 
   const load = useCallback(() => {
     api.activityFull(id).then(setData).catch(setError);
@@ -688,6 +690,33 @@ function ActivityDetail({ id, onBack }) {
   const setStatus = async (status) => {
     try { await api.updateActivity(id, { status }); load(); } catch (e) { toast(e.message); }
   };
+
+  async function uploadDetailCover(file) {
+    if (!file) return;
+    try {
+      const form = new FormData();
+      form.append('file', file);
+      await api.uploadActivityCover(id, form);
+      toast('封面已更新');
+      load();
+    } catch (e) { toast(e.message); }
+  }
+
+  async function handleDetailCoverCropped(dataUrl, blob) {
+    setCoverCropOpen(false);
+    let file = null;
+    if (blob) {
+      const type = blob.type || 'image/jpeg';
+      const ext = type.includes('webp') ? 'webp' : type.includes('png') ? 'png' : 'jpg';
+      file = new File([blob], `activity-cover.${ext}`, { type });
+    } else if (dataUrl) {
+      const res = await fetch(dataUrl);
+      const fallback = await res.blob();
+      const ext = fallback.type.includes('webp') ? 'webp' : 'jpg';
+      file = new File([fallback], `activity-cover.${ext}`, { type: fallback.type });
+    }
+    if (file) await uploadDetailCover(file);
+  }
 
   return (
     <div className="act-detail">
@@ -728,20 +757,35 @@ function ActivityDetail({ id, onBack }) {
               : tab === 'gallery' ? <GalleryTab data={data} reload={load} />
                 : <AiTab data={data} reload={load} />}
         </section>
-        <ActivityAside data={data} />
+        <ActivityAside data={data} onCoverClick={() => setCoverCropOpen(true)} />
       </div>
 
       {editOpen ? (
         <ActivityFormModal id={id} onClose={() => setEditOpen(false)}
           onDone={() => { setEditOpen(false); load(); }} />
       ) : null}
+
+      {coverCropOpen ? (
+        <AvatarCrop
+          title="裁剪活动封面"
+          aspect={16 / 10}
+          outputMaxPx={1280}
+          maxSizeKB={400}
+          hint="拖动裁剪框选择封面区域，输出比例 16:10，可拖四角缩放。图片会自动压缩。"
+          onClose={() => setCoverCropOpen(false)}
+          onCropped={handleDetailCoverCropped}
+        />
+      ) : null}
     </div>
   );
 }
 
 /** 右侧信息栏：与家庭共读频道详情一致的「信息 + 参与者」结构。 */
-function ActivityAside({ data }) {
+function ActivityAside({ data, onCoverClick }) {
   const a = data.activity;
+  const coverSrc = a.coverUrl
+    ? api.activityCoverUrl(a.id, a.updatedAt)
+    : (a.coverMediaId ? api.activityMediaUrl(a.id, a.coverMediaId) : '');
   const people = normalizeParticipants(a.participants || []);
   const admins = people.filter((p) => p.kind === 'admin');
   const kids = people.filter((p) => p.kind === 'learner');
@@ -763,6 +807,20 @@ function ActivityAside({ data }) {
 
   return (
     <aside className="act-aside" aria-label="活动信息">
+      <section className="act-aside-cover">
+        {coverSrc ? (
+          <button type="button" className="act-aside-cover-card" onClick={onCoverClick} title="更换封面">
+            <img src={coverSrc} alt="" />
+            <span className="act-aside-cover-edit"><IconCamera size={13} />更换封面</span>
+          </button>
+        ) : (
+          <button type="button" className="act-aside-cover-empty" onClick={onCoverClick}>
+            <IconImage size={20} />
+            <b>设置活动封面</b>
+            <span>点击上传并裁剪，比例 16:10</span>
+          </button>
+        )}
+      </section>
       <section>
         <h4>活动信息</h4>
         <div className="act-aside-rows">
