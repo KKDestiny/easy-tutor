@@ -297,9 +297,9 @@ function baseName(value) {
 }
 
 /**
- * 知识库里的「原始文件」清单：教材 PDF 与课外书原文件。
- * 这份清单按资料库（textbooks / reading_library）生成，而不是按已建索引生成，
- * 这样即使某个文件还没建索引（或索引失败），也能在知识库里看到并补建。
+ * 知识库里的「原始文件」清单：只列真正保存到本机的教材 PDF 与课外书原文件。
+ * 按资料库（textbooks / reading_library）生成，没建索引的文件也能在这里看到并补建；
+ * 没有保存原文件的旧资料不列进来——它们只在「资料索引 / 检索分块」里出现。
  */
 export function listSourceFiles({ tenantId = '' } = {}) {
   const sourceIds = new Map(
@@ -318,24 +318,23 @@ export function listSourceFiles({ tenantId = '' } = {}) {
   ).all(...(tenantId ? [tenantId] : []));
   for (const book of textbooks) {
     const filePath = resolvePdfPath(book.pdf_path);
+    if (!filePath) continue;
     const sourceId = sourceIds.get(`textbook:${book.id}`) || '';
-    const fileType = filePath ? 'pdf' : (extOf(book.pdf_url || book.source_url) || 'pdf');
     items.push({
       kind: 'textbook',
       refId: book.id,
       sourceId,
       title: book.title,
-      fileName: filePath ? `${book.title}.pdf` : baseName(book.pdf_url || book.source_url),
-      fileType,
+      fileName: `${book.title}.pdf`,
+      fileType: 'pdf',
       fileSize: statSize(filePath),
-      hasFile: Boolean(filePath),
+      hasFile: true,
       subject: book.subject || '',
       grade: book.grade || '',
       term: book.term || '',
       edition: book.edition || '',
       importedAt: book.imported_at || '',
       status: book.status || '',
-      sourceUrl: book.source_url || book.pdf_url || '',
       chunkCount: sourceId ? (chunkCounts.get(sourceId) || 0) : 0,
       indexed: Boolean(sourceId),
     });
@@ -347,6 +346,7 @@ export function listSourceFiles({ tenantId = '' } = {}) {
   ).all(...(tenantId ? [tenantId] : []));
   for (const book of books) {
     const filePath = resolveReadingPath(book.file_path);
+    if (!filePath) continue;
     const sourceId = sourceIds.get(`reading:${book.id}`) || '';
     const fileType = String(book.file_type || extOf(book.file_name || book.file_path) || '').toLowerCase();
     items.push({
@@ -357,14 +357,13 @@ export function listSourceFiles({ tenantId = '' } = {}) {
       fileName: book.file_name || baseName(book.file_path) || (fileType ? `${book.title}.${fileType}` : ''),
       fileType,
       fileSize: statSize(filePath),
-      hasFile: Boolean(filePath),
+      hasFile: true,
       subject: '语文',
       grade: book.band || '',
       term: '',
       edition: '',
       importedAt: book.created_at || '',
       status: book.status || '',
-      sourceUrl: '',
       chunkCount: sourceId ? (chunkCounts.get(sourceId) || 0) : 0,
       indexed: Boolean(sourceId),
     });

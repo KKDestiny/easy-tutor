@@ -73,11 +73,9 @@ function sizeText(bytes) {
 }
 
 function fileOpenUrl(item) {
-  if (item.hasFile) {
-    if (item.kind === 'textbook') return api.textbookPdfUrl(item.refId);
-    if (item.kind === 'reading') return api.readingFileUrl(item.refId);
-  }
-  return /^https?:\/\//i.test(item.sourceUrl || '') ? item.sourceUrl : '';
+  if (item.kind === 'textbook') return api.textbookPdfUrl(item.refId);
+  if (item.kind === 'reading') return api.readingFileUrl(item.refId);
+  return '';
 }
 
 const CHUNK_PREVIEW_LIMIT = 600;
@@ -574,7 +572,7 @@ export default function KnowledgeMaterials({ open = false, onClose }) {
                 <span className="muted">{filteredFiles.length} / {files.length} 个文件</span>
               </div>
               <p className="hint" style={{ margin: '0 0 8px' }}>
-                这里是你导入到知识库的原始文件。删除一份文件会同时移出检索索引，下一次提问就不会再引用它。
+                这里是你已保存到知识库的原始文件。删除一份文件会同时移出检索索引，下一次提问就不会再引用它。
               </p>
               {filesBusy ? <p className="muted">正在读取原始文件…</p> : null}
               <div className="table-wrap">
@@ -590,13 +588,11 @@ export default function KnowledgeMaterials({ open = false, onClose }) {
                           <td className="kb-col-title">
                             <div className="kb-source-title" title={item.title}>{item.title}</div>
                             <div className="kb-file-name">
-                              <span className="kb-file-name-text" title={item.fileName || '未保存原文件'}>
-                                {item.fileName || '未保存原文件'}
+                              <span className="kb-file-name-text" title={item.fileName || item.title}>
+                                {item.fileName || `${item.title}.${item.fileType || 'bin'}`}
                               </span>
-                              <span className={`kb-file-tag${item.hasFile ? '' : ' missing'}`}>
-                                {item.hasFile
-                                  ? `${String(item.fileType || '文件').toUpperCase()} · ${sizeText(item.fileSize)}`
-                                  : '缺失'}
+                              <span className="kb-file-tag">
+                                {`${String(item.fileType || '文件').toUpperCase()} · ${sizeText(item.fileSize)}`}
                               </span>
                             </div>
                           </td>
@@ -634,7 +630,7 @@ export default function KnowledgeMaterials({ open = false, onClose }) {
                       );
                     })}
                     {!filteredFiles.length && !filesBusy ? (
-                      <tr><td className="ug-empty" colSpan={6}>还没有导入原始文件。到「教材」或「课外阅读」导入 PDF / 电子书后会出现在这里。</td></tr>
+                      <tr><td className="ug-empty" colSpan={6}>还没有保存原文件。到「教材」或「课外阅读」导入 PDF / 电子书后会出现在这里。</td></tr>
                     ) : null}
                   </tbody>
                 </table>

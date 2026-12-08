@@ -91,7 +91,6 @@
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .kb-file-tag { flex: none; color: var(--ink3); font-family: var(--sans); }
-.kb-file-tag.missing { color: var(--mark); }
 .kb-muted-time { color: var(--ink3); font-size: .68rem; white-space: nowrap; }
 .kb-raw-list { display: flex; flex-direction: column; gap: 8px; }
 .kb-raw-chunk {
