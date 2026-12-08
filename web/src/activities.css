@@ -92,3 +92,4 @@
 .act-aside-cover-empty:hover,
 .act-aside-cover-card:hover { border-color: var(--pen); }
 .act-aside-cover-empty:hover { background: var(--pen-tint); }
+.act-menu-sep { height: 1px; margin: 6px 4px; background: var(--rule-strong); }

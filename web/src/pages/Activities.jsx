@@ -181,10 +181,14 @@ function StatusPill({ status }) {
 /* ---------------- 列表 ---------------- */
 
 export default function Activities() {
+  const toast = useToast();
+  const confirm = useConfirm();
   const [list, setList] = useState(null);
   const [error, setError] = useState(null);
   const [openId, setOpenId] = useState('');
   const [formOpen, setFormOpen] = useState(false);
+  const [editId, setEditId] = useState('');
+  const [activityMenu, setActivityMenu] = useState(null);
   const [range, setRange] = useState({ key: 'all', from: '', to: '' });
   const [rangeOpen, setRangeOpen] = useState(false);
   const [draft, setDraft] = useState({ from: '', to: '' });
@@ -193,6 +197,22 @@ export default function Activities() {
     api.activities().then((d) => setList(d.activities || [])).catch(setError);
   }, []);
   useEffect(load, [load]);
+
+  useEffect(() => {
+    if (!activityMenu) return undefined;
+    const close = () => setActivityMenu(null);
+    const onKey = (event) => { if (event.key === 'Escape') close(); };
+    window.addEventListener('mousedown', close);
+    window.addEventListener('scroll', close, true);
+    window.addEventListener('resize', close);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', close);
+      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('resize', close);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [activityMenu]);
 
   if (error) return <ErrBox error={error} onRetry={load} />;
   if (!list) return <Loading />;
@@ -226,6 +246,61 @@ export default function Activities() {
   function openRange() {
     setDraft({ from: range.from, to: range.to });
     setRangeOpen((v) => !v);
+  }
+
+  function openActivityMenu(event, activity) {
+    event.preventDefault();
+    event.stopPropagation();
+    setActivityMenu({
+      x: Math.max(8, Math.min(event.clientX, window.innerWidth - 240)),
+      y: Math.max(8, Math.min(event.clientY, window.innerHeight - 220)),
+      activity,
+    });
+  }
+
+  function editActivityFromMenu(activity) {
+    setActivityMenu(null);
+    if (activity?.id) setEditId(activity.id);
+  }
+
+  async function setActivityStatus(activity, status) {
+    setActivityMenu(null);
+    if (!activity?.id) return;
+    const done = status === 'done';
+    const ok = await confirm({
+      title: done ? '结束活动' : '重新打开活动',
+      message: done
+        ? `结束「${activity.title}」？标记为已完成后，行程、照片和记录仍可查看和编辑。`
+        : `把「${activity.title}」重新标记为进行中？`,
+      confirmText: done ? '结束活动' : '重新打开',
+    });
+    if (!ok) return;
+    try {
+      await api.updateActivity(activity.id, { status });
+      load();
+      toast(done ? '活动已结束' : '活动已重新打开');
+    } catch (e) {
+      toast(e.message || '更新活动状态失败');
+    }
+  }
+
+  async function deleteActivityFromMenu(activity) {
+    setActivityMenu(null);
+    if (!activity?.id) return;
+    const ok = await confirm({
+      title: '删除活动',
+      message: `删除「${activity.title}」？行程、记录、照片和视频都会一起删除，无法恢复。`,
+      confirmText: '删除活动',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.deleteActivity(activity.id);
+      load();
+      toast('活动已删除');
+    } catch (e) {
+      toast(e.message || '删除活动失败');
+    }
   }
 
   return (
@@ -281,7 +356,8 @@ export default function Activities() {
       ) : null}
 
       {ongoing && filtered.length > 1 ? (
-        <button type="button" className="act-now" onClick={() => setOpenId(ongoing.id)}>
+        <button type="button" className="act-now" onClick={() => setOpenId(ongoing.id)}
+          onContextMenu={(event) => openActivityMenu(event, ongoing)}>
           <span className="act-now-label"><span className="act-now-dot" />正在进行</span>
           <span className="act-now-main">
             <b>{ongoing.title}</b>
@@ -299,7 +375,9 @@ export default function Activities() {
               <h3 className="act-month-label">{month}</h3>
               <div className="act-cards">
                 {rows.map((a) => (
-                  <button type="button" key={a.id} className="act-card" onClick={() => setOpenId(a.id)}>
+                  <button type="button" key={a.id} className="act-card"
+                    onClick={() => setOpenId(a.id)}
+                    onContextMenu={(event) => openActivityMenu(event, a)}>
                     <span className={`act-card-cover${a.coverMediaId ? ' has' : ''}`}>
                       {(a.coverUrl || a.coverMediaId)
                         ? <img src={a.coverUrl ? api.activityCoverUrl(a.id, a.updatedAt) : api.activityMediaUrl(a.id, a.coverMediaId)} alt="" loading="lazy" />
@@ -358,6 +436,45 @@ export default function Activities() {
           onClose={() => setFormOpen(false)}
           onDone={(created) => { setFormOpen(false); load(); if (created?.id) setOpenId(created.id); }} />
       ) : null}
+
+      {editId ? (
+        <ActivityFormModal
+          id={editId}
+          onClose={() => setEditId('')}
+          onDone={(saved) => { setEditId(''); load(); if (saved?.id) setOpenId(saved.id); }} />
+      ) : null}
+
+      {activityMenu ? (() => {
+        const activity = activityMenu.activity;
+        const done = activity.status === 'done';
+        return (
+          <div className="media-context-menu" role="menu" aria-label="活动操作"
+            style={{ left: activityMenu.x, top: activityMenu.y }}
+            onMouseDown={(event) => event.stopPropagation()}
+            onContextMenu={(event) => { event.preventDefault(); event.stopPropagation(); }}>
+            <div className="media-context-head">
+              <IconRoute size={13} />
+              <span title={activity.title}>{activity.title}</span>
+            </div>
+            <button type="button" role="menuitem" onClick={() => editActivityFromMenu(activity)}>
+              <IconPencil size={15} />编辑活动
+            </button>
+            {done ? (
+              <button type="button" role="menuitem" onClick={() => setActivityStatus(activity, 'ongoing')}>
+                <IconRefresh size={15} />重新打开
+              </button>
+            ) : (
+              <button type="button" role="menuitem" onClick={() => setActivityStatus(activity, 'done')}>
+                <IconCheck size={15} />结束活动
+              </button>
+            )}
+            <div className="act-menu-sep" role="separator" />
+            <button type="button" role="menuitem" className="danger" onClick={() => deleteActivityFromMenu(activity)}>
+              <IconTrash size={15} />删除活动
+            </button>
+          </div>
+        );
+      })() : null}
     </div>
   );
 }
