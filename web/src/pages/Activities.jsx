@@ -809,7 +809,7 @@ function ActivityAside({ data, onCoverClick }) {
     <aside className="act-aside" aria-label="活动信息">
       <section className="act-aside-cover">
         {coverSrc ? (
-          <button type="button" className="act-aside-cover-card" onClick={onCoverClick} title="更换封面">
+          <button type="button" className="act-aside-cover-card" onClick={onCoverClick}>
             <img src={coverSrc} alt="" />
             <span className="act-aside-cover-edit"><IconCamera size={13} />更换封面</span>
           </button>

@@ -72,6 +72,8 @@
   border: 1px solid var(--rule); border-radius: 12px;
   background: var(--paper-2); color: var(--ink2); font: inherit; cursor: pointer;
 }
+.act-aside-cover-card { padding: 0; } /* button 默认 padding 会在封面和边框之间留缝 */
+.act-aside-cover-empty { padding: 14px; }
 .act-aside-cover-card img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .act-aside-cover-edit {
   position: absolute; right: 8px; bottom: 8px;
