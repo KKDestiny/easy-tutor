@@ -1,4 +1,6 @@
+import fs from 'node:fs';
 import { db } from '../db.js';
+import { extOf, resolvePdfPath, resolveReadingPath } from '../files.js';
 import { listSources, removeSource, removeSourceByRef, replaceSourceChunks, upsertSource } from './indexer.js';
 
 function pageNumber(value) {
@@ -283,6 +285,98 @@ export function scheduleSourceRemoval(kind, refId) {
       console.warn(`[kb] 移出来源失败 ${kind}:${refId}: ${e.message}`);
     }
   });
+}
+
+function statSize(filePath) {
+  if (!filePath) return 0;
+  try { return Number(fs.statSync(filePath).size) || 0; } catch { return 0; }
+}
+
+function baseName(value) {
+  return String(value || '').split(/[\\/]/).pop() || '';
+}
+
+/**
+ * 知识库里的「原始文件」清单：教材 PDF 与课外书原文件。
+ * 这份清单按资料库（textbooks / reading_library）生成，而不是按已建索引生成，
+ * 这样即使某个文件还没建索引（或索引失败），也能在知识库里看到并补建。
+ */
+export function listSourceFiles({ tenantId = '' } = {}) {
+  const sourceIds = new Map(
+    db.prepare('SELECT id,kind,ref_id FROM kb_sources').all()
+      .map((row) => [`${row.kind}:${row.ref_id}`, row.id]),
+  );
+  const chunkCounts = new Map(
+    db.prepare('SELECT source_id, COUNT(*) AS c FROM kb_chunks GROUP BY source_id').all()
+      .map((row) => [row.source_id, Number(row.c) || 0]),
+  );
+
+  const items = [];
+  const textbooks = db.prepare(
+    `SELECT * FROM textbooks WHERE archived=0 ${tenantId ? 'AND tenant_id=?' : ''}
+      ORDER BY imported_at DESC, grade, subject`,
+  ).all(...(tenantId ? [tenantId] : []));
+  for (const book of textbooks) {
+    const filePath = resolvePdfPath(book.pdf_path);
+    const sourceId = sourceIds.get(`textbook:${book.id}`) || '';
+    const fileType = filePath ? 'pdf' : (extOf(book.pdf_url || book.source_url) || 'pdf');
+    items.push({
+      kind: 'textbook',
+      refId: book.id,
+      sourceId,
+      title: book.title,
+      fileName: filePath ? `${book.title}.pdf` : baseName(book.pdf_url || book.source_url),
+      fileType,
+      fileSize: statSize(filePath),
+      hasFile: Boolean(filePath),
+      subject: book.subject || '',
+      grade: book.grade || '',
+      term: book.term || '',
+      edition: book.edition || '',
+      importedAt: book.imported_at || '',
+      status: book.status || '',
+      sourceUrl: book.source_url || book.pdf_url || '',
+      chunkCount: sourceId ? (chunkCounts.get(sourceId) || 0) : 0,
+      indexed: Boolean(sourceId),
+    });
+  }
+
+  const books = db.prepare(
+    `SELECT * FROM reading_library WHERE status='ready' ${tenantId ? 'AND tenant_id=?' : ''}
+      ORDER BY created_at DESC, band, title`,
+  ).all(...(tenantId ? [tenantId] : []));
+  for (const book of books) {
+    const filePath = resolveReadingPath(book.file_path);
+    const sourceId = sourceIds.get(`reading:${book.id}`) || '';
+    const fileType = String(book.file_type || extOf(book.file_name || book.file_path) || '').toLowerCase();
+    items.push({
+      kind: 'reading',
+      refId: book.id,
+      sourceId,
+      title: book.title,
+      fileName: book.file_name || baseName(book.file_path) || (fileType ? `${book.title}.${fileType}` : ''),
+      fileType,
+      fileSize: statSize(filePath),
+      hasFile: Boolean(filePath),
+      subject: '语文',
+      grade: book.band || '',
+      term: '',
+      edition: '',
+      importedAt: book.created_at || '',
+      status: book.status || '',
+      sourceUrl: '',
+      chunkCount: sourceId ? (chunkCounts.get(sourceId) || 0) : 0,
+      indexed: Boolean(sourceId),
+    });
+  }
+
+  items.sort((a, b) => String(b.importedAt || '').localeCompare(String(a.importedAt || '')));
+  return {
+    items,
+    total: items.length,
+    fileCount: items.filter((item) => item.hasFile).length,
+    indexedCount: items.filter((item) => item.indexed).length,
+  };
 }
 
 export function kbStats() {

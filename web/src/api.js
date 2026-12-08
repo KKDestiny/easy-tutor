@@ -821,6 +821,8 @@ export const api = {
     return request(`/kb/chunks${qs.toString() ? `?${qs}` : ''}`);
   },
   kbRebuild: () => request('/kb/rebuild', { method: 'POST', body: {} }),
+  kbFiles: () => request('/kb/files'),
+  kbFileReindex: ({ kind, refId }) => request('/kb/files/reindex', { method: 'POST', body: { kind, refId } }),
   kbSourceReindex: (id) => request(`/kb/sources/${encodeURIComponent(id)}/reindex`, { method: 'POST', body: {} }),
   kbSourceRemove: (id) => request(`/kb/sources/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   kbSearch: (params = {}) => {

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
 import { ConfirmDialog, Modal, Select, useToast } from '../components.jsx';
-import { IconBookOpen, IconPencil, IconRefresh, IconTrash } from '../icons.jsx';
+import { IconBookOpen, IconExternal, IconPencil, IconRefresh, IconTrash } from '../icons.jsx';
 import { READING_BANDS } from '../readingBands.js';
 import './knowledgeMaterials.css';
 
@@ -39,6 +39,12 @@ function when(value) {
   return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString('zh-CN', { hour12: false });
 }
 
+function dateText(value) {
+  if (!value) return '—';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleDateString('zh-CN');
+}
+
 const META_LABEL = {
   version: '版本',
   totalLessons: '课时数',
@@ -58,10 +64,50 @@ function metaText(meta) {
     .join(' · ');
 }
 
+function sizeText(bytes) {
+  const n = Number(bytes) || 0;
+  if (!n) return '—';
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))} KB`;
+  return `${(n / 1024 / 1024).toFixed(1)} MB`;
+}
+
+function fileOpenUrl(item) {
+  if (item.hasFile) {
+    if (item.kind === 'textbook') return api.textbookPdfUrl(item.refId);
+    if (item.kind === 'reading') return api.readingFileUrl(item.refId);
+  }
+  return /^https?:\/\//i.test(item.sourceUrl || '') ? item.sourceUrl : '';
+}
+
+const CHUNK_PREVIEW_LIMIT = 600;
+
+/** 分块正文默认折叠，避免一章几万字把可滚动区域撑成无底洞；展开后整块随列表滚动。 */
+function ChunkText({ text }) {
+  const [expanded, setExpanded] = useState(false);
+  const value = String(text || '');
+  const long = value.length > CHUNK_PREVIEW_LIMIT;
+  return (
+    <div className="kb-raw-text-wrap">
+      <pre className={`kb-raw-text${long && !expanded ? ' is-clamped' : ''}`}>{value}</pre>
+      {long ? (
+        <button type="button" className="kb-chunk-toggle" onClick={() => setExpanded((cur) => !cur)}>
+          {expanded ? '收起' : `展开全文（${value.length} 字）`}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 export default function KnowledgeMaterials({ open = false, onClose }) {
   const toast = useToast();
   const [sources, setSources] = useState([]);
   const [sourcesBusy, setSourcesBusy] = useState(false);
+  const [files, setFiles] = useState([]);
+  const [filesBusy, setFilesBusy] = useState(false);
+  const [fileKind, setFileKind] = useState('');
+  const [fileQuery, setFileQuery] = useState('');
+  const [reindexingFile, setReindexingFile] = useState('');
   const [reindexingId, setReindexingId] = useState('');
   const [editor, setEditor] = useState(null);
   const [editorLoading, setEditorLoading] = useState(false);
@@ -70,7 +116,7 @@ export default function KnowledgeMaterials({ open = false, onClose }) {
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [reparseTarget, setReparseTarget] = useState(null);
   const [reparseBusy, setReparseBusy] = useState(false);
-  const [tab, setTab] = useState('sources');
+  const [tab, setTab] = useState('files');
   const [kind, setKind] = useState('');
   const [query, setQuery] = useState('');
   const [detail, setDetail] = useState(null);
@@ -95,21 +141,51 @@ export default function KnowledgeMaterials({ open = false, onClose }) {
     }
   }, [toast]);
 
+  const loadFiles = useCallback(async () => {
+    setFilesBusy(true);
+    try {
+      const out = await api.kbFiles();
+      setFiles(Array.isArray(out.items) ? out.items : []);
+    } catch (e) {
+      toast(e.message || '读取原始文件失败');
+    } finally {
+      setFilesBusy(false);
+    }
+  }, [toast]);
+
+  const refreshLibrary = useCallback(async () => {
+    await Promise.all([loadSources(), loadFiles()]);
+  }, [loadSources, loadFiles]);
+
   useEffect(() => {
     if (!open) { setDetail(null); return; }
-    loadSources();
-  }, [open, loadSources]);
+    refreshLibrary();
+  }, [open, refreshLibrary]);
 
   async function reindexSource(source) {
     setReindexingId(source.id);
     try {
       const out = await api.kbSourceReindex(source.id);
       toast(out.removed ? '原资料已不在资料库，已移出知识库' : `已更新索引：${out.chunks} 个块`);
-      await loadSources();
+      await refreshLibrary();
     } catch (e) {
       toast(e.message || '更新索引失败');
     } finally {
       setReindexingId('');
+    }
+  }
+
+  async function reindexFile(item) {
+    const key = `${item.kind}:${item.refId}`;
+    setReindexingFile(key);
+    try {
+      const out = await api.kbFileReindex({ kind: item.kind, refId: item.refId });
+      toast(out.removed ? '原文件已不在资料库，已移出知识库' : `已更新索引：${out.chunks} 个块`);
+      await refreshLibrary();
+    } catch (e) {
+      toast(e.message || '更新索引失败');
+    } finally {
+      setReindexingFile('');
     }
   }
 
@@ -125,7 +201,7 @@ export default function KnowledgeMaterials({ open = false, onClose }) {
         const module = modules.find((item) => item.id === source.refId);
         if (!module) {
           toast('这份专项已经不存在，请刷新');
-          await loadSources();
+          await refreshLibrary();
           return;
         }
         setEditor({
@@ -158,7 +234,7 @@ export default function KnowledgeMaterials({ open = false, onClose }) {
         const book = books.find((item) => item.id === source.refId);
         if (!book) {
           toast('这本课外书已经不存在，请刷新');
-          await loadSources();
+          await refreshLibrary();
           return;
         }
         setEditor({
@@ -227,7 +303,7 @@ export default function KnowledgeMaterials({ open = false, onClose }) {
       indexOk = false;
     }
     setEditor(null);
-    await loadSources();
+    await refreshLibrary();
     setEditorBusy(false);
     toast(indexOk ? '已保存并更新索引' : '已保存，但索引更新失败，请点「更新索引」重试');
   }
@@ -245,21 +321,22 @@ export default function KnowledgeMaterials({ open = false, onClose }) {
       setDeleteBusy(false);
       return;
     }
-    // 资料库删除后会异步清理索引，这里再同步清一次，保证列表立刻消失。
+    // 资料库删除后会异步清理索引，这里再同步清一次，保证列表和检索立刻生效。
     let indexOk = true;
+    const indexId = source.id || source.sourceId || '';
     try {
-      await api.kbSourceRemove(source.id);
+      if (indexId) await api.kbSourceRemove(indexId);
     } catch (e) {
       if (e.status !== 404) indexOk = false;
     }
     setDeleteTarget(null);
-    await loadSources();
+    await refreshLibrary();
     setDeleteBusy(false);
     if (!indexOk) {
       toast('资料已删除，但索引未清理，请点「重建索引」');
       return;
     }
-    toast(source.kind === 'textbook' ? '已从教材库移除，并移出知识库' : '资料已删除，并移出知识库');
+    toast(source.kind === 'textbook' ? '已从教材库移除，并移出知识库' : '原文件已删除，并移出知识库');
   }
 
   async function reparseSource() {
@@ -276,7 +353,7 @@ export default function KnowledgeMaterials({ open = false, onClose }) {
       }
       setReparseTarget(null);
       setEditor(null);
-      await loadSources();
+      await refreshLibrary();
     } catch (e) {
       toast(e.message || '重新解析失败');
     } finally {
@@ -329,10 +406,40 @@ export default function KnowledgeMaterials({ open = false, onClose }) {
     });
   }, [sources, kind, query]);
 
+  const fileKindOptions = useMemo(() => {
+    const counts = new Map();
+    for (const file of files) counts.set(file.kind, (counts.get(file.kind) || 0) + 1);
+    return [...counts.entries()].map(([value, count]) => ({
+      value,
+      count,
+      label: kindLabel(value),
+    }));
+  }, [files]);
+
+  const filteredFiles = useMemo(() => {
+    const text = fileQuery.trim().toLowerCase();
+    return files.filter((file) => {
+      if (fileKind && file.kind !== fileKind) return false;
+      if (!text) return true;
+      return `${file.title || ''} ${file.fileName || ''} ${file.subject || ''} ${file.grade || ''} ${file.term || ''} ${file.edition || ''}`
+        .toLowerCase().includes(text);
+    });
+  }, [files, fileKind, fileQuery]);
+
   const rawSourceChoices = useMemo(
     () => sources.filter((source) => !rawKind || source.kind === rawKind),
     [sources, rawKind],
   );
+
+  const rawTypeOptions = useMemo(() => [
+    { value: '', label: `全部类型（${sources.length}）` },
+    ...kindOptions.map((item) => ({ value: item.value, label: `${item.label}（${item.count}）` })),
+  ], [kindOptions, sources.length]);
+
+  const rawSourceOptions = useMemo(() => [
+    { value: '', label: `全部来源（${rawSourceChoices.length}）` },
+    ...rawSourceChoices.map((source) => ({ value: source.id, label: source.title || source.refId })),
+  ], [rawSourceChoices]);
 
   useEffect(() => {
     if (!open || tab !== 'raw') return undefined;
@@ -424,11 +531,17 @@ export default function KnowledgeMaterials({ open = false, onClose }) {
         wide
         bodyClassName="kb-materials-body"
         sheetStyle={{ height: 'min(86vh, 820px)' }}
-        bodyStyle={{ display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'hidden' }}
+        bodyStyle={{
+          display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, overflow: 'hidden',
+        }}
         footer={(
           <div className="modal-actions">
             <span className="muted" style={{ marginRight: 'auto' }}>
-              {tab === 'sources' ? `${sources.length} 个已索引来源` : `${rawData.total} 个原始分块`}
+              {tab === 'files'
+                ? `${files.length} 个原文件 · ${files.filter((item) => item.chunkCount > 0).length} 个可检索`
+                : tab === 'sources'
+                  ? `${sources.length} 个已索引来源`
+                  : `${rawData.total} 个检索分块`}
             </span>
             <button type="button" className="btn ghost mini" onClick={onClose}>关闭</button>
           </div>
@@ -436,11 +549,98 @@ export default function KnowledgeMaterials({ open = false, onClose }) {
       >
         <div className="kb-materials">
           <div className="kb-material-tabs">
-            <button type="button" className={tab === 'sources' ? 'on' : ''} onClick={() => setTab('sources')}>全部资料</button>
-            <button type="button" className={tab === 'raw' ? 'on' : ''} onClick={() => setTab('raw')}>原始数据</button>
+            <button type="button" className={tab === 'files' ? 'on' : ''} onClick={() => setTab('files')}>原始文件</button>
+            <button type="button" className={tab === 'sources' ? 'on' : ''} onClick={() => setTab('sources')}>资料索引</button>
+            <button type="button" className={tab === 'raw' ? 'on' : ''} onClick={() => setTab('raw')}>检索分块</button>
           </div>
 
-          {tab === 'sources' ? (
+          {tab === 'files' ? (
+            <>
+              <div className="kb-filter-row">
+                <button type="button" className={!fileKind ? 'on' : ''} onClick={() => setFileKind('')}>
+                  全部<em>{files.length}</em>
+                </button>
+                {fileKindOptions.map((item) => (
+                  <button type="button" key={item.value}
+                    className={fileKind === item.value ? 'on' : ''}
+                    onClick={() => setFileKind(item.value)}>
+                    {item.label}<em>{item.count}</em>
+                  </button>
+                ))}
+              </div>
+              <div className="teacher-toolbar kb-material-toolbar">
+                <input className="i" value={fileQuery} onChange={(event) => setFileQuery(event.target.value)}
+                  placeholder="搜索文件名、标题、学科或年级" style={{ flex: 1, minWidth: 220 }} />
+                <span className="muted">{filteredFiles.length} / {files.length} 个文件</span>
+              </div>
+              <p className="hint" style={{ margin: '0 0 8px' }}>
+                这里是你导入到知识库的原始文件。删除一份文件会同时移出检索索引，下一次提问就不会再引用它。
+              </p>
+              {filesBusy ? <p className="muted">正在读取原始文件…</p> : null}
+              <div className="table-wrap">
+                <table className="ug-table">
+                  <thead><tr><th>类型</th><th className="kb-col-title">文件 / 标题</th><th>学科 · 年级</th><th className="num">索引块</th><th>导入时间</th><th>操作</th></tr></thead>
+                  <tbody>
+                    {filteredFiles.map((item) => {
+                      const openUrl = fileOpenUrl(item);
+                      const busy = reindexingFile === `${item.kind}:${item.refId}`;
+                      return (
+                        <tr key={`${item.kind}:${item.refId}`}>
+                          <td><span className="pill">{kindLabel(item.kind)}</span></td>
+                          <td className="kb-col-title">
+                            <div className="kb-source-title" title={item.title}>{item.title}</div>
+                            <div className="kb-file-name">
+                              <span className="kb-file-name-text" title={item.fileName || '未保存原文件'}>
+                                {item.fileName || '未保存原文件'}
+                              </span>
+                              <span className={`kb-file-tag${item.hasFile ? '' : ' missing'}`}>
+                                {item.hasFile
+                                  ? `${String(item.fileType || '文件').toUpperCase()} · ${sizeText(item.fileSize)}`
+                                  : '缺失'}
+                              </span>
+                            </div>
+                          </td>
+                          <td>{[item.subject, item.grade, item.term].filter(Boolean).join(' · ') || '—'}</td>
+                          <td className="num">
+                            {item.indexed ? item.chunkCount : <span className="muted">未索引</span>}
+                          </td>
+                          <td className="kb-muted-time">{dateText(item.importedAt)}</td>
+                          <td>
+                            <div className="kb-row-actions">
+                              {openUrl ? (
+                                <a className="media-act" href={openUrl} target="_blank" rel="noreferrer"
+                                  title="打开原文件" aria-label="打开原文件">
+                                  <IconExternal size={14} />
+                                </a>
+                              ) : null}
+                              {item.sourceId ? (
+                                <button type="button" className="media-act" title="查看检索分块" aria-label="查看检索分块"
+                                  onClick={() => openSource({ id: item.sourceId, title: item.title, kind: item.kind })}>
+                                  <IconBookOpen size={14} />
+                                </button>
+                              ) : null}
+                              <button type="button" className="media-act" title={busy ? '更新中…' : '更新索引'}
+                                aria-label="更新索引" disabled={busy} onClick={() => reindexFile(item)}>
+                                <IconRefresh size={14} />
+                              </button>
+                              <button type="button" className="media-act danger" title="删除并移出知识库"
+                                aria-label="删除并移出知识库"
+                                onClick={() => setDeleteTarget(item)}>
+                                <IconTrash size={14} />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                    {!filteredFiles.length && !filesBusy ? (
+                      <tr><td className="ug-empty" colSpan={6}>还没有导入原始文件。到「教材」或「课外阅读」导入 PDF / 电子书后会出现在这里。</td></tr>
+                    ) : null}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          ) : tab === 'sources' ? (
             <>
               <div className="kb-filter-row">
                 <button type="button" className={!kind ? 'on' : ''} onClick={() => setKind('')}>
@@ -460,7 +660,7 @@ export default function KnowledgeMaterials({ open = false, onClose }) {
                 <span className="muted">{filteredSources.length} / {sources.length} 个来源</span>
               </div>
               <p className="hint" style={{ margin: '0 0 8px' }}>
-                每一行都可以直接编辑、删除，保存后只重建这一条资料的索引；批量导入或整本替换文件，仍用「教材」「课外阅读」里的导入入口。
+                这里按检索来源列出教材、课标、课外书和专项。每一行都可以直接编辑、更新或移出索引；要按原文件查看和删除，用「原始文件」。
               </p>
               {sourcesBusy ? <p className="muted">正在读取资料…</p> : null}
               <div className="table-wrap">
@@ -513,36 +713,15 @@ export default function KnowledgeMaterials({ open = false, onClose }) {
             </>
           ) : (
             <>
-              <div className="kb-filter-row">
-                <button type="button" className={!rawKind ? 'on' : ''} onClick={() => chooseRawKind('')}>
-                  全部类型<em>{sources.length}</em>
-                </button>
-                {kindOptions.map((item) => (
-                  <button type="button" key={item.value}
-                    className={rawKind === item.value ? 'on' : ''}
-                    onClick={() => chooseRawKind(item.value)}>
-                    {item.label}<em>{item.count}</em>
-                  </button>
-                ))}
-              </div>
-              <div className="kb-filter-row kb-filter-scroll">
-                <button type="button" className={!rawSourceId ? 'on' : ''} onClick={() => chooseRawSource('')}>
-                  全部来源
-                </button>
-                {rawSourceChoices.map((source) => (
-                  <button type="button" key={source.id}
-                    className={rawSourceId === source.id ? 'on' : ''}
-                    title={source.title || source.refId}
-                    onClick={() => chooseRawSource(source.id)}>
-                    {source.title || source.refId}
-                  </button>
-                ))}
-              </div>
-              <div className="teacher-toolbar kb-material-toolbar">
+              <div className="teacher-toolbar kb-material-toolbar kb-raw-toolbar">
                 <input className="i" value={rawQuery} onChange={(event) => setRawQuery(event.target.value)}
-                  placeholder="搜索原始文本" style={{ flex: 1, minWidth: 180 }}
+                  placeholder="搜索分块原文" style={{ flex: 1, minWidth: 180 }}
                   onKeyDown={(event) => { if (event.key === 'Enter') searchRaw(); }} />
                 <button type="button" className="btn pri mini" onClick={searchRaw}>查询</button>
+                <Select value={rawKind} onChange={chooseRawKind} options={rawTypeOptions}
+                  ariaLabel="资料类型" className="kb-type-select" />
+                <Select value={rawSourceId} onChange={chooseRawSource} options={rawSourceOptions}
+                  ariaLabel="资料来源" className="kb-source-select" />
                 <span className="muted">共 {rawData.total} 块</span>
               </div>
 
@@ -558,11 +737,11 @@ export default function KnowledgeMaterials({ open = false, onClose }) {
                         查看来源
                       </button>
                     </div>
-                    <pre className="kb-raw-text">{chunk.text}</pre>
+                    <ChunkText text={chunk.text} />
                   </article>
                 ))}
-                {!rawData.items.length && !rawBusy ? <p className="muted">没有符合条件的原始数据。</p> : null}
-                {rawBusy ? <p className="muted">正在读取原始数据…</p> : null}
+                {!rawData.items.length && !rawBusy ? <p className="muted">没有符合条件的检索分块。</p> : null}
+                {rawBusy ? <p className="muted">正在读取检索分块…</p> : null}
               </div>
 
               <div className="kb-pager">
@@ -596,13 +775,13 @@ export default function KnowledgeMaterials({ open = false, onClose }) {
             <span>{[detail.source.subject, detail.source.grade, detail.source.term, detail.source.edition].filter(Boolean).join(' · ') || '未标注学科年级'}</span>
             {metaText(detail.source.meta) ? <span className="muted">{metaText(detail.source.meta)}</span> : null}
             {detail.source.kind === 'textbook' ? (
-              <a className="btn ghost mini" href={`/textbook/${encodeURIComponent(detail.source.refId)}`} target="_blank" rel="noreferrer">
-                <IconBookOpen size={13} />打开教材原文件
+              <a className="btn ghost mini" href={api.textbookPdfUrl(detail.source.refId)} target="_blank" rel="noreferrer">
+                <IconExternal size={13} />打开原文件
               </a>
             ) : null}
             {detail.source.kind === 'reading' ? (
-              <a className="btn ghost mini" href={`/read-book/${encodeURIComponent(detail.source.refId)}`} target="_blank" rel="noreferrer">
-                <IconBookOpen size={13} />打开课外书原文件
+              <a className="btn ghost mini" href={api.readingFileUrl(detail.source.refId)} target="_blank" rel="noreferrer">
+                <IconExternal size={13} />打开原文件
               </a>
             ) : null}
           </div>
@@ -624,7 +803,7 @@ export default function KnowledgeMaterials({ open = false, onClose }) {
                   <span className="pill">块 {chunk.seq}</span>
                   <span className="muted">{locatorText(chunk.locator) || '未标注位置'}</span>
                 </div>
-                <pre className="kb-raw-text">{chunk.text}</pre>
+                <ChunkText text={chunk.text} />
               </article>
             ))}
             {!detail.chunks.length && !detailBusy ? <p className="muted">没有匹配的原始数据。</p> : null}

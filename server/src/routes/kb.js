@@ -8,8 +8,10 @@ import {
   coverageReport, createEvalCase, deleteEvalCase, listEvalCases, listEvalRuns, reviewQueue, runEvaluation,
 } from '../kb/quality.js';
 import {
-  getSourceDetail, kbSearchDebug, kbStats, listChunks, listSources, removeSource, reindexSource, syncAllSources,
+  getSourceDetail, kbSearchDebug, kbStats, listChunks, listSourceFiles, listSources,
+  removeSource, reindexSource, syncAllSources, syncSourceByRef,
 } from '../kb/index.js';
+import { tenantOf } from '../tenant.js';
 
 const r = Router();
 r.use(auth, requireParent);
@@ -47,6 +49,25 @@ r.get('/sources', (req, res) => {
       limit: req.query.limit,
     }),
   });
+});
+
+/** 原始文件清单：教材 PDF、课外书原文件。按资料库生成，没建索引的文件也会出现。 */
+r.get('/files', (req, res) => {
+  res.json(listSourceFiles({ tenantId: tenantOf(req) }));
+});
+
+/** 按文件重建索引：文件还没进索引时也能直接补建，不用整库重建。 */
+r.post('/files/reindex', (req, res) => {
+  const kind = String(req.body?.kind || '').trim();
+  const refId = String(req.body?.refId || '').trim();
+  if (!kind || !refId) {
+    return res.status(400).json({ error: 'file_required', message: '缺少文件类型或文件标识' });
+  }
+  if (!['textbook', 'reading', 'special', 'standard'].includes(kind)) {
+    return res.status(400).json({ error: 'file_kind_unsupported', message: '不支持这类文件的索引' });
+  }
+  const out = syncSourceByRef(kind, refId);
+  res.json({ ok: true, ...out });
 });
 
 r.get('/sources/:id', (req, res) => {

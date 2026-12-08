@@ -12,7 +12,7 @@ export {
 } from './quality.js';
 export { kbRetrieve, kbSearchDebug } from './retrieval.js';
 export {
-  kbStats, reindexSource, scheduleSourceRemoval, scheduleSourceSync,
+  kbStats, listSourceFiles, reindexSource, scheduleSourceRemoval, scheduleSourceSync,
   syncAllSources, syncAllSourcesIfNeeded, syncSourceByRef,
 } from './sources.js';
 export { termsOf, tokenCount, tokenize } from './segmenter.js';
