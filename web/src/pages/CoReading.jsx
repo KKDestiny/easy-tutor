@@ -1128,6 +1128,7 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
             <IconCheckCircle size={15} />结束共读
           </button>
         ) : null}
+        <div className="cr-room-sep" role="separator" />
         <button type="button" role="menuitem" className="danger" onClick={() => deleteRoomFromCard(room)}>
           <IconTrash size={15} />删除共读
         </button>
