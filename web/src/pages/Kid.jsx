@@ -1630,26 +1630,31 @@ export default function Kid() {
             </div>
             {coReadHistory.length ? (
               <div className="kid-cohistory-list">
-                {coReadHistory.map((item) => (
-                  <button type="button" className="kid-cohistory-card" key={item.id}
-                    onClick={() => openCoReadChannel(item)}>
-                    <span className="kid-cohistory-icon"><IconBookOpen size={17} /></span>
-                    <span className="kid-cohistory-copy">
-                      <b>{item.title || item.bookTitles || item.bookTitle}</b>
-                      <span>
-                        <span className={`pill ${item.dateStatus === 'active' ? 'ok' : ''}`}>
-                          {item.dateStatus === 'upcoming' ? '未开始' : (item.dateStatus === 'active' ? '共读中' : '已结束')}
+                {coReadHistory.map((item) => {
+                  const title = item.title || item.bookTitles || item.bookTitle;
+                  const books = item.bookTitles || item.bookTitle || '';
+                  const statusLabel = item.dateStatus === 'upcoming' ? '未开始' : (item.dateStatus === 'active' ? '共读中' : '已结束');
+                  return (
+                    <button type="button" className="kid-cohistory-card" key={item.id}
+                      onClick={() => openCoReadChannel(item)}>
+                      <span className="kid-cohistory-icon"><IconBookOpen size={17} /></span>
+                      <span className="kid-cohistory-copy">
+                        <span className="kid-cohistory-title">
+                          <b title={title}>{title}</b>
+                          <span className={`pill ${item.dateStatus === 'active' ? 'ok' : ''}`}>{statusLabel}</span>
                         </span>
-                        {item.bookTitles || item.bookTitle}
+                        {books ? (
+                          <span className="kid-cohistory-books" title={books}>{books}</span>
+                        ) : null}
+                        <span className="kid-cohistory-meta">
+                          {coReadTimeLabel(item)}
+                          {' · '}{item.noteCount} 条共读笔记
+                        </span>
                       </span>
-                      <span>
-                        {coReadTimeLabel(item)}
-                        {' · '}{item.noteCount} 条共读笔记
-                      </span>
-                    </span>
-                    <IconChevronRight size={16} />
-                  </button>
-                ))}
+                      <IconChevronRight size={16} />
+                    </button>
+                  );
+                })}
               </div>
             ) : (
               <div className="card kid-cohistory-empty">
