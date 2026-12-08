@@ -15,7 +15,7 @@ import { readerTextStyle, themeOf, useReaderPrefs } from '../readerPrefs.js';
 import { readingAccessApi } from '../readingAccessApi.js';
 import { readUiState, writeUiState } from '../uiState.js';
 import {
-  IconBookOpen, IconCheck, IconChevronLeft, IconChevronRight, IconClock, IconFolderTree,
+  IconBookOpen, IconCheck, IconCheckCircle, IconChevronLeft, IconChevronRight, IconClock, IconFolderTree,
   IconPencil, IconPlus, IconRefresh, IconTrash, IconUsers,
 } from '../icons.jsx';
 import '../coReading.css';
@@ -273,6 +273,7 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
   const [historyPage, setHistoryPage] = useState(1);
   const [creating, setCreating] = useState(false);
   const [roomDeleting, setRoomDeleting] = useState(false);
+  const [roomMenu, setRoomMenu] = useState(null);
   const [selection, setSelection] = useState(null);
   const [noteEditor, setNoteEditor] = useState(null);
   const [noteBusy, setNoteBusy] = useState(false);
@@ -290,6 +291,22 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
   const parentPosRef = useRef({ chapterIndex: 0, pageIndex: 0, scrollRatio: 0 });
   const scrollRef = useRef(null);
   const selectionTimerRef = useRef(0);
+
+  useEffect(() => {
+    if (!roomMenu) return undefined;
+    const close = () => setRoomMenu(null);
+    const onKey = (event) => { if (event.key === 'Escape') close(); };
+    window.addEventListener('mousedown', close);
+    window.addEventListener('scroll', close, true);
+    window.addEventListener('resize', close);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', close);
+      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('resize', close);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [roomMenu]);
 
   const selectedParents = profiles.filter((profile) => selectedParentIds.includes(profile.id));
   const activeRooms = rooms.filter((room) => room.status !== 'archived' && room.dateStatus !== 'ended');
@@ -493,17 +510,70 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
     setCreateOpen(true);
   }
 
-  function openEditChannel() {
-    if (!roomData?.room) return;
-    const room = roomData.room;
+  function applyChannelEditor(bundle) {
+    if (!bundle?.room) return;
+    const room = bundle.room;
     setEditingRoom(room);
     setChannelTitle(room.title || '');
     setChannelStart(room.startDate || todayInput());
     setChannelEnd(room.endDate || shiftDateInput(todayInput(), 30));
-    setSelectedParentIds((roomData.parents || []).map((profile) => profile.id));
-    setSelectedLearnerIds((roomData.learners || []).map((learner) => learner.id));
-    setSelectedBookIds((roomData.books || []).map((book) => book.id));
+    setSelectedParentIds((bundle.parents || []).map((profile) => profile.id));
+    setSelectedLearnerIds((bundle.learners || []).map((learner) => learner.id));
+    setSelectedBookIds((bundle.books || []).map((book) => book.id));
     setCreateOpen(true);
+  }
+
+  function openEditChannel() {
+    applyChannelEditor(roomData);
+  }
+
+  function openRoomMenu(event, room) {
+    event.preventDefault();
+    event.stopPropagation();
+    setRoomMenu({
+      x: Math.max(8, Math.min(event.clientX, window.innerWidth - 240)),
+      y: Math.max(8, Math.min(event.clientY, window.innerHeight - 190)),
+      room,
+    });
+  }
+
+  async function editRoomFromCard(room) {
+    setRoomMenu(null);
+    if (!room?.id) return;
+    try {
+      const bundle = await coReadingApi.room(room.id);
+      applyChannelEditor(bundle);
+    } catch (e) {
+      toast(e.message || '读取共读频道失败');
+    }
+  }
+
+  async function archiveRoomFromCard(room) {
+    setRoomMenu(null);
+    if (!room?.id) return;
+    if (!window.confirm('结束这次共读？会移入历史共读，家长和孩子仍可查看和修改笔记。')) return;
+    try {
+      await coReadingApi.archiveRoom(room.id);
+      if (roomData?.room?.id === room.id) setRoomData(null);
+      await loadRooms();
+      toast('已结束并移入历史共读');
+    } catch (e) {
+      toast(e.message || '结束共读失败');
+    }
+  }
+
+  async function deleteRoomFromCard(room) {
+    setRoomMenu(null);
+    if (!room?.id) return;
+    if (!window.confirm('删除这次共读？家长端和孩子端都会看不到，笔记会从数据库永久删除，无法恢复。')) return;
+    try {
+      await coReadingApi.deleteRoom(room.id);
+      if (roomData?.room?.id === room.id) setRoomData(null);
+      await loadRooms();
+      toast('共读已删除');
+    } catch (e) {
+      toast(e.message || '删除共读失败');
+    }
   }
 
   async function saveChannel() {
@@ -982,7 +1052,9 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
       : (room.bookTitles || room.bookTitle);
     return (
       <button type="button" className={`card cr-room-card${upcoming ? ' upcoming' : ''}`} key={room.id}
-        onClick={() => openRoomById(room.id)} disabled={roomLoading}>
+        onClick={() => openRoomById(room.id)}
+        onContextMenu={(event) => openRoomMenu(event, room)}
+        disabled={roomLoading}>
         <span className="cr-room-card-head">
           <span className="cr-room-cover" aria-hidden="true"><IconBookOpen size={16} /></span>
           <span className={`cr-room-badge${upcoming ? ' upcoming' : ''}`}>
@@ -1018,7 +1090,9 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
   function renderHistoryCard(room) {
     return (
       <button type="button" className="cr-history-card" key={room.id}
-        onClick={() => { setHistoryOpen(false); openRoomById(room.id); }} disabled={roomLoading}>
+        onClick={() => { setHistoryOpen(false); openRoomById(room.id); }}
+        onContextMenu={(event) => openRoomMenu(event, room)}
+        disabled={roomLoading}>
         <span className="cr-history-icon" aria-hidden="true"><IconBookOpen size={16} /></span>
         <span className="cr-history-copy">
           <b>{room.title || room.bookTitles || room.bookTitle}</b>
@@ -1030,6 +1104,36 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
     );
   }
 
+
+  function renderRoomMenu() {
+    if (!roomMenu?.room) return null;
+    const room = roomMenu.room;
+    const ended = room.status === 'archived' || room.dateStatus === 'ended';
+    return (
+      <div className="media-context-menu" role="menu" aria-label="共读频道操作"
+        style={{ left: roomMenu.x, top: roomMenu.y }}
+        onMouseDown={(event) => event.stopPropagation()}
+        onContextMenu={(event) => { event.preventDefault(); event.stopPropagation(); }}>
+        <div className="media-context-head">
+          <IconBookOpen size={13} />
+          <span title={room.title || room.bookTitles || room.bookTitle}>
+            {room.title || room.bookTitles || room.bookTitle}
+          </span>
+        </div>
+        <button type="button" role="menuitem" onClick={() => editRoomFromCard(room)}>
+          <IconPencil size={15} />编辑
+        </button>
+        {!ended ? (
+          <button type="button" role="menuitem" onClick={() => archiveRoomFromCard(room)}>
+            <IconCheckCircle size={15} />结束共读
+          </button>
+        ) : null}
+        <button type="button" role="menuitem" className="danger" onClick={() => deleteRoomFromCard(room)}>
+          <IconTrash size={15} />删除共读
+        </button>
+      </div>
+    );
+  }
 
   function renderChannelEditor() {
     if (!createOpen) return null;
@@ -1256,6 +1360,7 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
         </div>
 
         {renderChannelEditor()}
+        {renderRoomMenu()}
 
         {historyOpen ? (
           <Modal
@@ -1625,6 +1730,7 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
       ) : null}
 
       {renderChannelEditor()}
+      {renderRoomMenu()}
 
       {pickerOpen ? (
         <BookPicker
