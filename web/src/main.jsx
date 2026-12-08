@@ -2,7 +2,7 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import App from './App.jsx';
-import { ToastProvider, applyTheme } from './components.jsx';
+import { ConfirmProvider, ToastProvider, applyTheme } from './components.jsx';
 import './styles.css';
 
 // EPUB/MOBI 解析库的浏览器构建里仍会碰到 Node 的 process
@@ -20,7 +20,9 @@ createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <BrowserRouter>
       <ToastProvider>
-        <App />
+        <ConfirmProvider>
+          <App />
+        </ConfirmProvider>
       </ToastProvider>
     </BrowserRouter>
   </React.StrictMode>,

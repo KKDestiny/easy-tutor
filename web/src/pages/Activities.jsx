@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api.js';
-import { ErrBox, Loading, Modal, PageHead, Select, useToast } from '../components.jsx';
+import { ErrBox, Loading, Modal, PageHead, Select, useConfirm, useToast } from '../components.jsx';
 import AvatarCrop from '../components/AvatarCrop.jsx';
 import '../activities.css';
 import {
@@ -908,6 +908,7 @@ function itemTime(it) {
 
 function ItineraryTab({ data, reload }) {
   const toast = useToast();
+  const confirm = useConfirm();
   const a = data.activity;
   const days = data.days;
   const [itemModal, setItemModal] = useState(null);
@@ -979,7 +980,12 @@ function ItineraryTab({ data, reload }) {
   }
 
   async function removeDay(day) {
-    if (!window.confirm(`删除第 ${day.dayIndex} 天？这一天的行程条目会一并删除，照片和记录保留到活动。`)) return;
+    if (!(await confirm({
+      title: '删除行程日',
+      message: `删除第 ${day.dayIndex} 天？这一天的行程条目会一并删除，照片和记录保留到活动。`,
+      confirmText: '删除',
+      danger: true,
+    }))) return;
     try { await api.deleteActivityDay(a.id, day.id); reload(); } catch (e) { toast(e.message); }
   }
 
@@ -1185,6 +1191,7 @@ function ItemFormModal({ activityId, dayId, item, days, onClose, onDone }) {
 
 function RecordsTab({ data, reload }) {
   const toast = useToast();
+  const confirm = useConfirm();
   const a = data.activity;
   const days = data.days;
   const [uploading, setUploading] = useState('');
@@ -1242,7 +1249,12 @@ function RecordsTab({ data, reload }) {
   }
 
   async function removeLog(log) {
-    if (!window.confirm('删除这条记录？')) return;
+    if (!(await confirm({
+      title: '删除记录',
+      message: '删除这条记录？',
+      confirmText: '删除',
+      danger: true,
+    }))) return;
     try { await api.deleteActivityLog(a.id, log.id); reload(); } catch (e) { toast(e.message); }
   }
 

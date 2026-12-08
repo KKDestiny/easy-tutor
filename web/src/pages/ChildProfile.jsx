@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
-import { ConfirmDialog, GENDER_OPTIONS, LearnerAvatar, Loading, PageHead, Select, useToast } from '../components.jsx';
+import { ConfirmDialog, GENDER_OPTIONS, LearnerAvatar, Loading, PageHead, Select, useConfirm, useToast } from '../components.jsx';
 import AvatarCrop from '../components/AvatarCrop.jsx';
 import { GROUPED_GRADE_OPTIONS } from '../semester.js';
 import { isPreschoolGrade } from '../aiStages.js';
@@ -17,6 +17,7 @@ function fmtDate(value) {
 
 export default function ChildProfile({ learner, onSaved, onDeleted }) {
   const toast = useToast();
+  const confirm = useConfirm();
   const [name, setName] = useState(learner.name || '');
   const [gender, setGender] = useState(learner.gender || '');
   const [birthday, setBirthday] = useState(learner.birthday || '');
@@ -153,7 +154,11 @@ export default function ChildProfile({ learner, onSaved, onDeleted }) {
   }
 
   async function resetPair() {
-    if (!window.confirm('重置配对码？旧码会立即失效，已登录设备不受影响。')) return;
+    if (!(await confirm({
+      title: '重置配对码',
+      message: '重置配对码？旧码会立即失效，已登录设备不受影响。',
+      confirmText: '重置',
+    }))) return;
     setBusy(true);
     try {
       const out = await api.resetLearnerPairCode(learner.id);

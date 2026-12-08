@@ -170,6 +170,57 @@ export function ConfirmDialog({
   );
 }
 
+const ConfirmCtx = createContext(null);
+
+/**
+ * 应用内确认弹窗。用 `const confirm = useConfirm();` 后：
+ *   if (!(await confirm('要删除吗？'))) return;
+ * 不再使用浏览器原生 window.confirm。
+ */
+export function ConfirmProvider({ children }) {
+  const [request, setRequest] = useState(null);
+  const resolverRef = useRef(null);
+
+  const settle = useCallback((value) => {
+    const resolve = resolverRef.current;
+    resolverRef.current = null;
+    setRequest(null);
+    if (resolve) resolve(value);
+  }, []);
+
+  const confirm = useCallback((options) => new Promise((resolve) => {
+    // 上一个确认还没关就被新请求覆盖时，按取消处理。
+    resolverRef.current?.(false);
+    resolverRef.current = resolve;
+    setRequest(typeof options === 'string' ? { message: options } : { ...options });
+  }), []);
+
+  return (
+    <ConfirmCtx.Provider value={confirm}>
+      {children}
+      {request ? (
+        <ConfirmDialog
+          title={request.title || '请确认'}
+          message={request.message}
+          confirmText={request.confirmText || '确认'}
+          cancelText={request.cancelText || '取消'}
+          danger={Boolean(request.danger)}
+          onCancel={() => settle(false)}
+          onConfirm={() => settle(true)}
+        >
+          {request.children}
+        </ConfirmDialog>
+      ) : null}
+    </ConfirmCtx.Provider>
+  );
+}
+
+export function useConfirm() {
+  const context = useContext(ConfirmCtx);
+  if (!context) throw new Error('useConfirm 必须在 ConfirmProvider 内使用');
+  return context;
+}
+
 export function Loading({ text = '加载中…' }) {
   return <div className="card muted">{text}</div>;
 }

@@ -3,7 +3,7 @@ import ChapterPager from '../ChapterPager.jsx';
 import ChapterFeed from '../ChapterFeed.jsx';
 import MobileReaderMenu from '../MobileReaderMenu.jsx';
 import ReaderStatusBar, { chapterProgress } from '../ReaderStatusBar.jsx';
-import { useToast } from '../components.jsx';
+import { useConfirm, useToast } from '../components.jsx';
 import { AnnotationEditor, KidReadingLibrary, SelectionToolbar } from '../KidReadingExtras.jsx';
 import ReaderFontPicker from '../ReaderFontPicker.jsx';
 import {
@@ -69,6 +69,7 @@ export default function KidReadingDesk({
   onSwitchBook = null,
 }) {
   const toast = useToast();
+  const confirm = useConfirm();
   const desktop = useMediaQuery('(min-width: 1060px)');
   const [prefs, updatePrefs] = useReaderPrefs();
   const [sideTab, setSideTab] = useState('learning');
@@ -518,7 +519,12 @@ export default function KidReadingDesk({
 
   async function removeBookmark(item) {
     if (!item?.id || busy) return;
-    if (typeof window !== 'undefined' && !window.confirm('删除这个书签？')) return;
+    if (!(await confirm({
+      title: '删除书签',
+      message: '删除这个书签？',
+      confirmText: '删除',
+      danger: true,
+    }))) return;
     setBusy('bookmark-delete');
     try {
       await readingSessionApi.deleteBookmark(book.id, item.id);
@@ -656,7 +662,12 @@ export default function KidReadingDesk({
 
   async function removeAnnotation(item) {
     if (!item?.id || busy) return;
-    if (typeof window !== 'undefined' && !window.confirm('删除这条划线笔记？')) return;
+    if (!(await confirm({
+      title: '删除划线笔记',
+      message: '删除这条划线笔记？',
+      confirmText: '删除',
+      danger: true,
+    }))) return;
     setBusy('annotation-delete');
     try {
       await readingSessionApi.deleteAnnotation(book.id, item.id);
@@ -770,7 +781,12 @@ export default function KidReadingDesk({
 
   async function removeCoReadNote(item) {
     if (!item?.id || !coRead?.room || busy) return;
-    if (typeof window !== 'undefined' && !window.confirm('删除这条共读笔记？')) return;
+    if (!(await confirm({
+      title: '删除共读笔记',
+      message: '删除这条共读笔记？',
+      confirmText: '删除',
+      danger: true,
+    }))) return;
     setBusy('coread-note');
     try {
       await coReadingApi.deleteNote(coRead.room.id, item.id);

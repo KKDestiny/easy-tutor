@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
-import { Checkbox, Loading, Modal, PageHead, Select, useToast } from '../components.jsx';
+import { Checkbox, Loading, Modal, PageHead, Select, useConfirm, useToast } from '../components.jsx';
 import { IconBookOpen, IconPlus, IconSparkles, IconTarget, IconTrash } from '../icons.jsx';
 import { PreschoolGuideModal, PreschoolSourceLinks } from '../components/PreschoolGuide.jsx';
 import {
@@ -86,6 +86,7 @@ function DraftRow({ draft, index, stage, onChange, onRemove }) {
 
 export default function SemesterPlan({ learner, grade = '', term = '' }) {
   const toast = useToast();
+  const confirm = useConfirm();
   const planGrade = grade || learner.grade;
   const planTerm = term || learner.term;
   const stage = preschoolStageOf(planGrade);
@@ -152,7 +153,12 @@ export default function SemesterPlan({ learner, grade = '', term = '' }) {
   }
 
   async function remove(goal) {
-    if (!window.confirm(`删除目标「${goal.title}」？`)) return;
+    if (!(await confirm({
+      title: '删除目标',
+      message: `删除目标「${goal.title}」？`,
+      confirmText: '删除',
+      danger: true,
+    }))) return;
     setBusy(true);
     try {
       setPlan(await api.deleteSemesterGoal(learner.id, goal.id, { grade: planGrade, term: planTerm }));

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api } from './api.js';
-import { Modal, useToast } from './components.jsx';
+import { Modal, useConfirm, useToast } from './components.jsx';
 import { readingAccessApi } from './readingAccessApi.js';
 import { IconAlert, IconCheck, IconKey } from './icons.jsx';
 import './readingAccess.css';
@@ -13,6 +13,7 @@ import './readingAccess.css';
  */
 export default function ReadingAccessModal({ source, onClose, onDone }) {
   const toast = useToast();
+  const confirm = useConfirm();
   const [details, setDetails] = useState(null);
   const [learners, setLearners] = useState([]);
   const [scope, setScope] = useState('default');
@@ -71,10 +72,19 @@ export default function ReadingAccessModal({ source, onClose, onDone }) {
   async function save(nextScope = scope) {
     if (busy) return;
     if (nextScope === 'restricted' && !learnerIds.length && !classIds.length) {
-      if (!window.confirm('当前没有选中任何孩子或班级，保存后所有孩子都看不到这个范围。继续？')) return;
+      if (!(await confirm({
+        title: '未选择可见对象',
+        message: '当前没有选中任何孩子或班级，保存后所有孩子都看不到这个范围。继续？',
+        confirmText: '继续',
+      }))) return;
     }
     if (source.type === 'group' && nextScope !== 'inherit' && mode === 'propagate') {
-      if (!window.confirm('这会把文件夹内所有子文件夹和书都改成与当前文件夹相同的授权范围，并覆盖内部原有的单独设置。继续？')) return;
+      if (!(await confirm({
+        title: '覆盖内部授权',
+        message: '这会把文件夹内所有子文件夹和书都改成与当前文件夹相同的授权范围，并覆盖内部原有的单独设置。继续？',
+        confirmText: '继续',
+        danger: true,
+      }))) return;
     }
     setBusy(true);
     try {

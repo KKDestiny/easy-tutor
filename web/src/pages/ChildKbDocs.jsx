@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
-import { Loading, Modal, PageHead, useToast } from '../components.jsx';
+import { Loading, Modal, PageHead, useConfirm, useToast } from '../components.jsx';
 import { IconBookOpen, IconTrash, IconUpload } from '../icons.jsx';
 import '../mistakeBook.css';
 
@@ -57,6 +57,7 @@ function UploadModal({ learner, onClose, onSaved }) {
 
 export default function ChildKbDocs({ learner }) {
   const toast = useToast();
+  const confirm = useConfirm();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -73,7 +74,12 @@ export default function ChildKbDocs({ learner }) {
   useEffect(() => { load(); }, [load]);
 
   async function remove(doc) {
-    if (!window.confirm(`删除「${doc.title}」？原文件也会删除。`)) return;
+    if (!(await confirm({
+      title: '删除资料',
+      message: `删除「${doc.title}」？原文件也会删除。`,
+      confirmText: '删除',
+      danger: true,
+    }))) return;
     try {
       await api.kbDeleteDocument(doc.id);
       await load();

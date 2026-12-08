@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api.js';
 import {
-  LearnerAvatar, Modal, PageHead, Select, useToast,
+  LearnerAvatar, Modal, PageHead, Select, useConfirm, useToast,
 } from '../components.jsx';
 import ChapterFeed from '../ChapterFeed.jsx';
 import ChapterPager from '../ChapterPager.jsx';
@@ -249,6 +249,7 @@ function BookPicker({ books = [], groups = [], value = [], onClose, onSelect, un
 
 export default function CoReading({ learners = [], currentAdminId = '', onOpenSettings = null }) {
   const toast = useToast();
+  const confirm = useConfirm();
   const [prefs, updatePrefs] = useReaderPrefs();
   const [readerPanel, setReaderPanel] = useState(null);
   const [tocOpen, setTocOpen] = useState(false);
@@ -551,7 +552,11 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
   async function archiveRoomFromCard(room) {
     setRoomMenu(null);
     if (!room?.id) return;
-    if (!window.confirm('结束这次共读？会移入历史共读，家长和孩子仍可查看和修改笔记。')) return;
+    if (!(await confirm({
+      title: '结束共读',
+      message: '结束这次共读？会移入历史共读，家长和孩子仍可查看和修改笔记。',
+      confirmText: '结束共读',
+    }))) return;
     try {
       await coReadingApi.archiveRoom(room.id);
       if (roomData?.room?.id === room.id) setRoomData(null);
@@ -565,7 +570,12 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
   async function deleteRoomFromCard(room) {
     setRoomMenu(null);
     if (!room?.id) return;
-    if (!window.confirm('删除这次共读？家长端和孩子端都会看不到，笔记会从数据库永久删除，无法恢复。')) return;
+    if (!(await confirm({
+      title: '删除共读',
+      message: '删除这次共读？家长端和孩子端都会看不到，笔记会从数据库永久删除，无法恢复。',
+      confirmText: '删除共读',
+      danger: true,
+    }))) return;
     try {
       await coReadingApi.deleteRoom(room.id);
       if (roomData?.room?.id === room.id) setRoomData(null);
@@ -727,7 +737,12 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
   }
 
   async function archiveRoom() {
-    if (!roomData?.room || !window.confirm('结束这次共读？会移入历史共读，家长和孩子仍可查看和修改笔记。')) return;
+    if (!roomData?.room) return;
+    if (!(await confirm({
+      title: '结束共读',
+      message: '结束这次共读？会移入历史共读，家长和孩子仍可查看和修改笔记。',
+      confirmText: '结束共读',
+    }))) return;
     try {
       await coReadingApi.archiveRoom(roomData.room.id);
       setRoomData(null);
@@ -740,7 +755,12 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
 
   async function deleteRoom() {
     if (!roomData?.room) return;
-    if (!window.confirm('删除这次共读？家长端和孩子端都会看不到，笔记会从数据库永久删除，无法恢复。')) return;
+    if (!(await confirm({
+      title: '删除共读',
+      message: '删除这次共读？家长端和孩子端都会看不到，笔记会从数据库永久删除，无法恢复。',
+      confirmText: '删除共读',
+      danger: true,
+    }))) return;
     setRoomDeleting(true);
     try {
       await coReadingApi.deleteRoom(roomData.room.id);
@@ -998,7 +1018,12 @@ export default function CoReading({ learners = [], currentAdminId = '', onOpenSe
       toast('只能删除当前记录人写的笔记');
       return;
     }
-    if (!window.confirm('删除这条共读笔记？')) return;
+    if (!(await confirm({
+      title: '删除笔记',
+      message: '删除这条共读笔记？',
+      confirmText: '删除',
+      danger: true,
+    }))) return;
     setNoteBusy(true);
     try {
       await coReadingApi.deleteNote(roomData.room.id, note.id, activeAuthor.id);

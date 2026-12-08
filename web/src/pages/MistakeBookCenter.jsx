@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api.js';
-import { Loading, Modal, Select, useToast } from '../components.jsx';
+import { Loading, Modal, Select, useConfirm, useToast } from '../components.jsx';
 import {
   IconBookOpen, IconCamera, IconChevronLeft, IconCheckCircle, IconPlus, IconTrash, IconUpload,
 } from '../icons.jsx';
@@ -268,6 +268,7 @@ function ChildDocUploadModal({ onClose, onSaved }) {
 
 function ChildDocsPanel({ learner }) {
   const toast = useToast();
+  const confirm = useConfirm();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -284,7 +285,12 @@ function ChildDocsPanel({ learner }) {
   useEffect(() => { load(); }, [load]);
 
   async function remove(doc) {
-    if (!window.confirm(`删除「${doc.title}」？原文件也会删除。`)) return;
+    if (!(await confirm({
+      title: '删除资料',
+      message: `删除「${doc.title}」？原文件也会删除。`,
+      confirmText: '删除',
+      danger: true,
+    }))) return;
     try {
       await api.kbDeleteDocument(doc.id);
       await load();
