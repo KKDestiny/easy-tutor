@@ -175,6 +175,8 @@ app.use('/api', coReadingRoutes);
 app.use('/api/activities', activityRoutes);
 app.use('/api', rewardsRoutes);
 app.use('/api', qaRoutes);
+// 知识库同时服务管理员、教师和孩子私库，必须排在带全局家长门禁的 /api 路由之前。
+app.use('/api/kb', kbRoutes);
 // 真实科任老师与家校沟通：家庭模式专属，自带全局家长门禁；
 // 必须排在孩子端路由之后，否则会把孩子端接口一并拦成 parent_only。
 app.use('/api', schoolTeacherRoutes);
@@ -185,7 +187,6 @@ app.use('/api/parent/usage', usageRoutes);
 app.use('/api/agent', agentRoutes);
 app.use('/api/agent-platform', agentPlatformRoutes);
 app.use('/api/ai-activity', aiActivityRoutes);
-app.use('/api/kb', kbRoutes);
 app.use('/api/visuals', visualRoutes);
 app.use('/api/research', researchRoutes);
 app.use('/api/partners', partnerRoutes);

@@ -197,6 +197,8 @@ export const api = {
   mistakeBook: (id) => request(`/mistake-books/${id}`),
   updateMistakeBook: (id, body) => request(`/mistake-books/${id}`, { method: 'PATCH', body }),
   addMistakeEntry: (bookId, body) => request(`/mistake-books/${bookId}/entries`, { method: 'POST', body }),
+  addMistakePhoto: (bookId, form) => request(`/mistake-books/${bookId}/entries/photo`, { method: 'POST', form }),
+  mistakeEntryImageUrl: (id) => `/api/mistake-entries/${encodeURIComponent(id)}/image?token=${encodeURIComponent(auth.token)}`,
   updateMistakeEntry: (id, body) => request(`/mistake-entries/${id}`, { method: 'PATCH', body }),
   deleteMistakeEntry: (id) => request(`/mistake-entries/${id}`, { method: 'DELETE' }),
   resetLearnerUsage: (id, category = '') => request(`/learners/${id}/usage/reset`, { method: 'POST', body: { category } }),
@@ -821,7 +823,27 @@ export const api = {
     return request(`/kb/chunks${qs.toString() ? `?${qs}` : ''}`);
   },
   kbRebuild: () => request('/kb/rebuild', { method: 'POST', body: {} }),
-  kbFiles: () => request('/kb/files'),
+  kbScopes: () => request('/kb/scopes'),
+  kbFiles: (params = {}) => {
+    const qs = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== '' && value !== undefined && value !== null) qs.set(key, String(value));
+    }
+    return request(`/kb/files${qs.toString() ? `?${qs}` : ''}`);
+  },
+  kbUploadDocument: (form) => request('/kb/documents', { method: 'POST', form }),
+  kbDeleteDocument: (id) => request(`/kb/documents/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  kbDocumentFileUrl: (id) => `/api/kb/documents/${encodeURIComponent(id)}/file?token=${encodeURIComponent(auth.token)}`,
+  kbMyDocuments: () => request('/kb/my/documents'),
+  kbMyFamilySources: (params = {}) => {
+    const qs = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== '' && value !== undefined && value !== null) qs.set(key, String(value));
+    }
+    return request(`/kb/my/family-sources${qs.toString() ? `?${qs}` : ''}`);
+  },
+  kbStudentDocuments: (learnerId) => request(`/kb/student-documents?learnerId=${encodeURIComponent(learnerId)}`),
+  kbUploadStudentDocument: (form) => request('/kb/student-documents', { method: 'POST', form }),
   kbFileReindex: ({ kind, refId }) => request('/kb/files/reindex', { method: 'POST', body: { kind, refId } }),
   kbSourceReindex: (id) => request(`/kb/sources/${encodeURIComponent(id)}/reindex`, { method: 'POST', body: {} }),
   kbSourceRemove: (id) => request(`/kb/sources/${encodeURIComponent(id)}`, { method: 'DELETE' }),

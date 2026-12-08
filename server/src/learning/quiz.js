@@ -1,6 +1,6 @@
 import { db, nowIso, uid } from '../db.js';
 import { chat } from '../llm.js';
-import { retrieveCards } from '../kb/index.js';
+import { learnerScope, retrieveCards } from '../kb/index.js';
 import { getLessonContext } from '../prep.js';
 import { normalizeChoice } from './grading.js';
 
@@ -125,7 +125,7 @@ export async function generateQuiz({
   };
   let cards = { context: '', items: [], citations: [] };
   try {
-    cards = retrieveCards(lessonContext?.lesson?.title || resolvedSubject, filters, { limit: 3 });
+    cards = retrieveCards(lessonContext?.lesson?.title || resolvedSubject, filters, { limit: 3, scope: learnerScope(learner) });
   } catch { /* 知识卡不是出题必需项 */ }
   const weakSkills = db.prepare(
     'SELECT skill, subject, mastery FROM learner_skill_state WHERE learner_id=? AND subject=? ORDER BY mastery ASC LIMIT 5',

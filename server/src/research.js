@@ -1,6 +1,6 @@
 import { db, nowIso, uid } from './db.js';
 import { chat, modelStatus } from './llm.js';
-import { kbRetrieve } from './kb/index.js';
+import { kbRetrieve, learnerScope } from './kb/index.js';
 import { learnerContext } from './learner/memory.js';
 
 function clean(value, max = 2000) {
@@ -38,7 +38,7 @@ function dedupeCitations(citations) {
   return out;
 }
 
-export function collectResearchEvidence(query, filters = {}) {
+export function collectResearchEvidence(query, filters = {}, scope = null) {
   const plan = buildResearchPlan(query);
   const steps = [];
   const citations = [];
@@ -46,7 +46,7 @@ export function collectResearchEvidence(query, filters = {}) {
   for (const step of plan) {
     let out = { items: [], context: '', citations: [] };
     try {
-      out = kbRetrieve(step.query, filters, { usedIn: 'research', limit: 4, budgetChars: 1800 });
+      out = kbRetrieve(step.query, filters, { usedIn: 'research', limit: 4, budgetChars: 1800, scope });
     } catch (e) {
       steps.push({ ...step, resultCount: 0, error: e.message });
       continue;
@@ -131,7 +131,7 @@ export async function runResearch({
     grade: grade || learner?.grade || '',
     term: term || learner?.term || '',
     edition: edition || learner?.edition || '',
-  });
+  }, learner ? learnerScope(learner) : null);
   let report = '';
   let generatedBy = 'template';
   let warning = '';

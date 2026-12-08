@@ -8,7 +8,7 @@ import { db, getSchoolDb, logEvent, nowIso, uid } from '../db.js';
 import { chat, chatStream, modelStatus } from '../llm.js';
 import { normalizeSkillIds, resolveChatSkills, skillPromptBlock } from '../chatSkills.js';
 import { learnerContext } from '../learner/memory.js';
-import { kbRetrieve } from '../kb/index.js';
+import { kbRetrieve, learnerScope } from '../kb/index.js';
 import { createRun, finishRun } from '../agent/runs.js';
 import { getAgentQuota, reserveAgentRun } from '../agent/quota.js';
 import { withLearnerLock } from '../agent/locks.js';
@@ -531,7 +531,7 @@ async function sendThreadMessageUnlocked({
       grade: learner.grade || '',
       term: learner.term || '',
       edition: learner.edition || '',
-    }, { usedIn: 'agent_platform', limit: 5, budgetChars: 2200 });
+    }, { usedIn: 'agent_platform', limit: 5, budgetChars: 2200, scope: learnerScope(learner) });
   } catch { kb = null; }
 
   const selectedProviderId = clip(providerId || thread.providerId || '', 64);

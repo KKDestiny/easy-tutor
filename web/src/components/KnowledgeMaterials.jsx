@@ -75,6 +75,7 @@ function sizeText(bytes) {
 function fileOpenUrl(item) {
   if (item.kind === 'textbook') return api.textbookPdfUrl(item.refId);
   if (item.kind === 'reading') return api.readingFileUrl(item.refId);
+  if (item.kind === 'document') return api.kbDocumentFileUrl(item.refId);
   return '';
 }
 
@@ -314,6 +315,7 @@ export default function KnowledgeMaterials({ open = false, onClose }) {
       if (source.kind === 'textbook') await api.deleteTextbook(source.refId);
       else if (source.kind === 'reading') await api.deleteReading(source.refId);
       else if (source.kind === 'special') await api.deleteSpecial(source.refId);
+      else if (source.kind === 'document') await api.kbDeleteDocument(source.refId);
     } catch (e) {
       toast(e.message || '删除失败');
       setDeleteBusy(false);
@@ -372,6 +374,14 @@ export default function KnowledgeMaterials({ open = false, onClose }) {
       return {
         title: '永久删除课外书',
         message: `删除「${source.title}」会同时删除原文件和所有孩子的阅读进度，无法恢复，并移出知识库。`,
+        confirmText: '永久删除',
+        danger: true,
+      };
+    }
+    if (source.kind === 'document') {
+      return {
+        title: '永久删除资料',
+        message: `删除「${source.title}」会同时删除原文件并移出检索索引，无法恢复。`,
         confirmText: '永久删除',
         danger: true,
       };
@@ -577,7 +587,7 @@ export default function KnowledgeMaterials({ open = false, onClose }) {
               {filesBusy ? <p className="muted">正在读取原始文件…</p> : null}
               <div className="table-wrap">
                 <table className="ug-table">
-                  <thead><tr><th>类型</th><th className="kb-col-title">文件 / 标题</th><th>学科 · 年级</th><th className="num">索引块</th><th>导入时间</th><th>操作</th></tr></thead>
+                  <thead><tr><th>类型</th><th className="kb-col-title">文件 / 标题</th><th>学科 · 年级</th><th>适用年级</th><th className="num">索引块</th><th>导入时间</th><th>操作</th></tr></thead>
                   <tbody>
                     {filteredFiles.map((item) => {
                       const openUrl = fileOpenUrl(item);
@@ -597,6 +607,7 @@ export default function KnowledgeMaterials({ open = false, onClose }) {
                             </div>
                           </td>
                           <td>{[item.subject, item.grade, item.term].filter(Boolean).join(' · ') || '—'}</td>
+                          <td className="kb-muted-time">{item.audienceLabel || '全年级'}</td>
                           <td className="num">
                             {item.indexed ? item.chunkCount : <span className="muted">未索引</span>}
                           </td>
@@ -630,7 +641,7 @@ export default function KnowledgeMaterials({ open = false, onClose }) {
                       );
                     })}
                     {!filteredFiles.length && !filesBusy ? (
-                      <tr><td className="ug-empty" colSpan={6}>还没有保存原文件。到「教材」或「课外阅读」导入 PDF / 电子书后会出现在这里。</td></tr>
+                      <tr><td className="ug-empty" colSpan={7}>还没有保存原文件。到「教材」或「课外阅读」导入 PDF / 电子书后会出现在这里。</td></tr>
                     ) : null}
                   </tbody>
                 </table>
@@ -656,12 +667,12 @@ export default function KnowledgeMaterials({ open = false, onClose }) {
                 <span className="muted">{filteredSources.length} / {sources.length} 个来源</span>
               </div>
               <p className="hint" style={{ margin: '0 0 8px' }}>
-                按检索来源列出教材、课标、课外书和专项；要按原文件查看和删除，用「原始文件」。
+                按检索来源列出教材、课标、课外书、专项和上传资料；要按原文件查看和删除，用「原始文件」。
               </p>
               {sourcesBusy ? <p className="muted">正在读取资料…</p> : null}
               <div className="table-wrap">
                 <table className="ug-table">
-                  <thead><tr><th>类型</th><th className="kb-col-title">标题</th><th>学科</th><th>年级/册次</th><th className="num">块数</th><th>更新时间</th><th>操作</th></tr></thead>
+                  <thead><tr><th>类型</th><th className="kb-col-title">标题</th><th>学科</th><th>年级/册次</th><th>适用年级</th><th className="num">块数</th><th>更新时间</th><th>操作</th></tr></thead>
                   <tbody>
                     {filteredSources.map((source) => (
                       <tr key={source.id}>
@@ -673,6 +684,7 @@ export default function KnowledgeMaterials({ open = false, onClose }) {
                         </td>
                         <td>{source.subject || '—'}</td>
                         <td>{[source.grade, source.term, source.edition].filter(Boolean).join(' · ') || '—'}</td>
+                        <td className="kb-muted-time">{source.audienceLabel || '全年级'}</td>
                         <td className="num">{source.chunkCount}</td>
                         <td className="kb-muted-time">{when(source.updatedAt)}</td>
                         <td>
@@ -686,10 +698,12 @@ export default function KnowledgeMaterials({ open = false, onClose }) {
                               onClick={() => reindexSource(source)}>
                               <IconRefresh size={14} />
                             </button>
-                            <button type="button" className="media-act" title="编辑" aria-label="编辑"
-                              disabled={editorLoading} onClick={() => openEditor(source)}>
-                              <IconPencil size={14} />
-                            </button>
+                            {source.kind !== 'document' ? (
+                              <button type="button" className="media-act" title="编辑" aria-label="编辑"
+                                disabled={editorLoading} onClick={() => openEditor(source)}>
+                                <IconPencil size={14} />
+                              </button>
+                            ) : null}
                             {source.kind !== 'standard' ? (
                               <button type="button" className="media-act danger" title="删除" aria-label="删除"
                                 onClick={() => setDeleteTarget(source)}>
@@ -701,7 +715,7 @@ export default function KnowledgeMaterials({ open = false, onClose }) {
                       </tr>
                     ))}
                     {!filteredSources.length && !sourcesBusy ? (
-                      <tr><td className="ug-empty" colSpan={7}>没有符合条件的资料。导入教材或课外书后点「重建索引」。</td></tr>
+                      <tr><td className="ug-empty" colSpan={8}>没有符合条件的资料。导入教材或课外书后点「重建索引」。</td></tr>
                     ) : null}
                   </tbody>
                 </table>

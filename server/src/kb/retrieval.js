@@ -1,9 +1,14 @@
 import { db, nowIso, uid } from '../db.js';
+import { scopeClause } from './access.js';
+import { audienceLabel } from './audience.js';
 import { termsOf, tokenize } from './segmenter.js';
 import { LOCAL_EMBEDDING_MODEL, cosine, embedText, parseVector } from './embeddings.js';
 
 const K1 = 1.2;
 const B = 0.75;
+const SCOPE_BOOST = {
+  student: 1.2, class: 1.15, teacher: 1.1, school: 1.05, global: 1,
+};
 
 function clean(value, max = 80) {
   return String(value ?? '').trim().slice(0, max);
@@ -33,12 +38,16 @@ function normalizeFilters(filters = {}) {
   };
 }
 
-function buildWhere(filters) {
+function buildWhere(filters, scope = null) {
   const clauses = ["s.status='published'"];
   const params = [];
-  if (filters.tenantId) {
-    clauses.push('s.tenant_id=?', 'c.tenant_id=?');
-    params.push(filters.tenantId, filters.tenantId);
+  if (scope) {
+    const scoped = scopeClause(scope, 's');
+    clauses.push(scoped.sql);
+    params.push(...scoped.params);
+  } else {
+    // 没有传身份的调用只允许看家庭共享库，避免误把学生私库带进通用检索。
+    clauses.push("s.scope_type='global'");
   }
   if (filters.subject) {
     // 课标条目没有学科字段，保留为补充依据。
@@ -92,6 +101,7 @@ export function kbRetrieve(query, rawFilters = {}, {
   limit = 8,
   budgetChars = 3000,
   usedIn = 'kb.search',
+  scope = null,
 } = {}) {
   const startedAt = Date.now();
   const filters = normalizeFilters(rawFilters);
@@ -104,7 +114,7 @@ export function kbRetrieve(query, rawFilters = {}, {
   };
   if (!terms.length) return empty();
 
-  const { where, params } = buildWhere(filters);
+  const { where, params } = buildWhere(filters, scope);
   const corpus = db.prepare(
     `SELECT COUNT(*) AS n, AVG(c.token_count) AS avgdl
        FROM kb_chunks c JOIN kb_sources s ON s.id=c.source_id
@@ -119,7 +129,7 @@ export function kbRetrieve(query, rawFilters = {}, {
     `SELECT p.term, p.chunk_id, p.tf,
             c.text, c.locator, c.lesson_id, c.token_count, c.authority,
             c.source_id, c.subject, c.grade, c.term, c.edition,
-            s.kind, s.title
+            s.kind, s.title, s.scope_type, s.scope_id, s.audience_grades
        FROM kb_postings p
        JOIN kb_chunks c ON c.id=p.chunk_id
        JOIN kb_sources s ON s.id=c.source_id
@@ -137,6 +147,7 @@ export function kbRetrieve(query, rawFilters = {}, {
     const denom = tf + K1 * (1 - B + B * (dl / avgdl));
     let score = idf * ((tf * (K1 + 1)) / (denom || 1));
     score *= 1 + (Math.max(0, Math.min(100, Number(row.authority) || 50)) / 400);
+    score *= SCOPE_BOOST[row.scope_type] || 1;
     if (filters.lessonId && row.lesson_id === filters.lessonId) score *= 1.25;
     const prev = byChunk.get(row.chunk_id);
     if (prev) prev.score += score;
@@ -153,6 +164,9 @@ export function kbRetrieve(query, rawFilters = {}, {
         grade: row.grade,
         term: row.term,
         edition: row.edition,
+        scopeType: row.scope_type || 'global',
+        scopeId: row.scope_id || '',
+        audienceGrades: row.audience_grades || '',
         authority: Number(row.authority) || 0,
         score,
       });
@@ -171,7 +185,7 @@ export function kbRetrieve(query, rawFilters = {}, {
     const vectorRows = db.prepare(
       `SELECT e.chunk_id, e.vector,
               c.text, c.locator, c.lesson_id, c.subject, c.grade, c.term, c.edition, c.authority,
-              c.source_id, s.kind, s.title
+              c.source_id, s.kind, s.title, s.scope_type, s.scope_id, s.audience_grades
          FROM kb_embeddings e
          JOIN kb_chunks c ON c.id=e.chunk_id
          JOIN kb_sources s ON s.id=c.source_id
@@ -194,6 +208,9 @@ export function kbRetrieve(query, rawFilters = {}, {
         grade: row.grade,
         term: row.term,
         edition: row.edition,
+        scopeType: row.scope_type || 'global',
+        scopeId: row.scope_id || '',
+        audienceGrades: row.audience_grades || '',
         authority: Number(row.authority) || 0,
         score: 0,
         vectorScore: Math.round(similarity * 1000) / 1000,
@@ -222,7 +239,7 @@ export function kbRetrieve(query, rawFilters = {}, {
     const placeholders = missingIds.map(() => '?').join(',');
     const rows = db.prepare(
       `SELECT c.id AS chunk_id, c.text, c.locator, c.lesson_id, c.subject, c.grade, c.term, c.edition,
-              c.authority, c.source_id, s.kind, s.title
+              c.authority, c.source_id, s.kind, s.title, s.scope_type, s.scope_id, s.audience_grades
          FROM kb_chunks c JOIN kb_sources s ON s.id=c.source_id WHERE c.id IN (${placeholders})`,
     ).all(...missingIds);
     for (const row of rows) {
@@ -238,6 +255,9 @@ export function kbRetrieve(query, rawFilters = {}, {
         grade: row.grade,
         term: row.term,
         edition: row.edition,
+        scopeType: row.scope_type || 'global',
+        scopeId: row.scope_id || '',
+        audienceGrades: row.audience_grades || '',
         authority: Number(row.authority) || 0,
         score: 0,
         bm25Score: 0,
@@ -251,6 +271,7 @@ export function kbRetrieve(query, rawFilters = {}, {
     const rankV = vectorRank.get(item.chunkId) || 0;
     let rrf = (rankB ? 1 / (60 + rankB) : 0) + (rankV ? 1 / (60 + rankV) : 0);
     rrf *= 1 + (Math.max(0, Math.min(100, Number(item.authority) || 50)) / 400);
+    rrf *= SCOPE_BOOST[item.scopeType] || 1;
     if (filters.lessonId && item.lessonId === filters.lessonId) rrf *= 1.25;
     return { ...item, score: Math.round(rrf * 10000) / 100 };
   }).sort((a, b) => b.score - a.score || b.authority - a.authority).slice(0, take);
@@ -270,6 +291,9 @@ export function kbRetrieve(query, rawFilters = {}, {
       lessonId: item.lessonId,
       locator: item.locator,
       quote: String(item.text || '').slice(0, 200),
+      scopeType: item.scopeType || 'global',
+      scopeLabel: item.scopeType === 'student' ? '我的资料' : '家庭知识库',
+      audienceLabel: audienceLabel(item.audienceGrades || ''),
       score: Math.round(item.score * 1000) / 1000,
     });
   }
@@ -300,6 +324,8 @@ export function kbSearchDebug(query, filters = {}, options = {}) {
       lessonId: item.lessonId,
       subject: item.subject,
       grade: item.grade,
+      scopeType: item.scopeType || 'global',
+      audienceLabel: audienceLabel(item.audienceGrades || ''),
       score: Math.round(item.score * 1000) / 1000,
       bm25Score: item.bm25Score || 0,
       vectorScore: item.vectorScore || 0,

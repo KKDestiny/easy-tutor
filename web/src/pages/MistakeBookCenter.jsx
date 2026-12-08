@@ -2,9 +2,10 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api.js';
 import { Loading, Modal, Select, useToast } from '../components.jsx';
 import {
-  IconBookOpen, IconChevronLeft, IconCheckCircle, IconPlus, IconTrash, IconUpload,
+  IconBookOpen, IconCamera, IconChevronLeft, IconCheckCircle, IconPlus, IconTrash, IconUpload,
 } from '../icons.jsx';
 import { GROUPED_GRADE_OPTIONS, SEMESTER_GRADES, SEMESTER_TERMS, semesterLabel } from '../semester.js';
+import '../mistakeBook.css';
 
 const COVER_TONES = [
   'linear-gradient(135deg, #e8a24c, #b86b2d)',
@@ -145,6 +146,268 @@ function AddEntryModal({ book, onClose, onSaved }) {
   );
 }
 
+function PhotoEntryModal({ book, onClose, onSaved }) {
+  const toast = useToast();
+  const inputRef = useRef(null);
+  const [file, setFile] = useState(null);
+  const [preview, setPreview] = useState('');
+  const [stem, setStem] = useState('');
+  const [note, setNote] = useState('');
+  const [ocrText, setOcrText] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
+
+  function choose(next) {
+    if (!next) return;
+    if (preview) URL.revokeObjectURL(preview);
+    setFile(next);
+    setPreview(URL.createObjectURL(next));
+  }
+
+  async function save() {
+    if (!file) { toast('请先拍照或选择照片'); return; }
+    setBusy(true);
+    try {
+      const form = new FormData();
+      form.append('file', file);
+      if (stem.trim()) form.append('stem', stem.trim());
+      if (note.trim()) form.append('note', note.trim());
+      const out = await api.addMistakePhoto(book.id, form);
+      if (out.ocr) setOcrText(out.ocr);
+      toast(out.ocr ? '照片已加入，已自动识别文字' : '照片已加入错题集，可再补充题目文字');
+      onSaved();
+    } catch (e) { toast(e.message || '照片上传失败'); }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <Modal title={`拍照录入 · ${book.title}`} onClose={() => { if (!busy) onClose(); }}
+      footer={<div className="modal-actions">
+        <button type="button" className="btn ghost mini" disabled={busy} onClick={onClose}>取消</button>
+        <button type="button" className="btn pri mini" disabled={busy || !file} onClick={save}>
+          {busy ? '识别中…' : '加入错题集'}
+        </button>
+      </div>}>
+      <button type="button" className="mistake-photo-picker" onClick={() => inputRef.current?.click()}>
+        {preview ? <img src={preview} alt="错题照片预览" /> : (
+          <>
+            <IconCamera size={26} />
+            <b>拍照或选择错题照片</b>
+            <span>支持 JPG / PNG / WebP；有文字识别时会自动填入题目</span>
+          </>
+        )}
+      </button>
+      <input ref={inputRef} type="file" accept="image/*" capture="environment" hidden
+        onChange={(e) => choose(e.target.files?.[0])} />
+      {ocrText ? <p className="hint">已识别到：{ocrText.slice(0, 200)}</p> : null}
+      <label className="f"><span>题目文字（选填，识别失败时建议填写）</span>
+        <textarea className="i" rows={4} value={stem} maxLength={8000}
+          placeholder="照片里的题目、答案或批改情况，可以手动补一句…"
+          onChange={(e) => setStem(e.target.value)} />
+      </label>
+      <label className="f"><span>我的提醒（选填）</span>
+        <textarea className="i" rows={2} value={note} maxLength={4000}
+          placeholder="例如：这题错在看错单位。" onChange={(e) => setNote(e.target.value)} />
+      </label>
+    </Modal>
+  );
+}
+
+function ChildDocUploadModal({ onClose, onSaved }) {
+  const toast = useToast();
+  const [file, setFile] = useState(null);
+  const [title, setTitle] = useState('');
+  const [subject, setSubject] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function save() {
+    if (!file) { toast('请选择要上传的资料'); return; }
+    setBusy(true);
+    try {
+      const form = new FormData();
+      form.append('file', file);
+      form.append('scopeType', 'student');
+      if (title.trim()) form.append('title', title.trim());
+      if (subject.trim()) form.append('subject', subject.trim());
+      form.append('audienceGrades', '[]');
+      await api.kbUploadDocument(form);
+      toast('资料已加入我的知识库');
+      onSaved();
+    } catch (e) { toast(e.message || '上传失败'); }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <Modal title="上传我的资料" onClose={() => { if (!busy) onClose(); }}
+      footer={<div className="modal-actions">
+        <button type="button" className="btn ghost mini" disabled={busy} onClick={onClose}>取消</button>
+        <button type="button" className="btn pri mini" disabled={busy} onClick={save}>{busy ? '解析中…' : '上传'}</button>
+      </div>}>
+      <label className="f"><span>原文件</span>
+        <input className="i" type="file" disabled={busy}
+          accept=".pdf,.docx,.doc,.txt,.md,.markdown,.epub,.mobi,.azw,.azw3,.html,.htm,.xhtml,.fb2"
+          onChange={(e) => {
+            const next = e.target.files?.[0] || null;
+            setFile(next);
+            if (next && !title) setTitle(next.name.replace(/\.[^.]+$/, ''));
+          }} />
+      </label>
+      <div className="field-pair">
+        <label className="f"><span>资料名称</span>
+          <input className="i" value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} />
+        </label>
+        <label className="f"><span>学科（选填）</span>
+          <input className="i" value={subject} maxLength={30} onChange={(e) => setSubject(e.target.value)} />
+        </label>
+      </div>
+      <p className="hint">资料只对你自己的 AI 可见，老师和家长都不会看到。</p>
+    </Modal>
+  );
+}
+
+function ChildDocsPanel({ learner }) {
+  const toast = useToast();
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [uploadOpen, setUploadOpen] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const out = await api.kbMyDocuments();
+      setItems(Array.isArray(out.items) ? out.items : []);
+    } catch (e) { toast(e.message || '读取我的资料失败'); }
+    finally { setLoading(false); }
+  }, [toast]);
+
+  useEffect(() => { load(); }, [load]);
+
+  async function remove(doc) {
+    if (!window.confirm(`删除「${doc.title}」？原文件也会删除。`)) return;
+    try {
+      await api.kbDeleteDocument(doc.id);
+      await load();
+      toast('资料已删除');
+    } catch (e) { toast(e.message); }
+  }
+
+  return (
+    <div className="kb-child-panel">
+      <div className="kb-child-panel-head">
+        <div>
+          <b>我的资料</b>
+          <span>自己上传的学习资料，只有你和你的 AI 能看到。</span>
+        </div>
+        <button type="button" className="btn pri mini" onClick={() => setUploadOpen(true)}>
+          <IconUpload size={13} />上传
+        </button>
+      </div>
+      {loading ? <Loading text="正在读取我的资料…" /> : null}
+      {!loading && !items.length ? <div className="semester-empty">还没有自己的资料。可以上传笔记、讲义或试卷。</div> : null}
+      <div className="kb-child-doc-list">
+        {items.map((doc) => (
+          <article className="kb-child-doc" key={doc.id}>
+            <div className="kb-child-doc-copy">
+              <b>{doc.title}</b>
+              <span>{doc.fileName} · {doc.chunkCount} 个检索块{doc.subject ? ` · ${doc.subject}` : ''}</span>
+            </div>
+            <div className="kb-child-doc-actions">
+              <a className="btn ghost mini" href={api.kbDocumentFileUrl(doc.id)} target="_blank" rel="noreferrer">
+                <IconBookOpen size={13} />打开
+              </a>
+              <button type="button" className="btn ghost danger mini" onClick={() => remove(doc)}>
+                <IconTrash size={13} />删除
+              </button>
+            </div>
+          </article>
+        ))}
+      </div>
+      {uploadOpen ? (
+        <ChildDocUploadModal onClose={() => setUploadOpen(false)}
+          onSaved={async () => { setUploadOpen(false); await load(); }} />
+      ) : null}
+    </div>
+  );
+}
+
+const SOURCE_KIND_LABEL = {
+  textbook: '教材', standard: '课标', reading: '课外书', special: '专项', document: '资料', mistake: '错题集',
+};
+
+function ChildFamilyPanel() {
+  const toast = useToast();
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [preview, setPreview] = useState(null);
+  const [previewBusy, setPreviewBusy] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    api.kbMyFamilySources({ limit: 200 })
+      .then((out) => { if (alive) setItems(Array.isArray(out.items) ? out.items : []); })
+      .catch((e) => { if (alive) toast(e.message || '读取家庭资料失败'); })
+      .finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
+  }, [toast]);
+
+  async function open(source) {
+    setPreviewBusy(true);
+    try {
+      const out = await api.kbSource(source.id, { limit: 20 });
+      setPreview(out);
+    } catch (e) { toast(e.message); }
+    finally { setPreviewBusy(false); }
+  }
+
+  return (
+    <div className="kb-child-panel">
+      <div className="kb-child-panel-head">
+        <div>
+          <b>家庭资料</b>
+          <span>家庭共享的教材、课外书和上传资料；只显示适合你年级的内容。</span>
+        </div>
+      </div>
+      {loading ? <Loading text="正在读取家庭资料…" /> : null}
+      {!loading && !items.length ? <div className="semester-empty">暂时没有适合你年级的家庭资料。</div> : null}
+      <div className="kb-child-doc-list">
+        {items.map((source) => (
+          <article className="kb-child-doc" key={source.id}>
+            <div className="kb-child-doc-copy">
+              <b>{source.title}</b>
+              <span>
+                {SOURCE_KIND_LABEL[source.kind] || source.kind}
+                {source.subject ? ` · ${source.subject}` : ''}
+                {source.audienceLabel ? ` · ${source.audienceLabel}` : ''}
+              </span>
+            </div>
+            <div className="kb-child-doc-actions">
+              <button type="button" className="btn ghost mini" disabled={previewBusy} onClick={() => open(source)}>
+                <IconBookOpen size={13} />查看
+              </button>
+            </div>
+          </article>
+        ))}
+      </div>
+      {preview ? (
+        <Modal title={`${preview.source.title} · 家庭资料`} onClose={() => setPreview(null)} wide>
+          <div className="kb-child-preview">
+            {preview.chunks.map((chunk) => (
+              <article key={chunk.id}>
+                <div className="kb-child-preview-head">
+                  <span className="pill">{chunk.locator?.page ? `第 ${chunk.locator.page} 页` : `块 ${chunk.seq}`}</span>
+                </div>
+                <pre>{chunk.text}</pre>
+              </article>
+            ))}
+            {!preview.chunks.length ? <p className="muted">这份资料还没有可查看的文本。</p> : null}
+          </div>
+        </Modal>
+      ) : null}
+    </div>
+  );
+}
+
 export default function MistakeBookCenter({ learner, initialBookId = '', onClose }) {
   const toast = useToast();
   const fileRef = useRef(null);
@@ -158,7 +421,9 @@ export default function MistakeBookCenter({ learner, initialBookId = '', onClose
   const [coverBusy, setCoverBusy] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
+  const [photoOpen, setPhotoOpen] = useState(false);
   const [deleteEntryId, setDeleteEntryId] = useState('');
+  const [tab, setTab] = useState('mistakes');
 
   const subjects = useMemo(() => {
     const learnerSubjects = (learner.subjects || [])
@@ -248,6 +513,28 @@ export default function MistakeBookCenter({ learner, initialBookId = '', onClose
     } catch (e) { toast(e.message); }
   }
 
+  async function refreshSelected() {
+    if (selectedId) await openBook(selectedId);
+    const out = await api.mistakeBooks(learner.id);
+    setBooks(out.books || []);
+  }
+
+  async function curateEntry(entry) {
+    try {
+      await api.updateMistakeEntry(entry.id, { curated: true });
+      await refreshSelected();
+      toast('已加入错题集，并同步到你的私有知识库');
+    } catch (e) { toast(e.message); }
+  }
+
+  async function uncurateEntry(entry) {
+    try {
+      await api.updateMistakeEntry(entry.id, { curated: false });
+      await refreshSelected();
+      toast('已移出错题集，回到待整理');
+    } catch (e) { toast(e.message); }
+  }
+
   async function removeEntry(entry) {
     if (deleteEntryId !== entry.id) { setDeleteEntryId(entry.id); return; }
     try {
@@ -267,11 +554,17 @@ export default function MistakeBookCenter({ learner, initialBookId = '', onClose
 
   return (
     <>
-      <Modal wide title="我的错题集" onClose={onClose}
+      <Modal wide title="我的知识库" onClose={onClose}
         sheetClassName="mistake-sheet"
         bodyClassName="mistake-body"
         sheetStyle={{ height: 'min(760px, 90vh)' }}
-        bodyStyle={{ padding: 0, overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex' }}>
+        bodyStyle={{ padding: 0, overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+        <div className="kb-child-tabs">
+          <button type="button" className={tab === 'mistakes' ? 'on' : ''} onClick={() => setTab('mistakes')}>我的错题集</button>
+          <button type="button" className={tab === 'mine' ? 'on' : ''} onClick={() => setTab('mine')}>我的资料</button>
+          <button type="button" className={tab === 'family' ? 'on' : ''} onClick={() => setTab('family')}>家庭资料</button>
+        </div>
+        {tab === 'mistakes' ? (
         <div className="mistake-center">
           {selectedId ? (
             <div className="mistake-detail">
@@ -301,17 +594,48 @@ export default function MistakeBookCenter({ learner, initialBookId = '', onClose
                         <span className="pill pen">{selected.entries.length} 道错题</span>
                         <span className="pill warn">{selected.entries.filter((entry) => !entry.mastered).length} 道待消化</span>
                         <span className="pill ok">{selected.entries.filter((entry) => entry.mastered).length} 道已掌握</span>
+                        {selected.pending?.length ? <span className="pill">{selected.pending.length} 条待整理</span> : null}
                       </div>
                     </div>
                   </div>
                   <div className="mistake-entry-toolbar">
                     <b>错题明细</b>
-                    <span className="muted">答错的练习题会自动收进来，只有你自己能看到。</span>
+                    <span className="muted">练习答错先放「待整理」，你点「加入」后才算错题集，也才会进入自己的知识库。</span>
                     <span className="spacer" />
+                    <button type="button" className="btn ghost mini" onClick={() => setPhotoOpen(true)}>
+                      <IconCamera size={13} />拍照录入
+                    </button>
                     <button type="button" className="btn ghost mini" onClick={() => setAddOpen(true)}>
                       <IconPlus size={13} />手动添加
                     </button>
                   </div>
+                  {selected.pending?.length ? (
+                    <div className="mistake-pending">
+                      <div className="mistake-entry-toolbar">
+                        <b>待整理</b>
+                        <span className="muted">练习答错只是记录，还没有算进错题集；觉得有必要再点「加入」。</span>
+                      </div>
+                      <div className="mistake-entry-list">
+                        {selected.pending.map((entry) => (
+                          <article className="mistake-entry pending" key={entry.id}>
+                            <div className="mistake-entry-head">
+                              <span className="pill warn">待整理</span>
+                              <span className="muted">错了 {entry.wrongCount} 次</span>
+                              <span className="spacer" />
+                              <button type="button" className="btn pri mini" onClick={() => curateEntry(entry)}>
+                                <IconPlus size={13} />加入错题集
+                              </button>
+                              <button type="button" className={`btn ghost mini${deleteEntryId === entry.id ? ' danger' : ''}`}
+                                onClick={() => removeEntry(entry)}>
+                                <IconTrash size={13} />{deleteEntryId === entry.id ? '确认忽略' : '忽略'}
+                              </button>
+                            </div>
+                            <p className="mistake-stem">{entry.stem}</p>
+                          </article>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
                   {selected.entries.length ? (
                     <div className="mistake-entry-list">
                       {selected.entries.map((entry, index) => (
@@ -327,6 +651,11 @@ export default function MistakeBookCenter({ learner, initialBookId = '', onClose
                             </button>
                           </div>
                           <p className="mistake-stem">{entry.stem}</p>
+                          {entry.hasImage ? (
+                            <div className="mistake-photo">
+                              <img src={api.mistakeEntryImageUrl(entry.id)} alt="错题照片" loading="lazy" />
+                            </div>
+                          ) : null}
                           {entry.options.length ? (
                             <div className="mistake-options">
                               {entry.options.map((option, optionIndex) => {
@@ -354,6 +683,9 @@ export default function MistakeBookCenter({ learner, initialBookId = '', onClose
                           <div className="mistake-entry-foot">
                             <span>离开输入框后自动保存笔记</span>
                             <span className="spacer" />
+                            <button type="button" className="btn ghost mini" onClick={() => uncurateEntry(entry)}>
+                              移出错题集
+                            </button>
                             <button type="button" className={`btn ghost mini${deleteEntryId === entry.id ? ' danger' : ''}`}
                               onClick={() => removeEntry(entry)}>
                               <IconTrash size={13} />{deleteEntryId === entry.id ? '确认删除' : '删除'}
@@ -363,7 +695,7 @@ export default function MistakeBookCenter({ learner, initialBookId = '', onClose
                       ))}
                     </div>
                   ) : (
-                    <div className="semester-empty">这个错题集还是空的。练习中答错的题会自动收进来，也可以手动添加。</div>
+                    <div className="semester-empty">还没有整理错题。练习答错会出现在「待整理」，点「加入错题集」才会收进来；也可以手动或拍照录入。</div>
                   )}
                 </div>
               )}
@@ -391,7 +723,7 @@ export default function MistakeBookCenter({ learner, initialBookId = '', onClose
               {!loading && error ? <div className="semester-empty">{error}</div> : null}
               {!loading && !error && !shown.length ? (
                 <div className="semester-empty">
-                  还没有错题集。练习中答错会自动生成；也可以点「新建错题集」先建一本。
+                  还没有错题集。可以先点「新建错题集」，再把练习里的错题或拍照题整理进来。
                 </div>
               ) : null}
               <div className="mistake-book-grid">
@@ -401,7 +733,7 @@ export default function MistakeBookCenter({ learner, initialBookId = '', onClose
                     <span className="mistake-book-copy">
                       <b>{book.title}</b>
                       <span>{semesterLabel(book.grade, book.term)}</span>
-                      <span>{book.entryCount} 道错题 · {book.openCount} 道待消化</span>
+                      <span>{book.entryCount} 道错题 · {book.openCount} 道待消化{book.pendingCount ? ` · ${book.pendingCount} 条待整理` : ''}</span>
                     </span>
                   </button>
                 ))}
@@ -409,6 +741,7 @@ export default function MistakeBookCenter({ learner, initialBookId = '', onClose
             </div>
           )}
         </div>
+        ) : tab === 'mine' ? <ChildDocsPanel learner={learner} /> : <ChildFamilyPanel />}
       </Modal>
 
       {createOpen ? (
@@ -422,6 +755,10 @@ export default function MistakeBookCenter({ learner, initialBookId = '', onClose
 
       {addOpen && selected?.book ? (
         <AddEntryModal book={selected.book} onClose={() => setAddOpen(false)} onSaved={reloadDetail} />
+      ) : null}
+
+      {photoOpen && selected?.book ? (
+        <PhotoEntryModal book={selected.book} onClose={() => setPhotoOpen(false)} onSaved={reloadDetail} />
       ) : null}
     </>
   );

@@ -1,6 +1,6 @@
 import { Type } from 'typebox';
 import { db } from '../db.js';
-import { kbRetrieve } from '../kb/index.js';
+import { kbRetrieve, learnerScope } from '../kb/index.js';
 import { getLessonContext } from '../prep.js';
 import { learnerContext as buildLearnerMemory } from '../learner/memory.js';
 
@@ -95,6 +95,7 @@ export function buildTeachingTools(pi, {
     execute: async (_id, p) => {
       try {
         const out = kbRetrieve(p.query, { ...baseFilters, subject: p.subject || '', tenantId }, {
+          scope: learnerScope(learner),
           usedIn: 'teaching.tool', limit: 6, budgetChars: 2200,
         });
         return toolOk({ context: out.context, citations: out.citations });

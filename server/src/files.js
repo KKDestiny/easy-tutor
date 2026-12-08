@@ -45,6 +45,8 @@ export function ensureBookDirs() {
   fs.mkdirSync(paths.IMPORTS_DIR, { recursive: true });
   fs.mkdirSync(paths.RESEARCH_DIR, { recursive: true });
   fs.mkdirSync(paths.MEDIA_DIR, { recursive: true });
+  fs.mkdirSync(paths.KB_DIR, { recursive: true });
+  fs.mkdirSync(paths.MISTAKES_DIR, { recursive: true });
 }
 
 export function saveImportPdf(jobId, buffer) {
@@ -115,6 +117,48 @@ export function resolveReadingPath(stored) {
 
 export function removeReadingFile(stored) {
   const p = resolveReadingPath(stored);
+  if (!p) return;
+  try { fs.unlinkSync(p); } catch { /* ignore */ }
+}
+
+/* ---------- 知识库文档 ---------- */
+export function saveKbFile(docId, buffer, ext) {
+  ensureBookDirs();
+  const suffix = ext || 'bin';
+  const p = path.join(paths.KB_DIR, `${docId}.${suffix}`);
+  fs.writeFileSync(p, buffer);
+  return `kb/${docId}.${suffix}`;
+}
+
+export function resolveKbPath(stored) {
+  if (!stored) return '';
+  const p = path.isAbsolute(stored) ? stored : path.join(paths.DATA_DIR, stored);
+  return fs.existsSync(p) ? p : '';
+}
+
+export function removeKbFile(stored) {
+  const p = resolveKbPath(stored);
+  if (!p) return;
+  try { fs.unlinkSync(p); } catch { /* ignore */ }
+}
+
+/* ---------- 错题照片 ---------- */
+export function saveMistakeImage(entryId, buffer, ext) {
+  ensureBookDirs();
+  const suffix = ext || 'jpg';
+  const p = path.join(paths.MISTAKES_DIR, `${entryId}.${suffix}`);
+  fs.writeFileSync(p, buffer);
+  return `mistakes/${entryId}.${suffix}`;
+}
+
+export function resolveMistakeImage(stored) {
+  if (!stored) return '';
+  const p = path.isAbsolute(stored) ? stored : path.join(paths.DATA_DIR, stored);
+  return fs.existsSync(p) ? p : '';
+}
+
+export function removeMistakeImage(stored) {
+  const p = resolveMistakeImage(stored);
   if (!p) return;
   try { fs.unlinkSync(p); } catch { /* ignore */ }
 }

@@ -1,6 +1,9 @@
 import fs from 'node:fs';
 import { db } from '../db.js';
-import { extOf, resolvePdfPath, resolveReadingPath } from '../files.js';
+import { extOf, resolveKbPath, resolvePdfPath, resolveReadingPath } from '../files.js';
+import { audienceLabel, gradesForBand } from './audience.js';
+import { syncDocument } from './documents.js';
+import { syncMistakeBook } from './mistakes.js';
 import { listSources, removeSource, removeSourceByRef, replaceSourceChunks, upsertSource } from './indexer.js';
 
 function pageNumber(value) {
@@ -43,6 +46,7 @@ function syncTextbook(book) {
     term: book.term,
     edition: book.edition,
     authority: 90,
+    audienceGrades: [book.grade],
     meta: { version: book.version || '', totalLessons: book.total_lessons || 0 },
   });
   const chunks = [];
@@ -71,6 +75,7 @@ function syncStandards() {
     refId: 'standards',
     title: '义务教育课程标准',
     authority: 100,
+    audienceGrades: '',
     meta: { count: rows.length },
   });
   const chunks = rows.map((row) => ({
@@ -102,6 +107,7 @@ function syncReadingBook(book) {
     subject: '语文',
     grade: book.band || '',
     authority: 60,
+    audienceGrades: gradesForBand(book.band),
     meta: { author: book.author || '', band: book.band || '' },
   });
   const rows = [];
@@ -123,7 +129,7 @@ function syncReadingBooks() {
   const books = db.prepare("SELECT * FROM reading_library WHERE status='ready'").all();
   const active = new Set(books.map((book) => book.id));
   // 删书 / 退回未就绪后，旧索引必须一起消失，否则 AI 仍会引用已经删掉的书。
-  for (const source of db.prepare("SELECT id,ref_id FROM kb_sources WHERE kind='reading'").all()) {
+  for (const source of db.prepare("SELECT id,ref_id FROM kb_sources WHERE kind='reading' AND scope_type='global'").all()) {
     if (!active.has(source.ref_id)) removeSource(source.id);
   }
   let chunks = 0;
@@ -151,6 +157,7 @@ function syncSpecialModule(row) {
     subject: row.category || '',
     grade: row.band || '',
     authority: 70,
+    audienceGrades: gradesForBand(row.band),
     meta: { level: row.level || '', band: row.band || '', category: row.category || '' },
   });
   return replaceSourceChunks(sourceId, [{
@@ -165,7 +172,7 @@ function syncSpecialModule(row) {
 function syncSpecialModules() {
   const modules = db.prepare('SELECT * FROM special_modules ORDER BY category, band, sort, id').all();
   const active = new Set(modules.map((row) => row.id));
-  for (const source of db.prepare("SELECT id,ref_id FROM kb_sources WHERE kind='special'").all()) {
+  for (const source of db.prepare("SELECT id,ref_id FROM kb_sources WHERE kind='special' AND scope_type='global'").all()) {
     if (!active.has(source.ref_id)) removeSource(source.id);
   }
   let chunks = 0;
@@ -177,7 +184,7 @@ function syncSpecialModules() {
 export function syncAllSources() {
   const textbooks = db.prepare('SELECT * FROM textbooks WHERE archived=0').all();
   const active = new Set(textbooks.map((book) => book.id));
-  for (const source of db.prepare("SELECT id,ref_id FROM kb_sources WHERE kind='textbook'").all()) {
+  for (const source of db.prepare("SELECT id,ref_id FROM kb_sources WHERE kind='textbook' AND scope_type='global'").all()) {
     if (!active.has(source.ref_id)) removeSource(source.id);
   }
   let chunks = 0;
@@ -201,7 +208,7 @@ export function syncAllSourcesIfNeeded() {
   const missing = Number(db.prepare(
     `SELECT COUNT(*) AS c FROM textbooks t
       WHERE t.archived=0 AND NOT EXISTS (
-        SELECT 1 FROM kb_sources s WHERE s.kind='textbook' AND s.ref_id=t.id
+        SELECT 1 FROM kb_sources s WHERE s.kind='textbook' AND s.ref_id=t.id AND s.scope_type='global'
       )`,
   ).get().c) || 0;
   if (count > 0 && missing === 0) return { skipped: true, sources: count };
@@ -212,15 +219,18 @@ export function syncAllSourcesIfNeeded() {
  * 按业务来源重建单个索引：只动这一本书/这一份专项，不触碰其他来源。
  * 原资料已删除或归档时顺手把索引移出，避免检索到已经不存在的书。
  */
-export function syncSourceByRef(kind, refId) {
+export function syncSourceByRef(kind, refId, {
+  scopeType = 'global', scopeId = '', tenantId = undefined,
+} = {}) {
   const sourceKind = String(kind || '').trim();
   const ref = String(refId || '').trim();
   if (!sourceKind || !ref) return { kind: sourceKind, refId: ref, chunks: 0, removed: false };
+  const scope = { scopeType, scopeId, ...(tenantId ? { tenantId } : {}) };
 
   if (sourceKind === 'textbook') {
     const book = db.prepare('SELECT * FROM textbooks WHERE id=? AND archived=0').get(ref);
     if (!book) {
-      removeSourceByRef('textbook', ref);
+      removeSourceByRef('textbook', ref, scope);
       return { kind: sourceKind, refId: ref, chunks: 0, removed: true };
     }
     return { kind: sourceKind, refId: ref, removed: false, ...syncTextbook(book) };
@@ -229,7 +239,7 @@ export function syncSourceByRef(kind, refId) {
   if (sourceKind === 'reading') {
     const book = db.prepare('SELECT * FROM reading_library WHERE id=?').get(ref);
     if (!book || book.status !== 'ready') {
-      removeSourceByRef('reading', ref);
+      removeSourceByRef('reading', ref, scope);
       return { kind: sourceKind, refId: ref, chunks: 0, removed: true };
     }
     return { kind: sourceKind, refId: ref, removed: false, ...syncReadingBook(book) };
@@ -238,16 +248,28 @@ export function syncSourceByRef(kind, refId) {
   if (sourceKind === 'special') {
     const row = db.prepare('SELECT * FROM special_modules WHERE id=?').get(ref);
     if (!row) {
-      removeSourceByRef('special', ref);
+      removeSourceByRef('special', ref, scope);
       return { kind: sourceKind, refId: ref, chunks: 0, removed: true };
     }
     const out = syncSpecialModule(row);
-    const still = db.prepare('SELECT 1 FROM kb_sources WHERE kind=? AND ref_id=?').get('special', ref);
+    const still = db.prepare(
+      'SELECT 1 FROM kb_sources WHERE scope_type=? AND scope_id=? AND kind=? AND ref_id=?',
+    ).get(scopeType, scopeType === 'global' ? '' : String(scopeId || ''), 'special', ref);
     return { kind: sourceKind, refId: ref, chunks: out.chunks, removed: !still };
   }
 
   if (sourceKind === 'standard') {
     return { kind: sourceKind, refId: ref, removed: false, ...syncStandards() };
+  }
+
+  if (sourceKind === 'document') {
+    const out = syncDocument(ref);
+    return { kind: sourceKind, refId: ref, chunks: out.chunks, removed: out.removed };
+  }
+
+  if (sourceKind === 'mistake') {
+    const out = syncMistakeBook(ref);
+    return { kind: sourceKind, refId: ref, chunks: out.chunks, removed: out.removed };
   }
 
   return { kind: sourceKind, refId: ref, chunks: 0, removed: false, unsupported: true };
@@ -260,15 +282,19 @@ export function reindexSource(sourceId) {
   return {
     sourceId: source.id,
     title: source.title,
-    ...syncSourceByRef(source.kind, source.ref_id),
+    ...syncSourceByRef(source.kind, source.ref_id, {
+      scopeType: source.scope_type || 'global',
+      scopeId: source.scope_id || '',
+      tenantId: source.tenant_id || undefined,
+    }),
   };
 }
 
 /** 资料内容变化后异步重建这一条来源，避免请求里等分词。 */
-export function scheduleSourceSync(kind, refId) {
+export function scheduleSourceSync(kind, refId, scope = {}) {
   setImmediate(() => {
     try {
-      const out = syncSourceByRef(kind, refId);
+      const out = syncSourceByRef(kind, refId, scope);
       console.log(`[kb] 已更新来源 ${kind}:${refId} / ${out.chunks} 个块`);
     } catch (e) {
       console.warn(`[kb] 更新来源失败 ${kind}:${refId}: ${e.message}`);
@@ -277,10 +303,10 @@ export function scheduleSourceSync(kind, refId) {
 }
 
 /** 资料删除/归档后异步移出索引，避免几百万倒排行的级联删除拖慢请求。 */
-export function scheduleSourceRemoval(kind, refId) {
+export function scheduleSourceRemoval(kind, refId, scope = {}) {
   setImmediate(() => {
     try {
-      if (removeSourceByRef(kind, refId)) console.log(`[kb] 已移出来源 ${kind}:${refId}`);
+      if (removeSourceByRef(kind, refId, scope)) console.log(`[kb] 已移出来源 ${kind}:${refId}`);
     } catch (e) {
       console.warn(`[kb] 移出来源失败 ${kind}:${refId}: ${e.message}`);
     }
@@ -301,10 +327,15 @@ function baseName(value) {
  * 按资料库（textbooks / reading_library）生成，没建索引的文件也能在这里看到并补建；
  * 没有保存原文件的旧资料不列进来——它们只在「资料索引 / 检索分块」里出现。
  */
-export function listSourceFiles({ tenantId = '' } = {}) {
+export function listSourceFiles({
+  tenantId = '', scopeType = 'global', scopeId = '',
+} = {}) {
+  const scope = ['global', 'school', 'teacher', 'class', 'student'].includes(scopeType)
+    ? scopeType : 'global';
+  const scopeRef = scope === 'global' ? '' : String(scopeId || '');
   const sourceIds = new Map(
-    db.prepare('SELECT id,kind,ref_id FROM kb_sources').all()
-      .map((row) => [`${row.kind}:${row.ref_id}`, row.id]),
+    db.prepare('SELECT id,kind,ref_id,scope_type,scope_id FROM kb_sources').all()
+      .map((row) => [`${row.scope_type || 'global'}:${row.scope_id || ''}:${row.kind}:${row.ref_id}`, row.id]),
   );
   const chunkCounts = new Map(
     db.prepare('SELECT source_id, COUNT(*) AS c FROM kb_chunks GROUP BY source_id').all()
@@ -312,58 +343,101 @@ export function listSourceFiles({ tenantId = '' } = {}) {
   );
 
   const items = [];
-  const textbooks = db.prepare(
-    `SELECT * FROM textbooks WHERE archived=0 ${tenantId ? 'AND tenant_id=?' : ''}
-      ORDER BY imported_at DESC, grade, subject`,
-  ).all(...(tenantId ? [tenantId] : []));
-  for (const book of textbooks) {
-    const filePath = resolvePdfPath(book.pdf_path);
-    if (!filePath) continue;
-    const sourceId = sourceIds.get(`textbook:${book.id}`) || '';
-    items.push({
-      kind: 'textbook',
-      refId: book.id,
-      sourceId,
-      title: book.title,
-      fileName: `${book.title}.pdf`,
-      fileType: 'pdf',
-      fileSize: statSize(filePath),
-      hasFile: true,
-      subject: book.subject || '',
-      grade: book.grade || '',
-      term: book.term || '',
-      edition: book.edition || '',
-      importedAt: book.imported_at || '',
-      status: book.status || '',
-      chunkCount: sourceId ? (chunkCounts.get(sourceId) || 0) : 0,
-      indexed: Boolean(sourceId),
-    });
+  if (scope === 'global') {
+    const textbooks = db.prepare(
+      `SELECT * FROM textbooks WHERE archived=0 ${tenantId ? 'AND tenant_id=?' : ''}
+        ORDER BY imported_at DESC, grade, subject`,
+    ).all(...(tenantId ? [tenantId] : []));
+    for (const book of textbooks) {
+      const filePath = resolvePdfPath(book.pdf_path);
+      if (!filePath) continue;
+      const sourceId = sourceIds.get(`global::textbook:${book.id}`) || '';
+      items.push({
+        kind: 'textbook',
+        refId: book.id,
+        sourceId,
+        title: book.title,
+        fileName: `${book.title}.pdf`,
+        fileType: 'pdf',
+        fileSize: statSize(filePath),
+        hasFile: true,
+        subject: book.subject || '',
+        grade: book.grade || '',
+        term: book.term || '',
+        edition: book.edition || '',
+        audienceGrades: book.grade ? `,${book.grade},` : '',
+        audienceLabel: book.grade || '全年级',
+        scopeType: 'global',
+        scopeId: '',
+        importedAt: book.imported_at || '',
+        status: book.status || '',
+        chunkCount: sourceId ? (chunkCounts.get(sourceId) || 0) : 0,
+        indexed: Boolean(sourceId),
+      });
+    }
+
+    const books = db.prepare(
+      `SELECT * FROM reading_library WHERE status='ready' ${tenantId ? 'AND tenant_id=?' : ''}
+        ORDER BY created_at DESC, band, title`,
+    ).all(...(tenantId ? [tenantId] : []));
+    for (const book of books) {
+      const filePath = resolveReadingPath(book.file_path);
+      if (!filePath) continue;
+      const sourceId = sourceIds.get(`global::reading:${book.id}`) || '';
+      const fileType = String(book.file_type || extOf(book.file_name || book.file_path) || '').toLowerCase();
+      const audience = gradesForBand(book.band);
+      items.push({
+        kind: 'reading',
+        refId: book.id,
+        sourceId,
+        title: book.title,
+        fileName: book.file_name || baseName(book.file_path) || (fileType ? `${book.title}.${fileType}` : ''),
+        fileType,
+        fileSize: statSize(filePath),
+        hasFile: true,
+        subject: '语文',
+        grade: book.band || '',
+        term: '',
+        edition: '',
+        audienceGrades: audience.length ? `,${audience.join(',')},` : '',
+        audienceLabel: audience.length ? book.band : '全年级',
+        scopeType: 'global',
+        scopeId: '',
+        importedAt: book.created_at || '',
+        status: book.status || '',
+        chunkCount: sourceId ? (chunkCounts.get(sourceId) || 0) : 0,
+        indexed: Boolean(sourceId),
+      });
+    }
   }
 
-  const books = db.prepare(
-    `SELECT * FROM reading_library WHERE status='ready' ${tenantId ? 'AND tenant_id=?' : ''}
-      ORDER BY created_at DESC, band, title`,
-  ).all(...(tenantId ? [tenantId] : []));
-  for (const book of books) {
-    const filePath = resolveReadingPath(book.file_path);
+  const docs = db.prepare(
+    `SELECT * FROM kb_documents WHERE scope_type=? AND scope_id=? ${tenantId ? 'AND tenant_id=?' : ''}
+      ORDER BY created_at DESC`,
+  ).all(scope, scopeRef, ...(tenantId ? [tenantId] : []));
+  for (const doc of docs) {
+    const filePath = resolveKbPath(doc.file_path);
     if (!filePath) continue;
-    const sourceId = sourceIds.get(`reading:${book.id}`) || '';
-    const fileType = String(book.file_type || extOf(book.file_name || book.file_path) || '').toLowerCase();
+    const sourceId = sourceIds.get(`${scope}:${scopeRef}:document:${doc.id}`) || '';
     items.push({
-      kind: 'reading',
-      refId: book.id,
+      kind: 'document',
+      refId: doc.id,
       sourceId,
-      title: book.title,
-      fileName: book.file_name || baseName(book.file_path) || (fileType ? `${book.title}.${fileType}` : ''),
-      fileType,
-      fileSize: statSize(filePath),
+      title: doc.title,
+      fileName: doc.file_name || baseName(doc.file_path),
+      fileType: doc.file_type || extOf(doc.file_name || doc.file_path),
+      fileSize: Number(doc.file_size) || statSize(filePath),
       hasFile: true,
-      subject: '语文',
-      grade: book.band || '',
-      term: '',
-      edition: '',
-      importedAt: book.created_at || '',
-      status: book.status || '',
+      subject: doc.subject || '',
+      grade: doc.grade || '',
+      term: doc.term || '',
+      edition: doc.edition || '',
+      audienceGrades: doc.audience_grades || '',
+      audienceLabel: audienceLabel(doc.audience_grades || ''),
+      scopeType: scope,
+      scopeId: scopeRef,
+      importedAt: doc.created_at || '',
+      status: doc.status || 'ready',
       chunkCount: sourceId ? (chunkCounts.get(sourceId) || 0) : 0,
       indexed: Boolean(sourceId),
     });
@@ -378,15 +452,27 @@ export function listSourceFiles({ tenantId = '' } = {}) {
   };
 }
 
-export function kbStats() {
+export function kbStats({ scopeType = 'global', scopeId = '' } = {}) {
+  const scope = ['global', 'school', 'teacher', 'class', 'student'].includes(scopeType)
+    ? scopeType : 'global';
+  const scopeRef = scope === 'global' ? '' : String(scopeId || '');
+  const scopeParams = scope === 'global' ? [] : [scope, scopeRef];
+  const sourceWhere = scope === 'global' ? "scope_type='global'" : 'scope_type=? AND scope_id=?';
+  const joinedWhere = scope === 'global' ? "s.scope_type='global'" : 's.scope_type=? AND s.scope_id=?';
   const sources = db.prepare(
-    `SELECT kind, COUNT(*) AS c, COALESCE(SUM(authority),0) AS a FROM kb_sources GROUP BY kind ORDER BY kind`,
-  ).all().map((row) => ({ kind: row.kind, count: Number(row.c) || 0 }));
-  const chunks = Number(db.prepare('SELECT COUNT(*) AS c FROM kb_chunks').get().c) || 0;
+    `SELECT kind, COUNT(*) AS c, COALESCE(SUM(authority),0) AS a FROM kb_sources
+      WHERE ${sourceWhere} GROUP BY kind ORDER BY kind`,
+  ).all(...scopeParams).map((row) => ({ kind: row.kind, count: Number(row.c) || 0 }));
+  const chunks = Number(db.prepare(
+    `SELECT COUNT(*) AS c FROM kb_chunks c JOIN kb_sources s ON s.id=c.source_id WHERE ${joinedWhere}`,
+  ).get(...scopeParams).c) || 0;
   // 不要在这里统计 kb_postings：倒排按「块 × 词」展开，教材一多就是几百万行，
   // 每次打开知识库都 COUNT(*) 要扫完整棵索引树（实测冷读 2–3 秒），
   // 而这个数字前端并不使用。需要诊断时单独查库，不要放进页面接口。
-  const embeddings = Number(db.prepare('SELECT COUNT(*) AS c FROM kb_embeddings').get().c) || 0;
+  const embeddings = Number(db.prepare(
+    `SELECT COUNT(*) AS c FROM kb_embeddings e JOIN kb_chunks c ON c.id=e.chunk_id
+       JOIN kb_sources s ON s.id=c.source_id WHERE ${joinedWhere}`,
+  ).get(...scopeParams).c) || 0;
   const queries = Number(db.prepare('SELECT COUNT(*) AS c FROM kb_queries').get().c) || 0;
   const last = db.prepare('SELECT * FROM kb_queries ORDER BY created_at DESC LIMIT 1').get();
   return {

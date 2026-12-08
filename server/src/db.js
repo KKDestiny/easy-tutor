@@ -5,6 +5,7 @@ import { repairMojibake } from './textEncoding.js';
 import { ensureAgentPlatformSchema } from './agentPlatform/schema.js';
 import { ensureTenantSchema } from './tenantSchema.js';
 import { GRADES, normalizeSubjectsForGrade } from './subjects.js';
+import { backfillKbAudiences } from './kb/audience.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 // 本地直跑与 Docker 共用项目根目录的 data/，避免 server/data 分叉出第二套空库。
@@ -673,8 +674,35 @@ CREATE TABLE IF NOT EXISTS kb_sources (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
-CREATE UNIQUE INDEX IF NOT EXISTS idx_kb_source_ref ON kb_sources(kind, ref_id);
 CREATE INDEX IF NOT EXISTS idx_kb_source_scope ON kb_sources(subject, grade, term, edition, status);
+
+-- 知识库文档：教师/班级/孩子自己上传的原文件与解析结果。
+CREATE TABLE IF NOT EXISTS kb_documents (
+  id             TEXT PRIMARY KEY,
+  tenant_id      TEXT NOT NULL DEFAULT 'default',
+  school_id      TEXT NOT NULL DEFAULT '',
+  scope_type     TEXT NOT NULL DEFAULT 'global',   -- global / school / teacher / class / student
+  scope_id       TEXT NOT NULL DEFAULT '',
+  owner_id       TEXT NOT NULL DEFAULT '',
+  title          TEXT NOT NULL DEFAULT '',
+  subject        TEXT NOT NULL DEFAULT '',
+  grade          TEXT NOT NULL DEFAULT '',
+  term           TEXT NOT NULL DEFAULT '',
+  edition        TEXT NOT NULL DEFAULT '',
+  audience_grades TEXT NOT NULL DEFAULT '',        -- ",一年级,二年级,"；空=全年级
+  file_name      TEXT NOT NULL DEFAULT '',
+  file_type      TEXT NOT NULL DEFAULT '',
+  file_path      TEXT NOT NULL DEFAULT '',
+  file_size      INTEGER NOT NULL DEFAULT 0,
+  chapters       TEXT NOT NULL DEFAULT '[]',
+  status         TEXT NOT NULL DEFAULT 'ready',
+  created_by     TEXT NOT NULL DEFAULT '',
+  created_by_role TEXT NOT NULL DEFAULT '',
+  created_at     TEXT NOT NULL,
+  updated_at     TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_kb_document_scope ON kb_documents(scope_type, scope_id, updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_kb_document_owner ON kb_documents(owner_id, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS kb_chunks (
   id          TEXT PRIMARY KEY,
@@ -1366,6 +1394,33 @@ ensureColumn('reading_library', 'file_path', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('reading_library', 'file_type', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('reading_library', 'file_name', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('reading_library', 'group_id', "TEXT NOT NULL DEFAULT ''");
+
+/* ---------- 知识库作用域（家庭模式：global + student；学校模式再启用 school/teacher/class） ---------- */
+ensureColumn('kb_sources', 'scope_type', "TEXT NOT NULL DEFAULT 'global'");
+ensureColumn('kb_sources', 'scope_id', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('kb_sources', 'school_id', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('kb_sources', 'owner_id', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('kb_sources', 'audience_grades', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('kb_cards', 'scope_type', "TEXT NOT NULL DEFAULT 'global'");
+ensureColumn('kb_cards', 'scope_id', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('kb_cards', 'school_id', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('kb_cards', 'audience_grades', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('mistake_entries', 'curated', 'INTEGER NOT NULL DEFAULT 0');
+ensureColumn('mistake_entries', 'origin', "TEXT NOT NULL DEFAULT 'practice'");
+ensureColumn('mistake_entries', 'image_path', "TEXT NOT NULL DEFAULT ''");
+try {
+  db.exec('DROP INDEX IF EXISTS idx_kb_source_ref');
+  db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_kb_source_scoped_ref
+    ON kb_sources(tenant_id, scope_type, scope_id, kind, ref_id)`);
+  db.exec('CREATE INDEX IF NOT EXISTS idx_kb_source_scope_v2 ON kb_sources(scope_type, scope_id, status)');
+  db.exec('CREATE INDEX IF NOT EXISTS idx_kb_source_school ON kb_sources(school_id, scope_type, status)');
+  db.exec('CREATE INDEX IF NOT EXISTS idx_kb_cards_scope_v2 ON kb_cards(scope_type, scope_id, status)');
+  // 老数据里手动录入的错题直接视为已整理；练习自动写入的条目保持待整理。
+  db.exec("UPDATE mistake_entries SET curated=1, origin='manual' WHERE question_id='' AND curated=0");
+  backfillKbAudiences(db);
+} catch (e) {
+  console.warn('[kb] 作用域迁移失败:', e.message);
+}
 ensureColumn('media_groups', 'stage', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('media_groups', 'stages', "TEXT NOT NULL DEFAULT '[]'");
 // 干预记录默认只在教师端可见；勾选「同步到家长查看」的才会出现在家长页时间线。
@@ -1880,4 +1935,6 @@ export const paths = {
   HOMEWORK_DIR: path.join(DATA_DIR, 'homework'),
   REWARDS_DIR: path.join(DATA_DIR, 'rewards'),
   AI_APPS_DIR: path.join(DATA_DIR, 'ai-apps'),
+  KB_DIR: path.join(DATA_DIR, 'kb'),
+  MISTAKES_DIR: path.join(DATA_DIR, 'mistakes'),
 };

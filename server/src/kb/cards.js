@@ -1,4 +1,6 @@
 import { db, nowIso, uid } from '../db.js';
+import { scopeClause } from './access.js';
+import { audienceLabel } from './audience.js';
 import { termsOf } from './segmenter.js';
 
 export const CARD_TYPES = ['concept', 'example', 'misconception', 'method', 'exercise', 'standard'];
@@ -57,6 +59,10 @@ function mapCard(row, refs = []) {
     body: row.body,
     status: row.status,
     owner: row.owner,
+    scopeType: row.scope_type || 'global',
+    scopeId: row.scope_id || '',
+    audienceGrades: row.audience_grades || '',
+    audienceLabel: audienceLabel(row.audience_grades || ''),
     reviewer: row.reviewer,
     reviewDueAt: row.review_due_at,
     version: Number(row.version) || 0,
@@ -106,15 +112,20 @@ export function createCard(input = {}, owner = '') {
   if (!fields.title) throw fail('title_required', '知识卡标题不能为空');
   if (!fields.body) throw fail('body_required', '知识卡正文不能为空');
   if (!CARD_TYPES.includes(fields.type)) throw fail('invalid_card_type', '知识卡类型不合法');
+  const scopeType = String(input.scopeType || 'global').trim() || 'global';
+  const scopeId = scopeType === 'global' ? '' : clean(input.scopeId, 160);
+  const audienceGrades = clean(input.audienceGrades, 400);
   const now = nowIso();
   const id = uid('kbd_');
   db.prepare(
     `INSERT INTO kb_cards(
-       id,subject,grade,term,edition,lesson_id,type,title,body,status,owner,reviewer,review_due_at,version,created_at,updated_at
-     ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+       id,subject,grade,term,edition,lesson_id,type,title,body,status,owner,reviewer,review_due_at,version,
+       scope_type,scope_id,audience_grades,created_at,updated_at
+     ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
   ).run(
     id, fields.subject, fields.grade, fields.term, fields.edition, fields.lesson_id,
-    fields.type, fields.title, fields.body, 'draft', clean(owner, 80), '', '', 0, now, now,
+    fields.type, fields.title, fields.body, 'draft', clean(owner, 80), '', '', 0,
+    scopeType, scopeId, audienceGrades, now, now,
   );
   return getCard(id);
 }
@@ -139,6 +150,19 @@ export function listCards(filters = {}) {
   if (lessonId) { clauses.push('c.lesson_id=?'); params.push(lessonId); }
   const type = clean(filters.type, 30);
   if (type) { clauses.push('c.type=?'); params.push(type); }
+  const scopeType = clean(filters.scopeType, 20);
+  if (scopeType) {
+    clauses.push('c.scope_type=?');
+    params.push(scopeType);
+    if (scopeType !== 'global' && filters.scopeId) {
+      clauses.push('c.scope_id=?');
+      params.push(clean(filters.scopeId, 160));
+    }
+  }
+  if (filters.audienceGrade) {
+    clauses.push("(c.audience_grades='' OR instr(c.audience_grades, ?) > 0)");
+    params.push(`,${clean(filters.audienceGrade, 40)},`);
+  }
   const q = clean(filters.q, 100);
   if (q) {
     clauses.push('(c.title LIKE ? OR c.body LIKE ?)');
@@ -300,7 +324,7 @@ export function listCardVersions(cardId) {
  * 知识卡检索：只取已发布卡片，按查询词覆盖率排序。卡片比 chunk 更短、更结构化，
  * 适合在讲解前作为“先讲什么”的锚点；引用仍逐条指回教材块。
  */
-export function retrieveCards(query, rawFilters = {}, { limit = 4 } = {}) {
+export function retrieveCards(query, rawFilters = {}, { limit = 4, scope = null } = {}) {
   const text = String(query || '').trim();
   const terms = [...new Set(termsOf(text))].slice(0, 32);
   if (!terms.length) return { items: [], context: '', citations: [], query: text };
@@ -310,11 +334,14 @@ export function retrieveCards(query, rawFilters = {}, { limit = 4 } = {}) {
     term: clean(rawFilters.term, 20),
     edition: clean(rawFilters.edition, 40),
     lessonId: clean(rawFilters.lessonId, 80),
-    tenantId: clean(rawFilters.tenantId, 80),
   };
   const clauses = ["status='published'"];
   const params = [];
-  if (filters.tenantId) { clauses.push('tenant_id=?'); params.push(filters.tenantId); }
+  const scoped = scope
+    ? scopeClause(scope, '')
+    : { sql: "scope_type='global'", params: [] };
+  clauses.push(scoped.sql);
+  params.push(...scoped.params);
   if (filters.subject) { clauses.push('subject=?'); params.push(filters.subject); }
   if (filters.grade) { clauses.push('(grade=? OR grade=\'\')'); params.push(filters.grade); }
   if (filters.term) { clauses.push('(term=? OR term=\'\')'); params.push(filters.term); }
@@ -356,6 +383,9 @@ export function retrieveCards(query, rawFilters = {}, { limit = 4 } = {}) {
         lessonId: ref.lessonId,
         locator: ref.locator,
         quote: ref.quote,
+        scopeType: card.scopeType || 'global',
+        scopeLabel: card.scopeType === 'student' ? '我的资料' : '家庭知识库',
+        audienceLabel: card.audienceLabel || '全年级',
         score: card.score,
       });
     }

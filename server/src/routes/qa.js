@@ -5,7 +5,7 @@ import { chat, chatStream, modelStatus } from '../llm.js';
 import { getLessonContext } from '../prep.js';
 import { qaSystemPrompt } from '../qaPrompt.js';
 import { isUsageBlocked } from '../screenTime.js';
-import { kbRetrieve } from '../kb/index.js';
+import { kbRetrieve, resolveKbViewer } from '../kb/index.js';
 import { createRun, finishRun } from '../agent/runs.js';
 import { buildAgentPolicy, checkAnswerPolicy } from '../agent/policy.js';
 import { tenantOf } from '../tenant.js';
@@ -44,7 +44,7 @@ r.post('/learners/:id/ask', async (req, res, next) => {
         grade: learner?.grade || '',
         term: learner?.term || '',
         edition: learner?.edition || '',
-      }, { usedIn: 'qa', limit: 6, budgetChars: 2500 });
+      }, { usedIn: 'qa', limit: 6, budgetChars: 2500, scope: resolveKbViewer(req) });
       context = kb.context;
       citations = kb.citations.map((c) => ({
         page: c.locator?.page || '',

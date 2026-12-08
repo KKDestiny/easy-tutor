@@ -12,6 +12,15 @@ export {
 } from './quality.js';
 export { kbRetrieve, kbSearchDebug } from './retrieval.js';
 export {
+  createDocument, documentView, documentVisibleToGrade, getDocument, listDocuments, removeDocument, syncDocument,
+} from './documents.js';
+export { removeMistakeSource, scheduleMistakeSync, syncMistakeBook } from './mistakes.js';
+export { audienceIncludes, audienceLabel, audienceText, expandAudience, gradesForBand } from './audience.js';
+export {
+  adminScope, canManageDocument, canManageSource, canReadDocument, canReadSource,
+  canUploadToScope, learnerScope, parentUploadRole, requestedScope, resolveKbViewer, scopeClause, viewerGrade,
+} from './access.js';
+export {
   kbStats, listSourceFiles, reindexSource, scheduleSourceRemoval, scheduleSourceSync,
   syncAllSources, syncAllSourcesIfNeeded, syncSourceByRef,
 } from './sources.js';

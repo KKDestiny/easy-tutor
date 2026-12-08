@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
-import { Loading, PageHead, useToast } from '../components.jsx';
+import { Loading, Modal, PageHead, useToast } from '../components.jsx';
+import GradeAudiencePicker from '../components/GradeAudiencePicker.jsx';
 import KnowledgeMaterials from '../components/KnowledgeMaterials.jsx';
-import { IconBookMarked, IconRefresh, IconSparkles } from '../icons.jsx';
+import { IconBookMarked, IconRefresh, IconSparkles, IconUpload } from '../icons.jsx';
 import { useUiState } from '../uiState.js';
 import './knowledgeBase.css';
 
@@ -60,6 +61,69 @@ function StatusPill({ status }) {
   return <span className={`pill ${tone}`}>{label}</span>;
 }
 
+function DocumentUploadModal({ onClose, onUploaded }) {
+  const toast = useToast();
+  const [file, setFile] = useState(null);
+  const [title, setTitle] = useState('');
+  const [subject, setSubject] = useState('');
+  const [audience, setAudience] = useState([]);
+  const [busy, setBusy] = useState(false);
+
+  async function upload() {
+    if (!file) { toast('请选择要上传的资料'); return; }
+    setBusy(true);
+    try {
+      const form = new FormData();
+      form.append('file', file);
+      if (title.trim()) form.append('title', title.trim());
+      if (subject.trim()) form.append('subject', subject.trim());
+      form.append('audienceGrades', JSON.stringify(audience));
+      const out = await api.kbUploadDocument(form);
+      toast(`资料已上传并建立索引：${out.chunkCount || 0} 个块`);
+      onUploaded?.(out);
+    } catch (e) {
+      toast(e.message || '上传失败');
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal title="上传家庭资料" onClose={() => { if (!busy) onClose(); }}
+      footer={(
+        <div className="modal-actions">
+          <button type="button" className="btn ghost mini" disabled={busy} onClick={onClose}>取消</button>
+          <button type="button" className="btn pri mini" disabled={busy} onClick={upload}>
+            {busy ? '解析中…' : '上传并建索引'}
+          </button>
+        </div>
+      )}>
+      <label className="f"><span>原文件</span>
+        <input className="i" type="file" disabled={busy}
+          accept=".pdf,.docx,.doc,.txt,.md,.markdown,.epub,.mobi,.azw,.azw3,.html,.htm,.xhtml,.fb2"
+          onChange={(e) => {
+            const next = e.target.files?.[0] || null;
+            setFile(next);
+            if (next && !title) setTitle(next.name.replace(/\.[^.]+$/, ''));
+          }} />
+      </label>
+      <div className="field-pair">
+        <label className="f"><span>资料名称</span>
+          <input className="i" value={title} maxLength={120} placeholder="例如：三年级数学易错题"
+            onChange={(e) => setTitle(e.target.value)} />
+        </label>
+        <label className="f"><span>学科（选填）</span>
+          <input className="i" value={subject} maxLength={30} placeholder="例如：数学"
+            onChange={(e) => setSubject(e.target.value)} />
+        </label>
+      </div>
+      <label className="f"><span>适用年级</span>
+        <GradeAudiencePicker value={audience} onChange={setAudience} disabled={busy} />
+      </label>
+      <p className="hint">支持 PDF / DOCX / TXT / MD / EPUB / MOBI / HTML。上传后会立即切块并进入家庭知识库。</p>
+    </Modal>
+  );
+}
+
 export default function KnowledgeBase() {
   const toast = useToast();
   const [data, setData] = useState(null);
@@ -81,6 +145,7 @@ export default function KnowledgeBase() {
   const [evalForm, setEvalForm] = useState({ query: '', lessonId: '', expectedPage: '' });
   const [qualityBusy, setQualityBusy] = useState(false);
   const [materialsOpen, setMaterialsOpen] = useState(false);
+  const [uploadOpen, setUploadOpen] = useState(false);
   const [tab, setTab] = useUiState('kb:tab', 'basis', {
     validate: (value) => KB_TABS.some((item) => item.key === value),
   });
@@ -271,6 +336,9 @@ export default function KnowledgeBase() {
     <>
       <PageHead icon={IconBookMarked} title="知识库" desc="先确认 AI 能检索哪些资料，再用真实问题试一问；需要反复讲的内容做成教学卡，并引用教材原文。">
 
+        <button className="btn ghost mini" onClick={() => setUploadOpen(true)}>
+          <IconUpload size={14} />上传资料
+        </button>
         <button className="btn ghost mini" onClick={() => setMaterialsOpen(true)}>
           <IconBookMarked size={14} />资料与原始数据
         </button>
@@ -524,6 +592,14 @@ export default function KnowledgeBase() {
       )}
 
       <KnowledgeMaterials open={materialsOpen} onClose={() => setMaterialsOpen(false)} />
+      {uploadOpen ? (
+        <DocumentUploadModal
+          onClose={() => setUploadOpen(false)}
+          onUploaded={async () => {
+            setUploadOpen(false);
+            await load();
+          }} />
+      ) : null}
     </>
   );
 }

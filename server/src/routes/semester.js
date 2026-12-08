@@ -1,12 +1,21 @@
+import multer from 'multer';
 import { Router } from 'express';
 import { db, logEvent, nowIso, uid } from '../db.js';
 import { auth, canAccessLearner, requireLearner, requireMode, requireParent } from '../auth.js';
 import { editionFor } from '../subjects.js';
+import { extOf, removeMistakeImage, resolveMistakeImage, saveMistakeImage } from '../files.js';
+import { scheduleMistakeSync } from '../kb/index.js';
 import { backfillMistakeEntries } from '../mistakes.js';
 import { buildExamAnalysis } from '../learning/index.js';
+import { extractHomeworkText } from '../homework.js';
 
 const r = Router();
 r.use(auth);
+
+const mistakeUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 12 * 1024 * 1024, files: 1 },
+});
 
 const EXAM_TYPES = {
   quiz: '随堂考试',
@@ -99,14 +108,38 @@ function insertScores(examId, scores) {
 
 function bookWithCounts(row) {
   const counts = db.prepare(
-    `SELECT COUNT(*) AS total, SUM(CASE WHEN mastered=0 THEN 1 ELSE 0 END) AS open
+    `SELECT
+       SUM(CASE WHEN curated=1 THEN 1 ELSE 0 END) AS total,
+       SUM(CASE WHEN curated=1 AND mastered=0 THEN 1 ELSE 0 END) AS open,
+       SUM(CASE WHEN curated=0 THEN 1 ELSE 0 END) AS pending
        FROM mistake_entries WHERE book_id=?`,
   ).get(row.id);
   return {
     id: row.id, learnerId: row.learner_id, subject: row.subject, grade: row.grade, term: row.term,
     title: row.title, cover: row.cover || '',
     entryCount: Number(counts?.total) || 0, openCount: Number(counts?.open) || 0,
+    pendingCount: Number(counts?.pending) || 0,
     createdAt: row.created_at, updatedAt: row.updated_at,
+  };
+}
+
+function entryView(entry) {
+  return {
+    id: entry.id,
+    questionId: entry.question_id,
+    stem: entry.stem,
+    options: (() => { try { return JSON.parse(entry.options || '[]'); } catch { return []; } })(),
+    answerIndex: Number(entry.answer_idx),
+    chosenIndex: Number(entry.chosen_idx),
+    explanation: entry.explanation || '',
+    note: entry.note || '',
+    wrongCount: Number(entry.wrong_count) || 1,
+    mastered: Boolean(entry.mastered),
+    curated: Boolean(entry.curated),
+    origin: entry.origin || 'practice',
+    hasImage: Boolean(entry.image_path),
+    lastWrongAt: entry.last_wrong_at,
+    createdAt: entry.created_at,
   };
 }
 
@@ -263,17 +296,15 @@ r.get('/mistake-books/:id', requireMode('family'), requireLearner, (req, res) =>
   const row = db.prepare('SELECT * FROM mistake_books WHERE id=?').get(req.params.id);
   if (!row || row.learner_id !== req.session.learner_id) return res.status(404).json({ error: 'not_found' });
   const entries = db.prepare(
-    `SELECT * FROM mistake_entries WHERE book_id=?
+    `SELECT * FROM mistake_entries WHERE book_id=? AND curated=1
       ORDER BY mastered, COALESCE(last_wrong_at,'') DESC, created_at DESC`,
-  ).all(row.id).map((entry) => ({
-    id: entry.id, questionId: entry.question_id, stem: entry.stem,
-    options: (() => { try { return JSON.parse(entry.options || '[]'); } catch { return []; } })(),
-    answerIndex: Number(entry.answer_idx), chosenIndex: Number(entry.chosen_idx),
-    explanation: entry.explanation || '', note: entry.note || '',
-    wrongCount: Number(entry.wrong_count) || 1, mastered: Boolean(entry.mastered),
-    lastWrongAt: entry.last_wrong_at,
-  }));
-  res.json({ book: bookWithCounts(row), entries });
+  ).all(row.id).map(entryView);
+  // 练习答错只作为“待整理”素材，不自动算错题集；孩子点“加入”才进入上面这份清单。
+  const pending = db.prepare(
+    `SELECT * FROM mistake_entries WHERE book_id=? AND curated=0
+      ORDER BY COALESCE(last_wrong_at,'') DESC, created_at DESC LIMIT 60`,
+  ).all(row.id).map(entryView);
+  res.json({ book: bookWithCounts(row), entries, pending });
 });
 
 r.post('/mistake-books/:id/entries', requireMode('family'), requireLearner, (req, res) => {
@@ -288,28 +319,87 @@ r.post('/mistake-books/:id/entries', requireMode('family'), requireLearner, (req
   db.prepare(
     `INSERT INTO mistake_entries
       (id,book_id,learner_id,question_id,stem,options,answer_idx,chosen_idx,explanation,note,
-       wrong_count,mastered,last_wrong_at,created_at,updated_at)
-     VALUES(?,?,?,'',?,'[]',-1,-1,?,?,1,0,?,?,?)`,
+       wrong_count,mastered,curated,origin,last_wrong_at,created_at,updated_at)
+     VALUES(?,?,?,'',?,'[]',-1,-1,?,?,1,0,1,'manual',?,?,?)`,
   ).run(id, book.id, book.learner_id, stem, explanation, note, now, now, now);
   db.prepare('UPDATE mistake_books SET updated_at=? WHERE id=?').run(now, book.id);
-  res.status(201).json({ id });
+  scheduleMistakeSync(book.id);
+  res.status(201).json({ id, curated: true, origin: 'manual' });
 });
 
 r.patch('/mistake-entries/:id', requireMode('family'), requireLearner, (req, res) => {
   const entry = db.prepare('SELECT * FROM mistake_entries WHERE id=?').get(req.params.id);
   if (!entry || entry.learner_id !== req.session.learner_id) return res.status(404).json({ error: 'not_found' });
+  const stem = req.body?.stem == null ? entry.stem : cleanText(req.body.stem, 8000);
+  const explanation = req.body?.explanation == null ? entry.explanation : cleanText(req.body.explanation, 8000);
   const note = req.body?.note == null ? entry.note : cleanText(req.body.note, 4000);
   const mastered = req.body?.mastered == null ? entry.mastered : (req.body.mastered ? 1 : 0);
-  db.prepare('UPDATE mistake_entries SET note=?,mastered=?,updated_at=? WHERE id=?')
-    .run(note, mastered, nowIso(), entry.id);
-  res.json({ ok: true, mastered: Boolean(mastered) });
+  const curated = req.body?.curated == null ? entry.curated : (req.body.curated ? 1 : 0);
+  const origin = req.body?.curated === true && entry.origin === 'practice' ? 'manual' : entry.origin;
+  db.prepare(
+    'UPDATE mistake_entries SET stem=?,explanation=?,note=?,mastered=?,curated=?,origin=?,updated_at=? WHERE id=?',
+  ).run(stem, explanation, note, mastered, curated, origin, nowIso(), entry.id);
+  scheduleMistakeSync(entry.book_id);
+  res.json({ ok: true, mastered: Boolean(mastered), curated: Boolean(curated), origin });
 });
 
 r.delete('/mistake-entries/:id', requireMode('family'), requireLearner, (req, res) => {
   const entry = db.prepare('SELECT * FROM mistake_entries WHERE id=?').get(req.params.id);
   if (!entry || entry.learner_id !== req.session.learner_id) return res.status(404).json({ error: 'not_found' });
+  removeMistakeImage(entry.image_path);
   db.prepare('DELETE FROM mistake_entries WHERE id=?').run(entry.id);
+  scheduleMistakeSync(entry.book_id);
   res.json({ ok: true });
+});
+
+/** 拍照录入：保存原图；有 tesseract 时自动识别文字，失败时让孩子补题目。 */
+r.post('/mistake-books/:id/entries/photo', requireMode('family'), requireLearner, (req, res, next) => {
+  mistakeUpload.single('file')(req, res, async (err) => {
+    if (err) {
+      const message = err.code === 'LIMIT_FILE_SIZE' ? '照片不能超过 12MB' : '照片上传失败';
+      return res.status(400).json({ error: 'upload_failed', message });
+    }
+    try {
+      const book = db.prepare('SELECT * FROM mistake_books WHERE id=?').get(req.params.id);
+      if (!book || book.learner_id !== req.session.learner_id) return res.status(404).json({ error: 'not_found' });
+      if (!req.file) return res.status(400).json({ error: 'file_required', message: '请选择错题照片' });
+      const fileType = extOf(req.file.originalname) || 'jpg';
+      if (!['jpg', 'jpeg', 'png', 'webp', 'gif', 'heic'].includes(fileType)) {
+        return res.status(400).json({ error: 'bad_image', message: '请上传 JPG / PNG / WebP 照片' });
+      }
+      const id = uid('me_');
+      let ocr = '';
+      try {
+        ocr = await extractHomeworkText(req.file.buffer, req.file.originalname, fileType);
+      } catch {
+        ocr = '';
+      }
+      const stem = cleanText(req.body?.stem, 8000) || cleanText(ocr, 8000) || '拍照错题（待补充题目）';
+      const explanation = cleanText(req.body?.explanation, 8000) || cleanText(req.body?.note, 4000);
+      const note = cleanText(req.body?.note, 4000);
+      const imagePath = saveMistakeImage(id, req.file.buffer, fileType === 'jpeg' ? 'jpg' : fileType);
+      const now = nowIso();
+      db.prepare(
+        `INSERT INTO mistake_entries
+          (id,book_id,learner_id,question_id,stem,options,answer_idx,chosen_idx,explanation,note,
+           wrong_count,mastered,curated,origin,image_path,last_wrong_at,created_at,updated_at)
+         VALUES(?,?,?,'',?,'[]',-1,-1,?,?,1,0,1,'photo',?,?,?,?)`,
+      ).run(id, book.id, book.learner_id, stem, explanation, note, imagePath, now, now, now);
+      db.prepare('UPDATE mistake_books SET updated_at=? WHERE id=?').run(now, book.id);
+      scheduleMistakeSync(book.id);
+      res.status(201).json({ id, curated: true, origin: 'photo', stem, ocr, hasImage: true });
+    } catch (e) {
+      res.status(400).json({ error: e.code || 'photo_failed', message: e.message || '照片处理失败' });
+    }
+  });
+});
+
+r.get('/mistake-entries/:id/image', requireMode('family'), requireLearner, (req, res) => {
+  const entry = db.prepare('SELECT * FROM mistake_entries WHERE id=?').get(req.params.id);
+  if (!entry || entry.learner_id !== req.session.learner_id) return res.status(404).json({ error: 'not_found' });
+  const file = resolveMistakeImage(entry.image_path);
+  if (!file) return res.status(404).json({ error: 'image_not_saved', message: '照片已不存在' });
+  res.sendFile(file);
 });
 
 /* ---------- 学期总览：家长与孩子各自可见自己的部分 ---------- */

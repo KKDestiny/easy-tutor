@@ -3,7 +3,7 @@ import path from 'node:path';
 import { paths, uid } from '../db.js';
 import { ensurePiModel, recordAgentModelUsage, usageFromPiMessage } from '../agent/model.js';
 import { policyPrompt } from '../agent/policy.js';
-import { kbRetrieve, retrieveCards } from '../kb/index.js';
+import { kbRetrieve, learnerScope, retrieveCards } from '../kb/index.js';
 import { getLessonContext } from '../prep.js';
 import { learnerContext as buildLearnerMemory } from '../learner/memory.js';
 import { withLearnerLock } from '../agent/locks.js';
@@ -69,13 +69,13 @@ function buildSeed(learner, message, { subject = '', lessonId = '', tenantId = '
   };
   let kb = { context: '', citations: [] };
   try {
-    kb = kbRetrieve(message, filters, { usedIn: 'teaching', limit: 6, budgetChars: 2400 });
+    kb = kbRetrieve(message, filters, { usedIn: 'teaching', limit: 6, budgetChars: 2400, scope: learnerScope(learner) });
   } catch (e) {
     console.warn(`[teaching] KB 预取失败: ${e.message}`);
   }
   let cards = { context: '', citations: [], items: [] };
   try {
-    cards = retrieveCards(message, filters, { limit: 3 });
+    cards = retrieveCards(message, filters, { limit: 3, scope: learnerScope(learner) });
   } catch (e) {
     console.warn(`[teaching] 知识卡预取失败: ${e.message}`);
   }

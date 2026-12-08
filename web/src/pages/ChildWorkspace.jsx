@@ -21,6 +21,7 @@ import ChildUsage from './ChildUsage.jsx';
 import ChildProfile from './ChildProfile.jsx';
 import ChildMessages from './ChildMessages.jsx';
 import ChildContent from './ChildContent.jsx';
+import ChildKbDocs from './ChildKbDocs.jsx';
 import ChildAudit from './ChildAudit.jsx';
 import ChildTeachers from './ChildTeachers.jsx';
 import ChildLearningPlan from './ChildLearningPlan.jsx';
@@ -69,6 +70,7 @@ const NAV_GROUPS = [
     label: '数据与管理',
     items: [
       { key: 'content', label: '可学内容', icon: IconBookOpen },
+      { key: 'kbdocs', label: '知识库资料', icon: IconUpload },
       { key: 'memory', label: '学习画像', icon: IconTarget },
       { key: 'usage', label: '用时与限制', icon: IconClock },
       { key: 'messages', label: '与孩子对话', icon: IconMail },
@@ -568,6 +570,7 @@ export default function ChildWorkspace({ learner, learners, lid, setLid, onReloa
           ) : null}
           {tab === 'expert' ? <ChildExperts learner={learner} /> : null}
           {tab === 'content' ? <ChildContent learner={learner} onOpenCoread={() => onOpenSection?.('coread')} /> : null}
+          {tab === 'kbdocs' ? <ChildKbDocs learner={learner} /> : null}
           {tab === 'memory' ? <LearnerMemory learnerId={learner.id} learner={learner} onSaved={onReload} /> : null}
           {tab === 'messages' ? <ChildMessages learner={learner} /> : null}
           {tab === 'usage' ? (

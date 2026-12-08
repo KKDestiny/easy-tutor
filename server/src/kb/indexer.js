@@ -1,7 +1,23 @@
 import crypto from 'node:crypto';
 import { db, nowIso, uid } from '../db.js';
+import { DEFAULT_TENANT_ID } from '../tenant.js';
 import { tokenize } from './segmenter.js';
 import { LOCAL_EMBEDDING_MODEL, embedText } from './embeddings.js';
+import { audienceIncludes, audienceLabel, audienceText } from './audience.js';
+
+const SCOPE_TYPES = new Set(['global', 'school', 'teacher', 'class', 'student']);
+
+function normalizeScope(scopeType) {
+  const value = String(scopeType || 'global').trim();
+  return SCOPE_TYPES.has(value) ? value : 'global';
+}
+
+function normalizeAudience(value) {
+  if (Array.isArray(value)) return audienceText(value);
+  const text = String(value || '').trim();
+  if (!text) return '';
+  return text.startsWith(',') ? text : `,${text},`;
+}
 
 export function textHash(text) {
   return crypto.createHash('sha1').update(String(text || '')).digest('hex');
@@ -11,7 +27,7 @@ function clean(value, max = 200) {
   return String(value ?? '').trim().slice(0, max);
 }
 
-/** 登记/更新来源；唯一键是 (kind, ref_id)。 */
+/** 登记/更新来源；唯一键是 (tenant_id, scope_type, scope_id, kind, ref_id)。 */
 export function upsertSource({
   kind,
   refId = '',
@@ -23,30 +39,48 @@ export function upsertSource({
   status = 'published',
   authority = 50,
   meta = {},
+  scopeType = 'global',
+  scopeId = '',
+  schoolId = '',
+  ownerId = '',
+  audienceGrades = '',
+  tenantId = DEFAULT_TENANT_ID,
 } = {}) {
   const ref = clean(refId, 160);
   const sourceKind = clean(kind, 40);
   if (!sourceKind || !ref) throw new Error('kb_source_requires_kind_and_ref');
+  const scope = normalizeScope(scopeType);
+  const scopeRef = scope === 'global' ? '' : clean(scopeId, 160);
+  if (scope !== 'global' && !scopeRef) throw new Error('kb_source_requires_scope_id');
+  const tenant = clean(tenantId, 80) || DEFAULT_TENANT_ID;
+  const audience = normalizeAudience(audienceGrades);
   const now = nowIso();
-  const existing = db.prepare('SELECT * FROM kb_sources WHERE kind=? AND ref_id=?').get(sourceKind, ref);
+  const existing = db.prepare(
+    'SELECT * FROM kb_sources WHERE tenant_id=? AND scope_type=? AND scope_id=? AND kind=? AND ref_id=?',
+  ).get(tenant, scope, scopeRef, sourceKind, ref);
   if (existing) {
     db.prepare(
-      `UPDATE kb_sources SET title=?, subject=?, grade=?, term=?, edition=?, status=?, authority=?, meta=?, updated_at=? WHERE id=?`,
+      `UPDATE kb_sources SET title=?, subject=?, grade=?, term=?, edition=?, status=?, authority=?, meta=?,
+         scope_type=?, scope_id=?, school_id=?, owner_id=?, audience_grades=?, updated_at=? WHERE id=?`,
     ).run(
       clean(title, 200), clean(subject, 40), clean(grade, 40), clean(term, 20), clean(edition, 40),
       clean(status, 20) || 'published', Math.max(0, Math.min(100, Number(authority) || 50)),
-      JSON.stringify(meta || {}), now, existing.id,
+      JSON.stringify(meta || {}), scope, scopeRef, clean(schoolId, 80), clean(ownerId, 120),
+      audience, now, existing.id,
     );
     return existing.id;
   }
   const id = uid('kbs_');
   db.prepare(
-    `INSERT INTO kb_sources(id,kind,ref_id,title,subject,grade,term,edition,status,authority,meta,created_at,updated_at)
-     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    `INSERT INTO kb_sources(
+       id,tenant_id,kind,ref_id,title,subject,grade,term,edition,status,authority,meta,
+       scope_type,scope_id,school_id,owner_id,audience_grades,created_at,updated_at
+     ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
   ).run(
-    id, sourceKind, ref, clean(title, 200), clean(subject, 40), clean(grade, 40),
+    id, tenant, sourceKind, ref, clean(title, 200), clean(subject, 40), clean(grade, 40),
     clean(term, 20), clean(edition, 40), clean(status, 20) || 'published',
-    Math.max(0, Math.min(100, Number(authority) || 50)), JSON.stringify(meta || {}), now, now,
+    Math.max(0, Math.min(100, Number(authority) || 50)), JSON.stringify(meta || {}),
+    scope, scopeRef, clean(schoolId, 80), clean(ownerId, 120), audience, now, now,
   );
   return id;
 }
@@ -117,10 +151,17 @@ export function removeSource(sourceId) {
   return db.prepare('DELETE FROM kb_sources WHERE id=?').run(String(sourceId || '')).changes > 0;
 }
 
-/** 按业务来源（教材/课外书/专项）删除索引；原资料被删除或归档后调用。 */
-export function removeSourceByRef(kind, refId) {
-  return db.prepare('DELETE FROM kb_sources WHERE kind=? AND ref_id=?')
-    .run(clean(kind, 40), clean(refId, 160)).changes > 0;
+/** 按业务来源（教材/课外书/专项/文档）删除索引；默认只删 global，避免跨作用域误删。 */
+export function removeSourceByRef(kind, refId, {
+  scopeType = 'global', scopeId = '', tenantId = DEFAULT_TENANT_ID,
+} = {}) {
+  const scope = normalizeScope(scopeType);
+  const scopeRef = scope === 'global' ? '' : clean(scopeId, 160);
+  return db.prepare(
+    'DELETE FROM kb_sources WHERE tenant_id=? AND scope_type=? AND scope_id=? AND kind=? AND ref_id=?',
+  ).run(
+    clean(tenantId, 80) || DEFAULT_TENANT_ID, scope, scopeRef, clean(kind, 40), clean(refId, 160),
+  ).changes > 0;
 }
 
 function parseJson(value, fallback) {
@@ -139,6 +180,12 @@ function sourceView(row) {
     edition: row.edition,
     status: row.status,
     authority: Number(row.authority) || 0,
+    scopeType: row.scope_type || 'global',
+    scopeId: row.scope_id || '',
+    schoolId: row.school_id || '',
+    ownerId: row.owner_id || '',
+    audienceGrades: row.audience_grades || '',
+    audienceLabel: audienceLabel(row.audience_grades || ''),
     meta: parseJson(row.meta, {}),
     chunkCount: Number(db.prepare('SELECT COUNT(*) AS c FROM kb_chunks WHERE source_id=?').get(row.id).c) || 0,
     createdAt: row.created_at,
@@ -166,12 +213,27 @@ function chunkView(row, source = null) {
   };
 }
 
-export function listSources({ kind = '', subject = '', grade = '', limit = 100 } = {}) {
+export function listSources({
+  kind = '', subject = '', grade = '', limit = 100,
+  scopeType = '', scopeId = '', audienceGrade = '',
+} = {}) {
   const clauses = [];
   const params = [];
   if (kind) { clauses.push('kind=?'); params.push(String(kind)); }
   if (subject) { clauses.push('subject=?'); params.push(String(subject)); }
   if (grade) { clauses.push('grade=?'); params.push(String(grade)); }
+  if (scopeType) {
+    clauses.push('scope_type=?');
+    params.push(normalizeScope(scopeType));
+    if (normalizeScope(scopeType) !== 'global' && scopeId) {
+      clauses.push('scope_id=?');
+      params.push(String(scopeId));
+    }
+  }
+  if (audienceGrade) {
+    clauses.push("(audience_grades='' OR instr(audience_grades, ?) > 0)");
+    params.push(`,${String(audienceGrade).trim()},`);
+  }
   const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
   return db.prepare(
     `SELECT * FROM kb_sources ${where} ORDER BY updated_at DESC LIMIT ?`,
@@ -179,9 +241,10 @@ export function listSources({ kind = '', subject = '', grade = '', limit = 100 }
 }
 
 /** 单个来源的元数据 + 原始分块；分页返回，便于查看整本教材/课外书。 */
-export function getSourceDetail(sourceId, { offset = 0, limit = 40, q = '' } = {}) {
+export function getSourceDetail(sourceId, { offset = 0, limit = 40, q = '', audienceGrade = '' } = {}) {
   const row = db.prepare('SELECT * FROM kb_sources WHERE id=?').get(String(sourceId || ''));
   if (!row) return null;
+  if (audienceGrade && !audienceIncludes(row.audience_grades, audienceGrade)) return null;
   const pageSize = Math.min(200, Math.max(1, Number(limit) || 40));
   const start = Math.max(0, Number(offset) || 0);
   const query = String(q || '').trim();
@@ -206,11 +269,27 @@ export function getSourceDetail(sourceId, { offset = 0, limit = 40, q = '' } = {
 }
 
 /** 跨来源查看原始分块；用于知识库的「原始数据」视图。 */
-export function listChunks({ sourceId = '', kind = '', q = '', offset = 0, limit = 30 } = {}) {
+export function listChunks({
+  sourceId = '', kind = '', q = '', offset = 0, limit = 30,
+  scopeType = '', scopeId = '', audienceGrade = '',
+} = {}) {
   const clauses = [];
   const params = [];
   if (sourceId) { clauses.push('c.source_id=?'); params.push(String(sourceId)); }
   if (kind) { clauses.push('s.kind=?'); params.push(String(kind)); }
+  if (scopeType) {
+    const scope = normalizeScope(scopeType);
+    clauses.push('s.scope_type=?');
+    params.push(scope);
+    if (scope !== 'global' && scopeId) {
+      clauses.push('s.scope_id=?');
+      params.push(String(scopeId));
+    }
+  }
+  if (audienceGrade) {
+    clauses.push("(s.audience_grades='' OR instr(s.audience_grades, ?) > 0)");
+    params.push(`,${String(audienceGrade).trim()},`);
+  }
   const query = String(q || '').trim();
   if (query) { clauses.push('c.text LIKE ?'); params.push(`%${query}%`); }
   const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';

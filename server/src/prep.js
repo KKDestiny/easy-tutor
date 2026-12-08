@@ -2,7 +2,7 @@ import { db, nowIso, logEvent } from './db.js';
 import { chat, modelStatus } from './llm.js';
 import { validateCard } from './citations.js';
 import { editionFor, gradeOf, textbookVisibleTo } from './subjects.js';
-import { kbRetrieve, retrieveCards } from './kb/index.js';
+import { kbRetrieve, learnerScope, retrieveCards } from './kb/index.js';
 import { learnerContext } from './learner/memory.js';
 
 function pageNum(p) {
@@ -532,12 +532,12 @@ export function augmentPrepContext(ctx) {
   if (!query.trim()) return ctx;
   let cards = { context: '', items: [], citations: [] };
   try {
-    cards = retrieveCards(query, filters, { limit: 3 });
+    cards = retrieveCards(query, filters, { limit: 3, scope: learnerScope(ctx.learner) });
   } catch (e) {
     console.warn(`[kb] prep 知识卡取料失败: ${e.message}`);
   }
   try {
-    const kb = kbRetrieve(query, filters, { usedIn: 'prep', limit: 6, budgetChars: 1600 });
+    const kb = kbRetrieve(query, filters, { usedIn: 'prep', limit: 6, budgetChars: 1600, scope: learnerScope(ctx.learner) });
     const pages = { ...(ctx.pages || {}) };
     let added = 0;
     for (const item of kb.items) {

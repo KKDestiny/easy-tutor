@@ -7,7 +7,7 @@ import { chat, modelStatus } from './llm.js';
 import { extractPages } from './ingest.js';
 import { stageLabel, stageOfGrade } from './aiTeachers.js';
 import { pickAuthorizedTeacher } from './learnerAiTeachers.js';
-import { kbRetrieve } from './kb/index.js';
+import { kbRetrieve, learnerScope } from './kb/index.js';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const execFileAsync = promisify(execFile);
@@ -445,7 +445,7 @@ export function textbookGrounding(conn, learner, assignment, extraText = '') {
         grade: learner?.grade || '',
         term: learner?.term || '',
         edition: learner?.edition || '',
-      }, { usedIn: 'homework', limit: 4, budgetChars: 1800 });
+      }, { usedIn: 'homework', limit: 4, budgetChars: 1800, scope: learnerScope(learner) });
       if (kb.context) return kb.context;
     } catch (e) {
       console.warn(`[kb] homework 检索失败: ${e.message}`);
